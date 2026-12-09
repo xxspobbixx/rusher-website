@@ -68,6 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ':r' => $role, ':s' => $status, ':p' => $isPublic, ':v' => $visibility, ':id' => $id,
                 ]);
                 $msg = 'Mitglied gespeichert.';
+                auditLog('mitglied_bearbeitet', 'Mitglied „' . $member['username'] . '" bearbeitet (Rolle: ' . $role . ', Status: ' . $status . ').');
             }
         }
     } elseif ($action === 'reset_password') {
@@ -77,6 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ]);
         $pdo->prepare('DELETE FROM {password_resets} WHERE member_id = :id')->execute([':id' => $id]);
         $msg = 'Temporäres Passwort gesetzt — bitte dem Mitglied sicher mitteilen. Es wird nur hier einmal angezeigt.';
+        auditLog('mitglied_passwort_reset', 'Temporär-Passwort für Mitglied „' . $member['username'] . '" gesetzt.');
     } elseif ($action === 'delete') {
         $confirm = trim((string) ($_POST['confirm'] ?? ''));
         if ($confirm !== 'LÖSCHEN') {
@@ -90,6 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare('UPDATE {guestbook} SET member_id = NULL WHERE member_id = :id')->execute([':id' => $id]);
                 $pdo->prepare('DELETE FROM {members} WHERE id = :id')->execute([':id' => $id]);
                 $pdo->commit();
+                auditLog('mitglied_geloescht', 'Mitglied „' . $member['username'] . '" gelöscht.');
             } catch (Throwable $ex) {
                 $pdo->rollBack();
                 throw $ex;

@@ -121,6 +121,16 @@ admin_page_start('Dashboard', 'dashboard', [
     'subtitle' => 'Willkommen zurück, ' . e($_SESSION['admin_user'] ?? '') . ' — alles Wichtige auf einen Blick.',
     'actions' => '<a class="btn btn-secondary" href="../index.php" target="_blank" rel="noopener">↗ Seite ansehen</a>',
 ]);
+// v6.4: Sicherheits-Warnungen (2FA nicht aktiviert / Demo-Passwort) +
+// fehlgeschlagene Logins der letzten 24 Stunden.
+foreach (adminSecurityWarnings() as $secWarn) {
+    echo '<p class="alert alert-error">⚠ ' . e($secWarn) . ' <a href="sicherheit.php">Jetzt einrichten →</a></p>';
+}
+$failedLogins24h = 0;
+try { $failedLogins24h = (int) $pdo->query("SELECT COUNT(*) FROM {login_history} WHERE success = 0 AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)")->fetchColumn(); } catch (Throwable $ex) {}
+if ($failedLogins24h > 0) {
+    echo '<p class="alert alert-warn">' . $failedLogins24h . ' fehlgeschlagene Login-Versuche in den letzten 24 Stunden — <a href="sicherheit.php">Verlauf ansehen →</a></p>';
+}
 ?>
 <div class="stat-grid">
   <?php foreach ($stats as $s): ?>

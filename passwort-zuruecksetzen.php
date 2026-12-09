@@ -32,8 +32,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $row = $stmt->fetch();
     if ($row === false) {
         $error = 'Der Link ist ungültig oder abgelaufen. Bitte fordere einen neuen an.';
-    } elseif (mb_strlen($new) < 8) {
-        $error = 'Das neue Passwort muss mindestens 8 Zeichen lang sein.';
+    if (($pwErr = validatePassword($new)) !== '') {
+            // v6.4: zentrale Passwort-Regel (mind. 8 Zeichen, Buchstabe + Zahl).
+            $error = $pwErr;
+        }
         $valid = true;
     } elseif ($new !== $repeat) {
         $error = 'Die neuen Passwörter stimmen nicht überein.';
@@ -61,7 +63,7 @@ include __DIR__ . '/includes/header.php';
       <p><a href="passwort-vergessen.php">Neuen Reset-Link anfordern →</a></p>
     <?php else: ?>
       <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
-      <p class="muted">Wähle ein neues Passwort (mind. 8 Zeichen).</p>
+      <p class="muted">Wähle ein neues Passwort (mind. 8 Zeichen, mind. 1 Buchstabe + 1 Zahl).</p>
       <form method="post" action="passwort-zuruecksetzen.php?token=<?php echo e($token); ?>" class="form-block">
         <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
         <input type="hidden" name="token" value="<?php echo e($token); ?>">

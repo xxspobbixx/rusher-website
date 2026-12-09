@@ -43,6 +43,9 @@ function adminNavGroups(): array
         'System' => [
             'einstellungen' => ['einstellungen.php', 'Einstellungen', '⚙'],
             'benutzer'       => ['benutzer.php', 'Benutzer', '◍'],
+            // v6.4: Sicherheit (2FA, Login-Sperren, Verlauf) + Audit-Log.
+            'sicherheit'     => ['sicherheit.php', 'Sicherheit', '⚿'],
+            'audit-log'      => ['audit-log.php', 'Audit-Log', '≣'],
         ],
     ];
 }

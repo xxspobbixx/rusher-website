@@ -386,7 +386,7 @@ function install_classify(string $stmt): string
     return 'schema';
 }
 
-$INSTALL_TABLES = ['users', 'settings', 'projects', 'news_posts', 'rss_feeds', 'links', 'articles', 'quiz_questions', 'squad_members', 'guestbook', 'faq', 'events', 'giveaway_entries', 'stories', 'newsletter_subscribers', 'members', 'member_favorites', 'password_resets', 'friends', 'blocks', 'reports', 'shoutbox', 'points_log', 'squad_search', 'wall_posts', 'wall_likes', 'link_domains', 'link_blocks', 'email_blocklist', 'email_blocks_log', 'wall_reposts', 'feedback_posts', 'feedback_likes', 'profile_questions', 'profile_visitors', 'clips', 'banned_ips', 'ip_ban_hits', 'member_groups', 'group_permissions', 'wall_comments', 'wall_comment_likes', 'notifications'];
+$INSTALL_TABLES = ['users', 'settings', 'projects', 'news_posts', 'rss_feeds', 'links', 'articles', 'quiz_questions', 'squad_members', 'guestbook', 'faq', 'events', 'giveaway_entries', 'stories', 'newsletter_subscribers', 'members', 'member_favorites', 'password_resets', 'friends', 'blocks', 'reports', 'shoutbox', 'points_log', 'squad_search', 'wall_posts', 'wall_likes', 'link_domains', 'link_blocks', 'email_blocklist', 'email_blocks_log', 'wall_reposts', 'feedback_posts', 'feedback_likes', 'profile_questions', 'profile_visitors', 'clips', 'banned_ips', 'ip_ban_hits', 'member_groups', 'group_permissions', 'wall_comments', 'wall_comment_likes', 'notifications', 'login_attempts', 'login_history', 'user_sessions', 'admin_audit_log', 'flood_log'];
 
 /** Tabellen-Präfix in einem SQL-Statement anwenden. */
 function install_apply_prefix(string $sql, string $prefix): string
@@ -636,6 +636,9 @@ function install_ensure_users_table(PDO $pdo, string $prefix): void
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   username VARCHAR(50) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
+  totp_secret VARCHAR(64) NULL DEFAULT NULL,
+  totp_enabled TINYINT(1) NOT NULL DEFAULT 0,
+  totp_backup_codes TEXT NULL DEFAULT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
 }

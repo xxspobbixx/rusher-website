@@ -44,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['link_admin'])) {
                 $pdo->prepare('INSERT INTO {members} (username, email, password_hash, display_name, role, status) VALUES (:u, :e, :h, :d, \'admin\', \'active\')')
                     ->execute([':u' => $newUser, ':e' => $newEmail, ':h' => (string) $panelAdmin['password_hash'], ':d' => $newDisplay]);
                 $linkMsg = 'Mitgliedskonto „' . $newUser . '" (Rolle Admin) für den Panel-Admin angelegt. Der Panel-Admin kann sich jetzt im Mitglieder-Login mit seinem Admin-Passwort als „' . $newUser . '" anmelden.';
+                auditLog('mitglied_verknuepft', 'Panel-Admin als Mitglied „' . $newUser . '" angelegt.');
             } catch (Throwable $ex) {
                 $linkErr = 'Konnte nicht angelegt werden (Benutzername oder E-Mail schon vergeben?).';
             }
@@ -62,6 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['link_admin'])) {
             $pdo->prepare('UPDATE {members} SET password_hash = :h, role = \'admin\' WHERE id = :id')
                 ->execute([':h' => (string) $panelAdmin['password_hash'], ':id' => (int) $target['id']]);
             $linkMsg = 'Mitglied „' . $target['username'] . '" mit dem Panel-Admin verknüpft (Rolle Admin, Passwort synchronisiert). Der Panel-Admin kann sich jetzt im Mitglieder-Login mit seinem Admin-Passwort als „' . $target['username'] . '" anmelden.' . ($target['status'] !== 'active' ? ' Hinweis: Das Mitglied ist gesperrt — erst entsperren, dann funktioniert der Login.' : '');
+            auditLog('mitglied_verknuepft', 'Bestehendes Mitglied „' . $target['username'] . '" mit dem Panel-Admin verknüpft.');
         }
     }
 }
@@ -90,6 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['group_action'])) {
             $pdo->prepare('UPDATE {members} SET group_id = :g, role = :r WHERE id = :id')
                 ->execute([':g' => $newGroupId, ':r' => $newRole, ':id' => $gidMember]);
             $groupMsg = 'Mitglied „' . $gTarget['username'] . '" ist jetzt in der Gruppe „' . $gRow['name'] . '" (Badge ' . $gRow['badge_text'] . ').';
+            auditLog('gruppe_geaendert', 'Mitglied „' . $gTarget['username'] . '" in Gruppe „' . $gRow['name'] . '" verschoben.');
         }
     }
 }
@@ -118,11 +121,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ban_action'])) {
             $pdo->prepare("UPDATE {members} SET status = 'banned', banned_reason = :r, banned_at = NOW(), banned_by_admin_id = :a WHERE id = :id")
                 ->execute([':r' => $reason, ':a' => (int) $_SESSION['admin_id'], ':id' => $banId]);
             $banMsg = 'Mitglied „' . $target['username'] . '" gesperrt.' . ($reason !== '' ? ' Grund: ' . $reason : '');
+            auditLog('mitglied_gesperrt', 'Mitglied „' . $target['username'] . '" gesperrt.' . ($reason !== '' ? ' Grund: ' . $reason : ''));
         }
     } elseif ($banAction === 'entsperren') {
         $pdo->prepare("UPDATE {members} SET status = 'active', banned_reason = '', banned_at = NULL, banned_by_admin_id = NULL WHERE id = :id")
             ->execute([':id' => $banId]);
         $banMsg = 'Mitglied „' . $target['username'] . '" entsperrt — Login und Profil funktionieren wieder. Grund und Sperr-Datum wurden gelöscht.';
+        auditLog('mitglied_entsperrt', 'Mitglied „' . $target['username'] . '" entsperrt.');
     }
 }
 $perPage = 20;

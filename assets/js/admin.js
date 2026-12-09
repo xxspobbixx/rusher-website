@@ -192,3 +192,26 @@
     resizeTimer = setTimeout(drawAllCharts, 150);
   });
 })();
+
+// v6.4: Passwort-Stärke-Anzeige (einfach, ohne Lib) — hängt sich an die
+// Passwort-Felder (Registrierung, Passwort-Änderung, Installer/Admin).
+(function () {
+  'use strict';
+  var labels = ['Sehr schwach', 'Schwach', 'Okay', 'Gut', 'Stark'];
+  document.querySelectorAll('input[type="password"][name="password"], input[type="password"][name="new_password"], input[type="password"][name="admin_pass"]').forEach(function (input) {
+    if (input.parentElement.querySelector('.pw-strength')) return;
+    var meter = document.createElement('div');
+    meter.className = 'pw-strength';
+    meter.setAttribute('aria-live', 'polite');
+    input.insertAdjacentElement('afterend', meter);
+    input.addEventListener('input', function () {
+      var v = input.value, score = 0;
+      if (v.length >= 8) score++;
+      if (v.length >= 12) score++;
+      if (/[A-Za-z]/.test(v) && /[0-9]/.test(v)) score++;
+      if (/[^A-Za-z0-9]/.test(v)) score++;
+      meter.textContent = v === '' ? '' : 'Passwort-Stärke: ' + labels[score] + ' (' + score + '/4)';
+      meter.setAttribute('data-score', String(score));
+    });
+  });
+})();

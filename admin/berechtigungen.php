@@ -46,6 +46,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         $msg = 'Berechtigungen gespeichert — sie gelten sofort.';
+        // v6.4: Berechtigungs-Änderung im Audit-Log.
+        auditLog('berechtigungen_geaendert', 'Berechtigungs-Matrix gespeichert.');
     } catch (Throwable $ex) {
         $err = 'Fehler: ' . $ex->getMessage();
     }

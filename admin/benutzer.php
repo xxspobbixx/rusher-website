@@ -17,8 +17,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $user = $stmt->fetch();
     if (!$user || !password_verify($current, $user['password_hash'])) {
         $err = 'Aktuelles Passwort ist falsch.';
-    } elseif (mb_strlen($new) < 8) {
-        $err = 'Das neue Passwort muss mindestens 8 Zeichen lang sein.';
+    } elseif (($pwErr = validatePassword($new)) !== '') {
+        // v6.4: zentrale Passwort-Regel (mind. 8 Zeichen, Buchstabe + Zahl).
+        $err = $pwErr;
     } elseif ($new !== $repeat) {
         $err = 'Die neuen Passwörter stimmen nicht überein.';
     } else {
@@ -38,6 +39,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $syncStmt->execute([':h' => $newHash, ':old' => $oldHash]);
         $synced = $syncStmt->rowCount();
         $msg = 'Passwort geändert. Bitte merke es dir gut.' . ($synced > 0 ? ' ' . $synced . ' verknüpfte(s) Admin-Mitgliedskonto(s) wurde(n) mit synchronisiert.' : '');
+        // v6.4: Passwort-Änderung im Audit-Log (ohne Passwort, nur Vorgang).
+        auditLog('admin_passwort_geaendert', 'Eigenes Admin-Passwort geändert.');
     }
 }
 ?>
@@ -49,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <form method="post" action="benutzer.php">
   <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
   <label>Aktuelles Passwort<input type="password" name="current_password" required autocomplete="current-password"></label>
-  <label>Neues Passwort (min. 8 Zeichen)<input type="password" name="new_password" required autocomplete="new-password"></label>
+  <label>Neues Passwort (mind. 8 Zeichen, mind. 1 Buchstabe + 1 Zahl)<input type="password" name="new_password" required autocomplete="new-password"></label>
   <label>Neues Passwort wiederholen<input type="password" name="new_password_repeat" required autocomplete="new-password"></label>
   <button class="btn" type="submit">Passwort ändern</button>
 </form>

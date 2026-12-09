@@ -1,14 +1,17 @@
 <?php
 // Mitglieder-Login (v3) — getrennt vom Admin-Login unter admin/login.php.
 // v6.3: Panel-Admins können sich hier zusätzlich mit ihren Admin-Zugangsdaten
-// anmelden, SOFERN im Admin-Panel (Mitglieder → „Panel-Admin als Mitglied")
+// anmelden, SOFERN im Admin-Panel (Mitglieder → „Panel-Admin als Mitglied“)
 // ein verknüpftes Mitgliedskonto für sie angelegt wurde. Dabei wird kein
 // zweites Passwort gespeichert: Das Mitgliedskonto trägt denselben
 // Passwort-Hash wie der Panel-Admin (siehe admin/mitglieder.php und
 // admin/benutzer.php, wo der Hash bei einer Passwortänderung mitläuft).
 // Ohne verknüpftes Mitgliedskonto gilt weiterhin: Admin-Zugang nur im Panel.
-// Brute-Force-Bremse wie beim Admin: nach 5 Fehlversuchen 5 Minuten Sperre.
-// Die Fehlermeldung verrät nicht, ob Name oder Passwort falsch war.
+// v6.4: Brute-Force-Schutz über die DB (login_attempts): nach 5
+// Fehlversuchen in 15 Minuten (Benutzername ODER IP) 15 Minuten Sperre.
+// Mitglieder mit aktivierter 2FA bekommen nach dem Passwort den
+// 2FA-Zwischenschritt (login-2fa.php). Die Fehlermeldung verrät nicht,
+// ob Name oder Passwort falsch war.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 $pageTitle = 'Login';
@@ -24,54 +27,65 @@ if (isMemberLoggedIn()) {
     header('Location: ' . ($next !== '' ? $next : 'mein-profil.php'));
     exit;
 }
-$attempts = (int) ($_SESSION['member_login_attempts'] ?? 0);
-$lockedUntil = (int) ($_SESSION['member_login_locked_until'] ?? 0);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (time() < $lockedUntil) {
-        $error = 'Zu viele Fehlversuche. Bitte in ' . max(1, (int) ceil(($lockedUntil - time()) / 60)) . ' Minute(n) erneut versuchen.';
+    $username = trim($_POST['username'] ?? '');
+    $password = (string) ($_POST['password'] ?? '');
+    $lock = loginLockStatus($username);
+    if ($lock['locked']) {
+        $error = 'Zu viele Fehlversuche, bitte in 15 Minuten erneut versuchen.';
     } elseif (ipBanCheck('login')) {
         // v6.3: IP-Sperre — kein Login von dieser IP (Admin-Panel bleibt erreichbar).
         $error = 'Diese IP-Adresse ist gesperrt.';
     } else {
-        $username = trim($_POST['username'] ?? '');
-        $password = (string) ($_POST['password'] ?? '');
         // v6.3: Gesperrtes Mitglied bekommt die Sperr-Meldung (mit Grund,
         // falls hinterlegt) statt der generischen Meldung.
         $bannedMember = getMemberByUsername($username, false);
         if ($bannedMember !== null && $bannedMember['status'] === 'banned') {
             $error = 'Dein Konto wurde gesperrt.'
                 . (trim((string) ($bannedMember['banned_reason'] ?? '')) !== '' ? ' Grund: ' . trim((string) $bannedMember['banned_reason']) : '');
+            recordLoginAttempt($username, false, 'member', (int) $bannedMember['id']);
         } else {
             $member = getMemberByUsername($username);
+            $loggedInMember = null;
             if ($member !== null && password_verify($password, $member['password_hash'])) {
-                memberLogin($member);
+                $loggedInMember = $member;
+            } else {
+                // v6.3: Panel-Admin-Fallback — nur wenn die Admin-Zugangsdaten stimmen
+                // UND ein aktives Mitgliedskonto mit demselben Benutzernamen existiert
+                // (verknüpft über admin/mitglieder.php). Kein automatisches Anlegen
+                // hier: members.email ist Pflicht und steht in users nicht drin.
+                $stmt = getPDO()->prepare('SELECT id, username, password_hash FROM {users} WHERE username = :u LIMIT 1');
+                $stmt->execute([':u' => $username]);
+                $adminRow = $stmt->fetch();
+                if ($adminRow !== false && password_verify($password, (string) $adminRow['password_hash'])) {
+                    $linked = getMemberByUsername($username, false);
+                    if ($linked !== null && $linked['status'] === 'active') {
+                        $loggedInMember = $linked;
+                    }
+                }
+            }
+            if ($loggedInMember !== null) {
+                // v6.4: 2FA-Zwischenschritt, falls das Mitglied 2FA aktiviert hat.
+                if ((int) ($loggedInMember['totp_enabled'] ?? 0) === 1 && !empty($loggedInMember['totp_secret'])) {
+                    $_SESSION['member_2fa_pending'] = [
+                        'id' => (int) $loggedInMember['id'],
+                        'username' => (string) $loggedInMember['username'],
+                        'next' => $next,
+                    ];
+                    header('Location: login-2fa.php');
+                    exit;
+                }
+                clearLoginAttempts($username);
+                recordLoginAttempt($username, true, 'member', (int) $loggedInMember['id']);
+                memberLogin($loggedInMember);
                 header('Location: ' . ($next !== '' ? $next : 'mein-profil.php'));
                 exit;
             }
-            // v6.3: Panel-Admin-Fallback — nur wenn die Admin-Zugangsdaten stimmen
-            // UND ein aktives Mitgliedskonto mit demselben Benutzernamen existiert
-            // (verknüpft über admin/mitglieder.php). Kein automatisches Anlegen
-            // hier: members.email ist Pflicht und steht in users nicht drin.
-            $stmt = getPDO()->prepare('SELECT id, username, password_hash FROM {users} WHERE username = :u LIMIT 1');
-            $stmt->execute([':u' => $username]);
-            $adminRow = $stmt->fetch();
-            if ($adminRow !== false && password_verify($password, (string) $adminRow['password_hash'])) {
-                $linked = getMemberByUsername($username, false);
-                if ($linked !== null && $linked['status'] === 'active') {
-                    memberLogin($linked);
-                    header('Location: ' . ($next !== '' ? $next : 'mein-profil.php'));
-                    exit;
-                }
-            }
-            $attempts++;
-            $_SESSION['member_login_attempts'] = $attempts;
-            if ($attempts >= 5) {
-                $_SESSION['member_login_locked_until'] = time() + 300;
-                $_SESSION['member_login_attempts'] = 0;
-                $error = 'Zu viele Fehlversuche. Login für 5 Minuten gesperrt.';
-            } else {
-                $error = 'Benutzername oder Passwort falsch. Versuch ' . $attempts . ' von 5.';
-            }
+            recordLoginAttempt($username, false, 'member', $member ? (int) $member['id'] : null);
+            $lock = loginLockStatus($username);
+            $error = $lock['locked']
+                ? 'Zu viele Fehlversuche, bitte in 15 Minuten erneut versuchen.'
+                : 'Benutzername oder Passwort falsch.';
         }
     }
 }
@@ -93,6 +107,7 @@ include __DIR__ . '/includes/header.php';
       </label>
       <button class="btn" type="submit">Einloggen</button>
     </form>
+    <p class="muted">Mit aktivierter 2FA folgt nach dem Passwort noch der 6-stellige Code aus deiner Authenticator-App.</p>
     <p class="muted"><a href="passwort-vergessen.php">Passwort vergessen?</a> · Noch kein Konto? <a href="registrieren.php">Registrieren →</a></p>
   </div>
 </section>

@@ -60,12 +60,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $pdo->prepare('UPDATE {member_groups} SET name = :n, color = :c, badge_text = :b, badge_color = :bc, description = :d, is_default = :def, sort_order = :s WHERE id = :id')
                             ->execute([':n' => $name, ':c' => $color, ':b' => $badgeText, ':bc' => $badgeColor, ':d' => $desc, ':def' => $isDefault, ':s' => $sort, ':id' => $id]);
                         $msg = 'Gruppe „' . $name . '" gespeichert.';
+                        auditLog('gruppe_geaendert', 'Gruppe „' . $name . '" bearbeitet.');
                     }
                 } else {
                     $slug = groupSlug($name);
                     $pdo->prepare('INSERT INTO {member_groups} (name, slug, color, badge_text, badge_color, description, is_default, is_system, sort_order) VALUES (:n, :s, :c, :b, :bc, :d, :def, 0, :so)')
                         ->execute([':n' => $name, ':s' => $slug, ':c' => $color, ':b' => $badgeText, ':bc' => $badgeColor, ':d' => $desc, ':def' => $isDefault, ':so' => $sort]);
                     $msg = 'Gruppe „' . $name . '" angelegt.';
+                    auditLog('gruppe_angelegt', 'Gruppe „' . $name . '" angelegt.');
                 }
             }
         } elseif ($action === 'loeschen') {
@@ -86,6 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare('DELETE FROM {group_permissions} WHERE group_id = :g')->execute([':g' => $id]);
                 $pdo->prepare('DELETE FROM {member_groups} WHERE id = :id')->execute([':id' => $id]);
                 $msg = 'Gruppe „' . $g['name'] . '" gelöscht. Ihre Mitglieder fallen auf die Standardgruppe zurück.';
+                auditLog('gruppe_geloescht', 'Gruppe „' . $g['name'] . '" gelöscht.');
             }
         }
     } catch (Throwable $ex) {

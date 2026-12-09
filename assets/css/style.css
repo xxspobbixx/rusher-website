@@ -335,3 +335,9 @@ html.theme-light .status-declined { color: #b91c1c; }
 @media (max-width: 720px) {
   .gallery-grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* v6.4: Passwort-Stärke-Anzeige */
+.pw-strength { font-size: .85em; color: #888; margin-top: .25rem; min-height: 1.1em; }
+.pw-strength[data-score="0"], .pw-strength[data-score="1"] { color: #f87171; }
+.pw-strength[data-score="2"] { color: #fbbf24; }
+.pw-strength[data-score="3"], .pw-strength[data-score="4"] { color: #4ade80; }

@@ -1,4 +1,4 @@
--- rusher-website v6.3 — Datenbank (MySQL / MariaDB)
+-- rusher-website v6.4 — Datenbank (MySQL / MariaDB)
 -- Neuinstallation: NICHT von Hand importieren — der Installer
 -- (install/) liest diese Datei selbst ein und legt alle Tabellen
 -- in der eingetragenen Datenbank an. Diese Datei muss nur
@@ -17,8 +17,18 @@ CREATE TABLE IF NOT EXISTS users (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   username VARCHAR(50) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
+  -- v6.4: 2FA (TOTP) — Secret (Base32), aktiviert?, Backup-Codes (JSON mit
+  -- password_hash je Code, nur einmal verwendbar).
+  totp_secret VARCHAR(64) NULL DEFAULT NULL,
+  totp_enabled TINYINT(1) NOT NULL DEFAULT 0,
+  totp_backup_codes TEXT NULL DEFAULT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v6.4: 2FA-Spalten für bestehende DBs (Repair-Modus / Migration).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret VARCHAR(64) NULL DEFAULT NULL AFTER password_hash;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled TINYINT(1) NOT NULL DEFAULT 0 AFTER totp_secret;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_backup_codes TEXT NULL DEFAULT NULL AFTER totp_enabled;
 
 -- Einstellungen (Seitentitel, Hero, Über-mich, URLs, SEO)
 CREATE TABLE IF NOT EXISTS settings (
@@ -281,6 +291,10 @@ CREATE TABLE IF NOT EXISTS members (
   username VARCHAR(20) NOT NULL UNIQUE,
   email VARCHAR(255) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
+  -- v6.4: 2FA (TOTP, optional für Mitglieder) — wie bei users.
+  totp_secret VARCHAR(64) NULL DEFAULT NULL,
+  totp_enabled TINYINT(1) NOT NULL DEFAULT 0,
+  totp_backup_codes TEXT NULL DEFAULT NULL,
   display_name VARCHAR(50) NOT NULL,
   bio VARCHAR(500) NOT NULL DEFAULT '',
   favorite_game VARCHAR(100) NOT NULL DEFAULT '',
@@ -312,6 +326,11 @@ CREATE TABLE IF NOT EXISTS members (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v6.4: 2FA-Spalten für bestehende DBs (Repair-Modus / Migration).
+ALTER TABLE members ADD COLUMN IF NOT EXISTS totp_secret VARCHAR(64) NULL DEFAULT NULL AFTER password_hash;
+ALTER TABLE members ADD COLUMN IF NOT EXISTS totp_enabled TINYINT(1) NOT NULL DEFAULT 0 AFTER totp_secret;
+ALTER TABLE members ADD COLUMN IF NOT EXISTS totp_backup_codes TEXT NULL DEFAULT NULL AFTER totp_enabled;
 
 -- v3: Favoriten / Merkliste (Artikel + Projekte)
 CREATE TABLE IF NOT EXISTS member_favorites (
@@ -713,7 +732,71 @@ INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES
 (5, 'newsletter', 1), (5, 'quiz_play', 1);
 
 -- v5: Versions-Einstellung (Admin-Dashboard zeigt sie an).
-INSERT INTO settings (`key`, `value`) VALUES ('site_version', '6.3')
+
+-- v6.4: Login-Versuche (Brute-Force-Sperre: 5 Fehlversuche in 15 Min.
+-- je Benutzername oder IP => 15 Min. Sperre) + Login-Verlauf.
+CREATE TABLE IF NOT EXISTS login_attempts (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(50) NOT NULL DEFAULT '',
+  ip VARCHAR(45) NOT NULL DEFAULT '',
+  success TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_user_time (username, created_at),
+  INDEX idx_ip_time (ip, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS login_history (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_type ENUM('admin', 'member') NOT NULL DEFAULT 'member',
+  user_id INT UNSIGNED NULL DEFAULT NULL,
+  username VARCHAR(50) NOT NULL DEFAULT '',
+  ip VARCHAR(45) NOT NULL DEFAULT '',
+  user_agent VARCHAR(255) NOT NULL DEFAULT '',
+  success TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_type_time (user_type, created_at),
+  INDEX idx_user (username, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v6.4: Sitzungen (bei Login angelegt, bei Logout gelöscht, nach 30 Tagen
+-- ohne Aktivität bereinigt). session_token = SHA-256 der PHP-Session-ID.
+CREATE TABLE IF NOT EXISTS user_sessions (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_type ENUM('admin', 'member') NOT NULL DEFAULT 'member',
+  user_id INT UNSIGNED NOT NULL,
+  session_token CHAR(64) NOT NULL DEFAULT '',
+  ip VARCHAR(45) NOT NULL DEFAULT '',
+  user_agent VARCHAR(255) NOT NULL DEFAULT '',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  last_activity TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_user (user_type, user_id),
+  INDEX idx_activity (last_activity)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v6.4: Audit-Log für Admin-Aktionen (nur Panel-Admins, admin/audit-log.php).
+CREATE TABLE IF NOT EXISTS admin_audit_log (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  admin_id INT UNSIGNED NOT NULL DEFAULT 0,
+  admin_username VARCHAR(50) NOT NULL DEFAULT '',
+  action VARCHAR(100) NOT NULL DEFAULT '',
+  details VARCHAR(500) NOT NULL DEFAULT '',
+  ip VARCHAR(45) NOT NULL DEFAULT '',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_admin_time (admin_username, created_at),
+  INDEX idx_action_time (action, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v6.4: Flood-Log (Wall/Shoutbox/Feedback/Gästebuch: 1 Beitrag je 10 s
+-- je Mitglied; Registrierung: max. 3 je Stunde je IP).
+CREATE TABLE IF NOT EXISTS flood_log (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  scope VARCHAR(30) NOT NULL DEFAULT '',
+  actor_key VARCHAR(100) NOT NULL DEFAULT '',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_scope_key (scope, actor_key, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '6.4')
 ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);
 
 -- Seed v5: Beispiel-Wall (Demo-Mitglieder), Beispiel-Feedback, Beispiel-Fragen.

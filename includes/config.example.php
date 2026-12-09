@@ -1,5 +1,5 @@
 <?php
-// rusher-website v6 — zentrale Konfiguration
+// rusher-website v6.4 — zentrale Konfiguration
 // VORLAGE für die manuelle Installation (ohne Installer):
 // 1. Diese Datei als includes/config.php kopieren.
 // 2. DB_HOST / DB_NAME / DB_USER / DB_PASS unten eintragen.
@@ -45,8 +45,8 @@ if (!defined('ASSET_URL')) {
 }
 // Versionsnummer für Cache-Busting: style.css?v=6 usw. — Handy-Chrome
 // nimmt so keine alte, kaputte CSS aus dem Cache.
-define('ASSET_VERSION', '6.3');
-define('SITE_VERSION', '6.3');
+define('ASSET_VERSION', '6.4');
+define('SITE_VERSION', '6.4');
 
 // Fehleranzeige: im Produktivbetrieb auf 0 setzen (der Installer tut das).
 error_reporting(E_ALL);
@@ -81,3 +81,10 @@ if (!r2510_is_installed() && PHP_SAPI !== 'cli') {
         exit;
     }
 }
+
+// v6.4: Security-Header (X-Content-Type-Options, X-Frame-Options,
+// Referrer-Policy, Permissions-Policy, CSP-Basis) — siehe
+// includes/security.php. Die Datei wird hier geladen, damit die Header
+// auf jeder Seite (Frontend + Admin) gesetzt werden.
+require_once __DIR__ . '/security.php';
+sendSecurityHeaders();

@@ -38,18 +38,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $added++;
             }
             $msg = $added > 0 ? $added . ' Eintrag/Einträge zur Sperrliste hinzugefügt.' : 'Keine Einträge hinzugefügt.';
+            if ($added > 0) { auditLog('email_sperrliste_hinzugefuegt', $added . ' Eintrag/Einträge zur E-Mail-Sperrliste hinzugefügt.'); }
             if ($invalid !== []) {
                 $err = 'Ungültig (übersprungen): ' . implode(', ', array_slice($invalid, 0, 5));
             }
         } elseif ($action === 'loeschen') {
             $pdo->prepare('DELETE FROM {email_blocklist} WHERE id = :id')->execute([':id' => (int) ($_POST['id'] ?? 0)]);
             $msg = 'Eintrag gelöscht.';
+            auditLog('email_sperrliste_geloescht', 'E-Mail-Sperrlisten-Eintrag #' . (int) ($_POST['id'] ?? 0) . ' gelöscht.');
         } elseif ($action === 'log_loeschen') {
             $pdo->prepare('DELETE FROM {email_blocks_log} WHERE id = :id')->execute([':id' => (int) ($_POST['id'] ?? 0)]);
             $msg = 'Log-Eintrag gelöscht.';
         } elseif ($action === 'log_leeren') {
             $pdo->exec('DELETE FROM {email_blocks_log}');
             $msg = 'Abgelehnte E-Mail-Versuche (Log) geleert.';
+            auditLog('email_log_geleert', 'Log der abgelehnten E-Mail-Versuche geleert.');
         }
     } catch (Throwable $ex) {
         $err = 'Fehler: Die Tabellen fehlen vermutlich noch — bitte migrate-v6.2-to-v6.3.sql ausführen oder den Reparatur-Modus (install/?repair=1) laufen lassen.';

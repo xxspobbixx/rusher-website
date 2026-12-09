@@ -25,6 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = $mode === 'allow'
                 ? 'Modus gespeichert: Allowliste — nur gelistete Domains sind erlaubt.'
                 : 'Modus gespeichert: Blockliste — alles erlaubt außer gelisteten Domains.';
+            auditLog('link_modus_geaendert', 'Link-Modus → ' . $mode . '.');
         } elseif ($action === 'hinzufuegen') {
             $type = (string) ($_POST['type'] ?? 'block') === 'allow' ? 'allow' : 'block';
             $lines = preg_split('/\r\n|\r|\n/', (string) ($_POST['domains'] ?? '')) ?: [];
@@ -44,18 +45,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $added++;
             }
             $msg = $added > 0 ? $added . ' Eintrag/Einträge zur ' . ($type === 'allow' ? 'Allowliste' : 'Blockliste') . ' hinzugefügt.' : 'Keine Einträge hinzugefügt.';
+            if ($added > 0) { auditLog('link_domain_hinzugefuegt', $added . ' Domain(s) zur ' . $type . '-Liste hinzugefügt.'); }
             if ($invalid !== []) {
                 $err = 'Ungültig (übersprungen): ' . implode(', ', array_slice($invalid, 0, 5));
             }
         } elseif ($action === 'loeschen') {
             $pdo->prepare('DELETE FROM {link_domains} WHERE id = :id')->execute([':id' => (int) ($_POST['id'] ?? 0)]);
             $msg = 'Eintrag gelöscht.';
+            auditLog('link_domain_geloescht', 'Link-Domain-Eintrag #' . (int) ($_POST['id'] ?? 0) . ' gelöscht.');
         } elseif ($action === 'log_loeschen') {
             $pdo->prepare('DELETE FROM {link_blocks} WHERE id = :id')->execute([':id' => (int) ($_POST['id'] ?? 0)]);
             $msg = 'Log-Eintrag gelöscht.';
         } elseif ($action === 'log_leeren') {
             $pdo->exec('DELETE FROM {link_blocks}');
             $msg = 'Abgelehnte Links (Log) geleert.';
+            auditLog('link_log_geleert', 'Log der abgelehnten Links geleert.');
         }
     } catch (Throwable $ex) {
         $err = 'Fehler: Die Tabellen fehlen vermutlich noch — bitte migrate-v6.2-to-v6.3.sql ausführen oder den Reparatur-Modus (install/?repair=1) laufen lassen.';

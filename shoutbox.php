@@ -29,6 +29,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Bitte eine Nachricht eingeben.';
         } elseif (mb_strlen($text) > 200) {
             $error = 'Die Nachricht darf höchstens 200 Zeichen lang sein.';
+        } elseif (!floodCheck('shoutbox', 'member:' . (int) $me['id'], 10, 1)) {
+            // v6.4: Flood-Schutz — max. 1 Shoutbox-Nachricht je 10 Sekunden.
+            $error = 'Bitte warte 10 Sekunden, bevor du die nächste Nachricht schreibst.';
         } else {
             $pdo->prepare('INSERT INTO {shoutbox} (member_id, message) VALUES (:m, :msg)')->execute([':m' => (int) $me['id'], ':msg' => $text]);
             $msg = 'Geschrieben! (+1 Punkt)';

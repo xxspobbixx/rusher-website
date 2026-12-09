@@ -1,6 +1,8 @@
-# v6.3: Hochgeladene Wall-Bilder — keine Skripte ausführen.
+# v6.4: Hochgeladene Wall-Bilder — keine Skripte ausführen, nur Bilder.
+# (v6.3 hatte nur die PHP-Sperre; jetzt zusätzlich: kein Directory-Listing,
+# keine sonstigen ausführbaren/aktiven Datei-Endungen.)
 php_flag engine off
-Options -ExecCGI
-<FilesMatch "\.(php|phtml|phar|cgi|pl|py|rb|sh|html?|js|shtml)$">
+Options -ExecCGI -Indexes
+<FilesMatch "\.(php[0-9]*|phtml|phar|cgi|pl|py|rb|sh|html?|js|shtml|exe|com|bat|htaccess)$">
   Require all denied
 </FilesMatch>

@@ -126,6 +126,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step !== 0) {
         }
         if (mb_strlen($adminPass) < 8) {
             $errors[] = 'Das Admin-Passwort muss mindestens 8 Zeichen lang sein.';
+        } elseif (preg_match('/[A-Za-z]/', $adminPass) !== 1 || preg_match('/[0-9]/', $adminPass) !== 1) {
+            // v6.4: gleiche Passwort-Regel wie bei der Registrierung
+            // (mind. 1 Buchstabe + 1 Zahl) — die Demo-Passwörter aus der
+            // README (Buchstaben + Zahlen, 9 Zeichen) erfüllen sie weiterhin.
+            $errors[] = 'Das Admin-Passwort muss mindestens 1 Buchstaben und 1 Zahl enthalten.';
         }
         if ($adminPass !== $adminPass2) {
             $errors[] = 'Die beiden Passwörter stimmen nicht überein.';
@@ -244,10 +249,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step !== 0) {
 
                 // Seiten-Infos aus Schritt 4 in die Einstellungen schreiben.
                 $stmt = $pdo->prepare('INSERT INTO `' . $pfx . 'settings` (`key`, `value`) VALUES (:k, :v) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)');
-                foreach (['site_title' => $site['title'], 'site_description' => $site['description'], 'site_version' => '6.3'] as $k => $v) {
+                foreach (['site_title' => $site['title'], 'site_description' => $site['description'], 'site_version' => '6.4'] as $k => $v) {
                     $stmt->execute([':k' => $k, ':v' => $v]);
                 }
-                $log[] = 'Einstellungen gespeichert (Seitentitel, Beschreibung, Version 6.3).';
+                $log[] = 'Einstellungen gespeichert (Seitentitel, Beschreibung, Version 6.4).';
 
                 // Erst jetzt config.php schreiben + Sperre anlegen.
                 if (!install_write_config($db)) {
@@ -297,7 +302,7 @@ $steps = [1 => 'Willkommen', 2 => 'System-Check', 3 => 'Datenbank', 4 => 'Seite 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Installation · rusher2510</title>
-<link rel="stylesheet" href="<?php echo install_e($base); ?>/assets/css/style.css?v=6.3">
+<link rel="stylesheet" href="<?php echo install_e($base); ?>/assets/css/style.css?v=6.4">
 <link rel="stylesheet" href="<?php echo install_e($base); ?>/install/install.css">
 </head>
 <body>
@@ -370,7 +375,7 @@ $steps = [1 => 'Willkommen', 2 => 'System-Check', 3 => 'Datenbank', 4 => 'Seite 
           <p><a class="btn" href="<?php echo install_e(install_step_url(2)); ?>">Installation starten →</a></p>
           <details class="install-update-hint">
             <summary>Update statt Neuinstallation?</summary>
-            <p>Wenn die Seite schon läuft (z. B. v6.1) und du nur auf v6.2 aktualisieren willst: <strong>Nicht</strong> neu installieren, sondern die v6.2-Dateien über die alten kopieren (die bestehende <code>includes/config.php</code> <strong>nicht</strong> überschreiben) und dann <code>install/?repair=1</code> aufrufen — der Installer legt fehlende Tabellen selbst an und aktualisiert die Version. Es muss nichts von Hand importiert werden. Siehe README, Abschnitt „Update“.</p>
+            <p>Wenn die Seite schon läuft (z. B. v6.1) und du nur auf v6.4 aktualisieren willst: <strong>Nicht</strong> neu installieren, sondern die v6.4-Dateien über die alten kopieren (die bestehende <code>includes/config.php</code> <strong>nicht</strong> überschreiben) und dann <code>install/?repair=1</code> aufrufen — der Installer legt fehlende Tabellen selbst an und aktualisiert die Version. Es muss nichts von Hand importiert werden. Siehe README, Abschnitt „Update“.</p>
           </details>
         </div>
       <?php elseif ($step === 2): ?>
@@ -444,7 +449,7 @@ $steps = [1 => 'Willkommen', 2 => 'System-Check', 3 => 'Datenbank', 4 => 'Seite 
             <label>Admin-E-Mail
               <input type="email" name="admin_email" value="<?php echo install_e((string) ($adminForm['email'] ?? '')); ?>" required>
             </label>
-            <label>Admin-Passwort (mind. 8 Zeichen)
+            <label>Admin-Passwort (mind. 8 Zeichen, mind. 1 Buchstabe + 1 Zahl)
               <input type="password" name="admin_pass" required autocomplete="new-password">
             </label>
             <label>Admin-Passwort wiederholen

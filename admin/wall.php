@@ -21,6 +21,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // v6.3: löscht auch Kommentare und die hochgeladene Bild-Datei.
         deleteWallPostCompletely($id);
         $msg = 'Beitrag gelöscht.';
+        // v6.4: Löschen im Audit-Log.
+        auditLog('wall_beitrag_geloescht', 'Wall-Beitrag #' . $id . ' gelöscht.');
     }
 }
 $filter = (string) ($_GET['status'] ?? '');

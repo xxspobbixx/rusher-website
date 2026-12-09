@@ -36,6 +36,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Die Beschreibung darf höchstens 2000 Zeichen lang sein.';
         } elseif (($linkCheck = linkCheckText($title . ' ' . $content, (int) $me['id'], 'feedback')) && !$linkCheck['ok']) {
             $error = 'Dieser Link ist nicht erlaubt: ' . $linkCheck['domain'];
+        } elseif (!floodCheck('feedback', 'member:' . (int) $me['id'], 10, 1)) {
+            // v6.4: Flood-Schutz — max. 1 Feedback je 10 Sekunden.
+            $error = 'Bitte warte 10 Sekunden, bevor du das nächste Feedback schreibst.';
         } else {
             $stmt = $pdo->prepare('INSERT INTO {feedback_posts} (member_id, title, content) VALUES (:m, :t, :c)');
             $stmt->execute([':m' => (int) $me['id'], ':t' => $title, ':c' => $content]);

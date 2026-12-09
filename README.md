@@ -1,4 +1,4 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v6.3)
+# rusher2510 — Persönliche Website mit Admin-Panel (v6.4)
 
 Gaming · Coding · Streaming. Dunkles Gaming-Design, inspiriert von
 https://forum.rusher2510.de/ (nur als Idee, kein 1:1-Klon, keine fremden Assets).
@@ -42,6 +42,72 @@ Mitglieder sehen keine Galerie; wer keine Bilder posten darf, erzeugt auch
 keine Galerie-Bilder). Die E-Mail ist bei der Registrierung Pflicht — es wird
 aber **keine Bestätigungs-Mail** verschickt, man kann sich direkt nach der
 Registrierung einloggen.
+**Update von v6.3 auf v6.4:** Dateien drüberkopieren (eigene
+`includes/config.php` NICHT überschreiben), dann `install/?repair=1`
+aufrufen — der Installer legt die neuen Spalten (`users`/`members`:
+`totp_secret`, `totp_enabled`, `totp_backup_codes`) und die neuen Tabellen
+`login_attempts`, `login_history`, `user_sessions`, `admin_audit_log`,
+`flood_log` selbst an und setzt `site_version` = `6.4` — insgesamt
+48 Tabellen (alte Daten bleiben, kein manueller Import nötig). Alternativ
+nur `migrate-v6.3-to-v6.4.sql` importieren. **Nach dem Update unbedingt:
+2FA im Admin-Panel unter System → Sicherheit einrichten** (Admin-Login →
+Secret in der Authenticator-App eintragen → Code bestätigen → 10
+Backup-Codes sicher aufbewahren). Bis 2FA eingerichtet ist, funktioniert
+der Admin-Login weiter mit Passwort, das Dashboard zeigt aber eine
+deutliche Warnung.
+v6.4 ist das **Sicherheits-Update**: **2FA (TOTP, RFC 6238)** für den Admin
+(Pflicht — einrichten unter System → Sicherheit) und optional für Mitglieder
+(Mein Profil → Zwei-Faktor, Seite `zwei-faktor.php`); TOTP ist komplett in
+PHP selbst implementiert (HMAC-SHA1, Base32-Secret, 30-Sekunden-Fenster,
+±1 Schritt Toleranz, `otpauth://`-URL zum Kopieren) — kein externer Dienst,
+keine externe Lib, **kein QR-Code** (bräuchte eine externe Lib — stattdessen
+Secret-Text + otpauth-URL zur manuellen Eingabe in der Authenticator-App);
+dazu **10 Backup-Codes** (nur als Hash in der DB, einmal verwendbar, werden
+beim Einrichten einmalig angezeigt). **Login-Sperre gegen Raten:** nach
+5 Fehlversuchen in 15 Minuten (Benutzername ODER IP) ist der Login (Admin
+UND Mitglieder) für 15 Minuten gesperrt („Zu viele Fehlversuche, bitte in
+15 Minuten erneut versuchen.“); der Zähler wird bei erfolgreichem Login
+zurückgesetzt, der Admin kann Sperren unter System → Sicherheit aufheben.
+**Mathe-Captcha bei der Registrierung** (z. B. „3 + 4 = ?“, serverseitig
+geprüft, Session-basiert, kein externer Dienst). **Sitzungen &
+Login-Verlauf:** jede Anmeldung legt einen Eintrag in `user_sessions` an
+(IP, Browser, letzter Login, „Diese Sitzung“), Logout löscht ihn,
+Sitzungen ohne Aktivität werden nach 30 Tagen bereinigt; Mitglieder sehen
+ihre Sitzungen unter Mein Profil und können mit „Alle anderen Sitzungen
+abmelden“ alle anderen Sitzungen widerrufen (die betroffenen Browser
+werden beim nächsten Aufruf ausgeloggt); der Admin sieht die letzten
+Logins unter System → Sicherheit (Filter: Admin/Mitglied,
+erfolgreich/fehlgeschlagen). **Audit-Log:** alle wichtigen Admin-Aktionen
+(Login/Logout, Mitglied sperren/entsperren, Gruppe ändern, Berechtigung
+ändern, Einstellungen ändern, Beitrag/Gästebuch/Feedback löschen,
+Link-/E-Mail-/IP-Sperrliste ändern, 2FA ein-/ausschalten, Passwort ändern)
+landen in `admin_audit_log` und sind unter System → Audit-Log mit Filter
+(Admin, Aktion, Datum), Suche und Paginierung einsehbar. **Passwort-Regeln
+(zentral, `includes/security.php`):** mind. 8 Zeichen, mind. 1 Buchstabe +
+1 Zahl — gilt bei Registrierung, Passwort-Änderung, Passwort-Reset und im
+Installer für das Admin-Passwort (die Demo-Passwörter aus der README
+erfüllen die Regel weiterhin); dazu eine einfache Passwort-Stärke-Anzeige
+im Formular (JS, ohne Lib). **Flood-Schutz:** Wall/Shoutbox/Feedback/
+Gästebuch max. 1 Beitrag je 10 Sekunden je Mitglied, Registrierung max.
+3 pro Stunde je IP — bei Überschreitung eine klare Fehlermeldung, kein
+harter Ban. **Security-Header & Upload-Härtung:** `X-Content-Type-Options:
+nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`,
+`Permissions-Policy` und eine CSP-Basis werden von PHP
+(`includes/config.php` → `includes/security.php`) und zusätzlich von der
+`.htaccess` gesetzt. Die CSP erlaubt eigene CSS/JS/Bilder, https-Bilder
+sowie YouTube-/Twitch-/Vimeo-Embeds; `unsafe-inline` ist bewusst drin,
+weil die Templates Inline-Styles und `onsubmit`-Bestätigungen nutzen —
+ohne wäre die Seite kaputt (eine strengere CSP bräuchte erst ein
+Refactoring aller Inline-Handler). `uploads/` und `uploads/wall/` haben
+eine `.htaccess`, die PHP-Ausführung abschaltet und alle Endungen außer
+Bildern sperrt. Das Dashboard warnt außerdem, wenn 2FA für den Admin
+nicht aktiviert ist, und wenn das Admin-Passwort noch dem Demo-Seed-Hash
+aus `database.sql` entspricht (nur Hash-Vergleich, kein Klartext-Passwort
+im Code — der Installer legt nie einen Admin mit diesem Hash an; die
+Warnung greift nur, falls der Demo-Hash von Hand auf einen Admin kopiert
+wurde). Alle v6.3-Sicherheiten bleiben: Passwort-Hash, Prepared Statements,
+CSRF, Link-Sicherheit, E-Mail-Sperrliste, Account-/IP-Sperren, Gruppen/
+Berechtigungen, Mitglieder-Bereiche nur nach Login, Installer-Sperre.
 **Update von v6.2 auf v6.3:** Dateien drüberkopieren (eigene
 `includes/config.php` NICHT überschreiben), dann `install/?repair=1`
 aufrufen — der Installer legt die neuen Spalten (`wall_posts.video_url`,

@@ -29,10 +29,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare('INSERT INTO {banned_ips} (ip, reason, banned_by_admin_id) VALUES (:ip, :r, :a)')
                     ->execute([':ip' => $ip, ':r' => $reason, ':a' => (int) $_SESSION['admin_id']]);
                 $msg = 'IP ' . $ip . ' gesperrt.';
+                auditLog('ip_gesperrt', 'IP ' . $ip . ' gesperrt.' . ($reason !== '' ? ' Grund: ' . $reason : ''));
             }
         } elseif ($action === 'loeschen') {
             $pdo->prepare('DELETE FROM {banned_ips} WHERE id = :id')->execute([':id' => (int) ($_POST['id'] ?? 0)]);
             $msg = 'IP-Sperre gelöscht.';
+            auditLog('ip_entsperrt', 'IP-Sperre #' . (int) ($_POST['id'] ?? 0) . ' gelöscht.');
         } elseif ($action === 'hit_loeschen') {
             $pdo->prepare('DELETE FROM {ip_ban_hits} WHERE id = :id')->execute([':id' => (int) ($_POST['id'] ?? 0)]);
             $msg = 'Treffer gelöscht.';

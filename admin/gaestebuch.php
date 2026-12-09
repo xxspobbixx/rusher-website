@@ -22,6 +22,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $pdo->prepare('DELETE FROM {guestbook} WHERE id = :id');
         $stmt->execute([':id' => $id]);
         $msg = 'Eintrag gelöscht.';
+        // v6.4: Löschen im Audit-Log.
+        auditLog('gaestebuch_geloescht', 'Gästebuch-Eintrag #' . $id . ' gelöscht.');
     }
 }
 $gbFilter = (string) ($_GET['status'] ?? '');

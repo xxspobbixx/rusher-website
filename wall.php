@@ -86,10 +86,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         if ($error === '') {
-            $stmt = $pdo->prepare('INSERT INTO {wall_posts} (member_id, content, image_url, video_url, image_path) VALUES (:m, :c, :img, :vid, :ip)');
-            $stmt->execute([':m' => (int) $me['id'], ':c' => $content, ':img' => $imageUrl, ':vid' => $videoUrl, ':ip' => $imagePath]);
-            awardPoints((int) $me['id'], 'wall', 2, 'wall-' . (string) $pdo->lastInsertId());
-            $msg = 'Beitrag gepostet! (+2 Punkte)';
+            // v6.4: Flood-Schutz — max. 1 Wall-Beitrag je 10 Sekunden.
+            if (!floodCheck('wall', 'member:' . (int) $me['id'], 10, 1)) {
+                $error = 'Bitte warte 10 Sekunden, bevor du den nächsten Beitrag schreibst.';
+            } else {
+                $stmt = $pdo->prepare('INSERT INTO {wall_posts} (member_id, content, image_url, video_url, image_path) VALUES (:m, :c, :img, :vid, :ip)');
+                $stmt->execute([':m' => (int) $me['id'], ':c' => $content, ':img' => $imageUrl, ':vid' => $videoUrl, ':ip' => $imagePath]);
+                awardPoints((int) $me['id'], 'wall', 2, 'wall-' . (string) $pdo->lastInsertId());
+                $msg = 'Beitrag gepostet! (+2 Punkte)';
+            }
         }
     } elseif ($action === 'liken') {
         $id = (int) ($_POST['id'] ?? 0);
@@ -147,6 +152,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $post = $stmt->fetch();
                 if ($post === false) {
                     $error = 'Beitrag nicht gefunden.';
+                } elseif (!floodCheck('wall_kommentar', 'member:' . (int) $me['id'], 10, 1)) {
+                    // v6.4: Flood-Schutz — max. 1 Kommentar je 10 Sekunden.
+                    $error = 'Bitte warte 10 Sekunden, bevor du den nächsten Kommentar schreibst.';
                 } else {
                     $pdo->prepare('INSERT INTO {wall_comments} (post_id, member_id, content) VALUES (:p, :m, :c)')
                         ->execute([':p' => $id, ':m' => (int) $me['id'], ':c' => $text]);

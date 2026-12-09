@@ -1,0 +1,7 @@
+# v6.4: Upload-Ordner — keine Skripte ausführen, nur Bilder erlaubt.
+# Gilt für uploads/ allgemein (wall/ hat zusätzlich eine eigene .htaccess).
+php_flag engine off
+Options -ExecCGI -Indexes
+<FilesMatch "\.(php[0-9]*|phtml|phar|cgi|pl|py|rb|sh|html?|js|shtml|exe|com|bat|htaccess)$">
+  Require all denied
+</FilesMatch>

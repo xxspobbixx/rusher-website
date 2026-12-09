@@ -20,6 +20,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $values['favorite_game'] = trim($_POST['favorite_game'] ?? '');
     $password = (string) ($_POST['password'] ?? '');
     $passwordRepeat = (string) ($_POST['password_repeat'] ?? '');
+    // v6.4: Mathe-Captcha (serverseitig geprüft, Session-basiert).
+    if (!captchaVerify((string) ($_POST['captcha_answer'] ?? ''))) {
+        $errors[] = 'Die Rechenaufgabe war falsch — bitte erneut versuchen.';
+    }
     if (!isValidMemberUsername($values['username'])) {
         $errors[] = 'Benutzername: 3–20 Zeichen, nur Buchstaben, Zahlen, _ und -.';
     }
@@ -30,8 +34,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Keine Details an den Nutzer: keine Liste, keine Domain-Nennung.
         $errors[] = 'Diese E-Mail-Adresse ist nicht erlaubt, bitte benutze eine echte E-Mail-Adresse.';
     }
-    if (mb_strlen($password) < 8) {
-        $errors[] = 'Das Passwort muss mindestens 8 Zeichen lang sein.';
+    // v6.4: zentrale Passwort-Regel (mind. 8 Zeichen, Buchstabe + Zahl).
+    $pwErr = validatePassword($password);
+    if ($pwErr !== '') {
+        $errors[] = $pwErr;
     } elseif ($password !== $passwordRepeat) {
         $errors[] = 'Die Passwörter stimmen nicht überein.';
     }
@@ -50,6 +56,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // v6.3: IP-Sperre — keine Registrierung von dieser IP.
     if (ipBanCheck('registrieren')) {
         $errors[] = 'Diese IP-Adresse ist gesperrt.';
+    }
+    // v6.4: Flood-Schutz — max. 3 Registrierungen pro Stunde je IP.
+    if (!floodAllowed('registrierung', 'ip:' . visitorIp(), 3600, 3)) {
+        $errors[] = 'Zu viele Registrierungen von dieser IP-Adresse — bitte in einer Stunde erneut versuchen.';
     }
     if ($errors === []) {
         $pdo = getPDO();
@@ -72,6 +82,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
             $member = getMemberByUsername($values['username']);
             if ($member !== null) {
+                // v6.4: erfolgreiche Registrierung im Flood-Log vermerken.
+                floodRecord('registrierung', 'ip:' . visitorIp());
                 awardPoints((int) $member['id'], 'registrierung', 10, 'reg-' . (string) $member['id']);
                 memberLogin($member);
                 header('Location: mein-profil.php?welcome=1');
@@ -100,11 +112,14 @@ include __DIR__ . '/includes/header.php';
       <label>Anzeige-Name
         <input type="text" name="display_name" maxlength="50" value="<?php echo e($values['display_name']); ?>" placeholder="Leer = Benutzername">
       </label>
-      <label>Passwort * <span class="muted small">mind. 8 Zeichen</span>
+      <label>Passwort * <span class="muted small">mind. 8 Zeichen, mind. 1 Buchstabe + 1 Zahl</span>
         <input type="password" name="password" minlength="8" required autocomplete="new-password">
       </label>
       <label>Passwort wiederholen *
         <input type="password" name="password_repeat" minlength="8" required autocomplete="new-password">
+      </label>
+      <label>Rechenaufgabe * <span class="muted small">Spamschutz — bitte lösen: <?php echo e(captchaQuestion()); ?> = ?</span>
+        <input type="text" name="captcha_answer" inputmode="numeric" autocomplete="off" required>
       </label>
       <label>Lieblingsspiel
         <input type="text" name="favorite_game" maxlength="100" value="<?php echo e($values['favorite_game']); ?>">

@@ -1,7 +1,13 @@
 <?php
-// v5 Admin-Login mit Brute-Force-Bremse: nach 5 Fehlversuchen 5 Minuten Sperre.
-// Neues v5-Design: gleiche dunkle Admin-Optik wie das Panel (Sidebar/Topbar
-// entfallen hier bewusst — Login ist eine eigene, zentrierte Seite).
+// v6.4 Admin-Login: Passwort + (falls aktiviert) 2FA-Zwischenschritt.
+// Brute-Force-Schutz über die DB (login_attempts): nach 5 Fehlversuchen
+// in 15 Minuten (Benutzername ODER IP) 15 Minuten Sperre — gilt für
+// Admin- UND Mitglieder-Login (includes/security.php). Die alte
+// Session-Zählung aus v5 ist ersetzt. 2FA ist für Panel-Admins Pflicht
+// (einrichten unter System → Sicherheit); wer sie noch nicht eingerichtet
+// hat, kommt vorerst noch mit Passwort rein und sieht im Dashboard eine
+// deutliche Warnung — eine harte Sperre ohne eingerichtete 2FA würde den
+// Admin sonst nach dem Update aussperren (siehe README).
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 
@@ -10,32 +16,42 @@ if (isLoggedIn()) {
     header('Location: index.php');
     exit;
 }
-$attempts = (int) ($_SESSION['login_attempts'] ?? 0);
-$lockedUntil = (int) ($_SESSION['login_locked_until'] ?? 0);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (time() < $lockedUntil) {
-        $error = 'Zu viele Fehlversuche. Bitte in ' . max(1, (int) ceil(($lockedUntil - time()) / 60)) . ' Minute(n) erneut versuchen.';
+    $username = trim($_POST['username'] ?? '');
+    $password = (string) ($_POST['password'] ?? '');
+    $lock = loginLockStatus($username);
+    if ($lock['locked']) {
+        $error = 'Zu viele Fehlversuche, bitte in 15 Minuten erneut versuchen.';
+    } elseif ($username === '' || $password === '') {
+        $error = 'Bitte Benutzername und Passwort eingeben.';
     } else {
-        $username = trim($_POST['username'] ?? '');
-        $password = (string) ($_POST['password'] ?? '');
-        $stmt = getPDO()->prepare('SELECT id, username, password_hash FROM {users} WHERE username = :u LIMIT 1');
+        $stmt = getPDO()->prepare('SELECT id, username, password_hash, totp_secret, totp_enabled FROM {users} WHERE username = :u LIMIT 1');
         $stmt->execute([':u' => $username]);
         $user = $stmt->fetch();
         if ($user && password_verify($password, $user['password_hash'])) {
+            if ((int) ($user['totp_enabled'] ?? 0) === 1 && !empty($user['totp_secret'])) {
+                // Zweiter Schritt: 2FA-Code (admin/login-2fa.php).
+                $_SESSION['admin_2fa_pending'] = [
+                    'id' => (int) $user['id'],
+                    'username' => (string) $user['username'],
+                ];
+                header('Location: login-2fa.php');
+                exit;
+            }
+            // Kein 2FA eingerichtet: Login mit Passwort (Dashboard warnt).
+            clearLoginAttempts($username);
+            recordLoginAttempt($username, true, 'admin', (int) $user['id']);
             loginUser((int) $user['id'], (string) $user['username']);
+            auditLog('admin_login', 'Admin-Login (ohne 2FA — bitte einrichten).');
             header('Location: index.php');
             exit;
         }
-        $attempts++;
-        $_SESSION['login_attempts'] = $attempts;
-        if ($attempts >= 5) {
-            $_SESSION['login_locked_until'] = time() + 300;
-            $_SESSION['login_attempts'] = 0;
-            $error = 'Zu viele Fehlversuche. Login für 5 Minuten gesperrt.';
-        } else {
-            $error = 'Benutzername oder Passwort falsch. Versuch ' . $attempts . ' von 5.';
-        }
+        recordLoginAttempt($username, false, 'admin', $user ? (int) $user['id'] : null);
+        $lock = loginLockStatus($username);
+        $error = $lock['locked']
+            ? 'Zu viele Fehlversuche, bitte in 15 Minuten erneut versuchen.'
+            : 'Benutzername oder Passwort falsch.';
     }
 }
 ?>
@@ -57,7 +73,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
   </div>
   <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
-  <?php if ($lockedUntil > time()): ?><p class="alert alert-warn">Login vorübergehend gesperrt — bitte warten.</p><?php endif; ?>
   <form method="post" action="login.php">
     <label>Benutzername
       <input type="text" name="username" required autocomplete="username" autofocus>
@@ -67,6 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </label>
     <button class="btn btn-block" type="submit">Einloggen</button>
   </form>
+  <p class="muted small">Nach dem Passwort folgt — falls eingerichtet — der 2FA-Code aus der Authenticator-App (oder ein Backup-Code).</p>
   <p class="login-foot"><a href="../index.php">← Zur Website</a></p>
 </main>
 </body>

@@ -31,6 +31,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Name oder Nachricht ist zu lang.';
         } elseif (($linkCheck = linkCheckText($message, (int) $member['id'], 'gaestebuch')) && !$linkCheck['ok']) {
             $error = 'Dieser Link ist nicht erlaubt: ' . $linkCheck['domain'];
+        } elseif (!floodCheck('gaestebuch', 'member:' . (int) $member['id'], 10, 1)) {
+            // v6.4: Flood-Schutz — max. 1 Gästebuch-Eintrag je 10 Sekunden.
+            $error = 'Bitte warte 10 Sekunden, bevor du den nächsten Eintrag schreibst.';
         } else {
             $stmt = getPDO()->prepare('INSERT INTO {guestbook} (name, message, approved, member_id) VALUES (:name, :message, 0, :mid)');
             $stmt->execute([

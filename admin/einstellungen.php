@@ -35,6 +35,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->execute([':k' => $k, ':v' => isset($_POST[$k]) && $_POST[$k] === '1' ? '1' : '0']);
     }
     $msg = 'Einstellungen gespeichert. Die Privatsphäre-Schalter greifen sofort.';
+    // v6.4: Einstellungen-Änderung im Audit-Log.
+    auditLog('einstellungen_geaendert', 'Seiten- und Privatsphäre-Einstellungen gespeichert.');
 }
 $values = [];
 foreach ($pdo->query('SELECT `key`, `value` FROM {settings}')->fetchAll() as $row) {

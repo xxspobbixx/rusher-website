@@ -14,6 +14,15 @@ $active = 'members';
 $favorites = getMemberFavorites((int) $member['id']);
 $guestbookCount = countGuestbookByMember((int) $member['id']);
 $welcome = isset($_GET['welcome']);
+// v6.4: Sitzungen — „Alle anderen abmelden" + Liste.
+$sessionMsg = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'sitzungen_abmelden') {
+    csrf_check();
+    $revoked = revokeOtherSessions('member', (int) $member['id']);
+    $sessionMsg = $revoked . ' andere Sitzung(en) abgemeldet.';
+}
+$mySessions = getUserSessions('member', (int) $member['id']);
+$totpEnabled = (int) ($member['totp_enabled'] ?? 0) === 1;
 include __DIR__ . '/includes/header.php';
 ?>
 <section class="section">
@@ -73,6 +82,34 @@ include __DIR__ . '/includes/header.php';
         </figure>
         <?php endforeach; ?>
       </div>
+    <?php endif; ?>
+
+    <h2>Sicherheit</h2>
+    <div class="card">
+      <h3>Zwei-Faktor-Authentifizierung (2FA)</h3>
+      <?php if ($totpEnabled): ?>
+        <p>2FA ist <strong>aktiviert</strong> für dein Konto (noch <?php echo backupCodesRemaining('members', (int) $member['id']); ?> Backup-Codes übrig). <a href="zwei-faktor.php">Verwalten →</a></p>
+      <?php else: ?>
+        <p>2FA ist <strong>nicht aktiviert</strong>. Mit 2FA brauchst du beim Login zusätzlich einen 6-stelligen Code aus deiner Authenticator-App. <a href="zwei-faktor.php">Jetzt einrichten →</a></p>
+      <?php endif; ?>
+    </div>
+    <h2 id="sitzungen">Meine Sitzungen</h2>
+    <?php if ($sessionMsg !== ''): ?><p class="alert"><?php echo e($sessionMsg); ?></p><?php endif; ?>
+    <?php if ($mySessions === []): ?>
+      <p class="muted">Keine Sitzungen gefunden.</p>
+    <?php else: ?>
+      <ul class="news-list">
+        <?php foreach ($mySessions as $s): ?>
+        <li><strong><?php echo e((string) ($s['ip'] ?? '')); ?></strong> · <span class="muted small"><?php echo e(mb_substr((string) ($s['user_agent'] ?? ''), 0, 60)); ?></span><br>
+        <span class="muted small">Angemeldet: <?php echo e((string) ($s['created_at'] ?? '')); ?> · Zuletzt aktiv: <?php echo e((string) ($s['last_activity'] ?? '')); ?></span>
+        <?php if ((int) $s['id'] === (int) ($_SESSION['session_record_member'] ?? 0)): ?> <span class="role-badge">Diese Sitzung</span><?php endif; ?></li>
+        <?php endforeach; ?>
+      </ul>
+      <form method="post" action="mein-profil.php">
+        <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+        <input type="hidden" name="action" value="sitzungen_abmelden">
+        <button class="btn btn-ghost" type="submit">Alle anderen Sitzungen abmelden</button>
+      </form>
     <?php endif; ?>
 
     <h2 id="merkliste">Meine Merkliste</h2>

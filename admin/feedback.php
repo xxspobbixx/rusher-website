@@ -18,6 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $fb = $row->fetch();
         $pdo->prepare('UPDATE {feedback_posts} SET status = :st WHERE id = :id')->execute([':st' => $action, ':id' => $id]);
         $msg = 'Status gesetzt: ' . feedbackStatusLabel($action) . '.';
+        auditLog('feedback_status', 'Feedback #' . $id . ' Status → ' . feedbackStatusLabel($action) . '.');
         // v6.3: Benachrichtigung an den Ersteller (nur bei Statuswechsel).
         if ($fb !== false) {
             require_once __DIR__ . '/../includes/notifications.php';
@@ -27,6 +28,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->prepare('DELETE FROM {feedback_likes} WHERE feedback_id = :id')->execute([':id' => $id]);
         $pdo->prepare('DELETE FROM {feedback_posts} WHERE id = :id')->execute([':id' => $id]);
         $msg = 'Feedback gelöscht.';
+        // v6.4: Löschen im Audit-Log.
+        auditLog('feedback_geloescht', 'Feedback #' . $id . ' gelöscht.');
     }
 }
 $filter = (string) ($_GET['status'] ?? '');

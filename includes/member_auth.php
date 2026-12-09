@@ -6,6 +6,8 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/functions.php';
+require_once __DIR__ . '/security.php'; // v6.4: 2FA, Sitzungen, Flood-Schutz
+require_once __DIR__ . '/security.php'; // v6.4: 2FA, Sitzungen, Flood-Schutz
 require_once __DIR__ . '/ip_bans.php'; // visitorIp() / isIpBanned() / ipBanCheck()
 require_once __DIR__ . '/permissions.php'; // Gruppen & Berechtigungen (v6.3)
 require_once __DIR__ . '/notifications.php'; // Benachrichtigungs-Glocke (v6.3)
@@ -14,6 +16,18 @@ require_once __DIR__ . '/notifications.php'; // Benachrichtigungs-Glocke (v6.3)
 function currentMember(): ?array
 {
     if (empty($_SESSION['member_id'])) {
+        return null;
+    }
+    // v6.4: Wurde diese Sitzung widerrufen („Alle anderen Sitzungen
+    // abmelden“ auf einem anderen Gerät), gilt sie als ausgeloggt.
+    if (!sessionRecordStillValid('member')) {
+        unset($_SESSION['member_id'], $_SESSION['member_username'], $_SESSION['member_role'], $_SESSION['member_activity_updated']);
+        return null;
+    }
+    // v6.4: Wurde diese Sitzung widerrufen („Alle anderen Sitzungen
+    // abmelden“ auf einem anderen Gerät), gilt sie als ausgeloggt.
+    if (!sessionRecordStillValid('member')) {
+        unset($_SESSION['member_id'], $_SESSION['member_username'], $_SESSION['member_role'], $_SESSION['member_activity_updated']);
         return null;
     }
     $stmt = getPDO()->prepare('SELECT * FROM {members} WHERE id = :id AND status = \'active\' LIMIT 1');
@@ -176,9 +190,9 @@ function memberLogin(array $member): void
     $_SESSION['member_id'] = (int) $member['id'];
     $_SESSION['member_username'] = (string) $member['username'];
     $_SESSION['member_role'] = (string) $member['role'];
-    $_SESSION['member_login_attempts'] = 0;
-    $_SESSION['member_login_locked_until'] = 0;
     $_SESSION['member_activity_updated'] = time();
+    // v6.4: Sitzung in user_sessions anlegen (Login-Verlauf/Sitzungen).
+    createSessionRecord('member', (int) $member['id']);
     $stmt = getPDO()->prepare('UPDATE {members} SET last_login = NOW(), last_activity = NOW() WHERE id = :id');
     $stmt->execute([':id' => (int) $member['id']]);
 }
@@ -186,6 +200,8 @@ function memberLogin(array $member): void
 /** Mitglieder-Logout: nur die Member-Session entfernen (Admin-Session bleibt). */
 function memberLogout(): void
 {
+    // v6.4: Sitzungs-Datensatz löschen.
+    deleteSessionRecord('member');
     unset($_SESSION['member_id'], $_SESSION['member_username'], $_SESSION['member_role'], $_SESSION['member_activity_updated']);
 }
 
@@ -228,6 +244,10 @@ function touchMemberActivity(): void
     } catch (Throwable $ex) {
         // Aktivitäts-Update darf die Seite nie brechen.
     }
+    // v6.4: auch die Sitzungs-Aktivität aktualisieren (gedrosselt).
+    touchSessionRecord('member');
+    // v6.4: auch die Sitzungs-Aktivität aktualisieren (gedrosselt).
+    touchSessionRecord('member');
 }
 
 /** Mitglied per Benutzername laden (nur aktive, für Login/Profil). */

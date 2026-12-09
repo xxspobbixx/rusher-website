@@ -104,8 +104,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $repeat = (string) ($_POST['new_password_repeat'] ?? '');
         if (!password_verify($old, $member['password_hash'])) {
             $errors[] = 'Das alte Passwort ist falsch.';
-        } elseif (mb_strlen($new) < 8) {
-            $errors[] = 'Das neue Passwort muss mindestens 8 Zeichen lang sein.';
+        } elseif (($pwErr = validatePassword($new)) !== '') {
+            // v6.4: zentrale Passwort-Regel (mind. 8 Zeichen, Buchstabe + Zahl).
+            $errors[] = $pwErr;
         } elseif ($new !== $repeat) {
             $errors[] = 'Die neuen Passwörter stimmen nicht überein.';
         } else {
@@ -193,7 +194,7 @@ include __DIR__ . '/includes/header.php';
       <label>Altes Passwort
         <input type="password" name="old_password" required autocomplete="current-password">
       </label>
-      <label>Neues Passwort (min. 8 Zeichen)
+      <label>Neues Passwort (mind. 8 Zeichen, mind. 1 Buchstabe + 1 Zahl)
         <input type="password" name="new_password" minlength="8" required autocomplete="new-password">
       </label>
       <label>Neues Passwort wiederholen
