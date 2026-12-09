@@ -6,6 +6,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/member_auth.php';
 require_once __DIR__ . '/../includes/community.php';
+require_once __DIR__ . '/../includes/update.php'; // v6.6: Update-Hinweis (Cache only)
 require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
@@ -132,6 +133,13 @@ $failedLogins24h = 0;
 try { $failedLogins24h = (int) $pdo->query("SELECT COUNT(*) FROM {login_history} WHERE success = 0 AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)")->fetchColumn(); } catch (Throwable $ex) {}
 if ($failedLogins24h > 0) {
     echo '<p class="alert alert-warn">' . $failedLogins24h . ' fehlgeschlagene Login-Versuche in den letzten 24 Stunden — <a href="sicherheit.php">Verlauf ansehen →</a></p>';
+}
+// v6.6: Update-Hinweis — nur aus dem Cache (max. 1 Stunde alt), das
+// Dashboard fragt die GitHub-API NIE selbst an.
+$updateLatest = null;
+try { $updateLatest = updateCachedLatestNewer(); } catch (Throwable $ex) {}
+if ($updateLatest !== null) {
+    echo '<p class="alert alert-warn"><strong>Neue Version verfügbar: ' . e($updateLatest) . '</strong> (installiert: v' . e(SITE_VERSION) . ') — <a href="update.php">Update prüfen &amp; installieren →</a></p>';
 }
 ?>
 <div class="stat-grid">

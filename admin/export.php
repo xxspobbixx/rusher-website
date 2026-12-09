@@ -8,6 +8,7 @@
 // verschicken) und nach dem Herunterladen ggf. löschen. Nur Panel-Admins.
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/update.php'; // v6.6: SQL-Dump-Logik (geteilt mit dem Update-Manager)
 requireLogin();
 $pdo = getPDO();
 
@@ -62,46 +63,16 @@ if ($kind === 'mitglieder') {
     exportCsv('artikel.csv', ['id', 'title', 'slug', 'category', 'published_at', 'visible'], $data);
 } elseif ($kind === 'backup') {
     // SQL-Dump: Struktur (SHOW CREATE TABLE) + Daten als INSERTs.
-    // Nur Tabellen der Seite (SHOW TABLES), Präfix wird automatisch beachtet.
+    // v6.6: Die Dump-Logik liegt in includes/update.php (updateGenerateSqlDump),
+    // damit der Export-Download und das Backup des Update-Managers
+    // denselben Dump erzeugen.
+    $sql = updateGenerateSqlDump($pdo);
+    $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_NUM);
+    $tableCount = count($tables);
+    $rowCount = substr_count($sql, "\nINSERT INTO ");
     header('Content-Type: application/sql; charset=UTF-8');
     header('Content-Disposition: attachment; filename="rusher-website-backup-' . date('Y-m-d-His') . '.sql"');
-    echo "-- rusher-website v" . SITE_VERSION . " — Datenbank-Backup\n";
-    echo '-- Erstellt: ' . date('Y-m-d H:i:s') . "\n";
-    echo "-- ACHTUNG: Enthält die Mitglieder-Passwort-Hashes (bcrypt) — Datei sicher aufbewahren!\n\n";
-    $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_NUM);
-    $tableCount = 0;
-    $rowCount = 0;
-    foreach ($tables as $t) {
-        $table = (string) $t[0];
-        $create = $pdo->query('SHOW CREATE TABLE `' . str_replace('`', '', $table) . '`')->fetch();
-        if ($create === false) {
-            continue;
-        }
-        $createSql = (string) ($create['Create Table'] ?? '');
-        echo '-- Tabelle: ' . $table . "\n";
-        echo 'DROP TABLE IF EXISTS `' . $table . "`;\n";
-        echo $createSql . ";\n\n";
-        $rows = $pdo->query('SELECT * FROM `' . str_replace('`', '', $table) . '`')->fetchAll(PDO::FETCH_NUM);
-        if ($rows !== []) {
-            $colNames = [];
-            $stmtCols = $pdo->query('SHOW COLUMNS FROM `' . str_replace('`', '', $table) . '`')->fetchAll();
-            foreach ($stmtCols as $c) {
-                $colNames[] = '`' . $c['Field'] . '`';
-            }
-            $colList = implode(', ', $colNames);
-            foreach ($rows as $row) {
-                $vals = [];
-                foreach ($row as $v) {
-                    $vals[] = $v === null ? 'NULL' : $pdo->quote((string) $v);
-                }
-                echo 'INSERT INTO `' . $table . '` (' . $colList . ') VALUES (' . implode(', ', $vals) . ");\n";
-                $rowCount++;
-            }
-            echo "\n";
-        }
-        $tableCount++;
-    }
-    echo '-- Backup fertig: ' . $tableCount . ' Tabellen, ' . $rowCount . ' Datensätze.' . "\n";
+    echo $sql;
     auditLog('backup_erstellt', 'Datenbank-Backup heruntergeladen (' . $tableCount . ' Tabellen, ' . $rowCount . ' Datensätze).');
     exit;
 }
@@ -126,5 +97,8 @@ admin_page_start('Export & Backup', 'export', [
   <p class="muted">Alle Tabellen mit Struktur + Daten als <code>.sql</code>-Datei — erzeugt per PHP (SELECT + INSERT-Statements), kein mysqldump nötig. Zum Wiederherstellen die Datei einfach in der Datenbank importieren.</p>
   <p class="alert alert-warn"><strong>Achtung:</strong> Das Backup enthält die Mitglieder-Passwort-Hashes (bcrypt). Die Datei sicher aufbewahren — nicht öffentlich ablegen, nicht per E-Mail verschicken — und nach dem Herunterladen ggf. vom Rechner löschen.</p>
   <p><a class="btn" href="export.php?export=backup">Datenbank-Backup herunterladen (.sql) ↓</a></p>
+  <h2>Vollständiges Backup (Datenbank + Dateien)</h2>
+  <p class="muted">Das Datei-Backup (alle Dateien der Installation als ZIP, inkl. <code>uploads/</code>) gibt es im <a href="update.php">Update-Manager (System → Update)</a> — dort auch als Wiederherstellungspunkt vor einem Update, mit Download, Löschen und Wiederherstellen.</p>
+  <p><a class="btn" href="update.php">Zum Update-Manager (Backup &amp; Wiederherstellung) →</a></p>
 </div>
 <?php admin_page_end(); ?>

@@ -46,6 +46,8 @@ function adminNavGroups(): array
         ],
         'System' => [
             'einstellungen' => ['einstellungen.php', 'Einstellungen', '⚙'],
+            // v6.6: Update-Manager (GitHub-Releases, Backup, Installation).
+            'update'         => ['update.php', 'Update', '⇧'],
             'benutzer'       => ['benutzer.php', 'Benutzer', '◍'],
             // v6.4: Sicherheit (2FA, Login-Sperren, Verlauf) + Audit-Log.
             'sicherheit'     => ['sicherheit.php', 'Sicherheit', '⚿'],

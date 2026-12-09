@@ -654,6 +654,16 @@ INSERT INTO settings (`key`, `value`) VALUES
 ('maintenance_message', 'Wir arbeiten gerade an der Seite — bitte in Kürze wieder vorbeischauen.')
 ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);
 
+-- v6.6: Update-Manager — GitHub-Token (optional, nur bei privatem Repo
+-- nötig; bei öffentlichem Repo leer lassen), Cache der letzten
+-- Update-Prüfung (Zeitstempel + neueste Version, max. 1 Stunde alt).
+-- Kein Demo-Token: Das Feld bleibt leer, bis der Admin einen Token einträgt.
+INSERT INTO settings (`key`, `value`) VALUES
+('github_token', ''),
+('update_last_check', '0'),
+('update_latest_version', '')
+ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);
+
 
 -- v6.3: Wall-Kommentare (älteste zuerst) + Kommentar-Likes.
 CREATE TABLE IF NOT EXISTS wall_comments (
@@ -884,7 +894,7 @@ CREATE TABLE IF NOT EXISTS announcements (
 ALTER TABLE notifications MODIFY type ENUM('friend_request', 'friend_accepted', 'wall_like', 'wall_repost', 'wall_comment', 'comment_like', 'profile_answer', 'feedback_status', 'private_message') NOT NULL DEFAULT 'wall_like';
 ALTER TABLE link_blocks MODIFY source ENUM('wall', 'clips', 'feedback', 'gaestebuch', 'nachrichten') NOT NULL DEFAULT 'wall';
 
-INSERT INTO settings (`key`, `value`) VALUES ('site_version', '6.5')
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '6.6')
 ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);
 
 -- Seed v5: Beispiel-Wall (Demo-Mitglieder), Beispiel-Feedback, Beispiel-Fragen.

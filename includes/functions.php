@@ -58,22 +58,35 @@ function settingBool(string $key, bool $default = false): bool
     return setting($key, $default ? '1' : '0') === '1';
 }
 
-/** Einstellung aus der DB lesen, mit Fallback. */
+/** Einstellung aus der DB lesen, mit Fallback.
+ * v6.6: Der Cache liegt in $GLOBALS (statt static), damit setSetting()
+ * ihn nach einem Schreibzugriff sofort aktualisieren kann — sonst würde
+ * z. B. der Wartungsmodus erst nach dem nächsten Seitenaufruf greifen. */
 function setting(string $key, string $default = ''): string
 {
-    static $cache = null;
-    if ($cache === null) {
-        $cache = [];
+    if (!isset($GLOBALS['__r2510_settings_cache']) || !is_array($GLOBALS['__r2510_settings_cache'])) {
+        $GLOBALS['__r2510_settings_cache'] = [];
         try {
             $stmt = getPDO()->query('SELECT `key`, `value` FROM {settings}');
             foreach ($stmt->fetchAll() as $row) {
-                $cache[$row['key']] = (string) $row['value'];
+                $GLOBALS['__r2510_settings_cache'][$row['key']] = (string) $row['value'];
             }
         } catch (Throwable $ex) {
-            $cache = [];
+            $GLOBALS['__r2510_settings_cache'] = [];
         }
     }
-    return $cache[$key] ?? $default;
+    return $GLOBALS['__r2510_settings_cache'][$key] ?? $default;
+}
+
+/** v6.6: Einstellung in der DB speichern UND den setting()-Cache sofort
+ * aktualisieren, damit der neue Wert im selben Request gilt. */
+function setSetting(string $key, string $value): void
+{
+    getPDO()->prepare('INSERT INTO {settings} (`key`, `value`) VALUES (:k, :v) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)')
+        ->execute([':k' => $key, ':v' => $value]);
+    if (isset($GLOBALS['__r2510_settings_cache']) && is_array($GLOBALS['__r2510_settings_cache'])) {
+        $GLOBALS['__r2510_settings_cache'][$key] = $value;
+    }
 }
 
 /** CSRF-Token erzeugen / lesen. */

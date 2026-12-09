@@ -37,6 +37,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // v6.5: Wartungsmodus (Schalter + Nachricht).
     $stmt->execute([':k' => 'maintenance_mode', ':v' => isset($_POST['maintenance_mode']) && $_POST['maintenance_mode'] === '1' ? '1' : '0']);
     $stmt->execute([':k' => 'maintenance_message', ':v' => trim((string) ($_POST['maintenance_message'] ?? ''))]);
+    // v6.6: GitHub-Token für den Update-Manager (optional — nur bei
+    // privatem Repo nötig; bei öffentlichem Repo leer lassen). Leer =
+    // bisherigen Token behalten; Haken = löschen.
+    $githubToken = trim((string) ($_POST['github_token'] ?? ''));
+    if (!empty($_POST['delete_github_token'])) {
+        $stmt->execute([':k' => 'github_token', ':v' => '']);
+        auditLog('github_token_geloescht', 'GitHub-Token für den Update-Manager gelöscht.');
+    } elseif ($githubToken !== '') {
+        $stmt->execute([':k' => 'github_token', ':v' => $githubToken]);
+        setSetting('update_last_check', '0'); // nächste Prüfung mit neuem Token
+        auditLog('github_token_gespeichert', 'GitHub-Token für den Update-Manager gespeichert (endet auf …' . substr($githubToken, -4) . ').');
+    }
     $msg = 'Einstellungen gespeichert. Die Privatsphäre-Schalter greifen sofort.';
     // v6.4: Einstellungen-Änderung im Audit-Log.
     auditLog('einstellungen_geaendert', 'Seiten- und Privatsphäre-Einstellungen gespeichert.');
@@ -71,6 +83,14 @@ foreach ($pdo->query('SELECT `key`, `value` FROM {settings}')->fetchAll() as $ro
   <label>Wartungs-Nachricht
     <textarea name="maintenance_message" rows="3"><?php echo e((string) ($values['maintenance_message'] ?? 'Wir arbeiten gerade an der Seite — bitte in Kürze wieder vorbeischauen.')); ?></textarea>
   </label>
+  <h2>Update-Manager — GitHub-Token (optional)</h2>
+  <p class="muted"><strong>Nur nötig, wenn das GitHub-Repo privat ist — bei öffentlichem Repo leer lassen.</strong> Die Update-Prüfung (System → Update) versucht es zuerst ohne Token. Der Token braucht nur Lese-Zugriff (<em>classic</em> Personal Access Token mit <code>repo</code> oder <em>fine-grained</em> mit <code>Contents: Read</code>). Anlegen: GitHub → Settings → Developer settings → Personal access tokens. Der Token wird in der Datenbank gespeichert und hier nie im Klartext angezeigt<?php echo ((string) ($values['github_token'] ?? '')) !== '' ? ' (hinterlegt, endet auf ' . e(substr((string) $values['github_token'], -4)) . ')' : ' (keiner hinterlegt)'; ?>. Leer lassen heißt: bisherigen Token behalten.</p>
+  <label>GitHub-Token (optional — nur bei privatem Repo)
+    <input type="password" name="github_token" value="" placeholder="ghp_… (leer lassen bei öffentlichem Repo)" autocomplete="off">
+  </label>
+  <?php if (((string) ($values['github_token'] ?? '')) !== ''): ?>
+    <label class="check"><input type="checkbox" name="delete_github_token" value="1"> Token löschen</label>
+  <?php endif; ?>
   <button class="btn" type="submit">Speichern</button>
 </form>
 </div>

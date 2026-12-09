@@ -1,8 +1,24 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v6.5)
+# rusher2510 — Persönliche Website mit Admin-Panel (v6.6)
 
 Gaming · Coding · Streaming. Dunkles Gaming-Design, inspiriert von
 https://forum.rusher2510.de/ (nur als Idee, kein 1:1-Klon, keine fremden Assets).
-**Update von v6.4 auf v6.5:** Dateien drüberkopieren (eigene
+**Update von v6.5 auf v6.6:** Dateien drüberkopieren (eigene
+`includes/config.php` NICHT überschreiben), dann `install/?repair=1`
+aufrufen — der Installer legt die neuen Update-Manager-Einstellungen
+(`github_token`, `update_last_check`, `update_latest_version`) selbst an
+und setzt `site_version` = `6.6` (keine neuen Tabellen, alte Daten bleiben,
+kein manueller Import nötig). Alternativ nur `migrate-v6.5-to-v6.6.sql`
+importieren. Danach im Browser einmal hart neu laden (Strg+F5) — alle
+CSS/JS-Links tragen jetzt `?v=6.6`. **Ab v6.6 geht es einfacher:**
+Admin-Panel → System → Update prüft GitHub-Releases und installiert
+Updates per Button (mit Backup vorher) — siehe Abschnitt „Update-Manager".
+**Wichtig beim Repair-Lauf:** Im Schritt „Seite & Admin" das bisherige
+Admin-Passwort erneut eingeben und **„Demo-Inhalte" NICHT anhaken**
+(sonst werden Demo-Inhalte zurückgesetzt).
+**v6.6 ist ein Pre-Release (Beta/Test):** Das GitHub-Release v6.6 bitte als
+**„Pre-release"** markieren, NICHT als „Latest". Der Update-Manager liest
+die Release-Liste (inkl. Pre-Releases) und findet v6.6 deshalb trotzdem.
+**Update von v6.4 auf v6.5 (alt):** Dateien drüberkopieren (eigene
 `includes/config.php` NICHT überschreiben), dann `install/?repair=1`
 aufrufen — der Installer legt die neuen Tabellen (`private_messages`,
 `squads`, `squad_memberships`, `squad_posts`, `announcements`), die neue
@@ -11,9 +27,7 @@ ENUM-Erweiterungen selbst an und setzt `site_version` = `6.5` — insgesamt
 53 Tabellen (alte Daten bleiben, kein manueller Import nötig). Alternativ
 nur `migrate-v6.4-to-v6.5.sql` importieren. Danach im Browser einmal hart
 neu laden (Strg+F5) — alle CSS/JS-Links tragen jetzt `?v=6.5`.
-**Wichtig beim Repair-Lauf:** Im Schritt „Seite & Admin" das bisherige
-Admin-Passwort erneut eingeben und **„Demo-Inhalte" NICHT anhaken**
-(sonst werden Demo-Inhalte zurückgesetzt). **Installer-Fix in v6.5:**
+**Installer-Fix in v6.5:**
 Der Reparatur-Modus (`?repair=1`) funktionierte in v6.4 nur bei
 abgebrochenen Installationen — bei einer installierten Seite (Sperrdatei
 vorhanden) zeigte der Installer nur „Bereits installiert". In v6.5 läuft
@@ -21,6 +35,78 @@ vorhanden) zeigte der Installer nur „Bereits installiert". In v6.5 läuft
 Datenbank). Außerdem werden die `group_permissions`-Seeds jetzt immer
 angelegt (auch ohne Demo), damit neue Berechtigungen wie `nachrichten`
 nach einem Update wirklich in der DB stehen.
+
+## Neu in v6.6
+
+### Update-Manager (Admin-Panel → System → Update)
+- **Update-Prüfung per Button** (und automatisch beim Öffnen der Seite):
+  Liest die GitHub Releases API des Repos `xxspobbixx/rusher-website`
+  und vergleicht den Tag (z. B. `v6.6`) mit der installierten Version.
+  Das Repo ist **öffentlich** — die Prüfung funktioniert **ohne Token**.
+  Nur wenn das Repo wieder privat wird, ist ein Token nötig (Feld
+  „GitHub-Token" auf der Update-Seite oder unter Einstellungen — optional,
+  nur Lese-Zugriff). Die Prüfung versucht es zuerst ohne Token und weist
+  erst bei 401/403/404 darauf hin, dass ein Token nötig ist. Ergebnis:
+  aktuelle Version, neueste Version, Release-Titel, Veröffentlichungsdatum,
+  Release-Notizen und Download-Link. Wenn kein Update da ist: „Du bist auf
+  dem neuesten Stand (vX.Y)". Das Admin-Dashboard zeigt einen Hinweis,
+  wenn eine neuere Version bekannt ist — ohne bei jedem Aufruf die
+  GitHub-API anzufragen (Cache: letzte Prüfung max. 1 Stunde, in
+  `settings`: `update_last_check`, `update_latest_version`).
+  **Hinweis:** Die Prüfung liest die Release-Liste (inkl. Pre-Releases),
+  nicht nur das „Latest"-Release — sonst würde ein Pre-Release wie v6.6
+  (Beta/Test) nie als Update gefunden.
+- **Backup per Button (Pflicht-Schritt vor jedem Update):** Datenbank-Backup
+  als SQL-Dump (gleiche Logik wie Export & Backup) + Datei-Backup als ZIP
+  der gesamten Installation (ohne `cache/`, ohne `.git`, ohne die
+  Backup-Ordner selbst; `uploads/` wird mitgenommen). Backups landen in
+  `storage/backups/` (neues Verzeichnis, `.htaccess`: kein Web-Zugriff),
+  Dateiname mit Datum + Version, z. B. `backup-v6.5-2026-12-10-0030.zip` /
+  `.sql`. Liste mit Download + Löschen + Wiederherstellen auf der
+  Update-Seite. Wer direkt auf „Update installieren" klickt, bekommt
+  zuerst automatisch ein Backup.
+- **Update-Installation per Button (ohne manuellen Upload):** Schritt für
+  Schritt mit Fortschritts-Anzeige (Seite lädt je Schritt neu, kein
+  externes JS): 1. Backup anlegen, 2. Release-ZIP von GitHub herunterladen
+  (Asset `rusher-website-vX.Y.zip`, max. 50 MB, ZIP-Integrität geprüft,
+  nur Hosts `api.github.com` / `github.com` / `objects.githubusercontent.com`
+  / `codeload.github.com`), 3. ZIP entpacken (Pfad-Traversal-Schutz),
+  4. Wartungsmodus an + Dateien kopieren, 5. Datenbank-Migration aus dem
+  Paket ausführen (`migrate-vA-to-vB.sql`, gleiche Logik wie der
+  Repair-Modus des Installers), 6. `site_version` prüfen, Cache leeren,
+  Wartungsmodus aus, Ergebnis-Seite. **Nicht überschrieben werden:**
+  `includes/config.php` (Zugangsdaten — nur die Versionsnummer wird
+  angepasst), `storage/installed.lock`, `storage/backups/`,
+  `storage/updates/`, `uploads/`. Die `.htaccess` aus dem Paket wird
+  übernommen. Bei einem Fehler in einem Schritt: Abbruch, Wartungsmodus
+  aus, Fehlermeldung mit Schritt, Backup wiederherstellen anbieten
+  (Button „Wiederherstellen" — Dateien + DB zurückspielen).
+  Audit-Log-Einträge für Prüfung, Backup, Update-Start/Erfolg/Fehler und
+  Wiederherstellung. Nur Panel-Admins, CSRF-Token bei jedem Schritt, kein
+  Update über GET-Links. Voraussetzung auf dem Server: PHP-Erweiterungen
+  `zip` und `curl` (sonst klare Fehlermeldung auf der Update-Seite).
+  Die Wiederherstellung spielt Dateien + Datenbank aus dem Backup zurück;
+  Dateien, die erst durch das Update neu hinzugekommen sind, werden dabei
+  auch wieder gelöscht (Liste in `storage/updates/last-update-files.json`).
+  `config.php`, `uploads/`, `storage/` und `cache/` werden beim
+  Löschen nie angefasst.
+- **GitHub-Token (optional):** Nur nötig, wenn das Repo privat ist — bei
+  öffentlichem Repo leer lassen. Anlegen: GitHub → Settings → Developer
+  settings → Personal access tokens → Tokens (classic) → Generate new token
+  → Haken bei `repo` (oder fine-grained mit `Contents: Read`). Der Token
+  wird in der Datenbank (`settings.github_token`) gespeichert, nie in einer
+  Datei im Repo, nie im Klartext angezeigt (nur letzte 4 Zeichen) und nie
+  geloggt. Feld auf der Update-Seite und unter System → Einstellungen.
+- **Was bei Fehlern zu tun ist:** Fehlermeldung lesen (Schritt steht dabei),
+  Wartungsmodus ist dann schon aus. Backup auf der Update-Seite
+  wiederherstellen (Dateien + Datenbank zurück auf den Stand vor dem Update),
+  dann das Update erneut versuchen. Steht im Audit-Log (System → Audit-Log),
+  was genau passiert ist. Tritt der Fehler immer wieder auf (z. B. kein
+  `zip`/`curl` auf dem Server, kein Schreibrecht), die Meldung auf der
+  Update-Seite beachten und das Update notfalls wie bisher von Hand machen:
+  ZIP herunterladen, Dateien drüberkopieren (`config.php` nicht
+  überschreiben), `install/?repair=1` aufrufen.
+
 
 ## Neu in v6.5
 
