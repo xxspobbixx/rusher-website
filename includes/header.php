@@ -1,0 +1,148 @@
+<?php
+// Gemeinsamer Kopfbereich (Frontend). Erwartet $pageTitle und $active vor dem Include.
+// SEO: $pageDescription überschreibt die Standard-Beschreibung aus den Settings.
+// v6.3: Navigation entschlackt und gruppiert — Desktop nur 5–6 Top-Level-Einträge
+// (Start, Inhalte, Community, Über mich, Suche, Mein Bereich), der Rest steckt in
+// Dropdowns (Hover + Klick, Tastatur erreichbar). Auf dem Handy sind die Gruppen
+// Akkordeons (nur eine gleichzeitig offen). Gäste sehen Community/Mein Bereich
+// serverseitig gar nicht (PHP, nicht nur CSS); der Admin-Link erscheint nur,
+// wenn der Panel-Admin eingeloggt ist — normale Mitglieder sehen ihn nicht.
+declare(strict_types=1);
+require_once __DIR__ . '/member_auth.php';
+touchMemberActivity();
+$siteTitle = setting('site_title', 'rusher2510');
+$title = ($pageTitle ?? '') !== '' ? ($pageTitle . ' | ' . $siteTitle) : $siteTitle;
+$description = $pageDescription ?? setting('site_description', 'Gaming · Coding · Streaming — Persönliche Seite von rusher2510.');
+$active = $active ?? '';
+$headerMember = currentMember();
+$headerLoggedIn = $headerMember !== null;
+$headerIsPanelAdmin = isPanelAdmin();
+// Aktive Gruppe aus der aktuellen Datei ableiten (robust gegen $active-Werte
+// der einzelnen Seiten): 'home' | 'content' | 'community' | 'account' | 'about' | 'search' | ''.
+$navScript = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+$navGroup = match ($navScript) {
+    'index.php' => 'home',
+    'ueber-mich.php' => 'about',
+    'suche.php' => 'search',
+    'projekte.php', 'artikel.php', 'artikel-detail.php', 'news.php', 'streams.php',
+    'quiz.php', 'events.php', 'faq.php' => 'content',
+    'wall.php', 'mitglieder.php', 'profil.php', 'freunde.php', 'shoutbox.php',
+    'punkte.php', 'squad.php', 'squad-suche.php', 'gaestebuch.php', 'feedback.php',
+    'clips.php', 'melden.php' => 'community',
+    'mein-profil.php', 'profil-bearbeiten.php', 'login.php', 'registrieren.php',
+    'passwort-vergessen.php', 'passwort-zuruecksetzen.php', 'notifications.php' => 'account',
+    default => '',
+};
+?>
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title><?php echo e($title); ?></title>
+<meta name="description" content="<?php echo e($description); ?>">
+<meta property="og:title" content="<?php echo e($title); ?>">
+<meta property="og:description" content="<?php echo e($description); ?>">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="<?php echo e(asset('assets/css/style.css')); ?>">
+<script>try { if (localStorage.getItem('r2510-theme') === 'light') { document.documentElement.classList.add('theme-light'); } } catch (err) {}</script>
+</head>
+<body>
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="logo" href="index.php">rusher<span>2510</span><span class="logo-dot">_</span></a>
+    <button class="menu-toggle" id="menuToggle" aria-label="Menü öffnen" aria-expanded="false" aria-controls="mainNav">☰</button>
+    <nav class="main-nav" id="mainNav" aria-label="Hauptmenü">
+      <ul class="main-nav-list">
+        <li class="nav-item<?php echo $navGroup === 'home' ? ' active' : ''; ?>">
+          <a href="index.php">Start</a>
+        </li>
+        <li class="nav-item nav-group<?php echo $navGroup === 'content' ? ' active' : ''; ?>">
+          <button type="button" class="nav-group-btn" aria-expanded="false" aria-haspopup="true" aria-controls="navSubInhalte">Inhalte <span class="nav-caret" aria-hidden="true">▾</span></button>
+          <ul class="nav-sub" id="navSubInhalte">
+            <li><a href="projekte.php"<?php echo $navScript === 'projekte.php' ? ' class="active"' : ''; ?>>Projekte</a></li>
+            <li><a href="artikel.php"<?php echo in_array($navScript, ['artikel.php', 'artikel-detail.php'], true) ? ' class="active"' : ''; ?>>Artikel</a></li>
+            <li><a href="news.php"<?php echo $navScript === 'news.php' ? ' class="active"' : ''; ?>>News</a></li>
+            <li><a href="streams.php"<?php echo $navScript === 'streams.php' ? ' class="active"' : ''; ?>>Streams</a></li>
+            <li><a href="quiz.php"<?php echo $navScript === 'quiz.php' ? ' class="active"' : ''; ?>>Quiz</a></li>
+            <li><a href="events.php"<?php echo $navScript === 'events.php' ? ' class="active"' : ''; ?>>Events</a></li>
+            <li><a href="faq.php"<?php echo $navScript === 'faq.php' ? ' class="active"' : ''; ?>>FAQ</a></li>
+          </ul>
+        </li>
+        <?php if ($headerLoggedIn): ?>
+        <li class="nav-item nav-group<?php echo $navGroup === 'community' ? ' active' : ''; ?>">
+          <button type="button" class="nav-group-btn" aria-expanded="false" aria-haspopup="true" aria-controls="navSubCommunity">Community <span class="nav-caret" aria-hidden="true">▾</span></button>
+          <ul class="nav-sub" id="navSubCommunity">
+            <li><a href="wall.php"<?php echo $navScript === 'wall.php' ? ' class="active"' : ''; ?>>Wall</a></li>
+            <li><a href="mitglieder.php"<?php echo $navScript === 'mitglieder.php' ? ' class="active"' : ''; ?>>Mitglieder</a></li>
+            <li><a href="shoutbox.php"<?php echo $navScript === 'shoutbox.php' ? ' class="active"' : ''; ?>>Shoutbox</a></li>
+            <li><a href="freunde.php"<?php echo $navScript === 'freunde.php' ? ' class="active"' : ''; ?>>Freunde</a></li>
+            <li><a href="squad.php"<?php echo $navScript === 'squad.php' ? ' class="active"' : ''; ?>>Squad</a></li>
+            <li><a href="squad-suche.php"<?php echo $navScript === 'squad-suche.php' ? ' class="active"' : ''; ?>>Squad-Suche</a></li>
+            <li><a href="punkte.php"<?php echo $navScript === 'punkte.php' ? ' class="active"' : ''; ?>>Top-Punkte</a></li>
+            <li><a href="gaestebuch.php"<?php echo $navScript === 'gaestebuch.php' ? ' class="active"' : ''; ?>>Gästebuch</a></li>
+            <li><a href="feedback.php"<?php echo $navScript === 'feedback.php' ? ' class="active"' : ''; ?>>Feedback</a></li>
+            <li><a href="clips.php"<?php echo $navScript === 'clips.php' ? ' class="active"' : ''; ?>>Clips</a></li>
+          </ul>
+        </li>
+        <?php endif; ?>
+        <li class="nav-item<?php echo $navGroup === 'about' ? ' active' : ''; ?>">
+          <a href="ueber-mich.php">Über mich</a>
+        </li>
+        <li class="nav-item<?php echo $navGroup === 'search' ? ' active' : ''; ?>">
+          <a href="suche.php" aria-label="Suche">⌕ Suche</a>
+        </li>
+        <?php if ($headerLoggedIn): ?>
+        <li class="nav-item nav-group<?php echo $navGroup === 'account' ? ' active' : ''; ?>">
+          <button type="button" class="nav-group-btn" aria-expanded="false" aria-haspopup="true" aria-controls="navSubAccount">Mein Bereich <span class="nav-caret" aria-hidden="true">▾</span></button>
+          <ul class="nav-sub" id="navSubAccount">
+            <li><a href="mein-profil.php"<?php echo $navScript === 'mein-profil.php' ? ' class="active"' : ''; ?>>Mein Profil</a></li>
+            <li><a href="notifications.php"<?php echo $navScript === 'notifications.php' ? ' class="active"' : ''; ?>>Benachrichtigungen</a></li>
+            <li><a href="mein-profil.php#merkliste">Favoriten</a></li>
+            <li><a href="profil-bearbeiten.php"<?php echo $navScript === 'profil-bearbeiten.php' ? ' class="active"' : ''; ?>>Profil bearbeiten</a></li>
+            <li><a href="logout.php">Logout (<?php echo e($headerMember['username']); ?>)</a></li>
+          </ul>
+        </li>
+        <?php else: ?>
+        <li class="nav-item">
+          <a href="login.php" class="nav-login">Login</a>
+        </li>
+        <li class="nav-item">
+          <a href="registrieren.php">Registrieren</a>
+        </li>
+        <?php endif; ?>
+        <?php if ($headerIsPanelAdmin): ?>
+        <li class="nav-item">
+          <a href="admin/" class="nav-admin">Admin</a>
+        </li>
+        <?php endif; ?>
+      </ul>
+    </nav>
+    <?php if ($headerLoggedIn): ?>
+    <?php $headerUnread = unreadNotificationCount((int) $headerMember['id']); $headerNotes = getNotifications((int) $headerMember['id'], 5); ?>
+    <div class="notif-bell-wrap">
+      <button class="notif-bell" id="notifBell" type="button" aria-label="Benachrichtigungen" aria-expanded="false" aria-controls="notifDropdown" title="Benachrichtigungen">🔔<?php if ($headerUnread > 0): ?><span class="notif-count" id="notifCount"><?php echo $headerUnread; ?></span><?php endif; ?></button>
+      <div class="notif-dropdown" id="notifDropdown" hidden>
+        <div class="notif-dropdown-head"><strong>Benachrichtigungen</strong> <a href="notifications.php">Alle ansehen →</a></div>
+        <?php if ($headerNotes === []): ?>
+          <p class="muted small notif-empty">Keine Benachrichtigungen.</p>
+        <?php else: ?>
+          <ul class="notif-list">
+            <?php foreach ($headerNotes as $n): ?>
+            <li class="<?php echo (int) $n['is_read'] === 0 ? 'notif-unread' : ''; ?>"><a href="<?php echo e((string) $n['link']); ?>"><?php echo e((string) $n['message']); ?></a><br><span class="muted small"><?php echo e(formatDate((string) $n['created_at'])); ?></span></li>
+            <?php endforeach; ?>
+          </ul>
+        <?php endif; ?>
+        <form method="post" action="notifications.php" class="notif-mark-all">
+          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+          <input type="hidden" name="action" value="alle_gelesen">
+          <button class="btn btn-small btn-ghost" type="submit">Alle als gelesen markieren</button>
+        </form>
+      </div>
+    </div>
+    <?php endif; ?>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="Hell/Dunkel umschalten" title="Hell/Dunkel umschalten">◐</button>
+    <span class="status-pill">● ONLINE</span>
+  </div>
+</header>
+<main>

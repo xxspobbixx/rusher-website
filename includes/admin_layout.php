@@ -1,0 +1,176 @@
+<?php
+// v5: Gemeinsames Admin-Layout — Sidebar (gruppiert, mit Suche + Badges),
+// Topbar (Titel, Breadcrumb, "Seite ansehen", Admin, Logout) und
+// Seitenkopf (Titel + Aktions-Button). Jede Admin-Seite ruft
+// admin_page_start() oben und admin_page_end() unten auf.
+// Erwartet: $pdo über getPDO(), Session-Login (requireLogin vorher).
+declare(strict_types=1);
+
+/** Gruppierte Navigation: [Gruppe => [key => [href, Label, Icon]]]. */
+function adminNavGroups(): array
+{
+    return [
+        'Übersicht' => [
+            'dashboard' => ['index.php', 'Dashboard', '⌂'],
+        ],
+        'Inhalte' => [
+            'artikel'    => ['artikel.php', 'Artikel', '✎'],
+            'projekte'   => ['projekte.php', 'Projekte', '◆'],
+            'news'       => ['news.php', 'News', '▤'],
+            'quiz'       => ['quiz.php', 'Quiz', '?'],
+            'faq'        => ['faq.php', 'FAQ', '≡'],
+            'events'     => ['events.php', 'Events', '▣'],
+            'stories'    => ['stories.php', 'Stories', '◐'],
+            'feeds'      => ['feeds.php', 'Feeds', '↻'],
+            'links'      => ['links.php', 'Links', '↗'],
+        ],
+        'Community' => [
+            'mitglieder' => ['mitglieder.php', 'Mitglieder', '◉'],
+            'wall'       => ['wall.php', 'Wall', '▦'],
+            'feedback'   => ['feedback.php', 'Feedback', '♥'],
+            'clips'      => ['clips.php', 'Clips', '▶'],
+            'squad'      => ['squad.php', 'Squad', '⬢'],
+            'gaestebuch' => ['gaestebuch.php', 'Gästebuch', '✉'],
+            'meldungen'  => ['meldungen.php', 'Meldungen', '⚑'],
+            'shoutbox'   => ['shoutbox.php', 'Shoutbox', '»'],
+            'newsletter' => ['newsletter.php', 'Newsletter', '✉︎'],
+            'links-sicherheit' => ['links-sicherheit.php', 'Link-Sicherheit', '⛓'],
+            'email-sperrliste' => ['email-sperrliste.php', 'E-Mail-Sperrliste', '⊘'],
+            'ip-sperren' => ['ip-sperren.php', 'IP-Sperren', '⊘'],
+            'gruppen' => ['gruppen.php', 'Gruppen', '⬢'],
+            'berechtigungen' => ['berechtigungen.php', 'Berechtigungen', '⚿'],
+        ],
+        'System' => [
+            'einstellungen' => ['einstellungen.php', 'Einstellungen', '⚙'],
+            'benutzer'       => ['benutzer.php', 'Benutzer', '◍'],
+        ],
+    ];
+}
+
+/** Offene Moderations-Zahlen für die Sidebar-Badges (0 = kein Badge). */
+function adminNavBadges(): array
+{
+    static $badges = null;
+    if ($badges !== null) {
+        return $badges;
+    }
+    $badges = ['gaestebuch' => 0, 'meldungen' => 0, 'feedback' => 0];
+    try {
+        $pdo = getPDO();
+        $badges['gaestebuch'] = (int) $pdo->query('SELECT COUNT(*) FROM {guestbook} WHERE approved = 0')->fetchColumn();
+        $badges['meldungen'] = (int) $pdo->query("SELECT COUNT(*) FROM {reports} WHERE status = 'open'")->fetchColumn();
+        $badges['feedback'] = (int) $pdo->query("SELECT COUNT(*) FROM {feedback_posts} WHERE status = 'open'")->fetchColumn();
+    } catch (Throwable $ex) {
+        // Badges sind nur Komfort — bei fehlender Tabelle einfach ohne Badge.
+    }
+    return $badges;
+}
+
+/** Gruppenname einer Nav-Seite (für Breadcrumb). */
+function adminNavGroupOf(string $active): string
+{
+    foreach (adminNavGroups() as $group => $items) {
+        if (isset($items[$active])) {
+            return $group;
+        }
+    }
+    return 'Admin';
+}
+
+/**
+ * Seitenkopf ausgeben: <head>, Sidebar, Topbar, <main>.
+ * $opts: 'subtitle' (kleiner Text unter dem Titel), 'actions' (HTML für
+ * Aktions-Buttons oben rechts, z. B. '<a class="btn" href="…">+ Neu</a>').
+ */
+function admin_page_start(string $title, string $active, array $opts = []): void
+{
+    $subtitle = (string) ($opts['subtitle'] ?? '');
+    $actions = (string) ($opts['actions'] ?? '');
+    $badges = adminNavBadges();
+    $group = adminNavGroupOf($active);
+    $adminUser = (string) ($_SESSION['admin_user'] ?? '');
+    ?>
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title><?php echo e($title); ?> | Admin · rusher2510</title>
+<link rel="stylesheet" href="<?php echo e(asset('assets/css/admin.css')); ?>">
+</head>
+<body class="admin-body">
+<div class="admin-shell">
+  <aside class="admin-sidebar" id="adminSidebar" aria-label="Admin-Navigation">
+    <div class="sidebar-brand">
+      <a href="index.php" class="brand-link"><span class="brand-mark">R</span><span class="brand-text"><strong>rusher2510</strong><small>Admin-Panel · v<?php echo e(SITE_VERSION); ?></small></span></a>
+    </div>
+    <div class="sidebar-search">
+      <input type="search" id="adminNavSearch" placeholder="Menü suchen …" aria-label="Menü suchen" autocomplete="off">
+    </div>
+    <nav class="sidebar-nav">
+      <?php foreach (adminNavGroups() as $groupName => $items): ?>
+        <div class="nav-group">
+          <div class="nav-group-label"><?php echo e($groupName); ?></div>
+          <?php foreach ($items as $key => [$href, $label, $icon]): ?>
+            <a href="<?php echo e($href); ?>" class="nav-link<?php echo $active === $key ? ' active' : ''; ?>" data-label="<?php echo e(mb_strtolower($label, 'UTF-8')); ?>">
+              <span class="nav-icon" aria-hidden="true"><?php echo e($icon); ?></span>
+              <span class="nav-label"><?php echo e($label); ?></span>
+              <?php if (!empty($badges[$key])): ?>
+                <span class="nav-badge" title="<?php echo (int) $badges[$key]; ?> offen"><?php echo (int) $badges[$key]; ?></span>
+              <?php endif; ?>
+            </a>
+          <?php endforeach; ?>
+        </div>
+      <?php endforeach; ?>
+    </nav>
+    <div class="sidebar-footer">
+      <a href="../index.php" target="_blank" rel="noopener">↗ Website ansehen</a>
+      <span class="muted small">v<?php echo e(SITE_VERSION); ?> · PHP <?php echo e(PHP_VERSION); ?></span>
+    </div>
+  </aside>
+  <div class="sidebar-overlay" id="sidebarOverlay" aria-hidden="true"></div>
+
+  <div class="admin-content">
+    <header class="admin-topbar">
+      <button type="button" class="hamburger" id="hamburger" aria-label="Menü öffnen/schließen" aria-expanded="false">☰</button>
+      <div class="topbar-title">
+        <nav class="breadcrumb" aria-label="Brotkrumen">Admin <span aria-hidden="true">/</span> <?php echo e($group); ?> <span aria-hidden="true">/</span> <strong><?php echo e($title); ?></strong></nav>
+      </div>
+      <div class="topbar-right">
+        <a class="topbar-link" href="../index.php" target="_blank" rel="noopener">↗ Seite ansehen</a>
+        <span class="topbar-user" title="Angemeldet als Admin"><span class="user-dot" aria-hidden="true"></span><?php echo e($adminUser); ?></span>
+        <a class="btn btn-ghost btn-small" href="logout.php">Logout</a>
+      </div>
+    </header>
+
+    <main class="admin-main">
+      <div class="page-head">
+        <div class="page-head-text">
+          <h1><?php echo e($title); ?></h1>
+          <?php if ($subtitle !== ''): ?><p class="muted page-subtitle"><?php echo $subtitle; ?></p><?php endif; ?>
+        </div>
+        <?php if ($actions !== ''): ?><div class="page-actions"><?php echo $actions; ?></div><?php endif; ?>
+      </div>
+<?php
+}
+
+/** Seitenfuß: main schließen, admin.js laden, body/html schließen. */
+function admin_page_end(): void
+{
+    ?>
+    </main>
+    <footer class="admin-footer muted small">rusher2510 · Admin-Panel v<?php echo e(SITE_VERSION); ?> · <a href="../index.php" target="_blank" rel="noopener">Website ansehen</a></footer>
+  </div>
+</div>
+<script src="<?php echo e(asset('assets/js/admin.js')); ?>"></script>
+</body>
+</html>
+<?php
+}
+
+/** Status-Badge: 'ok' (grün), 'warn' (gelb), 'danger' (rot), 'info' (cyan), 'muted' (grau). */
+function admin_badge(string $text, string $kind = 'muted'): string
+{
+    $kind = in_array($kind, ['ok', 'warn', 'danger', 'info', 'muted'], true) ? $kind : 'muted';
+    return '<span class="badge badge-' . $kind . '">' . e($text) . '</span>';
+}

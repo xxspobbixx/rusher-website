@@ -1,0 +1,172 @@
+// Frontend-JS: Mobile-Menü + Projekt-Filter. Kein Framework, keine Bibliothek.
+(function () {
+  'use strict';
+
+  var toggle = document.getElementById('menuToggle');
+  var nav = document.getElementById('mainNav');
+  if (toggle && nav) {
+    toggle.addEventListener('click', function () {
+      var open = nav.classList.toggle('open');
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
+
+  // v6.3: Menü-Gruppen (Dropdown/Akkordeon). Klick öffnet eine Gruppe und
+  // schließt die anderen; Escape oder Klick außerhalb schließt alle.
+  // Nach Klick auf einen Menü-Link schließt sich das Handy-Menü.
+  (function () {
+    if (!nav) return;
+    var groups = nav.querySelectorAll('.nav-group');
+    function closeAll(except) {
+      groups.forEach(function (g) {
+        if (g !== except) {
+          g.classList.remove('open');
+          var b = g.querySelector('.nav-group-btn');
+          if (b) b.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
+    groups.forEach(function (group) {
+      var btn = group.querySelector('.nav-group-btn');
+      if (!btn) return;
+      btn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var willOpen = !group.classList.contains('open');
+        closeAll(group);
+        group.classList.toggle('open', willOpen);
+        btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      });
+    });
+    nav.querySelectorAll('.nav-sub a, .nav-item > a').forEach(function (link) {
+      link.addEventListener('click', function () {
+        closeAll(null);
+        nav.classList.remove('open');
+        if (toggle) toggle.setAttribute('aria-expanded', 'false');
+      });
+    });
+    document.addEventListener('click', function (ev) {
+      if (nav && !nav.contains(ev.target)) closeAll(null);
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') closeAll(null);
+    });
+  })();
+
+  // Projekt-Filter: Karten clientseitig filtern, URL-Parameter bleibt optional.
+  var bar = document.getElementById('filterBar');
+  var grid = document.getElementById('projectGrid');
+  if (bar && grid) {
+    bar.addEventListener('click', function (ev) {
+      var btn = ev.target.closest('.filter-btn');
+      if (!btn) return;
+      var cat = btn.getAttribute('data-cat') || '';
+      bar.querySelectorAll('.filter-btn').forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      grid.querySelectorAll('.project-card').forEach(function (card) {
+        var show = cat === '' || card.getAttribute('data-category') === cat;
+        card.style.display = show ? '' : 'none';
+      });
+      var url = new URL(window.location.href);
+      if (cat === '') { url.searchParams.delete('cat'); } else { url.searchParams.set('cat', cat); }
+      window.history.replaceState(null, '', url.toString());
+    });
+  }
+})();
+
+  // Bestätigungs-Dialog für Formulare mit data-confirm (z. B. Blockieren).
+  document.querySelectorAll('form[data-confirm]').forEach(function (form) {
+    form.addEventListener('submit', function (ev) {
+      if (!window.confirm(form.getAttribute('data-confirm') || 'Wirklich ausführen?')) {
+        ev.preventDefault();
+      }
+    });
+  });
+
+  // Theme-Umschalter (Hell/Dunkel), gespeichert in localStorage.
+  // Das Inline-Script im <head> wendet das Theme schon vor dem Rendern an.
+  var themeBtn = document.getElementById('themeToggle');
+  if (themeBtn) {
+    themeBtn.addEventListener('click', function () {
+      var light = document.documentElement.classList.toggle('theme-light');
+      try { localStorage.setItem('r2510-theme', light ? 'light' : 'dark'); } catch (err) {}
+    });
+  }
+
+  // v6.3: Benachrichtigungs-Glocke — Dropdown + Zähler-Polling alle 60 s.
+  (function () {
+    var bell = document.getElementById('notifBell');
+    var drop = document.getElementById('notifDropdown');
+    if (!bell || !drop) return;
+    function closeDrop() {
+      drop.hidden = true;
+      bell.setAttribute('aria-expanded', 'false');
+    }
+    bell.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      var open = drop.hidden;
+      document.querySelectorAll('.notif-dropdown').forEach(function (d) { d.hidden = true; });
+      drop.hidden = !open;
+      bell.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    document.addEventListener('click', function (ev) {
+      if (!drop.contains(ev.target)) closeDrop();
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') closeDrop();
+    });
+    // Zähler alle 60 Sekunden aktualisieren (kein Echtzeit-Push).
+    function poll() {
+      fetch('notifications.php?action=count', { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          if (!data) return;
+          var n = parseInt(data.unread, 10) || 0;
+          var badge = document.getElementById('notifCount');
+          if (n > 0) {
+            if (badge) { badge.textContent = String(n); }
+            else {
+              var span = document.createElement('span');
+              span.className = 'notif-count';
+              span.id = 'notifCount';
+              span.textContent = String(n);
+              bell.appendChild(span);
+            }
+          } else if (badge) {
+            badge.remove();
+          }
+        })
+        .catch(function () {});
+    }
+    window.setInterval(poll, 60000);
+  })();
+
+  // v6.3: Wall-Kommentare auf-/zuklappen (ein Beitrag nach dem anderen).
+  document.querySelectorAll('.wall-comments-toggle').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var list = document.getElementById(btn.getAttribute('data-target') || '');
+      if (!list) return;
+      var open = list.hidden;
+      list.hidden = !open;
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  });
+
+  // v6.3: Lightbox für hochgeladene Wall-Bilder (einfach, eigenes JS/CSS).
+  document.querySelectorAll('.wall-lightbox-link').forEach(function (link) {
+    link.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      var box = document.createElement('div');
+      box.className = 'wall-lightbox';
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-label', 'Bild vergrößert');
+      var img = document.createElement('img');
+      img.src = link.getAttribute('href') || '';
+      img.alt = 'Wall-Bild, vergrößert';
+      box.appendChild(img);
+      box.addEventListener('click', function () { box.remove(); });
+      document.addEventListener('keydown', function onKey(e) {
+        if (e.key === 'Escape') { box.remove(); document.removeEventListener('keydown', onKey); }
+      });
+      document.body.appendChild(box);
+    });
+  });

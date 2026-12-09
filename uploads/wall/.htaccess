@@ -1,0 +1,6 @@
+# v6.3: Hochgeladene Wall-Bilder — keine Skripte ausführen.
+php_flag engine off
+Options -ExecCGI
+<FilesMatch "\.(php|phtml|phar|cgi|pl|py|rb|sh|html?|js|shtml)$">
+  Require all denied
+</FilesMatch>

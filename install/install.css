@@ -1,0 +1,37 @@
+/* Installer v6 — ergänzt assets/css/style.css (dunkles Gaming-Design). */
+.install-wrap { padding: 48px 0 72px; }
+.install-wrap h1 { margin-bottom: 8px; }
+.install-steps { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 4px; }
+.install-step { font-family: var(--mono); font-size: .8rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; background: var(--bg2); }
+.install-step.active { color: var(--bg); background: var(--accent); border-color: var(--accent); font-weight: 700; }
+.install-step.done { color: var(--accent); border-color: var(--accent); }
+.install-wrap .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 24px; margin-top: 16px; }
+.install-wrap label { display: block; margin: 14px 0; font-weight: 600; }
+.install-wrap label input[type="text"],
+.install-wrap label input[type="email"],
+.install-wrap label input[type="password"],
+.install-wrap input[name="db_host"],
+.install-wrap input[name="db_name"],
+.install-wrap input[name="db_user"],
+.install-wrap input[name="db_pass"],
+.install-wrap input[name="db_prefix"],
+.install-wrap input[name="site_title"],
+.install-wrap input[name="site_description"],
+.install-wrap input[name="admin_user"],
+.install-wrap input[name="admin_email"],
+.install-wrap input[name="admin_pass"],
+.install-wrap input[name="admin_pass2"] { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font-size: 1rem; box-sizing: border-box; }
+.install-wrap .checkbox-label { font-weight: 400; }
+.install-wrap .checkbox-label input { width: auto; display: inline-block; margin-right: 8px; }
+.install-table { width: 100%; border-collapse: collapse; margin: 16px 0; }
+.install-table th, .install-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.install-table th { color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .05em; }
+.badge-ok { color: var(--accent); font-weight: 700; }
+.badge-fail { color: #f87171; font-weight: 700; }
+.badge-warn { color: #facc15; font-weight: 700; }
+.install-update-hint { margin-top: 20px; color: var(--muted); }
+.install-update-hint summary { cursor: pointer; color: var(--accent2); }
+@media (max-width: 640px) {
+  .install-wrap { padding: 24px 0 48px; }
+  .install-wrap .card { padding: 16px; }
+}

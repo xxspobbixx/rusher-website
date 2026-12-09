@@ -1,0 +1,737 @@
+-- rusher-website v6.3 — Datenbank (MySQL / MariaDB)
+-- Neuinstallation: NICHT von Hand importieren — der Installer
+-- (install/) liest diese Datei selbst ein und legt alle Tabellen
+-- in der eingetragenen Datenbank an. Diese Datei muss nur
+-- vollständig im Hauptordner der Seite liegen.
+-- Datenbank: rusher_website (alle v1/v2/v3/v4-Tabellen + neue v5-Tabellen:
+-- wall_posts, wall_likes, wall_reposts, feedback_posts, feedback_likes,
+-- profile_questions, profile_visitors, clips)
+-- Update von v4: stattdessen migrate-v4-to-v5.sql importieren (legt nur die
+-- neuen v5-Tabellen/Spalten an).
+
+CREATE DATABASE IF NOT EXISTS rusher_website CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE rusher_website;
+
+-- Benutzer (Admin-Login)
+CREATE TABLE IF NOT EXISTS users (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(50) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Einstellungen (Seitentitel, Hero, Über-mich, URLs, SEO)
+CREATE TABLE IF NOT EXISTS settings (
+  `key` VARCHAR(100) NOT NULL PRIMARY KEY,
+  `value` TEXT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Projekte
+CREATE TABLE IF NOT EXISTS projects (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(200) NOT NULL,
+  category VARCHAR(100) NOT NULL DEFAULT '',
+  description TEXT NOT NULL,
+  tags VARCHAR(255) NOT NULL DEFAULT '',
+  url VARCHAR(500) NOT NULL DEFAULT '',
+  visible TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Eigene News-Beiträge
+CREATE TABLE IF NOT EXISTS news_posts (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(200) NOT NULL,
+  excerpt VARCHAR(500) NOT NULL DEFAULT '',
+  content TEXT NOT NULL,
+  published_at DATETIME NOT NULL,
+  visible TINYINT(1) NOT NULL DEFAULT 1,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- RSS-/Atom-Feeds
+CREATE TABLE IF NOT EXISTS rss_feeds (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(200) NOT NULL,
+  url VARCHAR(500) NOT NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Links (stream / social / skill)
+CREATE TABLE IF NOT EXISTS links (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(100) NOT NULL,
+  url VARCHAR(500) NOT NULL,
+  `group` VARCHAR(50) NOT NULL DEFAULT 'social',
+  visible TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v2: Artikel / Blog
+CREATE TABLE IF NOT EXISTS articles (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(200) NOT NULL,
+  slug VARCHAR(200) NOT NULL UNIQUE,
+  category VARCHAR(100) NOT NULL DEFAULT '',
+  excerpt VARCHAR(500) NOT NULL DEFAULT '',
+  content TEXT NOT NULL,
+  visible TINYINT(1) NOT NULL DEFAULT 1,
+  published_at DATETIME NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v2: Quizfragen (correct = 1..4 für Antwort A..D)
+CREATE TABLE IF NOT EXISTS quiz_questions (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  question TEXT NOT NULL,
+  answer_a VARCHAR(255) NOT NULL,
+  answer_b VARCHAR(255) NOT NULL,
+  answer_c VARCHAR(255) NOT NULL,
+  answer_d VARCHAR(255) NOT NULL,
+  correct TINYINT NOT NULL DEFAULT 1,
+  visible TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v2: Squad / Team
+CREATE TABLE IF NOT EXISTS squad_members (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  role VARCHAR(100) NOT NULL DEFAULT '',
+  game VARCHAR(100) NOT NULL DEFAULT '',
+  description TEXT NOT NULL,
+  url VARCHAR(500) NOT NULL DEFAULT '',
+  visible TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v2: Gästebuch (approved = 0 bis Admin freigibt)
+CREATE TABLE IF NOT EXISTS guestbook (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  message TEXT NOT NULL,
+  approved TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v2: FAQ
+CREATE TABLE IF NOT EXISTS faq (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  question VARCHAR(255) NOT NULL,
+  answer TEXT NOT NULL,
+  visible TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v2: Events / Gewinnspiele (type = 'event' oder 'gewinnspiel')
+CREATE TABLE IF NOT EXISTS events (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(200) NOT NULL,
+  description TEXT NOT NULL,
+  event_date DATETIME NOT NULL,
+  location VARCHAR(200) NOT NULL DEFAULT '',
+  type VARCHAR(50) NOT NULL DEFAULT 'event',
+  visible TINYINT(1) NOT NULL DEFAULT 1,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v2: Gewinnspiel-Teilnahmen
+CREATE TABLE IF NOT EXISTS giveaway_entries (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  event_id INT UNSIGNED NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_event (event_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v2: Stories für die Startseiten-Leiste
+CREATE TABLE IF NOT EXISTS stories (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(100) NOT NULL,
+  text VARCHAR(500) NOT NULL DEFAULT '',
+  link VARCHAR(500) NOT NULL DEFAULT '',
+  visible TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v2: Newsletter-Abonnenten
+CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  email VARCHAR(255) NOT NULL UNIQUE,
+  name VARCHAR(100) NOT NULL DEFAULT '',
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  subscribed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Seed: Admin-User (Passwort: changeme123 — bitte sofort ändern!)
+-- Der Hash unten ist ein bcrypt-Hash von "changeme123".
+INSERT INTO users (username, password_hash) VALUES
+('admin', '$2b$12$Toh6o/QiP3avPyss2TZKY.XXSM4D3cy/UVE9GGJ1fLrS.NJtKQJ.i')
+ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash);
+
+-- Seed: Einstellungen
+INSERT INTO settings (`key`, `value`) VALUES
+('site_title', 'rusher2510'),
+('site_description', 'Gaming · Coding · Streaming — Persönliche Seite von rusher2510: Projekte, Artikel, Quiz, Squad, Events und News.'),
+('hero_title', 'Hey, ich bin rusher2510.'),
+('hero_text', 'Gamer aus Leidenschaft, Entwickler aus Neugier. Hier findest du mehr über mich, meine Projekte und meine Streams.'),
+('about_text', 'Ich bin 31 Jahre alt und begeistere mich für Gaming, Technik und Softwareentwicklung. Ich baue Webseiten, Bots und Tools — von der Idee bis zum laufenden System. Schwerpunkte: Webentwicklung mit PHP, CSS und JavaScript, Automatisierung und Bots sowie Gaming, Community und Livestreams.'),
+('github_url', 'https://github.com/rusher2510'),
+('twitch_url', 'https://www.twitch.tv/Rusher2510_'),
+('youtube_url', 'https://www.youtube.com/'),
+('discord_url', 'https://discord.com/'),
+-- v4: Privatsphäre-Schalter (Standard 0 = nur eingeloggt, Gäste -> Login-Seite)
+('members_public', '0'),
+('guestbook_public', '0'),
+('squad_public', '0'),
+('show_new_members_home', '0')
+ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);
+
+-- Seed: Projekte
+INSERT INTO projects (title, category, description, tags, url, visible, sort_order) VALUES
+('Webprojekte', 'Webprojekte', 'Webseiten mit PHP, CSS und JavaScript — vom Portfolio bis zu kleinen Tools.', 'PHP, CSS, JavaScript', 'https://github.com/rusher2510', 1, 1),
+('Bots & Automatisierung', 'Bots & Automatisierung', 'Bots und Automatisierungen für Community, Server und Alltag.', 'Node.js, Java', 'https://github.com/rusher2510', 1, 2),
+('Desktop & Server', 'Desktop & Server', 'Tools und Server-Projekte auf Windows, Linux und mit Docker.', 'Windows, Linux, Docker', 'https://github.com/rusher2510', 1, 3);
+
+-- Seed: News
+INSERT INTO news_posts (title, excerpt, content, published_at, visible) VALUES
+('Willkommen auf meiner neuen Seite', 'Die neue Seite ist da: Projekte, Streams und News an einem Ort.', 'Die Seite läuft jetzt auf PHP und MySQL. Projekte, News und Links pflege ich ab sofort über das Admin-Panel.', '2026-12-09 00:00:00', 1),
+('Neue Projekte in Arbeit', 'Aktuell arbeite ich an neuen Web-Tools und Bots.', 'Mehr dazu, sobald die ersten Versionen fertig sind — schau regelmäßig bei den Projekten vorbei.', '2026-12-08 00:00:00', 1);
+
+-- Seed: RSS-Feeds (Beispiele — im Admin-Panel anpassbar)
+INSERT INTO rss_feeds (title, url, active, sort_order) VALUES
+('Heise online', 'https://www.heise.de/rss/heise.rdf', 1, 1),
+('Golem.de', 'https://rss.golem.de/rss.php?feed=ATOM1.0', 1, 2);
+
+-- Seed: Links
+INSERT INTO links (title, url, `group`, visible, sort_order) VALUES
+('Twitch', 'https://www.twitch.tv/Rusher2510_', 'stream', 1, 1),
+('YouTube', 'https://www.youtube.com/', 'stream', 1, 2),
+('GitHub', 'https://github.com/rusher2510', 'social', 1, 1),
+('Discord', 'https://discord.com/', 'social', 1, 2),
+('PHP', 'https://www.php.net/', 'skill', 1, 1),
+('CSS', 'https://developer.mozilla.org/de/docs/Web/CSS', 'skill', 1, 2),
+('JavaScript', 'https://developer.mozilla.org/de/docs/Web/JavaScript', 'skill', 1, 3),
+('Bots & Automatisierung', 'https://github.com/rusher2510', 'skill', 1, 4);
+
+-- Seed v2: Artikel
+INSERT INTO articles (title, slug, category, excerpt, content, visible, published_at) VALUES
+('Warum ich mit PHP, CSS und JavaScript baue', 'warum-ich-mit-php-css-und-javascript-baue', 'Coding', 'PHP, CSS und JS reichen für fast alles — schnell, direkt, ohne Framework-Overhead.', 'Für meine Seite brauche ich kein großes Framework. PHP rendert die Seiten serverseitig, MySQL liefert die Inhalte und ein bisschen JavaScript macht Filter, Menü und Theme-Umschalter. Das hält die Seite schnell, wartbar und gut verständlich — und ich kann jede Funktion genau so bauen, wie ich sie brauche.', 1, '2026-12-09 10:00:00'),
+('Mein Setup: Zocken und Coden an einem Platz', 'mein-setup-zocken-und-coden', 'Gaming', 'Ein Schreibtisch für beides: Stream-Setup am Abend, Code-Editor am Tag.', 'Gaming und Coding teilen sich bei mir denselben Platz — und das ist gut so. Abends läuft der Stream, tagsüber entstehen an derselben Tastatur Webseiten, Bots und Tools. Wichtig ist mir: alles soll schnell starten, leise bleiben und im Zweifel auch mal ein ganzes Wochenende durchhalten.', 1, '2026-12-08 18:00:00'),
+('Bots, die mir Arbeit abnehmen', 'bots-die-mir-arbeit-abnehmen', 'Coding', 'Kleine Helfer für Community, Server und wiederkehrende Abläufe.', 'Viele Aufgaben wiederholen sich: Willkommensnachrichten, Status-Updates, kleine Erinnerungen. Dafür schreibe ich Bots — klein, gezielt und nur für den einen Job. Der Trick ist nicht, alles zu automatisieren, sondern genau die Dinge, die sonst jeden Tag Zeit fressen.', 1, '2026-12-07 12:00:00');
+
+-- Seed v2: Quizfragen
+INSERT INTO quiz_questions (question, answer_a, answer_b, answer_c, answer_d, correct, visible, sort_order) VALUES
+('Wofür steht die Abkürzung PHP?', 'Personal Home Page', 'PHP: Hypertext Preprocessor', 'Programming Hypertext Pages', 'Pretty Hypertext Processor', 2, 1, 1),
+('Welches Spielgenre beschreibt „Battle Royale“ am besten?', 'Rundenbasierte Strategie', 'Letzter Überlebender auf einer schrumpfenden Karte', 'Rennspiel mit Power-ups', 'Kooperatives Bau-Spiel', 2, 1, 2),
+('Was macht die CSS-Eigenschaft „display: flex“?', 'Sie blendet ein Element aus', 'Sie aktiviert das flexible Box-Layout', 'Sie lädt eine Schriftart', 'Sie speichert Daten im Browser', 2, 1, 3),
+('Was bedeutet „GG“ im Gaming?', 'Good Game', 'Great Graphics', 'Go Gaming', 'Game Guide', 1, 1, 4),
+('Welcher JavaScript-Befehl gibt Text in der Browser-Konsole aus?', 'echo("Hallo")', 'print("Hallo")', 'console.log("Hallo")', 'System.out.println("Hallo")', 3, 1, 5);
+
+-- Seed v2: Squad
+INSERT INTO squad_members (name, role, game, description, url, visible, sort_order) VALUES
+('rusher2510', 'Gründer · Streamer · Entwickler', 'Alles', 'Spielt, coded und streamt — die Seite hier ist sein Zuhause im Netz.', 'https://forum.rusher2510.de/', 1, 1),
+('PixelPal', 'Co-Streamer', 'Shooter & Co-op', 'Dabei, wenn es ernst wird: Callouts, Clutches und gute Laune im Stream.', '', 1, 2),
+('CodeKatze', 'Bot-Entwicklerin', 'Indie-Games', 'Baut Bots und kleine Tools mit — und testet jedes neue Feature gnadenlos.', '', 1, 3);
+
+-- Seed v2: Gästebuch (ein freigegebener, ein wartender Eintrag)
+INSERT INTO guestbook (name, message, approved) VALUES
+('GamerGruß', 'Coole Seite! Das Quiz hat Spaß gemacht — weiter so!', 1),
+('Neugierig', 'Bin gespannt auf die nächsten Projekte. Bitte mehr Artikel über Bots!', 0);
+
+-- Seed v2: FAQ
+INSERT INTO faq (question, answer, visible, sort_order) VALUES
+('Womit streamst du?', 'Aktuell mit einem PC-Setup und OBS. Die genauen Zeiten findest du auf der Streams-Seite.', 1, 1),
+('Kann ich dich für ein Projekt anschreiben?', 'Ja, gerne — am besten über Discord oder GitHub. Beschreib kurz, worum es geht.', 1, 2),
+('Womit ist diese Seite gebaut?', 'Nur mit PHP, MySQL, CSS und JavaScript — ohne Framework, ohne Baukasten. Alle Inhalte pflege ich über das eigene Admin-Panel.', 1, 3),
+('Was ist das Quiz?', 'Ein kleines Wissensspiel mit Fragen aus der Datenbank — Gaming, PHP und Streaming. Neue Fragen kommen regelmäßig dazu.', 1, 4);
+
+-- Seed v2: Events (ein Event + ein Gewinnspiel in der Zukunft, eins vergangen)
+INSERT INTO events (title, description, event_date, location, type, visible) VALUES
+('Community-Abend: Zocken & Quatschen', 'Offener Community-Abend im Stream: wir zocken zusammen, beantworten Fragen und schauen, was als Nächstes kommt.', '2026-12-19 19:00:00', 'Twitch', 'event', 1),
+('Gewinnspiel: Gaming-Maus zu gewinnen', 'Mach mit und gewinne eine Gaming-Maus. Teilnahme über das Formular auf der Events-Seite — Name und E-Mail reichen.', '2026-12-24 23:59:00', 'Online', 'gewinnspiel', 1),
+('Stream-Marathon', 'Langer Stream mit Community-Spielen und neuen Projekten im Blick.', '2026-12-05 18:00:00', 'Twitch', 'event', 1);
+
+-- Seed v2: Stories
+INSERT INTO stories (title, text, link, visible, sort_order) VALUES
+('Neues Quiz live', '5 Fragen — schaffst du alle?', 'quiz.php', 1, 1),
+('Gewinnspiel läuft', 'Gaming-Maus gewinnen!', 'events.php', 1, 2),
+('Neuer Artikel', 'Warum PHP, CSS und JS reichen', 'artikel.php', 1, 3);
+
+-- Seed v2: Newsletter (Beispiel — echte Anmeldungen laufen über das Formular)
+INSERT INTO newsletter_subscribers (email, name, active) VALUES
+('beispiel@beispiel.de', 'Beispiel-Abonnent', 1);
+
+-- v3: Mitglieder (getrennt von der Admin-Tabelle `users`!)
+-- role: member / moderator / admin (Mitglieder-Rolle, kein Admin-Panel-Zugang)
+-- status: active / banned (gesperrt = kein Login, Profil nicht sichtbar)
+-- is_public: 0 = Profil versteckt (nur der Inhaber sieht es)
+-- profile_views: Zähler für Profilbesucher (nur Zahl, kein Tracking)
+CREATE TABLE IF NOT EXISTS members (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(20) NOT NULL UNIQUE,
+  email VARCHAR(255) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  display_name VARCHAR(50) NOT NULL,
+  bio VARCHAR(500) NOT NULL DEFAULT '',
+  favorite_game VARCHAR(100) NOT NULL DEFAULT '',
+  avatar_url VARCHAR(500) NOT NULL DEFAULT '',
+  twitch_url VARCHAR(500) NOT NULL DEFAULT '',
+  youtube_url VARCHAR(500) NOT NULL DEFAULT '',
+  discord_url VARCHAR(500) NOT NULL DEFAULT '',
+  github_url VARCHAR(500) NOT NULL DEFAULT '',
+  role ENUM('member', 'moderator', 'admin') NOT NULL DEFAULT 'member',
+  -- v6.3: Gruppe (member_groups) — group_id ist führend, role bleibt Fallback.
+  group_id INT UNSIGNED NULL DEFAULT NULL,
+  status ENUM('active', 'banned') NOT NULL DEFAULT 'active',
+  -- v6.3: Account-Sperre — Grund, Datum, sperrender Admin (NULL = nicht gesperrt).
+  banned_reason VARCHAR(255) NOT NULL DEFAULT '',
+  banned_at DATETIME NULL DEFAULT NULL,
+  banned_by_admin_id INT UNSIGNED NULL DEFAULT NULL,
+  is_public TINYINT(1) NOT NULL DEFAULT 1,
+  -- v4: profile_visibility members/friends/private (is_public = Legacy-Sync),
+  -- cover_color (#rrggbb), profile_title, frame_style, invisible_mode, points
+  profile_visibility ENUM('members', 'friends', 'private') NOT NULL DEFAULT 'members',
+  cover_color VARCHAR(7) NOT NULL DEFAULT '',
+  profile_title VARCHAR(50) NOT NULL DEFAULT '',
+  frame_style ENUM('none', 'gold', 'neon', 'minimal') NOT NULL DEFAULT 'none',
+  invisible_mode TINYINT(1) NOT NULL DEFAULT 0,
+  points INT NOT NULL DEFAULT 0,
+  profile_views INT UNSIGNED NOT NULL DEFAULT 0,
+  last_login DATETIME NULL DEFAULT NULL,
+  last_activity DATETIME NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v3: Favoriten / Merkliste (Artikel + Projekte)
+CREATE TABLE IF NOT EXISTS member_favorites (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  member_id INT UNSIGNED NOT NULL,
+  item_type ENUM('artikel', 'projekt') NOT NULL,
+  item_id INT UNSIGNED NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_member_item (member_id, item_type, item_id),
+  INDEX idx_member (member_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v3: Passwort-Reset-Tokens (nur SHA-256-Hash des Tokens, nie das Token selbst)
+-- Ablauf: 1 Stunde. Nach erfolgreichem Reset wird der Token gelöscht.
+CREATE TABLE IF NOT EXISTS password_resets (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  member_id INT UNSIGNED NOT NULL,
+  token_hash VARCHAR(64) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_member (member_id),
+  INDEX idx_hash (token_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v3: Gästebuch mit Mitglied verknüpfen (NULL = Gast-Eintrag)
+ALTER TABLE guestbook ADD COLUMN IF NOT EXISTS member_id INT UNSIGNED NULL DEFAULT NULL AFTER message;
+ALTER TABLE guestbook ADD INDEX IF NOT EXISTS idx_member (member_id);
+
+-- Seed v3: Demo-Mitglieder — alle mit Passwort: demo12345 (bitte nach dem Testen ändern/löschen!)
+-- Hash unten ist ein bcrypt-Hash von "demo12345".
+INSERT INTO members (username, email, password_hash, display_name, bio, favorite_game, role, twitch_url, github_url, created_at) VALUES
+('pixelpal', 'pixelpal@beispiel.de', '$2y$10$dCIvA1tcMOmRsqe.7f2DPOJuLWNP8hGbnRvPlVv92hauOhFQlsAQ.', 'PixelPal', 'Co-Streamer und Shooter-Fan. Dabei, wenn es ernst wird: Callouts, Clutches und gute Laune.', 'Shooter & Co-op', 'moderator', '', '', '2026-12-01 10:00:00'),
+('codekatze', 'codekatze@beispiel.de', '$2y$10$dCIvA1tcMOmRsqe.7f2DPOJuLWNP8hGbnRvPlVv92hauOhFQlsAQ.', 'CodeKatze', 'Bot-Entwicklerin und Indie-Games-Fan. Baut Bots und kleine Tools — und testet jedes neue Feature gnadenlos.', 'Indie-Games', 'member', '', '', '2026-12-03 14:30:00'),
+('nachtfalke', 'nachtfalke@beispiel.de', '$2y$10$dCIvA1tcMOmRsqe.7f2DPOJuLWNP8hGbnRvPlVv92hauOhFQlsAQ.', 'NachtFalke', 'Zockt am liebsten nachts. Immer auf der Suche nach dem nächsten guten Co-op-Spiel.', 'Co-op', 'member', '', '', '2026-12-05 21:15:00'),
+('streamqueen', 'streamqueen@beispiel.de', '$2y$10$dCIvA1tcMOmRsqe.7f2DPOJuLWNP8hGbnRvPlVv92hauOhFQlsAQ.', 'StreamQueen', 'Streamt selbst und schaut gerne bei rusher2510 vorbei. Community first!', 'Alles', 'member', '', '', '2026-12-07 18:00:00')
+ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash);
+
+-- Seed v3: Beispiel-Favoriten (Artikel 1 + Projekt 1 für PixelPal, Artikel 2 für CodeKatze)
+INSERT IGNORE INTO member_favorites (member_id, item_type, item_id) VALUES
+(1, 'artikel', 1),
+(1, 'projekt', 1),
+(2, 'artikel', 2);
+
+-- Seed v3: Gästebuch-Eintrag mit Mitglied verknüpft (PixelPal)
+INSERT INTO guestbook (name, message, approved, member_id) VALUES
+('PixelPal', 'Als Mitglied dabei — die neue Community-Seite ist super geworden!', 1, 1);
+
+-- ================= v4 =================
+-- Freunde (Anfrage pending -> accepted; ein Datensatz je Paar)
+CREATE TABLE IF NOT EXISTS friends (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  requester_id INT UNSIGNED NOT NULL,
+  addressee_id INT UNSIGNED NOT NULL,
+  status ENUM('pending', 'accepted') NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_friend_pair (requester_id, addressee_id),
+  INDEX idx_addressee (addressee_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Blockierungen (einseitig; beide Richtungen sperren die Sichtbarkeit)
+CREATE TABLE IF NOT EXISTS blocks (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  blocker_id INT UNSIGNED NOT NULL,
+  blocked_id INT UNSIGNED NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_block_pair (blocker_id, blocked_id),
+  INDEX idx_blocked (blocked_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Meldungen (Gästebuch/Profil) — nur Admin sieht sie (admin/meldungen.php)
+CREATE TABLE IF NOT EXISTS reports (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  reporter_id INT UNSIGNED NOT NULL,
+  target_type ENUM('profil', 'gaestebuch') NOT NULL,
+  target_id INT UNSIGNED NOT NULL,
+  reason VARCHAR(500) NOT NULL,
+  status ENUM('open', 'reviewed', 'dismissed') NOT NULL DEFAULT 'open',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Shoutbox (nur Mitglieder, max. 200 Zeichen — Länge prüft PHP)
+CREATE TABLE IF NOT EXISTS shoutbox (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  member_id INT UNSIGNED NOT NULL,
+  message VARCHAR(200) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_member (member_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Punkte-Log (damit Punkte nachvollziehbar bleiben)
+CREATE TABLE IF NOT EXISTS points_log (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  member_id INT UNSIGNED NOT NULL,
+  action VARCHAR(50) NOT NULL,
+  points INT NOT NULL,
+  ref_key VARCHAR(100) NOT NULL DEFAULT '',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_member (member_id),
+  INDEX idx_ref (ref_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Squad-Suche (Einträge mit Ablaufdatum; abgelaufene werden nicht angezeigt)
+CREATE TABLE IF NOT EXISTS squad_search (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  member_id INT UNSIGNED NOT NULL,
+  game VARCHAR(100) NOT NULL,
+  mode ENUM('ranked', 'casual') NOT NULL DEFAULT 'casual',
+  note VARCHAR(200) NOT NULL DEFAULT '',
+  expires_at DATETIME NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_member (member_id),
+  INDEX idx_expires (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Demo-Mitglieder bekommen ihre v4-Startpunkte (Registrierung = +10).
+UPDATE members SET points = 10 WHERE points = 0;
+
+-- ================= v5 =================
+-- Wall / Pinnwand (nur eingeloggte Mitglieder, Text max. 500 Zeichen,
+-- optional Bild-URL, kein Upload). repost_of = Repost eines anderen Beitrags.
+CREATE TABLE IF NOT EXISTS wall_posts (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  member_id INT UNSIGNED NOT NULL,
+  content VARCHAR(500) NOT NULL DEFAULT '',
+  image_url VARCHAR(500) NOT NULL DEFAULT '',
+  video_url VARCHAR(500) NOT NULL DEFAULT '',
+  -- v6.3: hochgeladenes Bild (uploads/wall/, leer = keins)
+  image_path VARCHAR(500) NOT NULL DEFAULT '',
+  repost_of INT UNSIGNED NULL DEFAULT NULL,
+  status ENUM('visible', 'hidden') NOT NULL DEFAULT 'visible',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_member (member_id),
+  INDEX idx_repost (repost_of),
+  INDEX idx_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Wall-Likes (ein Like je Mitglied und Beitrag).
+CREATE TABLE IF NOT EXISTS wall_likes (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  post_id INT UNSIGNED NOT NULL,
+  member_id INT UNSIGNED NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_post_member (post_id, member_id),
+  INDEX idx_post (post_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Wall-Reposts (ein Repost je Mitglied und Beitrag; der Feed-Eintrag selbst
+-- ist eine Zeile in wall_posts mit repost_of).
+CREATE TABLE IF NOT EXISTS wall_reposts (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  post_id INT UNSIGNED NOT NULL,
+  member_id INT UNSIGNED NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_post_member (post_id, member_id),
+  INDEX idx_post (post_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Feedback-Board (Ideen/Feedback, Status setzt der Admin).
+CREATE TABLE IF NOT EXISTS feedback_posts (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  member_id INT UNSIGNED NOT NULL,
+  title VARCHAR(150) NOT NULL,
+  content TEXT NOT NULL,
+  status ENUM('open', 'in_progress', 'done', 'declined') NOT NULL DEFAULT 'open',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_status (status),
+  INDEX idx_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Feedback-Likes (ein Like je Mitglied und Feedback).
+CREATE TABLE IF NOT EXISTS feedback_likes (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  feedback_id INT UNSIGNED NOT NULL,
+  member_id INT UNSIGNED NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_feedback_member (feedback_id, member_id),
+  INDEX idx_feedback (feedback_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Profil-AMA: Fragen an ein Mitglied, beantwortet vom Profil-Inhaber.
+CREATE TABLE IF NOT EXISTS profile_questions (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  profile_member_id INT UNSIGNED NOT NULL,
+  asker_member_id INT UNSIGNED NOT NULL,
+  question VARCHAR(500) NOT NULL,
+  answer TEXT NULL,
+  status ENUM('open', 'answered', 'hidden') NOT NULL DEFAULT 'open',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  answered_at DATETIME NULL DEFAULT NULL,
+  INDEX idx_profile (profile_member_id),
+  INDEX idx_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Profilbesucher (ein Eintrag je Besucher + Profil, visited_at wird bei
+-- jedem neuen Besuch aktualisiert; unsichtbare Mitglieder werden nicht erfasst).
+CREATE TABLE IF NOT EXISTS profile_visitors (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  profile_member_id INT UNSIGNED NOT NULL,
+  visitor_member_id INT UNSIGNED NOT NULL,
+  visited_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_profile_visitor (profile_member_id, visitor_member_id),
+  INDEX idx_profile (profile_member_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Clips-Feed (nur Link-Liste, kein Upload): Mitglieder teilen Links zu
+-- Twitch-/YouTube-Clips u. ä.; der Admin kann Einträge ausblenden.
+CREATE TABLE IF NOT EXISTS clips (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  member_id INT UNSIGNED NOT NULL,
+  title VARCHAR(150) NOT NULL,
+  url VARCHAR(500) NOT NULL,
+  platform VARCHAR(50) NOT NULL DEFAULT '',
+  visible TINYINT(1) NOT NULL DEFAULT 1,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v5: Meldungen auch für Wall-Beiträge, Feedback und AMA-Fragen.
+ALTER TABLE reports MODIFY target_type ENUM('profil', 'gaestebuch', 'wall', 'feedback', 'frage') NOT NULL;
+
+-- ================= v6.3 =================
+-- Link-Sicherheit: erlaubte/verbotene Domains (Verwaltung: admin/links-sicherheit.php).
+-- Modus steht in settings (`link_mode`: 'block' = Standard, 'allow' = Allowliste).
+CREATE TABLE IF NOT EXISTS link_domains (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  type ENUM('allow', 'block') NOT NULL DEFAULT 'block',
+  domain VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_type_domain (type, domain),
+  INDEX idx_type (type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Link-Sicherheit: Log abgelehnter Links (nur Domain/URL/Quelle/Mitglied).
+CREATE TABLE IF NOT EXISTS link_blocks (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  member_id INT UNSIGNED NULL DEFAULT NULL,
+  domain VARCHAR(255) NOT NULL DEFAULT '',
+  url VARCHAR(500) NOT NULL DEFAULT '',
+  source ENUM('wall', 'clips', 'feedback', 'gaestebuch') NOT NULL DEFAULT 'wall',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_created (created_at),
+  INDEX idx_domain (domain)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- E-Mail-Sperrliste: Wegwerf-Domains / einzelne Adressen (admin/email-sperrliste.php).
+CREATE TABLE IF NOT EXISTS email_blocklist (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  type ENUM('domain', 'address') NOT NULL DEFAULT 'domain',
+  value VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_type_value (type, value),
+  INDEX idx_type (type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- E-Mail-Sperrliste: Log abgelehnter Versuche — nur Domain + SHA-256-Hash,
+-- NIE die volle E-Mail im Klartext.
+CREATE TABLE IF NOT EXISTS email_blocks_log (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  email_domain VARCHAR(255) NOT NULL DEFAULT '',
+  email_hash CHAR(64) NOT NULL DEFAULT '',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_created (created_at),
+  INDEX idx_domain (email_domain)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v6.3: IP-Sperren (Verwaltung: admin/ip-sperren.php). Gesperrte IPs können
+-- sich nicht registrieren, nicht im Mitglieder-Login anmelden und keine
+-- Wall-/Shoutbox-Beiträge schreiben. Der Admin-Login ist nicht betroffen.
+CREATE TABLE IF NOT EXISTS banned_ips (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  ip VARCHAR(45) NOT NULL,
+  reason VARCHAR(255) NOT NULL DEFAULT '',
+  banned_by_admin_id INT UNSIGNED NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_ip (ip),
+  INDEX idx_ip (ip)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v6.3: IP-Sperren — Log der Treffer (IP, Aktion, Mitglied, Zeit).
+CREATE TABLE IF NOT EXISTS ip_ban_hits (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  ip VARCHAR(45) NOT NULL DEFAULT '',
+  aktion ENUM('login', 'registrieren', 'posten') NOT NULL DEFAULT 'login',
+  member_id INT UNSIGNED NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_created (created_at),
+  INDEX idx_ip (ip)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v6.3: Standard-Listen (werden nur angelegt, wenn Demo-Inhalte an sind —
+-- der Code nutzt dieselben Standards als Fallback, wenn die Tabellen leer sind).
+INSERT IGNORE INTO link_domains (type, domain) VALUES
+('allow', 'youtube.com'), ('allow', 'youtu.be'), ('allow', 'youtube-nocookie.com'),
+('allow', 'twitch.tv'), ('allow', 'clips.twitch.tv'), ('allow', 'player.twitch.tv'),
+('allow', 'vimeo.com'), ('allow', 'player.vimeo.com'),
+('allow', 'discord.com'), ('allow', 'discord.gg'), ('allow', 'github.com'), ('allow', 'rusher2510.de'),
+('block', 'bit.ly'), ('block', 'tinyurl.com'), ('block', 't.co'), ('block', 'goo.gl'),
+('block', 'is.gd'), ('block', 'shorturl.at'), ('block', 'rb.gy'), ('block', 'cutt.ly'),
+('block', 'ow.ly'), ('block', 'shorte.st'), ('block', 'adf.ly');
+INSERT IGNORE INTO email_blocklist (type, value) VALUES
+('domain', 'tempmail.com'), ('domain', 'temp-mail.org'), ('domain', 'guerrillamail.com'),
+('domain', 'guerrillamail.net'), ('domain', '10minutemail.com'), ('domain', '10minutemail.net'),
+('domain', 'mailinator.com'), ('domain', 'mailinator.net'), ('domain', 'trashmail.com'),
+('domain', 'trash-mail.com'), ('domain', 'yopmail.com'), ('domain', 'yopmail.net'),
+('domain', 'dispostable.com'), ('domain', 'getnada.com'), ('domain', 'sharklasers.com'),
+('domain', 'throwawaymail.com'), ('domain', 'maildrop.cc'), ('domain', 'tempail.com'),
+('domain', 'tempmailo.com'), ('domain', 'emailondeck.com'), ('domain', 'mohmal.com'),
+('domain', 'fakeinbox.com'), ('domain', 'spamgourmet.com'), ('domain', 'mintemail.com');
+INSERT INTO settings (`key`, `value`) VALUES ('link_mode', 'block')
+ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);
+
+
+-- v6.3: Wall-Kommentare (älteste zuerst) + Kommentar-Likes.
+CREATE TABLE IF NOT EXISTS wall_comments (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  post_id INT UNSIGNED NOT NULL,
+  member_id INT UNSIGNED NOT NULL,
+  content VARCHAR(500) NOT NULL DEFAULT '',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_post (post_id),
+  INDEX idx_member (member_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS wall_comment_likes (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  comment_id INT UNSIGNED NOT NULL,
+  member_id INT UNSIGNED NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_comment_member (comment_id, member_id),
+  INDEX idx_comment (comment_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v6.3: Benachrichtigungen (nur intern, keine E-Mails).
+CREATE TABLE IF NOT EXISTS notifications (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  member_id INT UNSIGNED NOT NULL,
+  type ENUM('friend_request', 'friend_accepted', 'wall_like', 'wall_repost', 'wall_comment', 'comment_like', 'profile_answer', 'feedback_status') NOT NULL DEFAULT 'wall_like',
+  actor_member_id INT UNSIGNED NULL DEFAULT NULL,
+  related_id INT UNSIGNED NULL DEFAULT NULL,
+  message VARCHAR(255) NOT NULL DEFAULT '',
+  link VARCHAR(500) NOT NULL DEFAULT '',
+  is_read TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_member (member_id),
+  INDEX idx_unread (member_id, is_read)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v6.3: Gruppen & Berechtigungen (Verwaltung: admin/gruppen.php,
+-- admin/berechtigungen.php). group_id in members ist führend,
+-- role bleibt Fallback. Gast/Gesperrt sind Systemgruppen,
+-- nicht zuweisbar. Admin hat immer alle Rechte.
+CREATE TABLE IF NOT EXISTS member_groups (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(50) NOT NULL,
+  slug VARCHAR(30) NOT NULL,
+  color VARCHAR(7) NOT NULL DEFAULT '#16a34a',
+  badge_text VARCHAR(20) NOT NULL DEFAULT '',
+  badge_color VARCHAR(7) NOT NULL DEFAULT '#ffffff',
+  description VARCHAR(255) NOT NULL DEFAULT '',
+  is_default TINYINT(1) NOT NULL DEFAULT 0,
+  is_system TINYINT(1) NOT NULL DEFAULT 0,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_slug (slug),
+  INDEX idx_default (is_default)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS group_permissions (
+  group_id INT UNSIGNED NOT NULL,
+  permission_key VARCHAR(60) NOT NULL,
+  allowed TINYINT(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (group_id, permission_key),
+  INDEX idx_group (group_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT IGNORE INTO member_groups (id, name, slug, color, badge_text, badge_color, description, is_default, is_system, sort_order) VALUES
+(1, 'Admin', 'admin', '#dc2626', 'ADMIN', '#ffffff', 'Alle Rechte, Zugang zum Admin-Panel.', 0, 0, 1),
+(2, 'Moderator', 'moderator', '#2563eb', 'MOD', '#ffffff', 'Moderation im Frontend (Wall, Shoutbox, Gästebuch), kein Admin-Panel.', 0, 0, 2),
+(3, 'VIP', 'vip', '#9333ea', 'VIP', '#ffffff', 'Besondere Mitglieder, z.B. mit mehr Profil-Anpassung.', 0, 0, 3),
+(4, 'Member', 'member', '#16a34a', 'MEMBER', '#ffffff', 'Standardgruppe für neue Registrierungen.', 1, 0, 4),
+(5, 'Gast', 'guest', '#6b7280', 'GAST', '#ffffff', 'Systemgruppe, nur zum Anzeigen — nicht zuweisbar.', 0, 1, 5),
+(6, 'Gesperrt', 'banned', '#111827', 'GESPERRT', '#ffffff', 'Systemgruppe ohne Rechte — nicht zuweisbar.', 0, 1, 6);
+
+INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES
+(1, 'admin_panel', 1), (1, 'clips_hide_other', 1), (1, 'clips_share', 1), (1, 'events_participate', 1), (1, 'feedback_like', 1), (1, 'feedback_post', 1), (1, 'feedback_set_status', 1), (1, 'friends_accept', 1), (1, 'friends_request', 1), (1, 'guestbook_approve', 1), (1, 'guestbook_post', 1), (1, 'links_share', 1), (1, 'members_list_view', 1), (1, 'members_profiles_view', 1), (1, 'newsletter', 1), (1, 'profile_customize', 1), (1, 'profile_questions_answer', 1), (1, 'profile_questions_ask', 1), (1, 'quiz_play', 1), (1, 'shoutbox_delete_other', 1), (1, 'shoutbox_post', 1), (1, 'squad_create', 1), (1, 'squad_join', 1), (1, 'squad_search_post', 1), (1, 'wall_comment', 1), (1, 'wall_comment_delete', 1), (1, 'wall_comment_like', 1), (1, 'wall_delete_other', 1), (1, 'wall_delete_own', 1), (1, 'wall_like', 1), (1, 'wall_post', 1), (1, 'wall_repost', 1), (1, 'wall_video', 1);
+
+INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES
+(2, 'clips_hide_other', 1), (2, 'clips_share', 1), (2, 'events_participate', 1), (2, 'feedback_like', 1), (2, 'feedback_post', 1), (2, 'friends_accept', 1), (2, 'friends_request', 1), (2, 'guestbook_approve', 1), (2, 'guestbook_post', 1), (2, 'links_share', 1), (2, 'members_list_view', 1), (2, 'members_profiles_view', 1), (2, 'newsletter', 1), (2, 'profile_customize', 1), (2, 'profile_questions_answer', 1), (2, 'profile_questions_ask', 1), (2, 'quiz_play', 1), (2, 'shoutbox_delete_other', 1), (2, 'shoutbox_post', 1), (2, 'squad_create', 1), (2, 'squad_join', 1), (2, 'squad_search_post', 1), (2, 'wall_comment', 1), (2, 'wall_comment_delete', 1), (2, 'wall_comment_like', 1), (2, 'wall_delete_other', 1), (2, 'wall_delete_own', 1), (2, 'wall_like', 1), (2, 'wall_post', 1), (2, 'wall_repost', 1), (2, 'wall_video', 1);
+
+INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES
+(3, 'clips_share', 1), (3, 'events_participate', 1), (3, 'feedback_like', 1), (3, 'feedback_post', 1), (3, 'friends_accept', 1), (3, 'friends_request', 1), (3, 'guestbook_post', 1), (3, 'links_share', 1), (3, 'members_list_view', 1), (3, 'members_profiles_view', 1), (3, 'newsletter', 1), (3, 'profile_customize', 1), (3, 'profile_questions_answer', 1), (3, 'profile_questions_ask', 1), (3, 'quiz_play', 1), (3, 'shoutbox_post', 1), (3, 'squad_create', 1), (3, 'squad_join', 1), (3, 'squad_search_post', 1), (3, 'wall_comment', 1), (3, 'wall_comment_like', 1), (3, 'wall_delete_own', 1), (3, 'wall_like', 1), (3, 'wall_post', 1), (3, 'wall_repost', 1), (3, 'wall_video', 1);
+
+INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES
+(4, 'clips_share', 1), (4, 'events_participate', 1), (4, 'feedback_like', 1), (4, 'feedback_post', 1), (4, 'friends_accept', 1), (4, 'friends_request', 1), (4, 'guestbook_post', 1), (4, 'links_share', 1), (4, 'members_list_view', 1), (4, 'members_profiles_view', 1), (4, 'newsletter', 1), (4, 'profile_customize', 1), (4, 'profile_questions_answer', 1), (4, 'profile_questions_ask', 1), (4, 'quiz_play', 1), (4, 'shoutbox_post', 1), (4, 'squad_create', 1), (4, 'squad_join', 1), (4, 'squad_search_post', 1), (4, 'wall_comment', 1), (4, 'wall_comment_like', 1), (4, 'wall_delete_own', 1), (4, 'wall_like', 1), (4, 'wall_post', 1), (4, 'wall_repost', 1), (4, 'wall_video', 1);
+
+INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES
+(5, 'newsletter', 1), (5, 'quiz_play', 1);
+
+-- v5: Versions-Einstellung (Admin-Dashboard zeigt sie an).
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '6.3')
+ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);
+
+-- Seed v5: Beispiel-Wall (Demo-Mitglieder), Beispiel-Feedback, Beispiel-Fragen.
+INSERT INTO wall_posts (member_id, content, created_at) VALUES
+(1, 'Endlich ist die Wall da! Wer zockt heute Abend mit? #squad #gaming', '2026-12-08 19:00:00'),
+(2, 'Neues Tool gebaut: ein kleiner Bot für den Stream-Chat. Feedback gerne! #coding', '2026-12-08 20:15:00'),
+(4, 'Danke für die tolle Community — freu mich auf die nächsten Events! #community', '2026-12-09 09:30:00')
+ON DUPLICATE KEY UPDATE content = VALUES(content);
+INSERT IGNORE INTO wall_likes (post_id, member_id) VALUES (1, 2), (1, 4), (2, 1);
+INSERT INTO feedback_posts (member_id, title, content, status) VALUES
+(2, 'Dark Mode für die Wall', 'Die Wall sollte den Hell/Dunkel-Umschalter der Seite übernehmen.', 'open'),
+(1, 'Wöchentliches Community-Event', 'Ein fester Termin pro Woche, z. B. freitags Squad-Abend.', 'in_progress')
+ON DUPLICATE KEY UPDATE title = VALUES(title);
+INSERT INTO profile_questions (profile_member_id, asker_member_id, question, answer, status, answered_at) VALUES
+(1, 2, 'Welches Spiel spielst du gerade am liebsten?', 'Aktuell viel Co-op — am liebsten mit dem Squad zusammen.', 'answered', '2026-12-08 21:00:00'),
+(1, 4, 'Streamst du auch unter der Woche?', NULL, 'open', NULL)
+ON DUPLICATE KEY UPDATE question = VALUES(question);
+INSERT INTO clips (member_id, title, url, platform) VALUES
+(1, 'Bester Clutch der Woche', 'https://www.twitch.tv/Rusher2510_/clip/Beispiel', 'Twitch')
+ON DUPLICATE KEY UPDATE title = VALUES(title);
+

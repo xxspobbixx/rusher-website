@@ -1,0 +1,120 @@
+<?php
+// Registrierung für Mitglieder (v3). Nach Erfolg automatisch eingeloggt.
+declare(strict_types=1);
+require_once __DIR__ . '/includes/member_auth.php';
+require_once __DIR__ . '/includes/email_blocklist.php';
+$pageTitle = 'Registrieren';
+$active = 'members';
+$errors = [];
+$values = ['username' => '', 'email' => '', 'display_name' => '', 'bio' => '', 'favorite_game' => ''];
+if (isMemberLoggedIn()) {
+    header('Location: mein-profil.php');
+    exit;
+}
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+    $values['username'] = trim($_POST['username'] ?? '');
+    $values['email'] = trim($_POST['email'] ?? '');
+    $values['display_name'] = trim($_POST['display_name'] ?? '');
+    $values['bio'] = trim($_POST['bio'] ?? '');
+    $values['favorite_game'] = trim($_POST['favorite_game'] ?? '');
+    $password = (string) ($_POST['password'] ?? '');
+    $passwordRepeat = (string) ($_POST['password_repeat'] ?? '');
+    if (!isValidMemberUsername($values['username'])) {
+        $errors[] = 'Benutzername: 3–20 Zeichen, nur Buchstaben, Zahlen, _ und -.';
+    }
+    if ($values['email'] === '' || filter_var($values['email'], FILTER_VALIDATE_EMAIL) === false) {
+        $errors[] = 'Bitte eine gültige E-Mail-Adresse eingeben.';
+    } elseif (emailIsBlocked($values['email'])) {
+        // v6.3: Wegwerf-/Trash-Mail gesperrt (Sperrliste im Admin-Panel).
+        // Keine Details an den Nutzer: keine Liste, keine Domain-Nennung.
+        $errors[] = 'Diese E-Mail-Adresse ist nicht erlaubt, bitte benutze eine echte E-Mail-Adresse.';
+    }
+    if (mb_strlen($password) < 8) {
+        $errors[] = 'Das Passwort muss mindestens 8 Zeichen lang sein.';
+    } elseif ($password !== $passwordRepeat) {
+        $errors[] = 'Die Passwörter stimmen nicht überein.';
+    }
+    if ($values['display_name'] === '') {
+        $values['display_name'] = $values['username'];
+    }
+    if (mb_strlen($values['display_name']) > 50) {
+        $errors[] = 'Der Anzeige-Name darf höchstens 50 Zeichen lang sein.';
+    }
+    if (mb_strlen($values['bio']) > 500) {
+        $errors[] = 'Die Bio darf höchstens 500 Zeichen lang sein.';
+    }
+    if (mb_strlen($values['favorite_game']) > 100) {
+        $errors[] = 'Das Lieblingsspiel darf höchstens 100 Zeichen lang sein.';
+    }
+    // v6.3: IP-Sperre — keine Registrierung von dieser IP.
+    if (ipBanCheck('registrieren')) {
+        $errors[] = 'Diese IP-Adresse ist gesperrt.';
+    }
+    if ($errors === []) {
+        $pdo = getPDO();
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM {members} WHERE username = :u OR email = :e');
+        $stmt->execute([':u' => $values['username'], ':e' => $values['email']]);
+        if ((int) $stmt->fetchColumn() > 0) {
+            $errors[] = 'Benutzername oder E-Mail ist bereits vergeben.';
+        } else {
+            // v6.3: Neue Mitglieder bekommen die Standardgruppe (Member).
+            $defaultGroup = defaultGroup();
+            $stmt = $pdo->prepare('INSERT INTO {members} (username, email, password_hash, display_name, bio, favorite_game, group_id) VALUES (:u, :e, :h, :d, :b, :g, :gid)');
+            $stmt->execute([
+                ':u' => $values['username'],
+                ':e' => $values['email'],
+                ':h' => password_hash($password, PASSWORD_DEFAULT),
+                ':d' => $values['display_name'],
+                ':b' => $values['bio'],
+                ':g' => $values['favorite_game'],
+                ':gid' => (int) $defaultGroup['id'],
+            ]);
+            $member = getMemberByUsername($values['username']);
+            if ($member !== null) {
+                awardPoints((int) $member['id'], 'registrierung', 10, 'reg-' . (string) $member['id']);
+                memberLogin($member);
+                header('Location: mein-profil.php?welcome=1');
+                exit;
+            }
+            $errors[] = 'Registrierung fehlgeschlagen — bitte erneut versuchen.';
+        }
+    }
+}
+include __DIR__ . '/includes/header.php';
+?>
+<section class="section">
+  <div class="container narrow">
+    <p class="eyebrow">Mitglieder</p>
+    <h1>Registrieren</h1>
+    <p class="muted">Werde Mitglied der Community: Profil, Gästebuch mit deinem Namen und eigene Merkliste. Die E-Mail-Adresse ist Pflicht (Wegwerf-Adressen werden blockiert) — es wird aber <strong>keine Bestätigungs-Mail</strong> verschickt, du kannst dich direkt nach der Registrierung einloggen.</p>
+    <?php foreach ($errors as $err): ?><p class="alert alert-error"><?php echo e($err); ?></p><?php endforeach; ?>
+    <form method="post" action="registrieren.php" class="form-block">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <label>Benutzername * <span class="muted small">3–20 Zeichen, nur Buchstaben, Zahlen, _ und -</span>
+        <input type="text" name="username" maxlength="20" pattern="[A-Za-z0-9_-]{3,20}" value="<?php echo e($values['username']); ?>" required autocomplete="username">
+      </label>
+      <label>E-Mail *
+        <input type="email" name="email" maxlength="255" value="<?php echo e($values['email']); ?>" required autocomplete="email">
+      </label>
+      <label>Anzeige-Name
+        <input type="text" name="display_name" maxlength="50" value="<?php echo e($values['display_name']); ?>" placeholder="Leer = Benutzername">
+      </label>
+      <label>Passwort * <span class="muted small">mind. 8 Zeichen</span>
+        <input type="password" name="password" minlength="8" required autocomplete="new-password">
+      </label>
+      <label>Passwort wiederholen *
+        <input type="password" name="password_repeat" minlength="8" required autocomplete="new-password">
+      </label>
+      <label>Lieblingsspiel
+        <input type="text" name="favorite_game" maxlength="100" value="<?php echo e($values['favorite_game']); ?>">
+      </label>
+      <label>Bio <span class="muted small">max. 500 Zeichen</span>
+        <textarea name="bio" rows="3" maxlength="500"><?php echo e($values['bio']); ?></textarea>
+      </label>
+      <button class="btn" type="submit">Konto erstellen</button>
+    </form>
+    <p class="muted">Schon dabei? <a href="login.php">Hier einloggen →</a></p>
+  </div>
+</section>
+<?php include __DIR__ . '/includes/footer.php'; ?>

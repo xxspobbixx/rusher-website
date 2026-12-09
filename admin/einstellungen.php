@@ -1,0 +1,66 @@
+<?php
+// Einstellungen bearbeiten (Tabelle settings).
+declare(strict_types=1);
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/admin_layout.php';
+requireLogin();
+$pdo = getPDO();
+$msg = '';
+// v4: Privatsphäre-Schalter (Standard 0 = nur eingeloggt). Werden als
+// Checkboxen gespeichert (angekreuzt = öffentlich für Gäste).
+$privacyKeys = [
+    'members_public'       => 'Mitgliederliste &amp; Profile für Gäste öffentlich (Standard: AUS — nur eingeloggt)',
+    'guestbook_public'     => 'Gästebuch für Gäste öffentlich (Standard: AUS — nur eingeloggt)',
+    'squad_public'         => 'Squad für Gäste öffentlich (Standard: AUS — nur eingeloggt, Links nie für Gäste)',
+    'show_new_members_home' => 'Neueste Mitglieder auf der Startseite auch für Gäste zeigen (Standard: AUS — Gäste sehen nur einen Teaser mit der Zahl)',
+];
+$keys = [
+    'site_title'  => 'Seitentitel',
+    'site_description' => 'SEO-Beschreibung (Meta-Description)',
+    'hero_title'  => 'Hero-Titel',
+    'hero_text'   => 'Hero-Text',
+    'about_text'  => 'Über-mich-Text',
+    'github_url'  => 'GitHub-URL',
+    'twitch_url'  => 'Twitch-URL',
+    'youtube_url' => 'YouTube-URL',
+    'discord_url' => 'Discord-URL',
+];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+    $stmt = $pdo->prepare('INSERT INTO {settings} (`key`, `value`) VALUES (:k, :v) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)');
+    foreach ($keys as $k => $label) {
+        $stmt->execute([':k' => $k, ':v' => trim($_POST[$k] ?? '')]);
+    }
+    foreach ($privacyKeys as $k => $label) {
+        $stmt->execute([':k' => $k, ':v' => isset($_POST[$k]) && $_POST[$k] === '1' ? '1' : '0']);
+    }
+    $msg = 'Einstellungen gespeichert. Die Privatsphäre-Schalter greifen sofort.';
+}
+$values = [];
+foreach ($pdo->query('SELECT `key`, `value` FROM {settings}')->fetchAll() as $row) {
+    $values[$row['key']] = $row['value'];
+}
+?>
+<?php admin_page_start('Einstellungen', 'einstellungen'); ?>
+<?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
+<div class="card">
+<form method="post" action="einstellungen.php">
+  <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+  <?php foreach ($keys as $k => $label): ?>
+    <label><?php echo e($label); ?>
+      <?php if ($k === 'hero_text' || $k === 'about_text' || $k === 'site_description'): ?>
+        <textarea name="<?php echo e($k); ?>" rows="4"><?php echo e((string) ($values[$k] ?? '')); ?></textarea>
+      <?php else: ?>
+        <input type="text" name="<?php echo e($k); ?>" value="<?php echo e((string) ($values[$k] ?? '')); ?>">
+      <?php endif; ?>
+    </label>
+  <?php endforeach; ?>
+  <h2>Privatsphäre — was Gäste sehen dürfen</h2>
+  <p class="muted">Standard ist überall AUS: Gäste sehen keine Mitglieder, Profile, Gästebuch oder Squad-Details und werden auf die Login-Seite geschickt. E-Mail-Adressen sind nie öffentlich — das lässt sich hier nicht einschalten.</p>
+  <?php foreach ($privacyKeys as $k => $label): ?>
+    <label class="check"><input type="checkbox" name="<?php echo e($k); ?>" value="1"<?php echo ((string) ($values[$k] ?? '0')) === '1' ? ' checked' : ''; ?>> <?php echo $label; ?></label>
+  <?php endforeach; ?>
+  <button class="btn" type="submit">Speichern</button>
+</form>
+</div>
+<?php admin_page_end(); ?>

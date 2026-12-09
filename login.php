@@ -1,0 +1,99 @@
+<?php
+// Mitglieder-Login (v3) — getrennt vom Admin-Login unter admin/login.php.
+// v6.3: Panel-Admins können sich hier zusätzlich mit ihren Admin-Zugangsdaten
+// anmelden, SOFERN im Admin-Panel (Mitglieder → „Panel-Admin als Mitglied")
+// ein verknüpftes Mitgliedskonto für sie angelegt wurde. Dabei wird kein
+// zweites Passwort gespeichert: Das Mitgliedskonto trägt denselben
+// Passwort-Hash wie der Panel-Admin (siehe admin/mitglieder.php und
+// admin/benutzer.php, wo der Hash bei einer Passwortänderung mitläuft).
+// Ohne verknüpftes Mitgliedskonto gilt weiterhin: Admin-Zugang nur im Panel.
+// Brute-Force-Bremse wie beim Admin: nach 5 Fehlversuchen 5 Minuten Sperre.
+// Die Fehlermeldung verrät nicht, ob Name oder Passwort falsch war.
+declare(strict_types=1);
+require_once __DIR__ . '/includes/member_auth.php';
+$pageTitle = 'Login';
+$active = 'members';
+$error = '';
+$notice = (string) ($_SESSION['login_notice'] ?? '');
+unset($_SESSION['login_notice']);
+$next = (string) ($_GET['next'] ?? '');
+if (!preg_match('/^[a-z0-9\-]+\.php(\?[a-zA-Z0-9\-_=&%+.\/]*)?$/', $next)) {
+    $next = '';
+}
+if (isMemberLoggedIn()) {
+    header('Location: ' . ($next !== '' ? $next : 'mein-profil.php'));
+    exit;
+}
+$attempts = (int) ($_SESSION['member_login_attempts'] ?? 0);
+$lockedUntil = (int) ($_SESSION['member_login_locked_until'] ?? 0);
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (time() < $lockedUntil) {
+        $error = 'Zu viele Fehlversuche. Bitte in ' . max(1, (int) ceil(($lockedUntil - time()) / 60)) . ' Minute(n) erneut versuchen.';
+    } elseif (ipBanCheck('login')) {
+        // v6.3: IP-Sperre — kein Login von dieser IP (Admin-Panel bleibt erreichbar).
+        $error = 'Diese IP-Adresse ist gesperrt.';
+    } else {
+        $username = trim($_POST['username'] ?? '');
+        $password = (string) ($_POST['password'] ?? '');
+        // v6.3: Gesperrtes Mitglied bekommt die Sperr-Meldung (mit Grund,
+        // falls hinterlegt) statt der generischen Meldung.
+        $bannedMember = getMemberByUsername($username, false);
+        if ($bannedMember !== null && $bannedMember['status'] === 'banned') {
+            $error = 'Dein Konto wurde gesperrt.'
+                . (trim((string) ($bannedMember['banned_reason'] ?? '')) !== '' ? ' Grund: ' . trim((string) $bannedMember['banned_reason']) : '');
+        } else {
+            $member = getMemberByUsername($username);
+            if ($member !== null && password_verify($password, $member['password_hash'])) {
+                memberLogin($member);
+                header('Location: ' . ($next !== '' ? $next : 'mein-profil.php'));
+                exit;
+            }
+            // v6.3: Panel-Admin-Fallback — nur wenn die Admin-Zugangsdaten stimmen
+            // UND ein aktives Mitgliedskonto mit demselben Benutzernamen existiert
+            // (verknüpft über admin/mitglieder.php). Kein automatisches Anlegen
+            // hier: members.email ist Pflicht und steht in users nicht drin.
+            $stmt = getPDO()->prepare('SELECT id, username, password_hash FROM {users} WHERE username = :u LIMIT 1');
+            $stmt->execute([':u' => $username]);
+            $adminRow = $stmt->fetch();
+            if ($adminRow !== false && password_verify($password, (string) $adminRow['password_hash'])) {
+                $linked = getMemberByUsername($username, false);
+                if ($linked !== null && $linked['status'] === 'active') {
+                    memberLogin($linked);
+                    header('Location: ' . ($next !== '' ? $next : 'mein-profil.php'));
+                    exit;
+                }
+            }
+            $attempts++;
+            $_SESSION['member_login_attempts'] = $attempts;
+            if ($attempts >= 5) {
+                $_SESSION['member_login_locked_until'] = time() + 300;
+                $_SESSION['member_login_attempts'] = 0;
+                $error = 'Zu viele Fehlversuche. Login für 5 Minuten gesperrt.';
+            } else {
+                $error = 'Benutzername oder Passwort falsch. Versuch ' . $attempts . ' von 5.';
+            }
+        }
+    }
+}
+include __DIR__ . '/includes/header.php';
+?>
+<section class="section">
+  <div class="container narrow">
+    <p class="eyebrow">Mitglieder</p>
+    <h1>Login</h1>
+    <p class="muted">Melde dich mit deinem Mitglieder-Konto an. Der Admin-Login ist separat unter <a href="admin/login.php">admin/login.php</a>. Panel-Admins können sich hier mit ihren Admin-Zugangsdaten anmelden, sobald im Admin-Panel (Mitglieder → „Panel-Admin als Mitglied“) ein verknüpftes Mitgliedskonto für sie angelegt wurde.</p>
+    <?php if ($notice !== ''): ?><p class="alert"><?php echo e($notice); ?></p><?php endif; ?>
+    <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
+    <form method="post" action="login.php<?php echo $next !== '' ? '?next=' . urlencode($next) : ''; ?>" class="form-block">
+      <label>Benutzername
+        <input type="text" name="username" required autocomplete="username" autofocus>
+      </label>
+      <label>Passwort
+        <input type="password" name="password" required autocomplete="current-password">
+      </label>
+      <button class="btn" type="submit">Einloggen</button>
+    </form>
+    <p class="muted"><a href="passwort-vergessen.php">Passwort vergessen?</a> · Noch kein Konto? <a href="registrieren.php">Registrieren →</a></p>
+  </div>
+</section>
+<?php include __DIR__ . '/includes/footer.php'; ?>

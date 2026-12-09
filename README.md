@@ -1,0 +1,808 @@
+# rusher2510 — Persönliche Website mit Admin-Panel (v6.3)
+
+Gaming · Coding · Streaming. Dunkles Gaming-Design, inspiriert von
+https://forum.rusher2510.de/ (nur als Idee, kein 1:1-Klon, keine fremden Assets).
+v6.3 entschlackt das **Menü** (Desktop: Start, Inhalte, Community, Über mich,
+Suche, Mein Bereich — der Rest in Dropdowns; Handy: Akkordeons statt 20 Einträge
+untereinander; Gäste sehen keine Community-/Mitglieder-Tabs, der Admin-Link
+erscheint nur für den Panel-Admin), macht den **Panel-Admin im Mitglieder-Login**
+nutzbar (nach Verknüpfung im Admin-Panel unter Mitglieder → „Panel-Admin als
+Mitglied\"), bringt **Wall-Videos** (YouTube/Twitch/Vimeo als Embed-Link, kein
+Upload), eine **Link-Sicherheit** im Admin-Panel (Blockliste/Allowliste für
+Domains, Prüfung bei Wall/Clips/Feedback/Gästebuch, Log der abgelehnten Links),
+eine **E-Mail-Sperrliste** (Wegwerf-Domains bei Registrierung und
+E-Mail-Änderung blockiert, Log nur mit Domain + SHA-256-Hash),
+**Account- und IP-Sperren** (Mitglied sperren/entsperren mit Grund und Datum in
+Mitglieder-Verwaltung; IPs sperren unter Community → IP-Sperren — blockiert
+Registrierung, Mitglieder-Login und Wall-/Shoutbox-Posten, der Admin-Login ist
+nicht betroffen; Treffer-Log), ein **Berechtigungssystem mit Gruppen**
+(Admin/Moderator/VIP/Member + Systemgruppen Gast/Gesperrt; Gruppen und
+Berechtigungs-Matrix unter Community → Gruppen/Berechtigungen; Profil-Badge
+neben dem Namen auf Profil, Mitgliederliste, Wall, Shoutbox, Gästebuch und
+Feedback; neue Mitglieder bekommen die Standardgruppe Member; Mod bekommt
+Moderations-Rechte im Frontend, aber KEINEN Admin-Panel-Zugang — der läuft
+weiter über die separate users-Tabelle), **Wall-Kommentare** (max. 500 Zeichen,
+Link-Sicherheit wie bei Beiträgen, älteste zuerst, likebar, eigene löschen,
+Mod/Admin fremde löschen), eine **Benachrichtigungs-Glocke** im Header
+(Zähler, Dropdown mit den neuesten 5, „Alle als gelesen", Seite
+notifications.php, Zähler-Polling alle 60 s — keine E-Mails, kein Push;
+erzeugt bei Freundschaftsanfrage/-annahme, Wall-Like/-Repost/-Kommentar,
+Kommentar-Like, AMA-Antwort und Feedback-Statusänderung), **Bilder-Upload in
+der Wall** (JPG/PNG/GIF/WebP, max. 2 MB, zufälliger Dateiname nach
+uploads/wall/, MIME-Prüfung per getimagesize, .htaccess schaltet PHP im
+Ordner ab — keine SVG/HTML/PHP; Lightbox per eigenem JS/CSS; Löschen des
+Beitrags löscht auch die Datei; der Installer prüft im System-Check, ob
+uploads/wall/ schreibbar ist) und eine **Profil-Galerie** (auf profil.php und
+mein-profil.php, live aus den Wall-Beiträgen des Mitglieds abgeleitet —
+hochgeladene Bilder plus Bild-URLs, aber nur von nach der Link-Sicherheit
+erlaubten Domains; keine eigene Tabelle, kein eigener Upload; Raster 3
+Spalten Desktop / 2 Handy, Lightbox, Datum + „Zum Beitrag"; gelöschte oder
+ausgeblendete Beiträge verschwinden automatisch; Gäste und gesperrte
+Mitglieder sehen keine Galerie; wer keine Bilder posten darf, erzeugt auch
+keine Galerie-Bilder). Die E-Mail ist bei der Registrierung Pflicht — es wird
+aber **keine Bestätigungs-Mail** verschickt, man kann sich direkt nach der
+Registrierung einloggen.
+**Update von v6.2 auf v6.3:** Dateien drüberkopieren (eigene
+`includes/config.php` NICHT überschreiben), dann `install/?repair=1`
+aufrufen — der Installer legt die neuen Spalten (`wall_posts.video_url`,
+`wall_posts.image_path`, `members.banned_reason/banned_at/banned_by_admin_id`,
+`members.group_id`) und die neuen Tabellen `link_domains`, `link_blocks`,
+`email_blocklist`, `email_blocks_log`, `banned_ips`, `ip_ban_hits`,
+`member_groups`, `group_permissions`, `wall_comments`, `wall_comment_likes`,
+`notifications` selbst an, mappt bestehende Mitglieder auf Gruppen (role
+admin → Admin, moderator → Mod, sonst Member) und setzt `site_version` =
+`6.3` — insgesamt 43 Tabellen (alte Daten bleiben, kein manueller Import
+nötig). Alternativ nur `migrate-v6.2-to-v6.3.sql` importieren. Alle Menü-Links
+und Seiten-URLs bleiben wie bisher erreichbar; der Newsletter ist kein
+Haupt-Menüpunkt mehr (nur noch Footer + Startseite, `newsletter.php` bleibt
+erreichbar). Hinweis: Der Squad ist eine vom Admin gepflegte Team-Seite
+(admin/squad.php) — die Rechte squad_create/squad_join sind für künftige
+Frontend-Aktionen hinterlegt, es gibt (noch) keine
+Frontend-Erstellung/Beitritt. Kommentar-Likes sind eingebaut
+(`wall_comment_likes`). Entsperren eines Mitglieds setzt den Status auf
+„aktiv" und löscht Grund und Sperr-Datum (kein Sperr-Verlauf).
+v6.2 behebt den **Installer-Fehler „0/32 Tabellen angelegt"** aus v6.1:
+Dort lief der Import stillschweigend über 0 Anweisungen, wenn
+`database.sql` auf dem Server fehlte, leer oder nicht lesbar war
+(z. B. unvollständig hochgeladen) — `file_get_contents()` lieferte
+dann `false`/leer, der Import-Loop hatte 0 Fehler UND 0 Erfolge,
+und erst die Tabellen-Prüfung meldete „0/32" ohne jede Ursache.
+Reproduziert (PHP 8.3, MariaDB 10.11): fehlende/leere `database.sql`
+= exakt 0/32 bei 0 Fehlern; mit intakter Datei und CREATE TABLE-Recht
+= 32/32; ohne CREATE TABLE-Recht dagegen 58 fehlgeschlagene
+Anweisungen mit echtem MySQL-Fehler „1142 CREATE command denied".
+v6.2 prüft `database.sql` VOR dem Import (fehlt/leer = sofortige,
+klare Meldung statt 0/32), führt Statements ohne Kommentar-Header
+aus, testet die CREATE TABLE-Rechte schon in Schritt 3, legt nach
+dem Import alle Tabellen noch einmal per CREATE TABLE IF NOT EXISTS
+an (Sicherheitsnetz) und prüft sie über INFORMATION_SCHEMA.
+**Es muss nichts von Hand importiert werden — der Installer erledigt
+alles.** Wer in Schritt 3 eine Rechte-Meldung bekommt, muss nur im
+Hoster-Panel dem DB-Benutzer das CREATE TABLE-Recht auf die
+Datenbank geben.
+v6.1 behebt einen **Fehler im v6-Installer**: Der Installer führte die Zeilen
+`CREATE DATABASE rusher_website` / `USE rusher_website` aus `database.sql`
+aus (die Klassifizierung griff wegen eines führenden Zeilenumbruchs nach
+den Kommentaren nicht) und legte dadurch alle Tabellen in der Datenbank
+`rusher_website` an statt in der eingetragenen Datenbank (z. B. `muse`) —
+der Admin-INSERT schlug dann mit `Table 'muse.users' doesn't exist` fehl.
+v6.1 entfernt diese Zeilen beim Import, benutzt immer nur die eingetragene
+Datenbank, funktioniert auch **ohne CREATE DATABASE-Recht** (wenn die
+Datenbank schon existiert, z. B. vom Hoster angelegt), prüft nach dem
+Import alle Tabellen und bietet bei abgebrochenen Installationen einen
+**Reparatur-Modus** an.
+v6 erweitert v5 um einen **WordPress-artigen Seiten-Installer** (`install/`,
+5 Schritte, System-Check, Datenbank-Test, Admin-Anlage, Demo-Inhalte optional)
+sowie die passende **Weiterleitung zum Installer** bei nicht installierter Seite,
+Tabellen-Präfix-Unterstützung und `migrate-v5-to-v6.sql` für bestehende
+Installationen.
+v5 erweitert v4 um ein **komplett neu gestaltetes Admin-Panel** (Sidebar,
+Topbar, Statistik-Dashboard mit eigenen Canvas-Diagrammen, Moderations-Queue),
+die **Community-Wall** (Beiträge, Likes, Reposts, Hashtags), das
+**Feedback-Board**, **Profil-AMA** (Fragen & Antworten), eine **Profilbesucher-Liste**,
+den **Clips-Feed** (nur Link-Liste, kein Upload) — und eine konsequente
+**Privatsphäre auch in der Navigation**: Gäste sehen keine Tabs/Links zu
+Mitglieder-Bereichen (serverseitig in PHP, nicht nur per CSS versteckt).
+v4 erweitert v3 um **Privatsphäre (Login-Pflicht für Mitglieder-Inhalte)**,
+einen **CSS-Fix für Handy-Chrome** (BASE_URL + `?v=4`), eine **HTTPS-Weiterleitung**
+und Primetime-Features (Freunde, Blockieren/Melden, Shoutbox, Punkte, Squad-Suche).
+v3 erweitert v2 um ein vollständiges **Mitglieder-System** (Registrierung,
+Login, Profile, Rollen, Favoriten, Passwort-Reset), Gästebuch-Moderation
+durch Moderatoren, Online-Status und Mitglieder-Verwaltung im Admin-Panel.
+Ideen dafür stammen aus den Dateinamen eines anderen Projekts
+(test.srv-src.de) — dessen Code wurde **nicht** kopiert, alles in v3 ist
+frisch in PHP/MySQL/CSS/JS geschrieben.
+
+**Tech-Stack — nur das:** PHP 8 (ohne Framework, ohne Composer),
+MySQL (PDO, Prepared Statements), CSS, JavaScript.
+Kein Node, kein Framework, keine externen CSS-/JS-Bibliotheken.
+
+## Installation (XAMPP / LAMP)
+
+**Neuinstallation — per Installer (empfohlen, wie bei WordPress):**
+1. Projektordner in das Webverzeichnis kopieren, z. B. `htdocs/rusher-website`
+   (XAMPP) oder `/var/www/html/rusher-website` (LAMP). Eine Datenbank muss
+   noch nicht existieren — der Installer legt sie an, wenn der DB-Benutzer
+   das Recht `CREATE DATABASE` hat. **Wenn dein Hoster die Datenbank schon
+   angelegt hat (z. B. mit dem Namen `muse`), trage im Installer genau
+   diesen Namen ein** — der Installer benutzt sie dann einfach, ohne
+   eine andere Datenbank anzulegen und ohne CREATE DATABASE-Recht.
+2. Im Browser öffnen: `http://localhost/rusher-website/` — die Seite leitet
+   automatisch auf `install/` weiter, solange sie nicht installiert ist.
+3. Installer durchlaufen (5 Schritte, alles auf Deutsch):
+   - **Schritt 1 — Willkommen:** Was der Installer macht, Voraussetzungen.
+     Ist die Seite schon installiert, steht hier „Bereits installiert".
+   - **Schritt 2 — System-Check:** PHP ≥ 8.0, PDO, pdo_mysql, JSON, Session,
+     Schreibrechte für `includes/config.php`, `cache/` und `storage/`.
+     SimpleXML und mbstring sind nur Warnungen (für RSS bzw. mit Polyfill).
+     Weiter geht es nur, wenn alle Pflicht-Checks grün sind.
+   - **Schritt 3 — Datenbank:** Host (Standard `localhost`), Datenbank-Name,
+     Benutzer, Passwort, optionaler **Tabellen-Präfix** (z. B. `r2510_` —
+     praktisch, wenn mehrere Seiten eine Datenbank teilen). Button
+     „Verbindung testen" prüft die Verbindung per AJAX, ohne die Seite neu
+     zu laden — und ob die eingetragene Datenbank schon existiert und
+     erreichbar ist. **Neu in v6.2:** Der Test legt eine temporäre
+     Test-Tabelle an (und löscht sie wieder) und prüft so, ob der
+     DB-Benutzer in dieser Datenbank Tabellen anlegen darf. Fehlt das
+     Recht, meldet Schritt 3 sofort den echten MySQL-Fehler — statt
+     erst in Schritt 5 mit 0/32 Tabellen dazustehen. Der Installer benutzt
+     immer nur die hier eingetragene Datenbank (keine andere!) und importiert
+     danach `database.sql` (mit Präfix, falls gesetzt). Vor dem Import
+     prüft er, ob `database.sql` vollständig vorhanden ist; nach dem Import
+     legt er alle Tabellen noch einmal per CREATE TABLE IF NOT EXISTS an
+     (Sicherheitsnetz) und prüft sie über INFORMATION_SCHEMA.
+   - **Schritt 4 — Seite & Admin:** Seitentitel, Seiten-Beschreibung,
+     Admin-Benutzername, Admin-E-Mail, Admin-Passwort (mind. 8 Zeichen,
+     mit Bestätigung) und die Checkbox **„Demo-Inhalte anlegen"**
+     (Standard an: Projekte/Artikel/Demo-Mitglieder aus `database.sql`;
+     aus: nur leere Tabellen + Admin).
+   - **Schritt 5 — Installation:** Tabellen anlegen, Einstellungen
+     speichern, Admin anlegen (`password_hash`), Demo-Inhalte optional —
+     danach **„Fertig!"** mit Links zur Startseite und zum Admin-Panel.
+     Schlägt Schritt 5 fehl (z. B. Tabellen fehlen), wird keine Sperrdatei
+     angelegt und der Installer zeigt genau an, welches Statement
+     fehlschlug und welche Tabellen fehlen. Wenn `includes/config.php`
+     schon geschrieben wurde, aber keine Sperrdatei existiert, bietet
+     der Installer beim nächsten Aufruf **„Installation fortsetzen /
+     Tabellen erneut anlegen"** an (Reparatur-Modus).
+4. Nach der Installation: Ordner `install/` löschen (oder umbenennen).
+   Auch ohne Löschen ist er gesperrt: Sobald `storage/installed.lock`
+   existiert, zeigt `install/` nur noch „Bereits installiert" an. Für eine
+   Neuinstallation die Sperrdatei löschen (und `includes/config.php`
+   zurücksetzen) — siehe Sicherheitshinweise unten.
+   Admin-Panel: `http://localhost/rusher-website/admin/`
+
+**Neuinstallation — manuell: wird nicht mehr angeboten.**
+Alles erledigt der Installer (siehe oben) — kein phpMyAdmin, kein
+`mysql`-Import, keine SQL-Datei von Hand. Wer den Installer nicht
+nutzen will, kann `includes/config.example.php` nach
+`includes/config.php` kopieren, die Zugangsdaten eintragen,
+`INSTALLED` auf `true` setzen und eine leere
+`storage/installed.lock` anlegen — die Tabellen legt dann aber
+trotzdem der Installer an (`install/?repair=1` aufrufen).
+
+**Wenn die Installation mit „0/32 Tabellen" fehlschlägt:**
+1. **Meldung „database.sql fehlt/leer":** Das v6.2-Paket wurde nicht
+   vollständig hochgeladen. Alle Dateien erneut hochladen, inkl.
+   `database.sql` im Hauptordner der Seite (ca. 29 KB, muss
+   `CREATE TABLE` enthalten). Danach den Installer erneut starten.
+2. **Meldung „keine Tabellen anlegen darf" (Schritt 3 oder 5):**
+   Im Hoster-Panel dem eingetragenen DB-Benutzer das Recht
+   `CREATE TABLE` (am besten auch `ALTER`, `INDEX`, `DROP`) auf
+   die eingetragene Datenbank geben — z. B. auf `muse`. Danach den
+   Installer erneut starten. Es muss nichts importiert werden.
+3. **Abgebrochene Installation fortsetzen:** `install/` aufrufen —
+   der Installer bietet „Installation fortsetzen / Tabellen erneut
+   anlegen" an (Reparatur-Modus, legt fehlende Tabellen neu an,
+   vorhandene bleiben erhalten).
+
+**Update von v2 auf v3:**
+1. Neue Dateien über die v2-Dateien kopieren (alle Dateien, inkl. `admin/`,
+   `includes/`, neue Frontend-Seiten, `assets/`).
+2. Nur die neuen Tabellen/Spalten anlegen (alte Daten bleiben):
+   `mysql -u root -p rusher_website < migrate-v2-to-v3.sql`
+   (Alternativ: `database.sql` komplett neu importieren — dann gehen
+   v2-Inhalte verloren, Seeds werden neu angelegt.)
+3. Die Demo-Mitglieder aus der Migration sind standardmäßig auskommentiert.
+   Wer sie braucht, entfernt die Kommentarzeichen im Seed-Block von
+   `migrate-v2-to-v3.sql` vor dem Import (Passwort: `demo12345`).
+
+**Update von v3 auf v4:**
+1. Neue Dateien über die v3-Dateien kopieren (alle Dateien, inkl. `admin/`,
+   `includes/`, neue Frontend-Seiten `freunde.php`, `melden.php`,
+   `shoutbox.php`, `punkte.php`, `squad-suche.php`, `assets/`).
+2. Nur die neuen Tabellen/Spalten anlegen (alte Daten bleiben):
+   `mysql -u root -p rusher_website < migrate-v3-to-v4.sql`
+   Bestehende Mitglieder behalten ihre Sichtbarkeit (`is_public = 0` wird
+   zu `profile_visibility = 'private'`) und bekommen 10 Startpunkte.
+   Die Migration stellt außerdem die konkreten Links ein (GitHub-Profil
+   `github.com/rusher2510`, Twitch-Kanal `twitch.tv/Rusher2510_`).
+3. Danach im Browser einmal hart neu laden (Strg+F5) oder einfach die Seite
+   öffnen — alle CSS/JS-Links tragen jetzt `?v=4`, der Browser lädt neu.
+4. `.htaccess` leitet jetzt HTTP → HTTPS weiter (außer localhost). Auf
+   Servern ohne HTTPS muss die Weiterleitung in der `.htaccess` auskommentiert
+   werden, sonst ist die Seite nicht erreichbar.
+
+**Update von v6.1 auf v6.2 (ohne manuellen Import):**
+1. Neue Dateien über die v6.1-Dateien kopieren (alle Dateien, inkl. `install/`,
+   `includes/`, neue Frontend-Seiten, `assets/`). Die eigene
+   `includes/config.php` **nicht** überschreiben.
+2. Im Browser `install/?repair=1` aufrufen — der Installer legt fehlende
+   Tabellen selbst an und setzt `site_version` = `6.2` (alte Daten bleiben,
+   keine neuen Tabellen). Die Datei `migrate-v6.1-to-v6.2.sql` liegt nur
+   bei, sie wird für das Update nicht gebraucht.
+3. Danach im Browser einmal hart neu laden (Strg+F5) — alle CSS/JS-Links
+   tragen jetzt `?v=6.2`.
+   **Wer mit v6.1 eine fehlgeschlagene Installation hatte („0/32 Tabellen"):**
+   v6.2-Dateien drüberkopieren, dann `install/` aufrufen — der Installer
+   bietet „Installation fortsetzen / Tabellen erneut anlegen" an. Vorher
+   prüfen: Liegt `database.sql` vollständig im Hauptordner? Hat der
+   DB-Benutzer CREATE TABLE-Recht auf die eingetragene Datenbank
+   (z. B. `muse`)? Beides meldet der Installer jetzt selbst, bevor er
+   Tabellen anlegt. Falls Tabellen in einer falschen Datenbank
+   (z. B. `rusher_website`) gelandet sind, diese leere Datenbank im
+   Hoster-Panel löschen; in der richtigen Datenbank (`muse`) ggf.
+   unvollständige Tabellen löschen oder einfach den Reparatur-Modus
+   laufen lassen (er legt fehlende Tabellen per
+   `CREATE TABLE IF NOT EXISTS` neu an).
+   Alternativ ganz von vorn: `storage/installed.lock` und
+   `includes/config.php` löschen, Tabellen in der Datenbank leeren,
+   dann den Installer ab Schritt 1 durchlaufen.
+
+**Update von v5 auf v6:**
+1. Neue Dateien über die v5-Dateien kopieren (alle Dateien, inkl. `install/`,
+   `includes/`, neue Frontend-Seiten, `assets/`). Die eigene
+   `includes/config.php` **nicht** überschreiben — die Vorlage liegt als
+   `includes/config.example.php` bei.
+2. Nur die Versionsnummer setzen (alte Daten bleiben, keine neuen Tabellen):
+   `mysql -u root -p rusher_website < migrate-v5-to-v6.sql`
+   Die Migration setzt nur `site_version` = `6`.
+3. Danach im Browser einmal hart neu laden (Strg+F5) oder einfach die Seite
+   öffnen — alle CSS/JS-Links tragen jetzt `?v=6`, der Browser lädt neu.
+   Wer v5 noch nicht installiert hat, nutzt direkt den Installer
+   (siehe oben) — eine Migration ist dann nicht nötig.
+   Wer v6 frisch installiert und danach `install/` löscht, braucht die
+   Migration ebenfalls nicht.
+
+**Update von v4 auf v5:**
+1. Neue Dateien über die v4-Dateien kopieren (alle Dateien, inkl. `admin/`,
+   `includes/`, neue Frontend-Seiten `wall.php`, `feedback.php`, `clips.php`,
+   `assets/`). Die alten `admin_nav.php` gibt es nicht mehr — sie wurde durch
+   `includes/admin_layout.php` (Sidebar + Topbar) ersetzt; die Datei kann
+   gelöscht werden.
+2. Nur die neuen Tabellen/Spalten anlegen (alte Daten bleiben):
+   `mysql -u root -p rusher_website < migrate-v4-to-v5.sql`
+   Neu: `wall_posts`, `wall_likes`, `wall_reposts`, `feedback_posts`,
+   `feedback_likes`, `profile_questions`, `profile_visitors`, `clips`;
+   Meldungs-Typen erweitert (`wall`, `feedback`, `frage`); Einstellung
+   `site_version` = `5`. Keine Admin-Tabellen nötig — das Admin-Panel wurde
+   nur neu gestaltet, die Daten bleiben wie in v4.
+3. Danach im Browser einmal hart neu laden (Strg+F5) oder einfach die Seite
+   öffnen — alle CSS/JS-Links tragen jetzt `?v=5`, der Browser lädt neu.
+
+## Logins (Demo)
+
+### Admin-Login (Admin-Panel, Tabelle `users`)
+- **Benutzer:** `admin`
+- **Passwort:** `changeme123`
+- **Bitte sofort ändern:** Admin-Panel → Benutzer → Passwort ändern.
+  Nach 5 Fehlversuchen sperrt der Login für 5 Minuten.
+
+### Mitglieder-Login (Community, Tabelle `members`)
+Alle Demo-Mitglieder haben das Passwort **`demo12345`**:
+
+| Benutzername | Anzeige-Name | Rolle | E-Mail |
+|---|---|---|---|
+| `pixelpal` | PixelPal | Moderator | pixelpal@beispiel.de |
+| `codekatze` | CodeKatze | Mitglied | codekatze@beispiel.de |
+| `nachtfalke` | NachtFalke | Mitglied | nachtfalke@beispiel.de |
+| `streamqueen` | StreamQueen | Mitglied | streamqueen@beispiel.de |
+
+**Wichtig — Admin vs. Mitglieder-Login (getrennte Systeme):**
+- Admins stehen in der Tabelle `users` und loggen sich unter
+  `admin/login.php` ein. Mitglieder stehen in der Tabelle `members` und
+  loggen sich unter `login.php` ein.
+- Ein Admin kann sich **nicht** als Mitglied einloggen (und umgekehrt),
+  außer er hat zusätzlich einen eigenen Member-Account.
+- Die Mitglieder-Rolle `admin` in der Tabelle `members` ist **kein**
+  Admin-Panel-Zugang — sie schaltet nur Moderations-Rechte im Frontend frei
+  (Gästebuch freigeben), genau wie die Rolle `moderator`.
+- Gesperrte Mitglieder (`status = 'banned'`) können sich nicht einloggen,
+  und ihr Profil ist nicht sichtbar.
+
+## Struktur (v3)
+
+```
+index.php (Stories-Leiste, neueste Artikel, nächstes Event,
+           NEU: Neueste-Mitglieder-Widget + Mitglieder-Statistik),
+ueber-mich.php, projekte.php, streams.php, news.php
+artikel.php, artikel-detail.php, quiz.php, squad.php, gaestebuch.php,
+faq.php, events.php, suche.php, newsletter.php
+NEU: registrieren.php, login.php, logout.php, mitglieder.php,
+     profil.php?user=NAME, profil-bearbeiten.php, mein-profil.php,
+     passwort-vergessen.php, passwort-zuruecksetzen.php?token=...,
+     favoriten-toggle.php (POST-Endpunkt für ♥-Buttons)
+includes/  config.php, db.php (PDO), functions.php, auth.php (Admin),
+           NEU: member_auth.php (Mitglieder-Session, Rollen-Helfer,
+           last_activity-Update), header.php, footer.php, admin_nav.php
+admin/     login.php, index.php (Dashboard, NEU: Mitglieder-Zähler),
+           NEU: mitglieder.php, mitglied-bearbeiten.php,
+           artikel.php, artikel-bearbeiten.php, quiz.php, quiz-fragen.php,
+           squad.php, squad-bearbeiten.php, gaestebuch.php (Moderation),
+           faq.php, faq-bearbeiten.php, events.php, events-bearbeiten.php,
+           stories.php, stories-bearbeiten.php, newsletter.php,
+           newsletter-export.php (CSV), projekte.php,
+           projekt-bearbeiten.php, news.php, feeds.php, links.php,
+           einstellungen.php, benutzer.php, logout.php
+assets/css/style.css (inkl. Hell/Dunkel-Theme, NEU: Avatar, Rollen-Badges,
+           Paginierung, Favoriten-Buttons), assets/css/admin.css
+assets/js/ app.js (Menü, Filter, Theme), admin.js
+database.sql (v1 + v2 + v3, alle 18 Tabellen + Seeds),
+migrate-v1-to-v2.sql, NEU: migrate-v2-to-v3.sql, README.md, .htaccess
+cache/     wird automatisch angelegt (RSS-Cache, 30 Minuten, per .htaccess gesperrt)
+```
+
+## Neue Funktionen in v3
+
+- **Mitglieder-System:** Registrierung (`registrieren.php`) mit serverseitiger
+  Validierung (Benutzername 3–20 Zeichen, nur Buchstaben/Zahlen/`_`/`-`,
+  gültige + einmalige E-Mail, Passwort mind. 8 Zeichen + Bestätigung),
+  Passwörter nur als `password_hash`, CSRF-Token, nach Registrierung
+  automatisch eingeloggt mit Willkommensseite (`mein-profil.php?welcome=1`).
+- **Mitglieder-Login/Logout:** `login.php` / `logout.php`, getrennt vom
+  Admin-Login. Session-Regenerierung nach Login, Brute-Force-Sperre wie
+  beim Admin (5 Fehlversuche → 5 Min.), generische Fehlermeldung ohne zu
+  verraten, ob Name oder Passwort falsch war.
+- **Mitgliederliste:** `mitglieder.php` — Suche nach Name, Filter nach Rolle,
+  Sortierung (neueste / Name A–Z), Paginierung (12 pro Seite), Avatar-
+  Initialen, Anzeige-Name, Rolle, Beitrittsdatum, „zuletzt online"
+  (`last_login` / `last_activity`). Nur aktive, öffentliche Profile.
+- **Profile:** `profil.php?user=NAME` — Avatar-Initialen (oder Avatar-URL),
+  Bio, Lieblingsspiel, Links (Twitch/YouTube/Discord/GitHub, optional),
+  Beitrittsdatum, Anzahl Gästebuch-Einträge, Rolle-Badge, Profilbesucher-
+  Zähler. 404 bei unbekanntem, gesperrtem oder verstecktem Profil
+  (Ausnahme: der Inhaber selbst sieht sein verstecktes Profil mit Hinweis).
+- **Profil bearbeiten:** `profil-bearbeiten.php` — Anzeige-Name, Bio,
+  Lieblingsspiel, Links, Avatar-URL (nur http(s) + Bild-Endung, kein
+  Datei-Upload), Profil-Sichtbarkeit (öffentlich/versteckt), Passwort ändern
+  (altes Passwort nötig), E-Mail ändern (Eindeutigkeit geprüft).
+- **Mein Profil:** `mein-profil.php` — Übersicht (Willkommen, eigene Daten,
+  Link zum Bearbeiten, eigene Merkliste, Link zum Gästebuch).
+- **Passwort vergessen:** `passwort-vergessen.php` — Token-Version, Token
+  als SHA-256-Hash in `password_resets`, Ablauf 1 Stunde, nach dem
+  Zurücksetzen verbraucht/gelöscht. **Kein echter Mailversand:** Der
+  Reset-Link wird nach der Anfrage auf der Seite angezeigt (Demo-Hinweis).
+  Im Produktivbetrieb muss der Link serverseitig per E-Mail verschickt
+  werden (z. B. mit `mail()` / SMTP in `passwort-vergessen.php` an die
+  Stelle, an der `$resetLink` gesetzt wird).
+- **Mitglieder-Rollen:** `member`, `moderator`, `admin` (in der DB, Admin
+  kann die Rolle ändern). Moderatoren dürfen das Gästebuch moderieren:
+  Eingeloggt als Mitglied mit Rolle `moderator`/`admin` sieht man im
+  Gästebuch die wartenden Einträge mit Freigabe-Button.
+- **Gästebuch mit Mitglied verknüpft:** Eingeloggte Mitglieder schreiben
+  mit ihrem Profil-Namen (`member_id` in `guestbook`), Gäste weiterhin
+  als Gast möglich.
+- **Favoriten/Merken:** Eingeloggte Mitglieder merken Artikel und Projekte
+  (Tabelle `member_favorites`, ♥-Button per Formular auf Artikel- und
+  Projektseiten, eigene Merkliste auf `mein-profil.php`).
+- **Online-Status / Statistik:** Dashboard-Zähler (Mitglieder gesamt, neu
+  diese Woche, gesperrte, online in den letzten 15 Min. über
+  `last_activity`), Startseiten-Widget „Neueste Mitglieder".
+- **Profilbesucher:** Zähler `profile_views` in `members` — nur eine Zahl,
+  kein Tracking über Dritte. Zählt nur, wenn der Besucher nicht der
+  Profilinhaber ist.
+- **Admin-Verwaltung:** `admin/mitglieder.php` (Liste mit Suche/Filter
+  Rolle/Status, Paginierung, Spalten Name/E-Mail/Rolle/Status/Beitritt/
+  zuletzt online), `admin/mitglied-bearbeiten.php` (Daten bearbeiten, Rolle
+  ändern, Status aktiv/gesperrt, Passwort zurücksetzen mit einmalig
+  angezeigtem Temporär-Passwort, Mitglied löschen mit Bestätigung).
+  **Löschen:** Favoriten und Reset-Links werden mitgelöscht,
+  Gästebuch-Einträge bleiben als Gast-Einträge mit dem alten Namen erhalten
+  (`member_id` wird auf NULL gesetzt).
+- **Navigation:** Header/Footer verlinken je nach Login-Status auf
+  Mitgliederliste, Login/Registrieren bzw. Mein Profil/Logout.
+
+## Neue Funktionen in v2
+
+- **Artikel / Blog:** Liste mit Kategorie-Filter + Detailseite per Slug,
+  im Admin anlegen/bearbeiten (Slug automatisch, Duplikate mit -2/-3).
+- **Quiz:** Spielbare Fragen aus der DB (eine pro Schritt, Ergebnis-Seite
+  mit Auswertung), Fragen im Admin pflegbar.
+- **Squad:** Teammitglieder mit Rolle, Spiel und Link, im Admin pflegbar.
+- **Gästebuch:** Besucher schreiben Einträge, die erst nach Admin-Freigabe
+  sichtbar sind; Moderation im Admin (Freigeben/Sperren/Löschen).
+- **FAQ:** Fragen/Antworten aus der DB, aufklappbar, im Admin pflegbar.
+- **Events & Gewinnspiele:** Events mit Datum/Ort, Gewinnspiel-Anmeldung
+  (Name + E-Mail, in DB gespeichert), Teilnahmen-Zähler im Admin.
+- **Suche:** Volltextsuche über Projekte, Artikel und FAQ.
+- **Stories-Leiste:** Kleine Story-Karten oben auf der Startseite, aus der DB.
+- **Newsletter:** Anmeldung über Formular, Abonnenten-Liste + CSV-Export
+  im Admin (kein Double-Opt-in, nur Speichern + Bestätigung).
+- **Theme & SEO:** Hell/Dunkel-Umschalter (localStorage, flackerfrei per
+  Inline-Script im Head), Meta-Description + Open-Graph aus den Settings
+  (Einstellungen → SEO-Beschreibung, je Artikel eigene Description).
+- **Dashboard:** Zähler für alle neuen Bereiche + offene Gästebuch-Einträge.
+
+## Funktionen (aus v1)
+
+- **Frontend:** Alle Inhalte kommen aus MySQL. Projekte mit
+  Kategorie-Filter (JS), Streams mit Links aus der DB, News aus eigenen
+  Beiträgen + RSS-/Atom-Feeds (SimpleXML, 30-Min-Cache, Fallback-Meldung
+  wenn kein Feed erreichbar).
+- **Admin:** Login mit Session + `password_verify`, Dashboard mit
+  Statistiken, CRUD für Projekte, News, RSS-Feeds und Links, Einstellungen
+  (Seitentitel, SEO-Beschreibung, Hero, Über-mich, URLs), Passwort ändern.
+- **Sicherheit:** Prepared Statements, `htmlspecialchars` bei Ausgaben,
+  CSRF-Token bei allen Formularen, `password_hash`/`password_verify`,
+  Session-Cookies mit `HttpOnly`.
+
+## Neue Tabellen in v3
+
+| Tabelle | Zweck |
+|---|---|
+| `members` | Mitglieder (Login, Profil, Rolle, Status, Sichtbarkeit, `last_login`/`last_activity`, `profile_views`) |
+| `member_favorites` | Merkliste: Mitglied ↔ Artikel/Projekt (eindeutig pro Kombination) |
+| `password_resets` | Passwort-Reset-Tokens (nur SHA-256-Hash, Ablauf 1 Std.) |
+| `guestbook.member_id` | Neue Spalte: Verknüpfung Gästebuch-Eintrag ↔ Mitglied (NULL = Gast) |
+
+## Sicherheitshinweise
+
+- Demo-Passwörter sofort ändern (`admin`/`changeme123`,
+  Demo-Mitglieder/`demo12345`), `display_errors` in `config.php` im
+  Produktivbetrieb auf `0` setzen.
+- **Installer:** Nach der Installation den Ordner `install/` löschen (auch
+  wenn er sich selbst sperrt). Für eine Neuinstallation nur die Sperrdatei
+  `storage/installed.lock` löschen und `includes/config.php` auf den
+  Platzhalter-Stand zurücksetzen — nie die Datenbank löschen, ohne zu
+  wissen, dass alle Inhalte weg sind. Der Installer gibt keine sensiblen
+  Daten aus (DB-Passwort steht nur in `config.php`, wie üblich) und alle
+  Installer-Schritte laufen nur per POST mit CSRF-Token.
+- Keine echten Zugangsdaten in den Code schreiben — nur `config.php`.
+- RSS-Feeds nur von vertrauenswürdigen Quellen eintragen; es werden nur
+  Titel, Auszug und Link angezeigt, kein fremder HTML-Code übernommen.
+- Gästebuch-Einträge und Gewinnspiel-Teilnahmen immer erst im Admin
+  prüfen; E-Mail-Adressen nicht öffentlich anzeigen.
+- Passwort-Reset: Der Demo-Link auf der Seite ersetzt keinen Mailversand —
+  im Produktivbetrieb den Link per E-Mail versenden (siehe oben) und die
+  Demo-Anzeige entfernen.
+- Kein Datei-Upload für Avatare: nur eine Avatar-URL (http(s) + Bild-Endung),
+  die vor dem Speichern geprüft wird.
+
+---
+
+## Neu in v6
+
+### Seiten-Installer wie bei WordPress (`install/`)
+- **5 Schritte mit Fortschrittsanzeige** („Schritt 1 von 5" …), Zurück/Weiter,
+  alles auf Deutsch, im dunklen Gaming-Design der Seite (eigene
+  `install/install.css`, `install/install.js`, gleiche Farben/Buttons).
+- **Schritt 1 — Willkommen:** erklärt, was der Installer macht, und prüft
+  zuerst, ob die Seite schon installiert ist (`storage/installed.lock`
+  oder `INSTALLED` in der Config). Wenn ja: „Bereits installiert" + Hinweis,
+  die Sperrdatei für eine Neuinstallation manuell zu löschen.
+- **Schritt 2 — System-Check:** PHP-Version ≥ 8.0, PDO, pdo_mysql, JSON,
+  Session, Schreibrechte für `includes/config.php`, `cache/` und
+  `storage/`. SimpleXML und mbstring sind nur Warnungen (RSS-Fallback
+  bzw. mbstring-Polyfill in `includes/mbstring-polyfill.php`). Weiter nur,
+  wenn alle Pflicht-Checks grün sind.
+- **Schritt 3 — Datenbank:** Host / Name / Benutzer / Passwort /
+  Tabellen-Präfix (Standard leer, z. B. `r2510_`). **„Verbindung testen"**
+  per AJAX an `install/test-db.php` (ohne Seiten-Reload, CSRF-geschützt).
+  Der Installer legt die Datenbank mit `CREATE DATABASE IF NOT EXISTS` an
+  und importiert `database.sql` (in Statements gesplittet, Präfix ersetzt).
+- **Schritt 4 — Seite & Admin:** Seitentitel, Seiten-Beschreibung,
+  Admin-Benutzername/-E-Mail/-Passwort (mind. 8 Zeichen + Bestätigung),
+  Checkbox **„Demo-Inhalte anlegen"** (Standard an). Serverseitige
+  Validierung, Fehler klar angezeigt.
+- **Schritt 5 — Installation:** Tabellen anlegen, Einstellungen speichern
+  (Titel/Beschreibung/Version 6), Admin mit `password_hash` anlegen,
+  Demo-Inhalte optional — danach **„Fertig!"** mit Links zur Startseite
+  und zum Admin-Panel und dem Hinweis, den `install/`-Ordner zu löschen.
+
+### Config & Sperre
+- Der Installer schreibt `includes/config.php` aus der Vorlage
+  `includes/config.example.php` (liegt im Projekt, `config.php` selbst
+  wird **nicht** mit echten Daten ausgeliefert — im ZIP nur als
+  Platzhalter mit `INSTALLED=false`). Darin: `DB_HOST`/`DB_NAME`/`DB_USER`/
+  `DB_PASS`, optionaler `DB_PREFIX`, automatisch erkannte `BASE_URL`,
+  `SITE_VERSION = '6'`, `ASSET_VERSION = '6'`.
+- Nach der Installation legt der Installer `storage/installed.lock` an.
+  `install/` ist danach gesperrt (zeigt nur „Bereits installiert").
+- **Nicht installiert → Weiterleitung:** Fehlt die Config oder die
+  Sperrdatei, leitet die normale Seite automatisch auf `install/` weiter
+  (wie WordPress). Ausnahme: die Installer-Seiten selbst und localhost-
+  Aufrufe der reinen Config-Prüfung.
+- **OPcache-Hinweis (Bug, der beim Testen auffiel):** Nach dem Schreiben
+  von `config.php` ruft der Installer `opcache_invalidate()` auf — sonst
+  könnte OPcache bis zu 2 Sekunden lang die alte Platzhalter-Config
+  ausliefern (falsche DB / kein Präfix), obwohl die Sperrdatei schon
+  existiert.
+
+### Tabellen-Präfix
+- Alle SQL-Stellen im Code nutzen `{tabelle}`-Platzhalter; die
+  `R2510PDO`-Klasse in `includes/db.php` ersetzt sie durch
+  `DB_PREFIX . tabelle` (bei leerem Präfix keine Änderung). So läuft die
+  Seite auch mit Präfix (z. B. `r2510_`) ohne Code-Änderung — nützlich,
+  wenn mehrere Seiten eine Datenbank teilen. Der Installer setzt den
+  Präfix beim Import von `database.sql` ebenfalls um.
+
+### Migration v5 → v6
+- `migrate-v5-to-v6.sql` setzt nur `site_version` = `6` — keine neuen
+  Tabellen, keine Datenänderung. Der Installer legt bei Neuinstallation
+  direkt die v6-Datenbank an (31 Tabellen).
+
+### Sonstiges
+- Asset-Version auf `?v=6` erhöht (CSS/JS laden nach dem Update neu).
+
+## Neu in v5
+
+### Admin-Panel komplett neu gestaltet
+- **Layout:** Sidebar links (Desktop) mit Logo, Menü-Suche und gruppierter
+  Navigation (Übersicht / Inhalte / Community / System), Topbar oben
+  (Seitentitel, Breadcrumb, „Seite ansehen", Admin-Name, Logout). Auf dem
+  Handy: Sidebar als aufklappbares Menü (Hamburger-Button, JS in
+  `assets/js/admin.js`), Topbar kompakt.
+- **Design:** dunkles, ruhiges Gaming-Design passend zum Frontend, größere
+  Abstände, abgerundete Karten, grün/cyan-Akzent, Text-/CSS-Symbole statt
+  Icon-Fonts, Status-Badges (offen/freigegeben/gesperrt/…).
+- **Gemeinsames Layout:** alle Admin-Seiten nutzen `includes/admin_layout.php`
+  (`admin_page_start()` / `admin_page_end()`) — Seitentitel + Aktions-Button
+  oben rechts (z. B. „+ Neuer Artikel"). Die alte `includes/admin_nav.php`
+  (lange Text-Liste) ist entfernt.
+- **Tabellen modern:** Suchfeld (Live-Suche per JS), Filter, Paginierung,
+  Zeilen-Hover, Status-Badges, Aktionen als Buttons statt nur Text-Links.
+  Formulare mit Labels, Abständen und prominentem Speichern-Button.
+- **Login-Seite** (`admin/login.php`) im gleichen modernen Stil.
+- **Doppelte Stat-Karten entfernt:** jede Statistik steht nur einmal auf dem
+  Dashboard (vorher kamen „Projekte / News" doppelt vor).
+
+### Dashboard-Statistik (v5)
+- **14 Stat-Karten, jede einmal:** Mitglieder gesamt, neue Mitglieder
+  (7 Tage), Mitglieder online (15 Min.), Projekte, Artikel, News, Gästebuch
+  offen, Meldungen offen, Shoutbox heute, Punkte gesamt,
+  Newsletter-Abonnenten, Events kommend — plus neu: **Wall-Beiträge heute**
+  und **Feedback offen**.
+- **3 Diagramme (eigene Canvas-Zeichnung in `assets/js/admin.js`, keine
+  externe Bibliothek):** Mitglieder-Wachstum der letzten 14 Tage (Balken),
+  Inhalte pro Woche — Artikel/Projekte/News, letzte 8 Wochen (gruppierte
+  Balken), Gästebuch + Registrierungen pro Tag, letzte 14 Tage (Linien).
+  Daten kommen aus MySQL und stehen als JSON im `data-chart`-Attribut.
+- **Moderations-Queue:** offene Gästebuch-Einträge (mit Direkt-Button
+  „Freigeben"), offene Meldungen, offenes Feedback, neueste Mitglieder —
+  jeweils mit Direkt-Link zum Prüfen.
+- **Aktivität:** neueste Mitglieder, Artikel, Projekte, Gästebuch-Einträge
+  und Shoutbox-Nachrichten — jeweils mit Datum, Link und Aktion.
+- **System-Übersicht:** PHP-Version, MySQL-Version, Datenbank-Größe und
+  Tabellen-Anzahl, Version (v5), Feed-Cache-Status, Link zu Einstellungen.
+- **Schnellaktionen:** Artikel/Quizfrage/Event anlegen, Mitglied suchen,
+  Newsletter exportieren, Seite ansehen.
+- **Sidebar-Badges:** offene Gästebuch-Einträge, offene Meldungen und offenes
+  Feedback stehen als Zahl direkt am Menü-Eintrag.
+
+### Wall / Pinnwand (`wall.php`, nur eingeloggte Mitglieder)
+- Kurze Beiträge (max. 500 Zeichen, optional Bild-URL — **kein Upload**),
+  chronologischer Feed mit Paginierung (15 pro Seite).
+- **Hashtags:** `#Tag` im Text wird klickbar, Filter-Seite `wall.php?tag=…`.
+- **Liken** (ein Like je Mitglied, umschaltbar) und **Reposten** (eigener
+  Feed-Eintrag mit Verweis aufs Original, Zähler, einmal je Mitglied,
+  zurücknehmbar).
+- **Löschen:** eigene Beiträge + Moderatoren/Admins. **Melden:** über
+  `melden.php?typ=wall`.
+- **Profil-Wall:** auf `profil.php` die neuesten Beiträge des Mitglieds
+  (nur wenn das Profil für den Betrachter sichtbar ist).
+
+### Feedback-Board (`feedback.php`, nur eingeloggte Mitglieder)
+- Ideen/Feedback posten (Titel + Beschreibung) und liken. Der Admin setzt
+  den Status im Admin-Panel (`admin/feedback.php`): offen / in Arbeit /
+  umgesetzt / abgelehnt — mit Filter nach Status.
+
+### Profil-AMA — Fragen stellen (`profil.php`)
+- Eingeloggte Mitglieder können einem Mitglied eine Frage stellen (max.
+  500 Zeichen). Der Profil-Inhaber beantwortet sie (max. 2000 Zeichen,
+  +2 Punkte) oder versteckt sie. Fragen/Antworten erscheinen auf dem Profil
+  (nur wenn das Profil für den Betrachter sichtbar ist). Melden über
+  `melden.php?typ=frage`.
+
+### Profilbesucher-Liste (statt nur Zähler)
+- Besuche werden in `profile_visitors` erfasst (ein Eintrag je Besucher,
+  Datum wird bei jedem Besuch aktualisiert). Nur der Profil-Inhaber sieht
+  die Liste der letzten 10 Besucher auf seinem Profil (`profil.php`) —
+  andere Mitglieder sehen sie nicht. Unsichtbare Mitglieder werden gar
+  nicht erfasst. Der Zähler (`profile_views`) bleibt wie bisher nur für
+  den Inhaber sichtbar.
+
+### Clips-Feed (`clips.php`, nur eingeloggte Mitglieder)
+- Nur eine **Link-Liste, kein Upload:** Mitglieder teilen Links zu
+  Twitch-/YouTube-Clips u. a. (Plattform wird aus der URL erkannt).
+  Eigene Clips löschen, Moderatoren/Admins löschen, Admin kann Einträge
+  im Panel (`admin/clips.php`) ein-/ausblenden.
+
+### Neue Admin-Seiten
+- `admin/wall.php` — Wall moderieren (ausblenden/einblenden/löschen,
+  Suche + Status-Filter).
+- `admin/feedback.php` — Feedback-Status setzen und löschen.
+- `admin/clips.php` — Clips ein-/ausblenden und löschen.
+- `admin/meldungen.php` — Meldungen jetzt auch für Wall, Feedback und
+  AMA-Fragen (Ziel-Typen `wall`/`feedback`/`frage`).
+
+### Privatsphäre: Navigation für Gäste (serverseitig)
+- Gäste sehen in der Navigation (Desktop UND Handy-Menü), im Footer, auf
+  der Startseite und in der Suche **keine Tabs/Links zu Mitglieder-Bereichen**:
+  Mitglieder, Profile, Wall, Gästebuch, Squad, Shoutbox, Freunde, Top-Punkte,
+  Squad-Suche, Feedback-Board, Mein Profil, Gewinnspiel-Teilnahme. Diese
+  Tabs erscheinen nur, wenn ein Mitglied eingeloggt ist (oder wenn der Admin
+  den Bereich in den Einstellungen ausdrücklich öffentlich geschaltet hat —
+  das gilt für Mitgliederliste, Gästebuch und Squad; Wall, Feedback, Clips
+  und AMA sind immer nur für Mitglieder).
+- Gäste sehen nur: Start, Über mich, Projekte, Artikel, Quiz, Streams, News,
+  FAQ, Events-Termine, Suche (ohne Mitglieder), Newsletter-Anmeldung, plus
+  Login / Registrieren. Keine Namen, keine Links, keine Vorschau für Gäste —
+  geprüft in PHP (`includes/header.php`, `includes/footer.php`, `index.php`),
+  nicht nur per CSS versteckt. Es gibt keine Sitemap-Datei mit
+  Mitglieder-Links. Die Suche durchsucht weiterhin nur öffentliche Inhalte
+  (Projekte / Artikel / FAQ).
+
+### Übernommen / bewusst weggelassen (Vorbild test.srv-src.de)
+- **Übernommen (als Idee aus Dateinamen, Code frisch geschrieben):** Wall,
+  Hashtags, Repost, Feedback-Board, Profil-AMA, Profilbesucher-Liste,
+  Clips-Feed (als Link-Liste).
+- **Bewusst weggelassen:** Telegram-Bridge, Datei-Uploads (Wall-Bilder nur
+  als URL, wie Avatare), Echtzeit-Chat (die Shoutbox aus v4 bleibt wie sie
+  ist). Das Vorbild-ZIP wurde nicht entpackt und kein Code daraus kopiert.
+
+## Neu in v4
+
+### Privatsphäre — was ist öffentlich, was nur eingeloggt?
+
+**Öffentlich (ohne Login):** Startseite (Hero, Projekte, Artikel-Teaser,
+Events-Termine ohne Teilnehmer, News), Über mich, Projekte, Artikel, Quiz,
+Streams, News, FAQ, Events-Termine, Suche (nur öffentliche Inhalte:
+Projekte / Artikel / FAQ — **keine Mitglieder in der Suche**),
+Newsletter-Anmeldung (nur die Anmeldung; die Abonnenten-Liste sieht nur
+der Admin im Panel).
+
+**Nur eingeloggt (Mitglied oder Admin, sonst Weiterleitung auf `login.php`
+mit „Bitte einloggen"):** Mitgliederliste (`mitglieder.php`), Profilseiten
+(`profil.php`), Squad-Details/Links (`squad.php`), Gästebuch lesen UND
+schreiben (`gaestebuch.php`), Gewinnspiel-Teilnahme (`events.php` — Name und
+E-Mail kommen aus dem Account, kein Eingabefeld mehr), Shoutbox, Freunde,
+Top-Punkte, Squad-Suche. Neueste Mitglieder auf der Startseite nur
+eingeloggt, sonst Teaser „X Mitglieder — einloggen zum Ansehen".
+Die Startseiten-Statistiken zeigen für Gäste nur Zahlen (Mitglieder gesamt,
+Beiträge heute, Jetzt online, Top-Punkte) — keine Namen.
+
+**Profil-Sichtbarkeit** (`profil-bearbeiten.php` → Profil-Sichtbarkeit):
+- *Für eingeloggte Mitglieder* (Standard) — Profil + Mitgliederliste.
+- *Nur für meine Freunde* — nur Freunde (und man selbst) sehen das Profil.
+- *Nur für mich (versteckt)* — nur man selbst sieht das Profil.
+Gäste sehen Profile **nie**, egal was eingestellt ist. Wer als Gast
+`profil.php?user=...` aufruft, bekommt immer die Login-Seite — ohne zu
+verraten, ob das Profil existiert (kein Unterschied existiert / existiert
+nicht, kein 404 mit Hinweis).
+
+**E-Mail-Adressen werden NIEMALS öffentlich angezeigt** — auch nicht für
+eingeloggte Mitglieder. Sie stehen nur im eigenen Profil (`mein-profil.php`)
+und im Admin-Panel. „Zuletzt online" nur für eingeloggte Mitglieder (und
+gar nicht, wenn das Mitglied unsichtbar ist). Der Profilbesucher-Zähler
+ist nur für den Profil-Inhaber (und den Admin im Panel) sichtbar.
+Die Sperre ist serverseitig in PHP (`requireMemberArea()` /
+`requireMemberLogin()` in `includes/member_auth.php`), nicht nur per
+CSS/JS versteckt — auch Suche, Favoriten, RSS und Footer-Links geben keine
+Mitglieder-Daten an Gäste heraus.
+
+**Admin-Steuerung** (`admin/einstellungen.php` → Privatsphäre, Tabelle
+`settings`): `members_public` (0), `guestbook_public` (0), `squad_public`
+(0), `show_new_members_home` (0) — Standard 0 = nur eingeloggt. Der Admin
+kann jeden Bereich einzeln öffentlich schalten; die Änderung greift sofort
+(kein Cache, Einstellung wird bei jedem Seitenaufruf gelesen). Im Admin
+unter Mitglieder sieht man jetzt auch Sichtbarkeits-Status, Unsichtbar-Modus
+und Punkte; in `mitglied-bearbeiten.php` kann der Admin einzelne Mitglieder
+auf „versteckt" setzen.
+
+**Mein Profil** (`mein-profil.php`) zeigt jetzt eine Übersicht „Was ist von
+mir sichtbar?" (öffentlich / nur Mitglieder / nur Freunde / versteckt,
+E-Mail, Online-Status, Profilbesucher, Punkte).
+
+### CSS-Fix Handy-Chrome + HTTPS (Ergebnis der Live-Prüfung)
+
+Die Live-Prüfung von `forum.rusher2510.de` ergab: CSS-Dateien laden mit
+HTTP 200 und die Seite ist in Android-Chrome gestylt — kein 404, kein
+Mixed Content. Ursache war sehr wahrscheinlich **veralteter Cache**:
+`style.css` lieferte zuerst eine alte pinke Version, mit Query-String die
+aktuelle grüne Version, nach Hard-Reload auch ohne Query die grüne.
+Deshalb in v4:
+- `includes/config.php` berechnet `BASE_URL` / `ASSET_URL` automatisch aus
+  dem Script-Pfad (auch in Unterordnern und unter `admin/` korrekt) und
+  `ASSET_VERSION = '4'` (in v6: `'6'`).
+- Alle CSS/JS-Links nutzen `asset('assets/css/style.css')` → z. B.
+  `href="…/assets/css/style.css?v=5"` (ebenso `admin.css?v=5`,
+  `app.js?v=5`, `admin.js?v=5`). Handy-Chrome lädt damit neu statt die
+  alte CSS aus dem Cache zu nehmen. Bei der nächsten Version einfach
+  `ASSET_VERSION` in `config.php` erhöhen.
+- `.htaccess` blockiert `assets/` nicht, setzt `AddType text/css .css`
+  (normale `.css`-Datei, kein `.css.php`) und gibt versionierten Assets
+  lange Cache-Zeiten (`immutable` — neu laden geht über die neue Version).
+- `.htaccess` leitet **HTTP → HTTPS** weiter (301), außer auf
+  `localhost` / `127.0.0.1` (lokale XAMPP-Tests bleiben http). Hintergrund:
+  `http://` lud in der Live-Prüfung gar nicht
+  (`net::ERR_HTTP_RESPONSE_CODE_FAILURE`), es gab keine Weiterleitung.
+- Header/Mobile: Logo kleiner auf dem Handy (kein Abschneiden mehr),
+  Navi als aufklappbares Menü (`.menu-toggle`, JS in `app.js` — geprüft,
+  funktioniert), ONLINE-Pill und Theme-Toggle umbrechen nicht
+  (`flex-shrink: 0`). Im Mobil-Menü fehlen keine Einträge mehr: **Suche,
+  Newsletter und Admin** sind jetzt auch im Menü (vorher nur auf den
+  Seiten selbst erreichbar).
+- Links: Die „Ansehen"-Links bei Projekten und der Twitch-Link führen jetzt
+  auf das konkrete Profil / den konkreten Kanal — GitHub-Profil
+  `https://github.com/rusher2510`, Twitch-Kanal
+  `https://www.twitch.tv/Rusher2510_` (Seeds in `database.sql`, Migration
+  für bestehende DBs). Die Links kommen aus der DB (`links`-Tabelle bzw.
+  `settings`); im Admin unter Links/Einstellungen bitte prüfen, dass dort
+  keine allgemeinen Startseiten (`github.com/`, `twitch.tv/`) mehr stehen.
+- Offene Unsicherheit aus der Prüfung: Content-Type/Konsole konnten nicht
+  direkt abgelesen werden. Dass Chrome die Styles anwendet, spricht für
+  einen korrekten Content-Type; die `.htaccess` setzt ihn jetzt zusätzlich
+  explizit.
+
+### Primetime-Features (Vorbild test.srv-src.de — übernommen / weggelassen)
+
+Übernommen (passt zu PHP/MySQL/CSS/JS und zur Privatsphäre-Regel):
+- **Profil-Anpassung:** Cover-Farbe, Titel, Rahmen (Gold/Neon/Minimal/keiner),
+  Bio, Bild als URL (kein Upload) — in `profil-bearbeiten.php`.
+- **Freunde** (`freunde.php`): Anfrage senden / annehmen / ablehnen /
+  entfernen, Freundesliste im Profil. Wer sein Profil auf „Nur Freunde"
+  stellt, zeigt bestimmte Details nur Freunden.
+- **Blockieren und Melden:** Mitglied blockieren (`freunde.php`, auch vom
+  Profil aus) — beide sehen sich gegenseitig nicht mehr. Inhalt melden
+  (`melden.php`, Gästebuch/Profil) — landet im Admin unter
+  `admin/meldungen.php` zur Prüfung, Melder bleibt anonym.
+- **Online-Status unsichtbar:** „Unsichtbar sein" in `profil-bearbeiten.php`
+  — dann kein „Zuletzt online", kein Online-Punkt, nicht im Online-Zähler.
+- **Shoutbox** (`shoutbox.php`): nur eingeloggte Mitglieder, max. 200 Zeichen,
+  Admin/Moderatoren können löschen (`admin/shoutbox.php`).
+- **Punkte / Top-Punkte** (`punkte.php`, nur Mitglieder): Registrierung +10,
+  Gästebuch-Eintrag +5, Quiz +2 je richtiger Antwort, Shoutbox +1.
+- **Squad-Suche** (`squad-suche.php`): Spiel, Modus Ranked/Casual,
+  Ablaufdatum (3/7/14/30 Tage), nur für Mitglieder sichtbar und erstellbar.
+- **Startseiten-Statistiken:** Mitglieder gesamt, Beiträge heute,
+  Jetzt online, Top-Punkte — nur als Zahlen, keine Namen für Gäste.
+
+Bewusst weggelassen (laut Aufgabe, zu groß / Echtzeit / Moderationsaufwand):
+- **Kein Forum** (nur FAQ + Gästebuch + Shoutbox als Kommunikation).
+- **Kein Echtzeit-Privatchat** (keine 1:1-Chats, keine Channel-Chats,
+  keine Chat-Leiste, keine @Erwähnungen, keine Benachrichtigungen).
+- **Keine E-Mail-Bestätigung bei der Registrierung** (kein Mail-Versand
+  im Stack; Registrierung bleibt wie in v3 sofort aktiv).
+- **Keine Gruppen/Squads als eigene Gruppen-Verwaltung** (nur Squad-Seite
+  + Squad-Suche), keine Twitch-Player/Clips-Uploads (kein Datei-Upload
+  im Stack), keine Streamplan-Seite wie im Vorbild.
+- **Kein Cover-Bild-Upload** (nur Cover-Farbe + Bild-URL, kein Upload).
+
+## Struktur (v4 — Änderungen gegenüber v3)
+
+```
+NEU: freunde.php, melden.php, shoutbox.php, punkte.php, squad-suche.php
+NEU: admin/meldungen.php, admin/shoutbox.php
+NEU: migrate-v3-to-v4.sql
+GEÄNDERT: includes/config.php (BASE_URL/ASSET_URL, ASSET_VERSION=4),
+  includes/functions.php (asset(), url(), settingBool(), Punkte/Stats),
+  includes/member_auth.php (requireMemberArea(), Freunde/Blocken,
+  canViewMemberProfile(), Unsichtbar-Modus),
+  includes/header.php + footer.php (Privatsphäre-Navi, asset(), Suche/
+  Newsletter/Admin im Menü), index.php (Zahlen-Stats, Teaser für Gäste),
+  mitglieder.php, profil.php, gaestebuch.php, squad.php, events.php
+  (Gewinnspiel nur Mitglieder), login.php (Hinweis + Rücksprung),
+  mein-profil.php (Sichtbarkeits-Übersicht), profil-bearbeiten.php
+  (Sichtbarkeit/Freunde, Cover/Titel/Rahmen, unsichtbar),
+  registrieren.php + quiz.php (Punkte), suche.php (Hinweis),
+  admin/einstellungen.php (Privatsphäre-Schalter),
+  admin/mitglieder.php + admin/mitglied-bearbeiten.php (Sichtbarkeit,
+  Punkte), admin/index.php (Meldungen/Shoutbox/Squad-Suche),
+  includes/admin_nav.php (Meldungen, Shoutbox),
+  assets/css/style.css (Handy-Header, v4-Klassen),
+  assets/js/app.js (data-confirm), .htaccess (HTTPS, CSS-Typ, assets),
+  database.sql (v4-Tabellen/Spalten, Privacy-Seeds, konkrete Links)
+Datenbank v4: members + profile_visibility, cover_color, profile_title,
+  frame_style, invisible_mode, points; neu: friends, blocks, reports,
+  shoutbox, points_log, squad_search (insgesamt 24 Tabellen)
+```

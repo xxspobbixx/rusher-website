@@ -1,0 +1,38 @@
+# rusher-website v4 — Apache-Härtung + HTTPS + Cache-Busting
+Options -Indexes
+
+# CSS/JS immer als korrekter Typ ausliefern (kein Mixed Content, kein
+# falscher Content-Type). Normale .css-Dateien, kein .css.php.
+<IfModule mod_mime.c>
+  AddType text/css .css
+  AddType application/javascript .js
+</IfModule>
+
+# assets/ wird von keiner Regel in dieser Datei blockiert (kein <Directory>
+# hier — das ist in .htaccess nicht erlaubt und würde einen 500er geben).
+# HTTP -> HTTPS (v4, Ergebnis der Live-Prüfung: http:// lud gar nicht).
+# Nur für echte Hosts — localhost / 127.0.0.1 (XAMPP-Test) bleibt http,
+# damit die lokale Entwicklung nicht bricht.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTPS} off
+  RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$
+  RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+  # cache-Verzeichnis (RSS-Cache) nicht direkt aufrufbar
+  RewriteRule ^cache/ - [F,L]
+  # storage-Verzeichnis (Installer-Sperrdatei installed.lock) nicht direkt aufrufbar
+  RewriteRule ^storage/ - [F,L]
+</IfModule>
+
+# Versionierte Assets (?v=6) dürfen lange gecacht werden — bei der
+# nächsten Version ändert sich der Query-String und der Browser lädt neu.
+# Das ist der Fix gegen den veralteten Handy-Chrome-Cache (alte pinke CSS).
+<IfModule mod_headers.c>
+  <FilesMatch "\.(css|js)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>
+
+<FilesMatch "^\.">
+  Require all denied
+</FilesMatch>

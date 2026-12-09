@@ -1,0 +1,322 @@
+<?php
+// v4: Profilseite — NUR EINGELOGGT (members_public = 0, Standard).
+// Gäste bekommen KEIN 404 und KEINE Auskunft, ob das Profil existiert:
+// immer die freundliche Login-Seite (Weiterleitung auf login.php).
+// E-Mail wird NIE angezeigt. "Zuletzt online" nur für eingeloggte Mitglieder.
+// Profilbesucher-Zähler nur für Inhaber (und Admin im Panel) sichtbar.
+declare(strict_types=1);
+require_once __DIR__ . '/includes/member_auth.php';
+require_once __DIR__ . '/includes/community.php';
+$username = trim((string) ($_GET['user'] ?? ''));
+$viewer = currentMember();
+// Gäste: immer Login-Hinweis — keine Unterscheidung existiert / existiert nicht.
+if ($viewer === null && !isAreaPublic('members_public')) {
+    requireMemberLogin('Bitte einloggen, um Profile zu sehen.');
+}
+$member = $username !== '' ? getMemberForProfile($username) : null;
+// v6.3: Berechtigung — Gruppe muss members_profiles_view dürfen.
+if ($viewer !== null && $member !== null && !memberCan($viewer, 'members_profiles_view')) {
+    http_response_code(403);
+    $pageTitle = 'Profil';
+    $active = 'members';
+    include __DIR__ . '/includes/header.php';
+    echo '<section class="section"><div class="container narrow"><h1>Profil</h1><p class="alert alert-error">' . e(memberCanError($viewer, 'members_profiles_view')) . '</p></div></section>';
+    include __DIR__ . '/includes/footer.php';
+    exit;
+}
+$ownHidden = false;
+if ($member !== null && $viewer !== null && (int) $viewer['id'] === (int) $member['id'] && (int) $member['is_public'] === 0) {
+    $ownHidden = true;
+}
+if ($member === null || !canViewMemberProfile($viewer, $member)) {
+    // v6.3: Gesperrtes Profil bekommt eine eigene Meldung (nur für
+    // eingeloggte Betrachter — Gäste landen oben schon beim Login).
+    $bannedTarget = $username !== '' ? getMemberByUsername($username, false) : null;
+    if ($bannedTarget !== null && $bannedTarget['status'] === 'banned') {
+        http_response_code(403);
+        $pageTitle = 'Profil gesperrt';
+        $active = 'members';
+        include __DIR__ . '/includes/header.php';
+        echo '<section class="section"><div class="container narrow"><h1>Dieses Profil ist gesperrt.</h1><p class="muted">Das Mitglied wurde von einem Admin gesperrt.</p><p><a href="mitglieder.php">← Zur Mitgliederliste</a></p></div></section>';
+        include __DIR__ . '/includes/footer.php';
+        exit;
+    }
+    // Gleiche Seite für "existiert nicht" und "versteckt / nur Freunde /
+    // blockiert" — verrät nichts über das Profil.
+    http_response_code(404);
+    $pageTitle = 'Profil nicht gefunden';
+    $active = 'members';
+    include __DIR__ . '/includes/header.php';
+    echo '<section class="section"><div class="container narrow"><h1>Profil nicht gefunden.</h1><p class="muted">Dieses Mitglied existiert nicht, ist gesperrt oder hat sein Profil nur für sich bzw. nur für Freunde sichtbar gemacht.</p><p><a href="mitglieder.php">← Zur Mitgliederliste</a></p></div></section>';
+    include __DIR__ . '/includes/footer.php';
+    exit;
+}
+$friendStatus = $viewer !== null ? getFriendStatus((int) $viewer['id'], (int) $member['id']) : 'none';
+$isOwner = $viewer !== null && (int) $viewer['id'] === (int) $member['id'];
+if (!$isOwner) {
+    $pdo = getPDO();
+    $pdo->prepare('UPDATE {members} SET profile_views = profile_views + 1 WHERE id = :id')->execute([':id' => (int) $member['id']]);
+    $member['profile_views'] = (int) $member['profile_views'] + 1;
+    // v5: Besucher erfassen (nur eingeloggte, nicht-unsichtbare Mitglieder).
+    recordProfileVisit((int) $member['id'], $viewer);
+}
+$guestbookCount = countGuestbookByMember((int) $member['id']);
+// v5: Profil-Wall (neueste Beiträge des Mitglieds), AMA-Fragen, Besucherliste.
+$profileWall = [];
+$profileQuestions = [];
+$profileVisitors = [];
+$amaMsg = '';
+$amaError = '';
+try {
+    $profileWall = $viewer !== null ? getWallPosts((int) $viewer['id'], ['member_id' => (int) $member['id'], 'limit' => 5]) : [];
+    $profileQuestions = getProfileQuestions((int) $member['id'], $isOwner || isCommunityModerator());
+    if ($isOwner) {
+        $profileVisitors = getProfileVisitors((int) $member['id'], 10);
+    }
+} catch (Throwable $ex) {
+    $profileWall = [];
+    $profileQuestions = [];
+    $profileVisitors = [];
+}
+// v5: AMA — Frage stellen / beantworten / verstecken (nur eingeloggte Mitglieder).
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $viewer !== null) {
+    csrf_check();
+    $amaAction = (string) ($_POST['ama_action'] ?? '');
+    if ($amaAction === 'fragen' && !$isOwner) {
+        $q = trim((string) ($_POST['frage'] ?? ''));
+        // v6.3: Berechtigung — Gruppe muss profile_questions_ask dürfen.
+        if (!memberCan($viewer, 'profile_questions_ask')) {
+            $amaError = memberCanError($viewer, 'profile_questions_ask');
+        } elseif ($q === '' || mb_strlen($q) > 500) {
+            $amaError = 'Bitte eine Frage eingeben (max. 500 Zeichen).';
+        } else {
+            getPDO()->prepare('INSERT INTO {profile_questions} (profile_member_id, asker_member_id, question) VALUES (:p, :a, :q)')
+                ->execute([':p' => (int) $member['id'], ':a' => (int) $viewer['id'], ':q' => $q]);
+            $amaMsg = 'Frage gestellt!';
+            $profileQuestions = getProfileQuestions((int) $member['id'], $isOwner || isCommunityModerator());
+        }
+    } elseif ($amaAction === 'antworten' && $isOwner) {
+        $qid = (int) ($_POST['frage_id'] ?? 0);
+        $answer = trim((string) ($_POST['antwort'] ?? ''));
+        // v6.3: Berechtigung — Gruppe muss profile_questions_answer dürfen.
+        if (!memberCan($viewer, 'profile_questions_answer')) {
+            $amaError = memberCanError($viewer, 'profile_questions_answer');
+        } elseif ($answer === '' || mb_strlen($answer) > 2000) {
+            $amaError = 'Bitte eine Antwort eingeben (max. 2000 Zeichen).';
+        } else {
+            getPDO()->prepare("UPDATE {profile_questions} SET answer = :a, status = 'answered', answered_at = NOW() WHERE id = :id AND profile_member_id = :p")
+                ->execute([':a' => $answer, ':id' => $qid, ':p' => (int) $member['id']]);
+            awardPoints((int) $member['id'], 'ama', 2, 'ama-' . $qid);
+            $amaMsg = 'Antwort gespeichert! (+2 Punkte)';
+            // v6.3: Benachrichtigung an den Fragesteller.
+            $asker = getPDO()->prepare('SELECT asker_member_id FROM {profile_questions} WHERE id = :id LIMIT 1');
+            $asker->execute([':id' => $qid]);
+            $aRow = $asker->fetch();
+            if ($aRow !== false) {
+                notifyMember((int) $aRow['asker_member_id'], 'profile_answer', (int) $member['id'], $qid, $member['display_name'] . ' hat deine Profil-Frage beantwortet.', 'profil.php?user=' . urlencode((string) $member['username']));
+            }
+            $profileQuestions = getProfileQuestions((int) $member['id'], true);
+        }
+    } elseif ($amaAction === 'verstecken' && ($isOwner || isCommunityModerator())) {
+        $qid = (int) ($_POST['frage_id'] ?? 0);
+        getPDO()->prepare("UPDATE {profile_questions} SET status = 'hidden' WHERE id = :id AND profile_member_id = :p")
+            ->execute([':id' => $qid, ':p' => (int) $member['id']]);
+        $amaMsg = 'Frage versteckt.';
+        $profileQuestions = getProfileQuestions((int) $member['id'], true);
+    }
+}
+$pageTitle = $member['display_name'] . ' (@' . $member['username'] . ')';
+$active = 'members';
+$links = [
+    'Twitch' => $member['twitch_url'],
+    'YouTube' => $member['youtube_url'],
+    'Discord' => $member['discord_url'],
+    'GitHub' => $member['github_url'],
+];
+include __DIR__ . '/includes/header.php';
+?>
+<section class="section">
+  <div class="container narrow">
+    <p class="eyebrow"><a href="mitglieder.php">← Mitglieder</a></p>
+    <div class="profile-head">
+      <?php if (!empty($member['avatar_url'])): ?>
+        <img class="avatar avatar-xl" src="<?php echo e($member['avatar_url']); ?>" alt="Avatar von <?php echo e($member['display_name']); ?>">
+      <?php else: ?>
+        <span class="avatar avatar-xl" aria-hidden="true"><?php echo e(memberInitials($member)); ?></span>
+      <?php endif; ?>
+      <div>
+        <h1><?php echo e($member['display_name']); ?> <?php echo groupBadgeHtml($member); ?></h1>
+        <p class="muted">@<?php echo e($member['username']); ?> · <span class="role-badge role-<?php echo e($member['role']); ?>"><?php echo e(memberRoleLabel((string) $member['role'])); ?></span>
+        <?php if (memberIsOnline($member['last_activity'], (bool) ($member['invisible_mode'] ?? 0))): ?><span class="online-dot">● online</span><?php endif; ?></p>
+      </div>
+    </div>
+    <?php if (!empty($member['cover_color'])): ?><div class="profile-cover" style="background: <?php echo e($member['cover_color']); ?>">&nbsp;</div><?php endif; ?>
+    <?php if (!empty($member['profile_title'])): ?><p class="profile-title frame-<?php echo e((string) ($member['frame_style'] ?? 'none')); ?>"><?php echo e($member['profile_title']); ?></p><?php endif; ?>
+    <?php if ($ownHidden): ?><p class="alert">Dein Profil ist versteckt — nur du siehst diese Seite. Ändern unter <a href="profil-bearbeiten.php">Profil bearbeiten</a>.</p><?php endif; ?>
+    <?php if (!empty($member['bio'])): ?><p><?php echo nl2br(e($member['bio'])); ?></p><?php endif; ?>
+    <ul class="facts">
+      <?php if (!empty($member['favorite_game'])): ?><li><span>Lieblingsspiel</span><strong><?php echo e($member['favorite_game']); ?></strong></li><?php endif; ?>
+      <li><span>Dabei seit</span><strong><?php echo e(formatDate($member['created_at'])); ?></strong></li>
+      <li><span>Zuletzt online</span><strong><?php echo e(memberLastSeen($member['last_activity'], $member['last_login'], (bool) ($member['invisible_mode'] ?? 0))); ?></strong></li>
+      <li><span>Gästebuch-Einträge</span><strong><?php echo $guestbookCount; ?></strong></li>
+      <?php if ($isOwner): ?><li><span>Profilbesucher</span><strong><?php echo (int) $member['profile_views']; ?></strong></li><?php endif; ?>
+      <li><span>Punkte</span><strong><?php echo (int) ($member['points'] ?? 0); ?></strong></li>
+      <?php if (!empty($member['profile_title'])): ?><li><span>Titel</span><strong><?php echo e($member['profile_title']); ?></strong></li><?php endif; ?>
+    </ul>
+    <?php $shownLinks = array_filter($links, static fn($u) => trim((string) $u) !== ''); ?>
+    <?php if ($shownLinks !== []): ?>
+      <h2>Links</h2>
+      <p>
+        <?php foreach ($shownLinks as $label => $url): ?>
+          <a class="btn btn-small btn-ghost" href="<?php echo e($url); ?>" target="_blank" rel="noopener"><?php echo e($label); ?> ↗</a>
+        <?php endforeach; ?>
+      </p>
+    <?php endif; ?>
+    <?php if ($isOwner): ?>
+      <p><a class="btn" href="profil-bearbeiten.php">Profil bearbeiten</a> <a class="btn btn-ghost" href="mein-profil.php">Mein Profil</a></p>
+    <?php else: ?>
+      <p>
+        <?php if ($friendStatus === 'none'): ?>
+          <form method="post" action="freunde.php" class="inline-form">
+            <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+            <input type="hidden" name="aktion" value="anfrage-post">
+            <input type="hidden" name="username" value="<?php echo e($member['username']); ?>">
+            <button class="btn btn-small" type="submit">Freundschaftsanfrage senden</button>
+          </form>
+        <?php elseif ($friendStatus === 'pending_sent'): ?><span class="muted small">Freundschaftsanfrage gesendet.</span>
+        <?php elseif ($friendStatus === 'pending_received'): ?><a class="btn btn-small" href="freunde.php">Anfrage annehmen →</a>
+        <?php elseif ($friendStatus === 'friends'): ?><span class="muted small">Ihr seid befreundet.</span><?php endif; ?>
+        <a class="btn btn-small btn-ghost" href="melden.php?typ=profil&amp;id=<?php echo (int) $member['id']; ?>">Melden</a>
+        <form method="post" action="freunde.php" class="inline-form" data-confirm="Wirklich blockieren? Ihr seht euch dann gegenseitig nicht mehr.">
+          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+          <input type="hidden" name="aktion" value="blockieren-post">
+          <input type="hidden" name="username" value="<?php echo e($member['username']); ?>">
+          <button class="btn btn-small btn-ghost" type="submit">Blockieren</button>
+        </form>
+      </p>
+    <?php endif; ?>
+    <?php
+      // Freundesliste des Profil-Inhabers (nur sichtbare Profile, nur für
+      // eingeloggte Mitglieder — nie für Gäste, nie E-Mails).
+      $friendsList = [];
+      try {
+          $stmt = getPDO()->prepare("SELECT m.username, m.display_name FROM {friends} f JOIN {members} m ON m.id = CASE WHEN f.requester_id = :me THEN f.addressee_id ELSE f.requester_id END WHERE f.status = 'accepted' AND (f.requester_id = :me2 OR f.addressee_id = :me3) AND m.status = 'active' AND m.is_public = 1 ORDER BY m.display_name ASC LIMIT 20");
+          $stmt->execute([':me' => (int) $member['id'], ':me2' => (int) $member['id'], ':me3' => (int) $member['id']]);
+          $friendsList = $stmt->fetchAll();
+      } catch (Throwable $ex) { $friendsList = []; }
+    ?>
+    <?php if ($friendsList !== []): ?>
+      <h2>Freunde</h2>
+      <p><?php foreach ($friendsList as $fr): ?><a class="btn btn-small btn-ghost" href="profil.php?user=<?php echo urlencode((string) $fr['username']); ?>"><?php echo e($fr['display_name']); ?></a> <?php endforeach; ?></p>
+    <?php endif; ?>
+
+    <?php if ($viewer !== null): ?>
+      <h2>Wall von <?php echo e($member['display_name']); ?></h2>
+      <?php if ($profileWall === []): ?>
+        <p class="muted">Noch keine Wall-Beiträge.</p>
+      <?php else: ?>
+        <ul class="wall-list">
+          <?php foreach ($profileWall as $p): ?>
+            <li class="wall-post">
+              <span class="muted small"><?php echo e(formatDate($p['created_at'])); ?><?php echo !empty($p['repost_of']) ? ' · ↻ Repost' : ''; ?></span>
+              <?php if (!empty($p['repost_of'])): ?>
+                <?php if ($p['original'] !== null): ?>
+                  <p>↻ <strong><a href="profil.php?user=<?php echo urlencode((string) $p['original']['username']); ?>"><?php echo e($p['original']['display_name']); ?></a></strong>: <?php echo wallFormatContent((string) $p['original']['content']); ?></p>
+                  <?php echo wallVideoHtml((string) ($p['original']['video_url'] ?? '')); ?>
+                <?php else: ?>
+                  <p class="muted small">Das Original wurde gelöscht.</p>
+                <?php endif; ?>
+              <?php else: ?>
+                <p><?php echo wallFormatContent((string) $p['content']); ?></p>
+                <?php if (!empty($p['image_url'])): ?><p><img class="wall-image" src="<?php echo e($p['image_url']); ?>" alt="Bild zum Wall-Beitrag" loading="lazy"></p><?php endif; ?>
+                <?php if (!empty($p['image_path'])): ?><p><a class="wall-lightbox-link" href="<?php echo e($p['image_path']); ?>"><img class="wall-image wall-upload-image" src="<?php echo e($p['image_path']); ?>" alt="Hochgeladenes Bild" loading="lazy"></a></p><?php endif; ?>
+                <?php echo wallVideoHtml((string) ($p['video_url'] ?? '')); ?>
+              <?php endif; ?>
+              <p class="muted small">♥ <?php echo (int) $p['like_count']; ?> · ↻ <?php echo (int) $p['repost_count']; ?> · 💬 <?php echo (int) ($p['comment_count'] ?? 0); ?></p>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+        <p><a href="wall.php?user=<?php echo urlencode((string) $member['username']); ?>">Alle Beiträge auf der Wall →</a></p>
+      <?php endif; ?>
+
+      <h2>Galerie</h2>
+      <?php $gallery = getProfileGallery((int) $member['id']); ?>
+      <?php if ($gallery === []): ?>
+        <p class="muted">Noch keine Fotos geteilt.<?php if ($isOwner): ?> Teile ein Foto auf der Wall, dann erscheint es hier.<?php endif; ?></p>
+      <?php else: ?>
+        <div class="gallery-grid">
+          <?php foreach ($gallery as $g): ?>
+          <figure class="gallery-item">
+            <a class="wall-lightbox-link" href="<?php echo e($g['gallery_src']); ?>"><img src="<?php echo e($g['gallery_src']); ?>" alt="Foto von <?php echo e($member['display_name']); ?>" loading="lazy"></a>
+            <figcaption><span class="muted small"><?php echo e(formatDate($g['created_at'])); ?></span> · <a href="wall.php?id=<?php echo (int) $g['id']; ?>">Zum Beitrag</a></figcaption>
+          </figure>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+
+      <h2>Fragen (AMA)</h2>
+      <?php if ($amaMsg !== ''): ?><p class="alert"><?php echo e($amaMsg); ?></p><?php endif; ?>
+      <?php if ($amaError !== ''): ?><p class="alert alert-error"><?php echo e($amaError); ?></p><?php endif; ?>
+      <?php if (!$isOwner): ?>
+        <form method="post" action="profil.php?user=<?php echo urlencode((string) $member['username']); ?>" class="form-block">
+          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+          <input type="hidden" name="ama_action" value="fragen">
+          <label>Stell <?php echo e($member['display_name']); ?> eine Frage (max. 500 Zeichen)
+            <textarea name="frage" rows="2" maxlength="500" required placeholder="Deine Frage …"></textarea>
+          </label>
+          <button class="btn btn-small" type="submit">Frage stellen</button>
+        </form>
+      <?php endif; ?>
+      <?php if ($profileQuestions === []): ?>
+        <p class="muted">Noch keine Fragen — stell die erste!</p>
+      <?php else: ?>
+        <ul class="news-list">
+          <?php foreach ($profileQuestions as $q): ?>
+            <li>
+              <strong>Frage von <a href="profil.php?user=<?php echo urlencode((string) $q['asker_username']); ?>"><?php echo e($q['asker_name']); ?></a></strong>
+              <span class="muted small"><?php echo e(formatDate($q['created_at'])); ?><?php echo $q['status'] === 'hidden' ? ' · versteckt (nur für dich sichtbar)' : ''; ?></span>
+              <p><?php echo nl2br(e($q['question'])); ?></p>
+              <?php if (!empty($q['answer'])): ?>
+                <p><strong>Antwort:</strong> <?php echo nl2br(e($q['answer'])); ?></p>
+              <?php elseif ($isOwner): ?>
+                <form method="post" action="profil.php?user=<?php echo urlencode((string) $member['username']); ?>" class="form-block">
+                  <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                  <input type="hidden" name="ama_action" value="antworten">
+                  <input type="hidden" name="frage_id" value="<?php echo (int) $q['id']; ?>">
+                  <label>Deine Antwort (max. 2000 Zeichen)
+                    <textarea name="antwort" rows="3" maxlength="2000" required></textarea>
+                  </label>
+                  <button class="btn btn-small" type="submit">Antworten</button>
+                </form>
+              <?php else: ?>
+                <p class="muted small">Noch nicht beantwortet.</p>
+              <?php endif; ?>
+              <?php if ($isOwner || isCommunityModerator()): ?>
+                <?php if ($q['status'] !== 'hidden'): ?>
+                <form method="post" action="profil.php?user=<?php echo urlencode((string) $member['username']); ?>" class="inline-form">
+                  <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                  <input type="hidden" name="ama_action" value="verstecken">
+                  <input type="hidden" name="frage_id" value="<?php echo (int) $q['id']; ?>">
+                  <button class="link-danger" type="submit">Verstecken</button>
+                </form>
+                <?php endif; ?>
+                <a class="muted small" href="melden.php?typ=frage&amp;id=<?php echo (int) $q['id']; ?>">Melden</a>
+              <?php endif; ?>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+      <?php endif; ?>
+
+      <?php if ($isOwner && $profileVisitors !== []): ?>
+        <h2>Letzte Besucher</h2>
+        <ul class="news-list">
+          <?php foreach ($profileVisitors as $v): ?>
+            <li><strong><a href="profil.php?user=<?php echo urlencode((string) $v['username']); ?>"><?php echo e($v['display_name']); ?></a></strong> <span class="muted small"><?php echo e(formatDate($v['visited_at'])); ?></span></li>
+          <?php endforeach; ?>
+        </ul>
+        <p class="muted small">Nur du siehst diese Liste. Unsichtbare Mitglieder werden nicht erfasst.</p>
+      <?php endif; ?>
+    <?php endif; ?>
+  </div>
+</section>
+<?php include __DIR__ . '/includes/footer.php'; ?>
