@@ -84,13 +84,8 @@
 
   // Theme-Umschalter (Hell/Dunkel), gespeichert in localStorage.
   // Das Inline-Script im <head> wendet das Theme schon vor dem Rendern an.
-  var themeBtn = document.getElementById('themeToggle');
-  if (themeBtn) {
-    themeBtn.addEventListener('click', function () {
-      var light = document.documentElement.classList.toggle('theme-light');
-      try { localStorage.setItem('r2510-theme', light ? 'light' : 'dark'); } catch (err) {}
-    });
-  }
+  // v6.5: Kein JS-Theme-Toggle mehr — das Design wird serverseitig
+  // gewechselt (theme.php, Session + Cookie, Klasse am <html>).
 
   // v6.3: Benachrichtigungs-Glocke — Dropdown + Zähler-Polling alle 60 s.
   (function () {

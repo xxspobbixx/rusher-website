@@ -27,7 +27,8 @@ $navGroup = match ($navScript) {
     'projekte.php', 'artikel.php', 'artikel-detail.php', 'news.php', 'streams.php',
     'quiz.php', 'events.php', 'faq.php' => 'content',
     'wall.php', 'mitglieder.php', 'profil.php', 'freunde.php', 'shoutbox.php',
-    'punkte.php', 'squad.php', 'squad-suche.php', 'gaestebuch.php', 'feedback.php',
+    'punkte.php', 'squad.php', 'squad-suche.php', 'squads.php', 'squad-detail.php',
+    'gaestebuch.php', 'feedback.php', 'nachrichten.php', 'neuigkeiten.php',
     'clips.php', 'melden.php' => 'community',
     'mein-profil.php', 'profil-bearbeiten.php', 'login.php', 'registrieren.php',
     'passwort-vergessen.php', 'passwort-zuruecksetzen.php', 'notifications.php' => 'account',
@@ -35,7 +36,7 @@ $navGroup = match ($navScript) {
 };
 ?>
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" class="<?php echo e(themeClass()); ?>">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -45,7 +46,6 @@ $navGroup = match ($navScript) {
 <meta property="og:description" content="<?php echo e($description); ?>">
 <meta property="og:type" content="website">
 <link rel="stylesheet" href="<?php echo e(asset('assets/css/style.css')); ?>">
-<script>try { if (localStorage.getItem('r2510-theme') === 'light') { document.documentElement.classList.add('theme-light'); } } catch (err) {}</script>
 </head>
 <body>
 <header class="site-header">
@@ -79,6 +79,9 @@ $navGroup = match ($navScript) {
             <li><a href="freunde.php"<?php echo $navScript === 'freunde.php' ? ' class="active"' : ''; ?>>Freunde</a></li>
             <li><a href="squad.php"<?php echo $navScript === 'squad.php' ? ' class="active"' : ''; ?>>Squad</a></li>
             <li><a href="squad-suche.php"<?php echo $navScript === 'squad-suche.php' ? ' class="active"' : ''; ?>>Squad-Suche</a></li>
+            <li><a href="squads.php"<?php echo in_array($navScript, ['squads.php', 'squad-detail.php'], true) ? ' class="active"' : ''; ?>>Squads</a></li>
+            <li><a href="nachrichten.php"<?php echo $navScript === 'nachrichten.php' ? ' class="active"' : ''; ?>>Nachrichten<?php $hdrUnreadMsg = unreadMessageCount((int) $headerMember['id']); if ($hdrUnreadMsg > 0): ?> (<?php echo $hdrUnreadMsg; ?> neu)<?php endif; ?></a></li>
+            <li><a href="neuigkeiten.php"<?php echo $navScript === 'neuigkeiten.php' ? ' class="active"' : ''; ?>>Was ist neu</a></li>
             <li><a href="punkte.php"<?php echo $navScript === 'punkte.php' ? ' class="active"' : ''; ?>>Top-Punkte</a></li>
             <li><a href="gaestebuch.php"<?php echo $navScript === 'gaestebuch.php' ? ' class="active"' : ''; ?>>Gästebuch</a></li>
             <li><a href="feedback.php"<?php echo $navScript === 'feedback.php' ? ' class="active"' : ''; ?>>Feedback</a></li>
@@ -98,6 +101,8 @@ $navGroup = match ($navScript) {
           <ul class="nav-sub" id="navSubAccount">
             <li><a href="mein-profil.php"<?php echo $navScript === 'mein-profil.php' ? ' class="active"' : ''; ?>>Mein Profil</a></li>
             <li><a href="notifications.php"<?php echo $navScript === 'notifications.php' ? ' class="active"' : ''; ?>>Benachrichtigungen</a></li>
+            <li><a href="nachrichten.php"<?php echo $navScript === 'nachrichten.php' ? ' class="active"' : ''; ?>>Nachrichten</a></li>
+            <li><a href="neuigkeiten.php"<?php echo $navScript === 'neuigkeiten.php' ? ' class="active"' : ''; ?>>Was ist neu</a></li>
             <li><a href="mein-profil.php#merkliste">Favoriten</a></li>
             <li><a href="profil-bearbeiten.php"<?php echo $navScript === 'profil-bearbeiten.php' ? ' class="active"' : ''; ?>>Profil bearbeiten</a></li>
             <li><a href="logout.php">Logout (<?php echo e($headerMember['username']); ?>)</a></li>
@@ -141,8 +146,9 @@ $navGroup = match ($navScript) {
       </div>
     </div>
     <?php endif; ?>
-    <button class="theme-toggle" id="themeToggle" type="button" aria-label="Hell/Dunkel umschalten" title="Hell/Dunkel umschalten">◐</button>
+    <?php echo themeSwitcherHtml(); ?>
     <span class="status-pill">● ONLINE</span>
   </div>
 </header>
+<?php echo announcementBannerHtml(activeAnnouncement($headerLoggedIn)); ?>
 <main>

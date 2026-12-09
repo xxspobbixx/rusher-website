@@ -182,7 +182,7 @@ function linkCheckText(string $text, ?int $memberId, string $source): array
 /** Abgelehnten Versuch loggen (nur Domain/URL/Quelle/Mitglied). */
 function linkLogBlock(?int $memberId, string $domain, string $url, string $source): void
 {
-    $source = in_array($source, ['wall', 'clips', 'feedback', 'gaestebuch'], true) ? $source : 'wall';
+    $source = in_array($source, ['wall', 'clips', 'feedback', 'gaestebuch', 'nachrichten'], true) ? $source : 'wall';
     try {
         getPDO()->prepare('INSERT INTO {link_blocks} (member_id, domain, url, source) VALUES (:m, :d, :u, :s)')
             ->execute([':m' => $memberId, ':d' => mb_substr($domain, 0, 255), ':u' => mb_substr($url, 0, 500), ':s' => $source]);

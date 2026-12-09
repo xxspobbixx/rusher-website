@@ -145,7 +145,7 @@ include __DIR__ . '/includes/header.php';
         <span class="avatar avatar-xl" aria-hidden="true"><?php echo e(memberInitials($member)); ?></span>
       <?php endif; ?>
       <div>
-        <h1><?php echo e($member['display_name']); ?> <?php echo groupBadgeHtml($member); ?></h1>
+        <h1><?php echo e($member['display_name']); ?> <?php echo groupBadgeHtml($member); ?> <?php echo levelBadgeHtml((int) ($member['points'] ?? 0)); ?></h1>
         <p class="muted">@<?php echo e($member['username']); ?> · <span class="role-badge role-<?php echo e($member['role']); ?>"><?php echo e(memberRoleLabel((string) $member['role'])); ?></span>
         <?php if (memberIsOnline($member['last_activity'], (bool) ($member['invisible_mode'] ?? 0))): ?><span class="online-dot">● online</span><?php endif; ?></p>
       </div>
@@ -160,7 +160,7 @@ include __DIR__ . '/includes/header.php';
       <li><span>Zuletzt online</span><strong><?php echo e(memberLastSeen($member['last_activity'], $member['last_login'], (bool) ($member['invisible_mode'] ?? 0))); ?></strong></li>
       <li><span>Gästebuch-Einträge</span><strong><?php echo $guestbookCount; ?></strong></li>
       <?php if ($isOwner): ?><li><span>Profilbesucher</span><strong><?php echo (int) $member['profile_views']; ?></strong></li><?php endif; ?>
-      <li><span>Punkte</span><strong><?php echo (int) ($member['points'] ?? 0); ?></strong></li>
+      <li><span>Punkte</span><strong><?php echo (int) ($member['points'] ?? 0); ?> · Level <?php echo memberLevel((int) ($member['points'] ?? 0)); ?> (<?php echo e(levelName(memberLevel((int) ($member['points'] ?? 0)))); ?>)</strong></li>
       <?php if (!empty($member['profile_title'])): ?><li><span>Titel</span><strong><?php echo e($member['profile_title']); ?></strong></li><?php endif; ?>
     </ul>
     <?php $shownLinks = array_filter($links, static fn($u) => trim((string) $u) !== ''); ?>

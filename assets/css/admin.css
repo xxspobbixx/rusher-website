@@ -1,24 +1,28 @@
 /* ============================================================
-   rusher2510 — Admin-Panel v5
-   Modernes, dunkles Gaming-Design (ruhiger als das Frontend),
-   Sidebar + Topbar, Karten, Badges, Tabellen, Diagramme.
+   rusher2510 — Admin-Panel v6.5
+   Gleiches Theme-System wie das Frontend (includes/theme.php):
+   discord_night (STANDARD, Discord-artige Farben, Blurple-Akzent),
+   modern_cards (hell), classic_board (eckig, blau-grau). Die Klasse
+   theme-discord-night / theme-modern-cards / theme-classic-board steht
+   am <body> (admin_layout.php) — hier werden nur Variablen überschrieben.
+   Sidebar/Topbar/Karten bleiben wie bisher.
    Nur eigenes CSS — keine externen Bibliotheken oder Fonts.
    ============================================================ */
 * { box-sizing: border-box; }
 :root {
-  --bg: #0a0f0d;
-  --bg-soft: #0e1512;
-  --surface: #121c17;
-  --surface-2: #16241d;
-  --surface-3: #1b2c23;
-  --border: #223129;
-  --border-strong: #2e4237;
-  --text: #e8f0ea;
-  --muted: #9db3a4;
-  --muted-2: #7b9184;
-  --green: #22c55e;
-  --green-dim: #16a34a;
-  --cyan: #22d3ee;
+  --bg: #1e1f22;
+  --bg-soft: #232428;
+  --surface: #2b2d31;
+  --surface-2: #313338;
+  --surface-3: #383a40;
+  --border: #3f4147;
+  --border-strong: #4e5058;
+  --text: #dbdee1;
+  --muted: #b5bac1;
+  --muted-2: #949ba4;
+  --green: #5865f2;
+  --green-dim: #4752c4;
+  --cyan: #57f287;
   --amber: #f59e0b;
   --red: #f87171;
   --red-dim: #dc2626;
@@ -27,6 +31,43 @@
   --sidebar-w: 248px;
   --topbar-h: 60px;
   --shadow: 0 8px 24px rgba(0, 0, 0, .35);
+}
+/* Modern Cards — helles Admin-Design. */
+body.theme-modern-cards {
+  --bg: #f2f3f5;
+  --bg-soft: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #eef0f2;
+  --surface-3: #e3e5e8;
+  --border: #d4d7dc;
+  --border-strong: #b9bec6;
+  --text: #1e1f22;
+  --muted: #5c6067;
+  --muted-2: #7a7f87;
+  --green: #5865f2;
+  --green-dim: #4752c4;
+  --cyan: #248046;
+  --radius: 16px;
+  --shadow: 0 2px 12px rgba(30, 30, 60, .10);
+}
+/* Classic Board — eckiges, blau-graues Admin-Design. */
+body.theme-classic-board {
+  --bg: #0e1a26;
+  --bg-soft: #122334;
+  --surface: #182a3a;
+  --surface-2: #1d3247;
+  --surface-3: #23405a;
+  --border: #27435c;
+  --border-strong: #33587a;
+  --text: #d7e5ef;
+  --muted: #8ba6bb;
+  --muted-2: #6e8ba3;
+  --green: #4a90d9;
+  --green-dim: #3570ad;
+  --cyan: #7fb3e8;
+  --radius: 4px;
+  --radius-sm: 4px;
+  --shadow: 0 8px 24px rgba(0, 0, 0, .4);
 }
 html { -webkit-text-size-adjust: 100%; }
 body {
@@ -57,7 +98,7 @@ code { background: var(--surface-2); border: 1px solid var(--border); border-rad
 .brand-mark {
   width: 38px; height: 38px; flex: 0 0 38px; border-radius: 11px;
   background: linear-gradient(135deg, var(--green), var(--cyan));
-  color: #04140a; font-weight: 800; font-size: 1.25rem;
+  color: #ffffff; font-weight: 800; font-size: 1.25rem;
   display: grid; place-items: center;
 }
 .brand-text { display: grid; line-height: 1.2; }
@@ -198,9 +239,9 @@ h3 { font-size: 1rem; margin: 0 0 10px; }
   padding: 10px 18px; cursor: pointer; font: inherit; font-size: .95rem;
   text-align: center; line-height: 1.3;
 }
-.btn:hover { background: #2bd46d; text-decoration: none; }
+.btn:hover { filter: brightness(1.12); text-decoration: none; }
 .btn-secondary { background: var(--surface-3); border-color: var(--border-strong); color: var(--text); }
-.btn-secondary:hover { background: #22392d; }
+.btn-secondary:hover { background: var(--surface-3); }
 .btn-ghost { background: transparent; border-color: var(--border-strong); color: var(--text); }
 .btn-ghost:hover { background: var(--surface-2); }
 .btn-danger { background: transparent; border-color: var(--red-dim); color: var(--red); }
@@ -289,7 +330,7 @@ textarea { resize: vertical; min-height: 90px; }
 .pagination .btn { padding: 7px 13px; }
 
 /* ---------- Login ---------- */
-.admin-login { display: grid; place-items: center; min-height: 100vh; padding: 20px; background: radial-gradient(600px 400px at 50% -10%, rgba(34, 197, 94, .12), transparent), var(--bg); }
+.admin-login { display: grid; place-items: center; min-height: 100vh; padding: 20px; background: radial-gradient(600px 400px at 50% -10%, rgba(88, 101, 242, .14), transparent), var(--bg); }
 .login-box { width: 100%; max-width: 420px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 32px 30px; box-shadow: var(--shadow); }
 .login-brand { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
 .login-box h1 { margin: 0 0 4px; font-size: 1.45rem; }
@@ -334,3 +375,15 @@ textarea { resize: vertical; min-height: 90px; }
 .pw-strength[data-score="0"], .pw-strength[data-score="1"] { color: #f87171; }
 .pw-strength[data-score="2"] { color: #fbbf24; }
 .pw-strength[data-score="3"], .pw-strength[data-score="4"] { color: #4ade80; }
+
+/* ---- v6.5: Ankündigungs-Banner + Theme-Umschalter (Admin) ---- */
+.announcement-banner { color: #fff; padding: 10px 0; font-weight: 600; text-align: center; }
+.announcement-banner a { color: #fff; text-decoration: underline; }
+.theme-switcher { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.theme-switcher-label { font-size: .8rem; color: var(--muted); font-weight: 600; }
+.theme-switcher select { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 8px; font: inherit; font-size: .85rem; cursor: pointer; max-width: 150px; }
+.theme-switcher select:hover { border-color: var(--green); }
+@media (max-width: 760px) {
+  .theme-switcher-label { display: none; }
+  .theme-switcher select { max-width: 118px; }
+}

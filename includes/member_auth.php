@@ -191,6 +191,9 @@ function memberLogin(array $member): void
     $_SESSION['member_username'] = (string) $member['username'];
     $_SESSION['member_role'] = (string) $member['role'];
     $_SESSION['member_activity_updated'] = time();
+    // v6.5: Vorheriges last_login merken (für „Was ist neu" — sonst wäre
+    // „seit letztem Login" nach dem Update von last_login immer leer).
+    $_SESSION['member_prev_login'] = (string) ($member['last_login'] ?? '');
     // v6.4: Sitzung in user_sessions anlegen (Login-Verlauf/Sitzungen).
     createSessionRecord('member', (int) $member['id']);
     $stmt = getPDO()->prepare('UPDATE {members} SET last_login = NOW(), last_activity = NOW() WHERE id = :id');

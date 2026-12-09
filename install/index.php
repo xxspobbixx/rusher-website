@@ -34,8 +34,20 @@ if ($repair) {
 }
 $repair = $repair || !empty($_SESSION['install_repair']);
 $installState = install_state();
-if ($installState === 'installed' && !$done) {
+// v6.5-Fix: Der Reparatur-Modus (?repair=1) galt bisher nur für
+// abgebrochene Installationen (config geschrieben, keine Sperrdatei) —
+// bei einer installierten Seite (Sperrdatei vorhanden) zeigte der
+// Installer nur „Bereits installiert", obwohl README und Hinweis den
+// Update-Pfad über ?repair=1 beschreiben. Mit ?repair=1 darf der
+// Assistent jetzt auch auf einer installierten Seite ab Schritt 3 neu
+// laufen (DB- und Admin-Daten werden erneut abgefragt, Tabellen per
+// CREATE TABLE IF NOT EXISTS erneut angelegt, vorhandene Daten bleiben).
+// Ohne ?repair=1 bleibt die Sperre wie bisher bestehen.
+if ($installState === 'installed' && !$done && !$repair) {
     $step = 0;
+}
+if ($repair && $installState === 'installed' && !isset($_GET['step'])) {
+    $step = 3; // Update/Reparatur startet direkt bei der Datenbank.
 }
 if ($installState === 'aborted' && !$done && !$repair) {
     $step = -1; // Reparatur-Karte anzeigen
@@ -127,7 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step !== 0) {
         if (mb_strlen($adminPass) < 8) {
             $errors[] = 'Das Admin-Passwort muss mindestens 8 Zeichen lang sein.';
         } elseif (preg_match('/[A-Za-z]/', $adminPass) !== 1 || preg_match('/[0-9]/', $adminPass) !== 1) {
-            // v6.4: gleiche Passwort-Regel wie bei der Registrierung
+            // v6.5: gleiche Passwort-Regel wie bei der Registrierung
             // (mind. 1 Buchstabe + 1 Zahl) — die Demo-Passwörter aus der
             // README (Buchstaben + Zahlen, 9 Zeichen) erfüllen sie weiterhin.
             $errors[] = 'Das Admin-Passwort muss mindestens 1 Buchstaben und 1 Zahl enthalten.';
@@ -249,10 +261,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step !== 0) {
 
                 // Seiten-Infos aus Schritt 4 in die Einstellungen schreiben.
                 $stmt = $pdo->prepare('INSERT INTO `' . $pfx . 'settings` (`key`, `value`) VALUES (:k, :v) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)');
-                foreach (['site_title' => $site['title'], 'site_description' => $site['description'], 'site_version' => '6.4'] as $k => $v) {
+                foreach (['site_title' => $site['title'], 'site_description' => $site['description'], 'site_version' => '6.5'] as $k => $v) {
                     $stmt->execute([':k' => $k, ':v' => $v]);
                 }
-                $log[] = 'Einstellungen gespeichert (Seitentitel, Beschreibung, Version 6.4).';
+                $log[] = 'Einstellungen gespeichert (Seitentitel, Beschreibung, Version 6.5).';
 
                 // Erst jetzt config.php schreiben + Sperre anlegen.
                 if (!install_write_config($db)) {
@@ -302,7 +314,7 @@ $steps = [1 => 'Willkommen', 2 => 'System-Check', 3 => 'Datenbank', 4 => 'Seite 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Installation · rusher2510</title>
-<link rel="stylesheet" href="<?php echo install_e($base); ?>/assets/css/style.css?v=6.4">
+<link rel="stylesheet" href="<?php echo install_e($base); ?>/assets/css/style.css?v=6.5">
 <link rel="stylesheet" href="<?php echo install_e($base); ?>/install/install.css">
 </head>
 <body>
@@ -345,6 +357,7 @@ $steps = [1 => 'Willkommen', 2 => 'System-Check', 3 => 'Datenbank', 4 => 'Seite 
         <h2>Bereits installiert</h2>
         <p>Diese Seite ist bereits eingerichtet. Der Installer ist gesperrt, damit niemand die Installation überschreiben kann.</p>
         <p>Für eine Neuinstallation: <code>storage/installed.lock</code> und <code>includes/config.php</code> auf dem Server löschen (oder <code>config.example.php</code> als neue <code>config.php</code> ablegen) — dann startet der Installer wieder.</p>
+      <p>Für ein <strong>Update</strong> auf eine neue Version (z. B. v6.4 → v6.5): neue Dateien drüberkopieren (<code>includes/config.php</code> <strong>nicht</strong> überschreiben) und dann <code>install/?repair=1</code> aufrufen — der Installer legt fehlende Tabellen an und aktualisiert die Version. Im Schritt „Seite &amp; Admin" das bisherige Admin-Passwort erneut eingeben und <strong>„Demo-Inhalte" NICHT anhaken</strong> (sonst werden Demo-Inhalte zurückgesetzt).</p>
         <p><a class="btn" href="<?php echo install_e($base); ?>/index.php">Zur Startseite ↗</a></p>
       </div>
     <?php else: ?>
@@ -375,7 +388,7 @@ $steps = [1 => 'Willkommen', 2 => 'System-Check', 3 => 'Datenbank', 4 => 'Seite 
           <p><a class="btn" href="<?php echo install_e(install_step_url(2)); ?>">Installation starten →</a></p>
           <details class="install-update-hint">
             <summary>Update statt Neuinstallation?</summary>
-            <p>Wenn die Seite schon läuft (z. B. v6.1) und du nur auf v6.4 aktualisieren willst: <strong>Nicht</strong> neu installieren, sondern die v6.4-Dateien über die alten kopieren (die bestehende <code>includes/config.php</code> <strong>nicht</strong> überschreiben) und dann <code>install/?repair=1</code> aufrufen — der Installer legt fehlende Tabellen selbst an und aktualisiert die Version. Es muss nichts von Hand importiert werden. Siehe README, Abschnitt „Update“.</p>
+            <p>Wenn die Seite schon läuft (z. B. v6.1) und du nur auf v6.5 aktualisieren willst: <strong>Nicht</strong> neu installieren, sondern die v6.5-Dateien über die alten kopieren (die bestehende <code>includes/config.php</code> <strong>nicht</strong> überschreiben) und dann <code>install/?repair=1</code> aufrufen — der Installer legt fehlende Tabellen selbst an und aktualisiert die Version. Es muss nichts von Hand importiert werden. Siehe README, Abschnitt „Update“.</p>
           </details>
         </div>
       <?php elseif ($step === 2): ?>

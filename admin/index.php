@@ -27,6 +27,8 @@ $stats = [
     ['icon' => '▤', 'num' => $count('SELECT COUNT(*) FROM {news_posts}'), 'label' => 'News',      'sub' => '', 'link' => 'news.php'],
     ['icon' => '✉', 'num' => $count('SELECT COUNT(*) FROM {guestbook} WHERE approved = 0'), 'label' => 'Gästebuch offen', 'sub' => 'wartet auf Freigabe', 'link' => 'gaestebuch.php', 'kind' => 'warn'],
     ['icon' => '⚑', 'num' => $count("SELECT COUNT(*) FROM {reports} WHERE status = 'open'"), 'label' => 'Meldungen offen', 'sub' => 'zu prüfen', 'link' => 'meldungen.php', 'kind' => 'warn'],
+    // v6.5: Zentrale Moderations-Queue (Meldungen + Gästebuch offen + Feedback offen).
+    ['icon' => '☰', 'num' => $count("SELECT COUNT(*) FROM {reports} WHERE status = 'open'") + $count('SELECT COUNT(*) FROM {guestbook} WHERE approved = 0') + $count("SELECT COUNT(*) FROM {feedback_posts} WHERE status = 'open'"), 'label' => 'Moderation offen (Queue)', 'sub' => 'Meldungen + Gästebuch + Feedback', 'link' => 'moderation.php', 'kind' => 'warn'],
     ['icon' => '»', 'num' => $count('SELECT COUNT(*) FROM {shoutbox} WHERE DATE(created_at) = CURDATE()'), 'label' => 'Shoutbox heute', 'sub' => 'Nachrichten heute', 'link' => 'shoutbox.php'],
     ['icon' => '★', 'num' => $count('SELECT COALESCE(SUM(points), 0) FROM {members}'), 'label' => 'Punkte gesamt', 'sub' => 'alle Mitglieder', 'link' => 'mitglieder.php'],
     ['icon' => '✉︎', 'num' => $count('SELECT COUNT(*) FROM {newsletter_subscribers} WHERE active = 1'), 'label' => 'Newsletter-Abonnenten', 'sub' => 'aktiv', 'link' => 'newsletter.php'],

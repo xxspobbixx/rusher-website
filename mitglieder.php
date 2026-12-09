@@ -95,7 +95,7 @@ include __DIR__ . '/includes/header.php';
                 <span class="avatar avatar-lg" aria-hidden="true"><?php echo e(memberInitials($m)); ?></span>
               <?php endif; ?>
               <span>
-                <strong><?php echo e($m['display_name']); ?></strong> <?php echo groupBadgeHtml($m); ?>
+                <strong><?php echo e($m['display_name']); ?></strong> <?php echo groupBadgeHtml($m); ?> <?php echo levelBadgeHtml((int) ($m['points'] ?? 0)); ?>
                 <span class="muted small">@<?php echo e($m['username']); ?></span>
                 <?php if (memberIsOnline($m['last_activity'], (bool) ($m['invisible_mode'] ?? 0))): ?><span class="online-dot" title="Jetzt online">● online</span><?php endif; ?>
               </span>

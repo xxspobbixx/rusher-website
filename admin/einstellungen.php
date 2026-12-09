@@ -34,6 +34,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach ($privacyKeys as $k => $label) {
         $stmt->execute([':k' => $k, ':v' => isset($_POST[$k]) && $_POST[$k] === '1' ? '1' : '0']);
     }
+    // v6.5: Wartungsmodus (Schalter + Nachricht).
+    $stmt->execute([':k' => 'maintenance_mode', ':v' => isset($_POST['maintenance_mode']) && $_POST['maintenance_mode'] === '1' ? '1' : '0']);
+    $stmt->execute([':k' => 'maintenance_message', ':v' => trim((string) ($_POST['maintenance_message'] ?? ''))]);
     $msg = 'Einstellungen gespeichert. Die Privatsphäre-Schalter greifen sofort.';
     // v6.4: Einstellungen-Änderung im Audit-Log.
     auditLog('einstellungen_geaendert', 'Seiten- und Privatsphäre-Einstellungen gespeichert.');
@@ -62,6 +65,12 @@ foreach ($pdo->query('SELECT `key`, `value` FROM {settings}')->fetchAll() as $ro
   <?php foreach ($privacyKeys as $k => $label): ?>
     <label class="check"><input type="checkbox" name="<?php echo e($k); ?>" value="1"<?php echo ((string) ($values[$k] ?? '0')) === '1' ? ' checked' : ''; ?>> <?php echo $label; ?></label>
   <?php endforeach; ?>
+  <h2>Wartungsmodus</h2>
+  <p class="muted">Wenn der Wartungsmodus an ist, sehen Mitglieder und Gäste nur die Wartungsseite (wartung.php). Panel-Admins kommen trotzdem rein, und der Admin-Login bleibt erreichbar.</p>
+  <label class="check"><input type="checkbox" name="maintenance_mode" value="1"<?php echo ((string) ($values['maintenance_mode'] ?? '0')) === '1' ? ' checked' : ''; ?>> Wartungsmodus einschalten</label>
+  <label>Wartungs-Nachricht
+    <textarea name="maintenance_message" rows="3"><?php echo e((string) ($values['maintenance_message'] ?? 'Wir arbeiten gerade an der Seite — bitte in Kürze wieder vorbeischauen.')); ?></textarea>
+  </label>
   <button class="btn" type="submit">Speichern</button>
 </form>
 </div>

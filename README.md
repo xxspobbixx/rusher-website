@@ -1,7 +1,119 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v6.4)
+# rusher2510 — Persönliche Website mit Admin-Panel (v6.5)
 
 Gaming · Coding · Streaming. Dunkles Gaming-Design, inspiriert von
 https://forum.rusher2510.de/ (nur als Idee, kein 1:1-Klon, keine fremden Assets).
+**Update von v6.4 auf v6.5:** Dateien drüberkopieren (eigene
+`includes/config.php` NICHT überschreiben), dann `install/?repair=1`
+aufrufen — der Installer legt die neuen Tabellen (`private_messages`,
+`squads`, `squad_memberships`, `squad_posts`, `announcements`), die neue
+Berechtigung `nachrichten`, die Level-/Wartungs-Einstellungen und die
+ENUM-Erweiterungen selbst an und setzt `site_version` = `6.5` — insgesamt
+53 Tabellen (alte Daten bleiben, kein manueller Import nötig). Alternativ
+nur `migrate-v6.4-to-v6.5.sql` importieren. Danach im Browser einmal hart
+neu laden (Strg+F5) — alle CSS/JS-Links tragen jetzt `?v=6.5`.
+**Wichtig beim Repair-Lauf:** Im Schritt „Seite & Admin" das bisherige
+Admin-Passwort erneut eingeben und **„Demo-Inhalte" NICHT anhaken**
+(sonst werden Demo-Inhalte zurückgesetzt). **Installer-Fix in v6.5:**
+Der Reparatur-Modus (`?repair=1`) funktionierte in v6.4 nur bei
+abgebrochenen Installationen — bei einer installierten Seite (Sperrdatei
+vorhanden) zeigte der Installer nur „Bereits installiert". In v6.5 läuft
+`?repair=1` auch auf installierten Seiten (startet bei Schritt 3,
+Datenbank). Außerdem werden die `group_permissions`-Seeds jetzt immer
+angelegt (auch ohne Demo), damit neue Berechtigungen wie `nachrichten`
+nach einem Update wirklich in der DB stehen.
+
+## Neu in v6.5
+
+### Theme-System (Design wie im Primetime-Network-Vorbild)
+- **Drei Stile, serverseitig umschaltbar** (Session + Cookie, 1 Jahr, gilt
+  für Frontend UND Admin-Panel): **Discord Night** (Standard — dunkles
+  Discord-Night-Design, Discord-artige Farben `#1e1f22`/`#2b2d31`, Karten
+  mit abgerundeten Ecken, Blurple-Akzent `#5865f2`), **Modern Cards**
+  (helles Karten-Design, weiß, weiche Schatten) und **Classic Board**
+  (klassisches Board-Design, eckig, blau-grau). Umschalter: kleines
+  Auswahlfeld oben im Header, unten im Footer und in der Admin-Topbar
+  (`theme.php?theme=…` springt zur aufrufenden Seite zurück). Kein
+  localStorage mehr — der Server setzt die Klasse am `<html>`/`<body>`,
+  damit das Theme auch nach Hard-Reload und auf dem Handy sofort stimmt.
+  Alle Farben laufen über CSS-Variablen (`assets/css/style.css`,
+  `assets/css/admin.css`); das Layout wechselt mit dem Theme nicht.
+  Vorbild war nur der Theme-Manager des Modells (u. a.
+  `forum_style_discord_night`, `forum_style_modern_cards`,
+  `forum_style_classic_board`) — alles frisch geschrieben, kein Code
+  aus dem Modell übernommen.
+
+### Paket A — Community
+- **Private Nachrichten** (`nachrichten.php`, nur eingeloggte Mitglieder
+  mit Berechtigung `nachrichten` — Admin/Mod/VIP/Member: ja, Gast: nein):
+  Posteingang (neueste Nachricht je Gesprächspartner, ungelesene
+  markiert), Unterhaltung je Mitglied (`?mit=benutzername`), Nachricht
+  schreiben (max. 2000 Zeichen, Link-Sicherheit wie bei der Wall,
+  Flood-Schutz 1 Nachricht je 10 Sekunden), gelesen/ungelesen, eigene
+  Nachricht löschen, Blockierte können keine Nachricht schicken
+  (bestehendes Block-System, beide Richtungen). Neue Nachricht erzeugt
+  eine Benachrichtigung (Glocke). Tabelle `private_messages`.
+- **Eigene Squad-Seiten** (`squads.php` Liste + Erstellen,
+  `squad-detail.php?id=…`): Beschreibung, Mitgliederliste, Squad-Wall
+  (eigene Tabelle `squad_posts` — bewusst getrennt von `wall_posts`,
+  damit Squad-Beiträge nur auf der Squad-Seite + in „Was ist neu"
+  auftauchen und beim Löschen eines Squads sauber mitgelöscht werden),
+  Beitreten/Verlassen (Berechtigung `squad_join`), Erstellen durch
+  Mitglieder mit `squad_create` (max. Mitglieder einstellbar, 0 =
+  unbegrenzt; Leiter kann nicht austreten). Der Admin kann Squads in
+  `admin/squad.php` bearbeiten/löschen. Squad-Seite (`squad.php`) und
+  Squad-Suche (`squad-suche.php`) verlinken auf die Detailseiten.
+  Tabellen `squads`, `squad_memberships`, `squad_posts`. Hinweis: Das
+  ist NICHT die Team-Seite `squad.php` (Tabelle `squad_members`, vom
+  Admin gepflegt) — die bleibt wie bisher.
+- **Punkte mit Leveln/Badges** (`includes/points.php`, Level in
+  `admin/punkte.php` konfigurierbar, Standard: Level 1 ab 0, Level 2 ab
+  100, Level 3 ab 250, Level 4 ab 500, Level 5 ab 1000; Namen: Neuling,
+  Stammgast, Profi, Veteran, Legende): Level-Badge im Profil,
+  Mitgliederliste, Wall (Beiträge + Kommentare), Squad-Seiten und
+  Top-Punkte-Seite (`punkte.php`, mit Fortschrittsbalken zum nächsten
+  Level). Punktevergabe NEU: Wall-Beitrag +5 (vorher +2), Kommentar +2,
+  Like erhalten +1 — sonst unverändert (Registrierung +10, Gästebuch
+  +5, Feedback +2, Quiz +2 je richtiger Antwort, Shoutbox +1). Keine
+  Negativpunkte; Punkte gibt es nur einmal pro Aktion (Einmal-Schutz
+  über `ref_key` in `points_log`): Ein Like zurückzunehmen zieht keine
+  Punkte ab, erneutes Liken vergibt keine neuen Punkte.
+- **„Was ist neu"** (`neuigkeiten.php`, plus Block auf der Startseite
+  für eingeloggte Mitglieder): neue Wall-Beiträge von Freunden, neue
+  Squad-Beiträge, neue Nachrichten, neue Feedback-Antworten
+  (AMA-Antworten auf eigene Fragen + Statusänderungen eigener
+  Feedback-Einträge) seit dem letzten Login (`member_prev_login` wird
+  beim Login in der Session gespeichert, bevor `last_login` auf JETZT
+  gesetzt wird). Einfach, ohne E-Mail.
+
+### Paket B — Admin-Alltag
+- **Zentrale Moderations-Queue** (`admin/moderation.php`, auch im
+  Dashboard als Stat-Karte + Sidebar-Badge): alle offenen Meldungen,
+  ausgeblendete Wall-Beiträge, wartende Gästebuch-Einträge und offenes
+  Feedback an einer Stelle, mit Aktionen Freigeben/Ausblenden/Löschen/
+  Status setzen, Filter nach Typ/Status. „Mitglied sperren" ist zur
+  Mitglieder-Bearbeitung verlinkt. Löschen landet im Audit-Log.
+- **Ankündigungs-Leiste** (`admin/ankuendigungen.php`, Tabelle
+  `announcements`): eine aktive Ankündigung (Text max. 200 Zeichen,
+  optionaler Link, Farbe, Start-/Ende-Datum), oben auf jeder Seite als
+  Banner (Frontend + Admin-Panel) — für alle (auch Gäste) oder nur für
+  Mitglieder, deaktivierbar. Es kann immer nur eine Ankündigung aktiv
+  sein (Aktivieren deaktiviert die anderen).
+- **Wartungsmodus** (`admin/einstellungen.php` → Wartungsmodus):
+  Schalter an/aus + eigene Wartungs-Nachricht. Panel-Admins kommen
+  trotzdem rein, Mitglieder/Gäste sehen nur die Wartungsseite
+  (`wartung.php`, HTTP 503), der Admin-Login (`admin/login.php`,
+  `admin/login-2fa.php`) bleibt erreichbar. Durchsetzung in
+  `includes/config.php` (nicht installiert/CLI/Installer ausgenommen).
+- **Export & Backup** (`admin/export.php`, nur Panel-Admins): CSV-Export
+  für Mitglieder (OHNE Passwort-Hashes, ohne TOTP-Secrets/Backup-Codes),
+  Newsletter-Abonnenten, News und Artikel; Datenbank-Backup als
+  SQL-Dump-Download (Struktur per `SHOW CREATE TABLE` + Daten als
+  `INSERT`-Statements, per PHP erzeugt — kein mysqldump-Binary).
+  **Achtung: Das Backup enthält die Mitglieder-Passwort-Hashes (bcrypt)
+  — die Datei sicher aufbewahren (nicht öffentlich ablegen, nicht per
+  E-Mail verschicken) und nach dem Herunterladen ggf. löschen.** Exporte
+  und Backups landen im Audit-Log.
+
 v6.3 entschlackt das **Menü** (Desktop: Start, Inhalte, Community, Über mich,
 Suche, Mein Bereich — der Rest in Dropdowns; Handy: Akkordeons statt 20 Einträge
 untereinander; Gäste sehen keine Community-/Mitglieder-Tabs, der Admin-Link

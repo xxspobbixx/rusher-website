@@ -1,5 +1,5 @@
 <?php
-// rusher-website v6.4 — zentrale Konfiguration
+// rusher-website v6.5 — zentrale Konfiguration
 // VORLAGE für die manuelle Installation (ohne Installer):
 // 1. Diese Datei als includes/config.php kopieren.
 // 2. DB_HOST / DB_NAME / DB_USER / DB_PASS unten eintragen.
@@ -45,8 +45,8 @@ if (!defined('ASSET_URL')) {
 }
 // Versionsnummer für Cache-Busting: style.css?v=6 usw. — Handy-Chrome
 // nimmt so keine alte, kaputte CSS aus dem Cache.
-define('ASSET_VERSION', '6.4');
-define('SITE_VERSION', '6.4');
+define('ASSET_VERSION', '6.5');
+define('SITE_VERSION', '6.5');
 
 // Fehleranzeige: im Produktivbetrieb auf 0 setzen (der Installer tut das).
 error_reporting(E_ALL);
@@ -88,3 +88,29 @@ if (!r2510_is_installed() && PHP_SAPI !== 'cli') {
 // auf jeder Seite (Frontend + Admin) gesetzt werden.
 require_once __DIR__ . '/security.php';
 sendSecurityHeaders();
+
+// v6.5: Wartungsmodus (settings: maintenance_mode = 1, maintenance_message).
+// Panel-Admins (users-Session) kommen trotzdem rein, alle anderen sehen nur
+// wartung.php. Erreichbar bleiben: die Wartungsseite selbst, der Admin-Login
+// (admin/login.php, admin/login-2fa.php, admin/logout.php), der Theme-Wechsel
+// und der Installer. CLI (php -l, Tests) und nicht installierte Seiten sind
+// ausgenommen. Mitglieder-Login ist im Wartungsmodus gesperrt.
+if (r2510_is_installed() && PHP_SAPI !== 'cli') {
+    $r2510Script = (string) ($_SERVER['SCRIPT_NAME'] ?? '');
+    $r2510Base = basename($r2510Script);
+    $r2510MaintenanceOk = $r2510Base === 'wartung.php'
+        || $r2510Base === 'theme.php'
+        || str_contains($r2510Script, '/admin/login')
+        || str_contains($r2510Script, '/admin/logout')
+        || str_contains($r2510Script, '/install/');
+    if (!$r2510MaintenanceOk && empty($_SESSION['admin_id'])) {
+        try {
+            if (settingBool('maintenance_mode', false)) {
+                header('Location: ' . (defined('BASE_URL') ? (string) BASE_URL : '') . '/wartung.php');
+                exit;
+            }
+        } catch (Throwable $ex) {
+            // Wartungsprüfung darf die Seite nie brechen (z. B. DB noch alt).
+        }
+    }
+}

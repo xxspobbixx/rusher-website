@@ -31,6 +31,7 @@ function permissionList(): array
         'clips_share' => ['Clips', 'Teilen'],
         'clips_hide_other' => ['Clips', 'Fremde ausblenden'],
         'friends_request' => ['Freunde', 'Anfragen senden'],
+        'nachrichten' => ['Nachrichten', 'Private Nachrichten schreiben'],
         'friends_accept' => ['Freunde', 'Anfragen annehmen'],
         'squad_create' => ['Squad', 'Squad erstellen'],
         'squad_join' => ['Squad', 'Squad beitreten'],

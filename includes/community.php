@@ -198,7 +198,7 @@ function getWallPosts(int $viewerId, array $opts = []): array
         $where[] = 'p.member_id = :mid';
         $params[':mid'] = $memberId;
     }
-    $sql = 'SELECT p.*, m.username, m.display_name, m.avatar_url, m.role, m.group_id, m.is_public, m.profile_visibility,'
+    $sql = 'SELECT p.*, m.username, m.display_name, m.avatar_url, m.role, m.group_id, m.is_public, m.profile_visibility, m.points,'
         . ' (SELECT COUNT(*) FROM {wall_likes} l WHERE l.post_id = p.id) AS like_count,'
         . ' (SELECT COUNT(*) FROM {wall_reposts} r WHERE r.post_id = p.id) AS repost_count,'
         . ' EXISTS (SELECT 1 FROM {wall_likes} l2 WHERE l2.post_id = p.id AND l2.member_id = :me6) AS liked_by_me,'
@@ -227,7 +227,7 @@ function getWallPosts(int $viewerId, array $opts = []): array
     $originals = [];
     if ($origIds !== []) {
         $in = implode(',', array_map('intval', array_keys($origIds)));
-        foreach ($pdo->query("SELECT p.*, m.username, m.display_name FROM {wall_posts} p JOIN {members} m ON m.id = p.member_id WHERE p.id IN ($in)")->fetchAll() as $o) {
+        foreach ($pdo->query("SELECT p.*, m.username, m.display_name, m.points FROM {wall_posts} p JOIN {members} m ON m.id = p.member_id WHERE p.id IN ($in)")->fetchAll() as $o) {
             $originals[(int) $o['id']] = $o;
         }
     }
@@ -323,7 +323,7 @@ function unrepostWallPost(int $postId, int $memberId): void
 function getWallComments(int $postId, int $viewerId): array
 {
     try {
-        $stmt = getPDO()->prepare('SELECT c.*, m.username, m.display_name, m.avatar_url, m.role, m.group_id,'
+        $stmt = getPDO()->prepare('SELECT c.*, m.username, m.display_name, m.avatar_url, m.role, m.group_id, m.points,'
             . ' (SELECT COUNT(*) FROM {wall_comment_likes} cl WHERE cl.comment_id = c.id) AS like_count,'
             . ' EXISTS (SELECT 1 FROM {wall_comment_likes} cl2 WHERE cl2.comment_id = c.id AND cl2.member_id = :me) AS liked_by_me'
             . ' FROM {wall_comments} c JOIN {members} m ON m.id = c.member_id'

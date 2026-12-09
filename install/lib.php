@@ -380,13 +380,21 @@ function install_classify(string $stmt): string
     if (preg_match('/^INSERT\s+(IGNORE\s+)?INTO\s+`?settings`?\b/i', $code) === 1) {
         return 'core'; // Grundeinstellungen (Seitentitel usw.) — immer nötig.
     }
+    if (preg_match('/^INSERT\s+(IGNORE\s+)?INTO\s+`?group_permissions`?\b/i', $code) === 1) {
+        // v6.5: Berechtigungs-Matrix — immer nötig, auch ohne Demo.
+        // Sonst fehlt nach einem Update (Repair ohne Demo) eine neue
+        // Berechtigung wie 'nachrichten' in der DB, und die Gruppe hat
+        // zwar Zeilen, aber keinen Eintrag dafür = verweigert (der
+        // Fallback greift nur, wenn die Gruppe gar keine Zeilen hat).
+        return 'core';
+    }
     if (preg_match('/^INSERT\s+(IGNORE\s+)?INTO\b/i', $code) === 1) {
         return 'demo'; // Projekte, Artikel, Mitglieder, Wall usw.
     }
     return 'schema';
 }
 
-$INSTALL_TABLES = ['users', 'settings', 'projects', 'news_posts', 'rss_feeds', 'links', 'articles', 'quiz_questions', 'squad_members', 'guestbook', 'faq', 'events', 'giveaway_entries', 'stories', 'newsletter_subscribers', 'members', 'member_favorites', 'password_resets', 'friends', 'blocks', 'reports', 'shoutbox', 'points_log', 'squad_search', 'wall_posts', 'wall_likes', 'link_domains', 'link_blocks', 'email_blocklist', 'email_blocks_log', 'wall_reposts', 'feedback_posts', 'feedback_likes', 'profile_questions', 'profile_visitors', 'clips', 'banned_ips', 'ip_ban_hits', 'member_groups', 'group_permissions', 'wall_comments', 'wall_comment_likes', 'notifications', 'login_attempts', 'login_history', 'user_sessions', 'admin_audit_log', 'flood_log'];
+$INSTALL_TABLES = ['users', 'settings', 'projects', 'news_posts', 'rss_feeds', 'links', 'articles', 'quiz_questions', 'squad_members', 'guestbook', 'faq', 'events', 'giveaway_entries', 'stories', 'newsletter_subscribers', 'members', 'member_favorites', 'password_resets', 'friends', 'blocks', 'reports', 'shoutbox', 'points_log', 'squad_search', 'wall_posts', 'wall_likes', 'link_domains', 'link_blocks', 'email_blocklist', 'email_blocks_log', 'wall_reposts', 'feedback_posts', 'feedback_likes', 'profile_questions', 'profile_visitors', 'clips', 'banned_ips', 'ip_ban_hits', 'member_groups', 'group_permissions', 'wall_comments', 'wall_comment_likes', 'notifications', 'login_attempts', 'login_history', 'user_sessions', 'admin_audit_log', 'flood_log', 'private_messages', 'squads', 'squad_memberships', 'squad_posts', 'announcements'];
 
 /** Tabellen-Präfix in einem SQL-Statement anwenden. */
 function install_apply_prefix(string $sql, string $prefix): string

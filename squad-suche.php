@@ -50,6 +50,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 $entries = getSquadSearchEntries();
+// v6.5: Community-Squads verlinken auf die Detailseiten.
+$squadList = [];
+try {
+    $squadList = getPDO()->query('SELECT s.*, m.display_name AS leader_display,'
+        . ' (SELECT COUNT(*) FROM {squad_memberships} sm WHERE sm.squad_id = s.id) AS member_count'
+        . ' FROM {squads} s JOIN {members} m ON m.id = s.created_by ORDER BY s.created_at DESC, s.id DESC LIMIT 12')->fetchAll();
+} catch (Throwable $ex) {
+    $squadList = [];
+}
 include __DIR__ . '/includes/header.php';
 ?>
 <section class="section">
@@ -84,6 +93,21 @@ include __DIR__ . '/includes/header.php';
       </label>
       <button class="btn" type="submit">Eintrag erstellen</button>
     </form>
+    <h2>Community-Squads</h2>
+    <?php if ($squadList === []): ?>
+      <p class="muted">Noch keine Squads — <a href="squads.php">leg den ersten an!</a></p>
+    <?php else: ?>
+      <div class="cards">
+        <?php foreach ($squadList as $sq): ?>
+          <article class="card">
+            <p class="eyebrow"><?php echo $sq['game'] !== '' ? e($sq['game']) : 'Community-Squad'; ?> · <?php echo (int) $sq['member_count']; ?> Mitglieder</p>
+            <h3><a href="squad-detail.php?id=<?php echo (int) $sq['id']; ?>"><?php echo e($sq['name']); ?></a></h3>
+            <p class="muted small">Geleitet von <?php echo e($sq['leader_display']); ?></p>
+            <a href="squad-detail.php?id=<?php echo (int) $sq['id']; ?>">Squad ansehen →</a>
+          </article>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
     <h2>Aktuelle Einträge (<?php echo count($entries); ?>)</h2>
     <?php if ($entries === []): ?>
       <p class="muted">Keine aktiven Einträge — leg den ersten an!</p>

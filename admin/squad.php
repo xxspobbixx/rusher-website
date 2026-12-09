@@ -12,7 +12,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
     $stmt->execute([':id' => (int) ($_POST['id'] ?? 0)]);
     $msg = 'Squad-Mitglied gelöscht.';
 }
+// v6.5: Community-Squads (Tabellen squads/squad_memberships/squad_posts)
+// bearbeiten + löschen. Löschen entfernt auch Mitgliedschaften + Beiträge.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'squad_delete') {
+    csrf_check();
+    $sid = (int) ($_POST['id'] ?? 0);
+    $pdo->prepare('DELETE FROM {squad_posts} WHERE squad_id = :s')->execute([':s' => $sid]);
+    $pdo->prepare('DELETE FROM {squad_memberships} WHERE squad_id = :s')->execute([':s' => $sid]);
+    $pdo->prepare('DELETE FROM {squads} WHERE id = :s')->execute([':s' => $sid]);
+    $msg = 'Community-Squad gelöscht (inkl. Mitgliedschaften und Beiträgen).';
+    auditLog('squad_geloescht', 'Community-Squad #' . $sid . ' gelöscht.');
+}
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'squad_update') {
+    csrf_check();
+    $sid = (int) ($_POST['id'] ?? 0);
+    $sName = trim((string) ($_POST['name'] ?? ''));
+    $sGame = trim((string) ($_POST['spiel'] ?? ''));
+    $sDesc = trim((string) ($_POST['beschreibung'] ?? ''));
+    $sMax = (int) ($_POST['max_mitglieder'] ?? 0);
+    if ($sName === '' || mb_strlen($sName) > 100 || mb_strlen($sDesc) > 1000 || $sMax < 0 || $sMax > 100) {
+        $msg = 'Squad konnte nicht gespeichert werden (Name 1–100 Zeichen, Beschreibung max. 1000, max. Mitglieder 0–100).';
+    } else {
+        $pdo->prepare('UPDATE {squads} SET name = :n, game = :g, description = :d, max_members = :m WHERE id = :s')
+            ->execute([':n' => $sName, ':g' => $sGame, ':d' => $sDesc, ':m' => $sMax, ':s' => $sid]);
+        $msg = 'Community-Squad gespeichert.';
+        auditLog('squad_bearbeitet', 'Community-Squad #' . $sid . ' bearbeitet.');
+    }
+}
 $rows = $pdo->query('SELECT * FROM {squad_members} ORDER BY sort_order ASC, id ASC')->fetchAll();
+// v6.5: Community-Squads laden (falls die Tabellen noch fehlen: leer).
+$communitySquads = [];
+try {
+    $communitySquads = $pdo->query('SELECT s.*, m.username AS leader_username, m.display_name AS leader_display,'
+        . ' (SELECT COUNT(*) FROM {squad_memberships} sm WHERE sm.squad_id = s.id) AS member_count'
+        . ' FROM {squads} s JOIN {members} m ON m.id = s.created_by ORDER BY s.created_at DESC, s.id DESC')->fetchAll();
+} catch (Throwable $ex) {
+    $communitySquads = [];
+}
+$editSquad = null;
+$editId = (int) ($_GET['squad'] ?? 0);
+if ($editId > 0) {
+    foreach ($communitySquads as $cs) {
+        if ((int) $cs['id'] === $editId) {
+            $editSquad = $cs;
+            break;
+        }
+    }
+}
 ?>
 <?php admin_page_start('Squad', 'squad', [
     'actions' => '<a class="btn" href="squad-bearbeiten.php">+ Neues Squad-Mitglied</a>',
@@ -45,4 +91,59 @@ $rows = $pdo->query('SELECT * FROM {squad_members} ORDER BY sort_order ASC, id A
 </table>
 </div></div>
 <?php if ($rows === []): ?><p class="muted">Noch keine Squad-Mitglieder vorhanden.</p><?php endif; ?>
+
+<h2>Community-Squads (<?php echo count($communitySquads); ?>)</h2>
+<p class="muted">Eigene Squads der Mitglieder (Frontend: squads.php) — hier bearbeiten oder löschen. Löschen entfernt auch Mitgliedschaften und Squad-Beiträge.</p>
+<?php if ($editSquad !== null): ?>
+<div class="card">
+<form method="post" action="squad.php">
+  <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+  <input type="hidden" name="action" value="squad_update">
+  <input type="hidden" name="id" value="<?php echo (int) $editSquad['id']; ?>">
+  <label>Squad-Name *
+    <input type="text" name="name" maxlength="100" required value="<?php echo e($editSquad['name']); ?>">
+  </label>
+  <label>Spiel
+    <input type="text" name="spiel" maxlength="100" value="<?php echo e((string) $editSquad['game']); ?>">
+  </label>
+  <label>Beschreibung (max. 1000 Zeichen)
+    <textarea name="beschreibung" rows="3" maxlength="1000"><?php echo e((string) $editSquad['description']); ?></textarea>
+  </label>
+  <label>Max. Mitglieder (0 = unbegrenzt)
+    <input type="number" name="max_mitglieder" min="0" max="100" value="<?php echo (int) $editSquad['max_members']; ?>">
+  </label>
+  <button class="btn" type="submit">Squad speichern</button>
+  <a class="btn btn-ghost" href="squad.php">Abbrechen</a>
+</form>
+</div>
+<?php endif; ?>
+<?php if ($communitySquads === []): ?>
+  <p class="muted">Noch keine Community-Squads.</p>
+<?php else: ?>
+<div class="card"><div class="table-wrap">
+<table class="admin-table">
+<thead><tr><th>Name</th><th>Spiel</th><th>Leiter</th><th>Mitglieder</th><th>Aktionen</th></tr></thead>
+<tbody>
+<?php foreach ($communitySquads as $cs): ?>
+<tr>
+  <td><?php echo e($cs['name']); ?></td>
+  <td><?php echo e((string) $cs['game']); ?></td>
+  <td><?php echo e($cs['leader_display']); ?> <span class="muted small">@<?php echo e($cs['leader_username']); ?></span></td>
+  <td><?php echo (int) $cs['member_count']; ?><?php echo (int) $cs['max_members'] > 0 ? ' / ' . (int) $cs['max_members'] : ''; ?></td>
+  <td>
+    <a class="btn btn-small" href="../squad-detail.php?id=<?php echo (int) $cs['id']; ?>" target="_blank" rel="noopener">Ansehen ↗</a>
+    <a class="btn btn-small" href="squad.php?squad=<?php echo (int) $cs['id']; ?>">Bearbeiten</a>
+    <form method="post" action="squad.php" class="inline-form" data-confirm="Community-Squad „<?php echo e(addslashes((string) $cs['name'])); ?>“ wirklich löschen? Auch Mitgliedschaften und Beiträge werden gelöscht.">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="action" value="squad_delete">
+      <input type="hidden" name="id" value="<?php echo (int) $cs['id']; ?>">
+      <button type="submit" class="btn btn-small btn-danger">Löschen</button>
+    </form>
+  </td>
+</tr>
+<?php endforeach; ?>
+</tbody>
+</table>
+</div></div>
+<?php endif; ?>
 <?php admin_page_end(); ?>

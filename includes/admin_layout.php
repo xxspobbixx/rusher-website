@@ -31,7 +31,11 @@ function adminNavGroups(): array
             'clips'      => ['clips.php', 'Clips', '▶'],
             'squad'      => ['squad.php', 'Squad', '⬢'],
             'gaestebuch' => ['gaestebuch.php', 'Gästebuch', '✉'],
-            'meldungen'  => ['meldungen.php', 'Meldungen', '⚑'],
+            'moderation' => ['moderation.php', 'Moderation', '⚑'],
+            'meldungen'  => ['meldungen.php', 'Meldungen', '⚐'],
+            'ankuendigungen' => ['ankuendigungen.php', 'Ankündigungen', '📣'],
+            'punkte'     => ['punkte.php', 'Punkte & Level', '★'],
+            'export'     => ['export.php', 'Export & Backup', '⇩'],
             'shoutbox'   => ['shoutbox.php', 'Shoutbox', '»'],
             'newsletter' => ['newsletter.php', 'Newsletter', '✉︎'],
             'links-sicherheit' => ['links-sicherheit.php', 'Link-Sicherheit', '⛓'],
@@ -57,12 +61,14 @@ function adminNavBadges(): array
     if ($badges !== null) {
         return $badges;
     }
-    $badges = ['gaestebuch' => 0, 'meldungen' => 0, 'feedback' => 0];
+    $badges = ['gaestebuch' => 0, 'meldungen' => 0, 'feedback' => 0, 'moderation' => 0];
     try {
         $pdo = getPDO();
         $badges['gaestebuch'] = (int) $pdo->query('SELECT COUNT(*) FROM {guestbook} WHERE approved = 0')->fetchColumn();
         $badges['meldungen'] = (int) $pdo->query("SELECT COUNT(*) FROM {reports} WHERE status = 'open'")->fetchColumn();
         $badges['feedback'] = (int) $pdo->query("SELECT COUNT(*) FROM {feedback_posts} WHERE status = 'open'")->fetchColumn();
+        // v6.5: Zentrale Moderations-Queue — Summe der offenen Einträge.
+        $badges['moderation'] = $badges['gaestebuch'] + $badges['meldungen'] + $badges['feedback'];
     } catch (Throwable $ex) {
         // Badges sind nur Komfort — bei fehlender Tabelle einfach ohne Badge.
     }
@@ -101,7 +107,7 @@ function admin_page_start(string $title, string $active, array $opts = []): void
 <title><?php echo e($title); ?> | Admin · rusher2510</title>
 <link rel="stylesheet" href="<?php echo e(asset('assets/css/admin.css')); ?>">
 </head>
-<body class="admin-body">
+<body class="admin-body <?php echo e(themeClass()); ?>">
 <div class="admin-shell">
   <aside class="admin-sidebar" id="adminSidebar" aria-label="Admin-Navigation">
     <div class="sidebar-brand">
@@ -140,12 +146,14 @@ function admin_page_start(string $title, string $active, array $opts = []): void
         <nav class="breadcrumb" aria-label="Brotkrumen">Admin <span aria-hidden="true">/</span> <?php echo e($group); ?> <span aria-hidden="true">/</span> <strong><?php echo e($title); ?></strong></nav>
       </div>
       <div class="topbar-right">
+        <?php echo themeSwitcherHtml(); ?>
         <a class="topbar-link" href="../index.php" target="_blank" rel="noopener">↗ Seite ansehen</a>
         <span class="topbar-user" title="Angemeldet als Admin"><span class="user-dot" aria-hidden="true"></span><?php echo e($adminUser); ?></span>
         <a class="btn btn-ghost btn-small" href="logout.php">Logout</a>
       </div>
     </header>
 
+    <?php echo announcementBannerHtml(activeAnnouncement(true)); ?>
     <main class="admin-main">
       <div class="page-head">
         <div class="page-head-text">

@@ -55,14 +55,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 ?>
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" class="<?php echo e(themeClass()); ?>">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>2FA-Code | Admin-Login</title>
 <link rel="stylesheet" href="<?php echo e(asset('assets/css/admin.css')); ?>">
 </head>
-<body class="admin-login">
+<body class="admin-login <?php echo e(themeClass()); ?>">
 <main class="login-box">
   <div class="login-brand">
     <span class="brand-mark">R</span>

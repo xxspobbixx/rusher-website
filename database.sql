@@ -1,4 +1,4 @@
--- rusher-website v6.4 — Datenbank (MySQL / MariaDB)
+-- rusher-website v6.5 — Datenbank (MySQL / MariaDB)
 -- Neuinstallation: NICHT von Hand importieren — der Installer
 -- (install/) liest diese Datei selbst ein und legt alle Tabellen
 -- in der eingetragenen Datenbank an. Diese Datei muss nur
@@ -644,6 +644,16 @@ INSERT IGNORE INTO email_blocklist (type, value) VALUES
 INSERT INTO settings (`key`, `value`) VALUES ('link_mode', 'block')
 ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);
 
+-- v6.5: Level-Schwellen (Punkte) + Wartungsmodus (Standard: aus).
+INSERT INTO settings (`key`, `value`) VALUES
+('level_threshold_2', '100'),
+('level_threshold_3', '250'),
+('level_threshold_4', '500'),
+('level_threshold_5', '1000'),
+('maintenance_mode', '0'),
+('maintenance_message', 'Wir arbeiten gerade an der Seite — bitte in Kürze wieder vorbeischauen.')
+ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);
+
 
 -- v6.3: Wall-Kommentare (älteste zuerst) + Kommentar-Likes.
 CREATE TABLE IF NOT EXISTS wall_comments (
@@ -731,6 +741,11 @@ INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES
 INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES
 (5, 'newsletter', 1), (5, 'quiz_play', 1);
 
+-- v6.5: Neue Berechtigung 'nachrichten' (private Nachrichten) — Admin,
+-- Moderator, VIP und Member dürfen, Gast nicht.
+INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES
+(1, 'nachrichten', 1), (2, 'nachrichten', 1), (3, 'nachrichten', 1), (4, 'nachrichten', 1);
+
 -- v5: Versions-Einstellung (Admin-Dashboard zeigt sie an).
 
 -- v6.4: Login-Versuche (Brute-Force-Sperre: 5 Fehlversuche in 15 Min.
@@ -796,7 +811,80 @@ CREATE TABLE IF NOT EXISTS flood_log (
   INDEX idx_scope_key (scope, actor_key, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-INSERT INTO settings (`key`, `value`) VALUES ('site_version', '6.4')
+-- ================= v6.5 =================
+-- Private Nachrichten zwischen Mitgliedern (nachrichten.php).
+-- is_read: 0 = ungelesen (Glocke + „Was ist neu"), 1 = gelesen.
+CREATE TABLE IF NOT EXISTS private_messages (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  sender_id INT UNSIGNED NOT NULL,
+  recipient_id INT UNSIGNED NOT NULL,
+  message VARCHAR(2000) NOT NULL,
+  is_read TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_recipient (recipient_id, is_read),
+  INDEX idx_sender (sender_id),
+  INDEX idx_conversation (sender_id, recipient_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Community-Squads (eigene Squads der Mitglieder — NICHT die Team-Seite
+-- `squad_members`, die der Admin pflegt). created_by = Squad-Leiter.
+CREATE TABLE IF NOT EXISTS squads (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  game VARCHAR(100) NOT NULL DEFAULT '',
+  description TEXT NOT NULL,
+  created_by INT UNSIGNED NOT NULL,
+  max_members INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_creator (created_by)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Squad-Mitgliedschaften (role: leader/member, ein Eintrag je Paar).
+CREATE TABLE IF NOT EXISTS squad_memberships (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  squad_id INT UNSIGNED NOT NULL,
+  member_id INT UNSIGNED NOT NULL,
+  role ENUM('leader', 'member') NOT NULL DEFAULT 'member',
+  joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_squad_member (squad_id, member_id),
+  INDEX idx_member (member_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Squad-Wall: Beiträge nur auf der Squad-Seite (squad-detail.php).
+-- Bewusst eigene Tabelle statt wall_posts.squad_id: Squad-Beiträge
+-- tauchen nur auf der Squad-Seite + in „Was ist neu" auf und werden
+-- beim Löschen eines Squads sauber mitgelöscht.
+CREATE TABLE IF NOT EXISTS squad_posts (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  squad_id INT UNSIGNED NOT NULL,
+  member_id INT UNSIGNED NOT NULL,
+  content VARCHAR(500) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_squad (squad_id),
+  INDEX idx_member (member_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Ankündigungs-Leiste (admin/ankuendigungen.php): immer nur eine aktiv.
+CREATE TABLE IF NOT EXISTS announcements (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  text VARCHAR(200) NOT NULL,
+  link VARCHAR(500) NOT NULL DEFAULT '',
+  color VARCHAR(7) NOT NULL DEFAULT '#16a34a',
+  members_only TINYINT(1) NOT NULL DEFAULT 0,
+  active TINYINT(1) NOT NULL DEFAULT 0,
+  starts_at DATETIME NULL DEFAULT NULL,
+  ends_at DATETIME NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_active (active)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v6.5: Benachrichtigungs-Typ für private Nachrichten + Link-Log-Quelle
+-- 'nachrichten' (Link-Sicherheit bei Nachrichten).
+ALTER TABLE notifications MODIFY type ENUM('friend_request', 'friend_accepted', 'wall_like', 'wall_repost', 'wall_comment', 'comment_like', 'profile_answer', 'feedback_status', 'private_message') NOT NULL DEFAULT 'wall_like';
+ALTER TABLE link_blocks MODIFY source ENUM('wall', 'clips', 'feedback', 'gaestebuch', 'nachrichten') NOT NULL DEFAULT 'wall';
+
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '6.5')
 ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);
 
 -- Seed v5: Beispiel-Wall (Demo-Mitglieder), Beispiel-Feedback, Beispiel-Fragen.

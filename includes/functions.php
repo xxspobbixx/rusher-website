@@ -504,3 +504,11 @@ function getSquadSearchEntries(): array
     $stmt = getPDO()->query("SELECT s.*, m.username, m.display_name, m.profile_title FROM {squad_search} s JOIN {members} m ON m.id = s.member_id WHERE s.expires_at > NOW() AND m.status = 'active' ORDER BY s.created_at DESC");
     return $stmt->fetchAll();
 }
+
+// v6.5: Punkte-Level, Ankündigungen, private Nachrichten, „Was ist neu".
+// (Am Ende, damit setting()/getPDO() schon definiert sind.)
+require_once __DIR__ . '/points.php';
+require_once __DIR__ . '/announcements.php';
+require_once __DIR__ . '/messages.php';
+require_once __DIR__ . '/neuigkeiten.php';
+require_once __DIR__ . '/theme.php';

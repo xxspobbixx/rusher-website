@@ -195,6 +195,22 @@ include __DIR__ . '/includes/header.php';
     </ul>
     <p class="muted small">Nur Zahlen — keine Namen für Gäste. Wer die Top-Punkte-Liste sehen will, muss eingeloggt sein.</p>
     <?php if ($indexLoggedIn): ?>
+      <?php
+      // v6.5: „Was ist neu"-Block für eingeloggte Mitglieder.
+      $indexWhatsNew = ['total' => 0, 'messages' => [], 'wall_friends' => [], 'squad_posts' => [], 'feedback_answers' => []];
+      try {
+          $indexMe = currentMember();
+          if ($indexMe !== null) {
+              $indexWhatsNew = getWhatsNew((int) $indexMe['id'], whatsNewSince($indexMe));
+          }
+      } catch (Throwable $ex) {}
+      ?>
+      <h2>Was ist neu</h2>
+      <?php if ($indexWhatsNew['total'] === 0): ?>
+        <p class="muted">Nichts Neues seit deinem letzten Login — du bist auf dem Laufenden! <a href="neuigkeiten.php">Zur Übersicht →</a></p>
+      <?php else: ?>
+        <p><?php echo (int) $indexWhatsNew['total']; ?> neue Einträge seit deinem letzten Login: <?php echo count($indexWhatsNew['messages']); ?> Nachrichten, <?php echo count($indexWhatsNew['wall_friends']); ?> Wall-Beiträge von Freunden, <?php echo count($indexWhatsNew['squad_posts']); ?> Squad-Beiträge, <?php echo count($indexWhatsNew['feedback_answers']); ?> Feedback-Antworten. <a class="btn btn-small" href="neuigkeiten.php">Alles ansehen →</a></p>
+      <?php endif; ?>
       <h2>Neueste Mitglieder</h2>
       <?php if ($newestMembers === []): ?>
         <p class="muted">Noch keine sichtbaren Mitglieder — <a href="registrieren.php">werde der Erste!</a></p>

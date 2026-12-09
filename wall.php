@@ -92,8 +92,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $stmt = $pdo->prepare('INSERT INTO {wall_posts} (member_id, content, image_url, video_url, image_path) VALUES (:m, :c, :img, :vid, :ip)');
                 $stmt->execute([':m' => (int) $me['id'], ':c' => $content, ':img' => $imageUrl, ':vid' => $videoUrl, ':ip' => $imagePath]);
-                awardPoints((int) $me['id'], 'wall', 2, 'wall-' . (string) $pdo->lastInsertId());
-                $msg = 'Beitrag gepostet! (+2 Punkte)';
+                awardPoints((int) $me['id'], 'wall', 5, 'wall-' . (string) $pdo->lastInsertId()); // v6.5: Wall-Beitrag +5 (vorher +2)
+                $msg = 'Beitrag gepostet! (+5 Punkte)';
             }
         }
     } elseif ($action === 'liken') {
@@ -114,6 +114,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $author->execute([':id' => $id]);
                 $aRow = $author->fetch();
                 if ($aRow !== false) {
+                    // v6.5: Like erhalten +1 Punkt (Einmal-Schutz über ref_key; Like
+                    // zurücknehmen = kein Abzug, erneutes Liken = keine neuen Punkte).
+                    awardPoints((int) $aRow['member_id'], 'wall_like_erhalten', 1, 'walllike-' . $id . '-' . (int) $me['id']);
                     notifyMember((int) $aRow['member_id'], 'wall_like', (int) $me['id'], $id, $me['display_name'] . ' hat deinen Wall-Beitrag gelikt.', 'wall.php?id=' . $id);
                 }
             }
@@ -158,7 +161,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } else {
                     $pdo->prepare('INSERT INTO {wall_comments} (post_id, member_id, content) VALUES (:p, :m, :c)')
                         ->execute([':p' => $id, ':m' => (int) $me['id'], ':c' => $text]);
-                    $msg = 'Kommentar gepostet!';
+                    // v6.5: Kommentar +2 Punkte.
+                    awardPoints((int) $me['id'], 'wall_kommentar', 2, 'wallcomment-' . (string) $pdo->lastInsertId());
+                    $msg = 'Kommentar gepostet! (+2 Punkte)';
                     notifyMember((int) $post['member_id'], 'wall_comment', (int) $me['id'], $id, $me['display_name'] . ' hat deinen Wall-Beitrag kommentiert.', 'wall.php?id=' . $id);
                 }
             }
@@ -286,7 +291,7 @@ include __DIR__ . '/includes/header.php';
                   <span class="avatar" aria-hidden="true"><?php echo e(memberInitials($p)); ?></span>
                 <?php endif; ?>
                 <span>
-                  <strong><?php echo e($p['display_name']); ?></strong> <?php echo groupBadgeHtml($p); ?>
+                  <strong><?php echo e($p['display_name']); ?></strong> <?php echo groupBadgeHtml($p); ?> <?php echo levelBadgeHtml((int) ($p['points'] ?? 0)); ?>
                   <span class="muted small">@<?php echo e($p['username']); ?> · <?php echo e(formatDate($p['created_at'])); ?></span>
                 </span>
               </a>
@@ -295,7 +300,7 @@ include __DIR__ . '/includes/header.php';
             <?php if (!empty($p['repost_of'])): ?>
               <?php if ($p['original'] !== null): ?>
                 <div class="wall-repost-box">
-                  <strong><a href="profil.php?user=<?php echo urlencode((string) $p['original']['username']); ?>"><?php echo e($p['original']['display_name']); ?></a></strong> <?php echo groupBadgeHtml($p['original']); ?>
+                  <strong><a href="profil.php?user=<?php echo urlencode((string) $p['original']['username']); ?>"><?php echo e($p['original']['display_name']); ?></a></strong> <?php echo groupBadgeHtml($p['original']); ?> <?php echo levelBadgeHtml((int) ($p['original']['points'] ?? 0)); ?>
                   <span class="muted small"><?php echo e(formatDate($p['original']['created_at'])); ?></span>
                   <p><?php echo wallFormatContent((string) $p['original']['content']); ?></p>
                   <?php if (!empty($p['original']['image_path'])): ?><p><a class="wall-lightbox-link" href="<?php echo e($p['original']['image_path']); ?>"><img class="wall-image wall-upload-image" src="<?php echo e($p['original']['image_path']); ?>" alt="Hochgeladenes Bild" loading="lazy"></a></p><?php endif; ?>
@@ -350,7 +355,7 @@ include __DIR__ . '/includes/header.php';
                   <ul class="comment-list">
                     <?php foreach ($comments as $c): ?>
                     <li class="comment-item">
-                      <a href="profil.php?user=<?php echo urlencode((string) $c['username']); ?>"><strong><?php echo e($c['display_name']); ?></strong></a> <?php echo groupBadgeHtml($c); ?>
+                      <a href="profil.php?user=<?php echo urlencode((string) $c['username']); ?>"><strong><?php echo e($c['display_name']); ?></strong></a> <?php echo groupBadgeHtml($c); ?> <?php echo levelBadgeHtml((int) ($c['points'] ?? 0)); ?>
                       <span class="muted small"><?php echo e(formatDate($c['created_at'])); ?></span>
                       <p><?php echo wallFormatContent((string) $c['content']); ?></p>
                       <div class="comment-actions">
