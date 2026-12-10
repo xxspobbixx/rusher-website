@@ -27,7 +27,13 @@ include __DIR__ . '/includes/header.php';
       <p class="alert">Einige Kategorien sind nur für Mitglieder sichtbar — <a href="login.php">einloggen</a> oder <a href="registrieren.php">registrieren</a>, um das ganze Forum zu sehen.</p>
     <?php endif; ?>
     <?php if ($visible === []): ?>
-      <p class="muted">Noch keine Kategorien vorhanden.<?php if ($me === null): ?> <a href="login.php">Einloggen</a>, um zu sehen, ob es Mitglieder-Kategorien gibt.<?php endif; ?></p>
+      <div class="empty-state">
+        <h3>Noch keine Kategorien vorhanden.</h3>
+        <p>Das Forum ist noch leer — hier entstehen bald die ersten Diskussionen.</p>
+        <?php if (isPanelAdmin()): ?><p><a class="btn" href="admin/forum.php">Erste Kategorie erstellen →</a></p>
+        <?php elseif ($me === null): ?><p><a class="btn" href="login.php">Einloggen</a></p>
+        <?php endif; ?>
+      </div>
     <?php else: ?>
       <div class="table-scroll"><table class="forum-table">
         <thead><tr><th>Kategorie</th><th>Themen</th><th>Beiträge</th><th>Lesbar für</th></tr></thead>

@@ -316,7 +316,8 @@ include __DIR__ . '/includes/header.php';
 <section class="section">
   <div class="container narrow">
     <p class="eyebrow">Community · Nur für Mitglieder</p>
-    <h1>Wall</h1>
+    <h1>📋 Wall</h1>
+    <p class="muted">Willkommen zurück, <?php echo e($me['display_name']); ?>!</p>
     <p class="muted">Kurze Beiträge an die Community — max. 500 Zeichen, #Hashtags werden klickbar. Nur eingeloggte Mitglieder sehen die Wall.</p>
     <?php if ($filterMember !== null): ?>
       <p class="alert">Beiträge von <strong><?php echo e($filterMember['display_name']); ?></strong> · <a href="wall.php">Alle Beiträge ansehen →</a></p>
@@ -327,14 +328,66 @@ include __DIR__ . '/includes/header.php';
     <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
     <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
 
+    <?php if (memberCan($me, 'wall_post')): ?>
+    <form method="post" action="wall.php" enctype="multipart/form-data" class="form-block wall-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="action" value="posten">
+      <div class="wall-composer-head">
+        <?php if (!empty($me['avatar_url'])): ?><img class="avatar" src="<?php echo e($me['avatar_url']); ?>" alt="Dein Avatar"><?php else: ?><span class="avatar" aria-hidden="true"><?php echo e(memberInitials($me)); ?></span><?php endif; ?>
+        <strong><?php echo e($me['display_name']); ?></strong>
+      </div>
+      <label>Was gibt's Neues? (max. 500 Zeichen)
+        <textarea name="content" id="wallComposer" rows="3" maxlength="500" placeholder="Schreib etwas … #squad"><?php echo e((string) ($draft['content'] ?? '')); ?></textarea>
+      </label>
+      <div class="composer-tools">
+        <button class="wall-btn" type="button" onclick="wrapComposer('**','**')">Fett</button>
+        <button class="wall-btn" type="button" onclick="wrapComposer('*','*')">Kursiv</button>
+        <button class="wall-btn" type="button" onclick="wrapComposer('||','||')">Spoiler</button>
+        <?php foreach (['😀','😂','🔥','❤️','🎮','👍'] as $em): ?><button class="wall-btn" type="button" onclick="insertComposer('<?php echo $em; ?>')"><?php echo $em; ?></button><?php endforeach; ?>
+      </div>
+      <p class="muted small composer-hint">Format: **fett**, *kursiv*, ||Spoiler||, Link einfach einfügen.</p>
+      <script>
+      function wrapComposer(a, b) {
+        var t = document.getElementById('wallComposer');
+        var s = t.selectionStart, e = t.selectionEnd;
+        t.value = t.value.slice(0, s) + a + t.value.slice(s, e) + b + t.value.slice(e);
+        t.focus();
+      }
+      function insertComposer(txt) {
+        var t = document.getElementById('wallComposer');
+        var s = t.selectionStart;
+        t.value = t.value.slice(0, s) + txt + t.value.slice(s);
+        t.focus();
+      }
+      </script>
+      <label class="check"><input type="checkbox" name="anonym" value="1"> 🎭 Anonym posten (Autor nur für Admins/Mods sichtbar)</label>
+      <label>Bild hochladen (optional, JPG/PNG/GIF/WebP, max. 2 MB)
+        <input type="file" name="wall_image" accept="image/jpeg,image/png,image/gif,image/webp">
+      </label>
+      <label>Bild-URL (optional, statt Upload)
+        <input type="url" name="image_url" placeholder="https://…/bild.jpg">
+      </label>
+      <label>Video-Link (optional, kein Upload — nur eingebetteter Player)
+        <input type="url" name="video_url" placeholder="https://www.youtube.com/watch?v=… / https://youtu.be/… / Twitch-Clip / Vimeo">
+      </label>
+      <p class="muted small">Erlaubt: YouTube, Twitch-Clips und Vimeo als https-Link. Das Video wird als Player im Beitrag angezeigt. Fremde URLs werden abgelehnt. Mindestens Text, Bild oder Video nötig.</p>
+      <button class="btn" type="submit">Posten</button>
+      <button class="btn btn-ghost" type="submit" onclick="this.form.querySelector('input[name=action]').value='entwurf';">Als Entwurf speichern</button>
+      <?php if (trim((string) ($draft['content'] ?? '')) !== ''): ?><span class="muted small">Entwurf vom letzten Besuch geladen.</span><?php endif; ?>
+    </form>
+    <?php else: ?>
+    <p class="alert"><?php echo e(memberCanError($me, 'wall_post')); ?></p>
+    <?php endif; ?>
+
     <?php if ($showSaved): ?><p class="alert">Gemerkte Beiträge · <a href="wall.php">Alle Beiträge ansehen →</a></p><?php endif; ?>
 
     <!-- v7.0: Stories (24h) -->
     <div class="stories-row">
+      <div class="story story-mine"><label class="story-add-plus" for="storyText">+</label><span class="muted">Deine Story</span></div>
       <form method="post" action="wall.php" enctype="multipart/form-data" class="story-add">
         <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
         <input type="hidden" name="action" value="story">
-        <input type="text" name="story_text" maxlength="200" placeholder="+ Story (max. 200 Zeichen, 24h)" required>
+        <input type="text" id="storyText" name="story_text" maxlength="200" placeholder="+ Story (max. 200 Zeichen, 24h)" required>
         <input type="file" name="story_image" accept="image/jpeg,image/png,image/gif,image/webp">
         <button class="btn btn-small" type="submit">Story posten</button>
       </form>
@@ -369,7 +422,7 @@ include __DIR__ . '/includes/header.php';
     <!-- v7.0: Tägliche Aufgaben + Wöchentliche Top 5 -->
     <div class="cards">
       <article class="card">
-        <h2>Tägliche Aufgaben</h2>
+        <h2>🎯 Tages-Quests</h2>
         <ul class="news-list">
           <?php foreach ($quests as $q): ?>
             <li><?php echo $q['done'] ? '✅' : '⬜'; ?> <?php echo e($q['label']); ?> (+<?php echo (int) $q['points']; ?> Punkte)</li>
@@ -378,7 +431,7 @@ include __DIR__ . '/includes/header.php';
         <p class="muted small">Reset jeden Tag um 0 Uhr.</p>
       </article>
       <article class="card">
-        <h2>Wöchentliche Top 5</h2>
+        <h2>🏆 Top 5 dieser Woche</h2>
         <?php if ($top5 === []): ?><p class="muted small">Noch keine Punkte diese Woche.</p>
         <?php else: ?><ol class="news-list"><?php foreach ($top5 as $i => $t): ?>
           <li><strong>#<?php echo $i + 1; ?></strong> <?php echo e((string) $t['display_name']); ?> — <?php echo (int) $t['wpoints']; ?> Punkte diese Woche</li>
@@ -386,52 +439,7 @@ include __DIR__ . '/includes/header.php';
       </article>
     </div>
 
-    <?php if (memberCan($me, 'wall_post')): ?>
-    <form method="post" action="wall.php" enctype="multipart/form-data" class="form-block wall-form">
-      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-      <input type="hidden" name="action" value="posten">
-      <label>Was gibt's Neues? (max. 500 Zeichen)
-        <textarea name="content" id="wallComposer" rows="3" maxlength="500" placeholder="Schreib etwas … #squad"><?php echo e((string) ($draft['content'] ?? '')); ?></textarea>
-      </label>
-      <p class="muted small">
-        <button class="wall-btn" type="button" onclick="wrapComposer('**','**')">Fett</button>
-        <button class="wall-btn" type="button" onclick="wrapComposer('*','*')">Kursiv</button>
-        <button class="wall-btn" type="button" onclick="wrapComposer('||','||')">Spoiler</button>
-        <?php foreach (['😀','😂','🔥','❤️','🎮','👍'] as $em): ?><button class="wall-btn" type="button" onclick="insertComposer('<?php echo $em; ?>')"><?php echo $em; ?></button><?php endforeach; ?>
-        <span class="muted">Format: **fett**, *kursiv*, ||Spoiler||, Link einfach einfügen.</span>
-      </p>
-      <script>
-      function wrapComposer(a, b) {
-        var t = document.getElementById('wallComposer');
-        var s = t.selectionStart, e = t.selectionEnd;
-        t.value = t.value.slice(0, s) + a + t.value.slice(s, e) + b + t.value.slice(e);
-        t.focus();
-      }
-      function insertComposer(txt) {
-        var t = document.getElementById('wallComposer');
-        var s = t.selectionStart;
-        t.value = t.value.slice(0, s) + txt + t.value.slice(s);
-        t.focus();
-      }
-      </script>
-      <label class="check"><input type="checkbox" name="anonym" value="1"> Anonym posten (Autor nur für Admins/Mods sichtbar)</label>
-      <label>Bild hochladen (optional, JPG/PNG/GIF/WebP, max. 2 MB)
-        <input type="file" name="wall_image" accept="image/jpeg,image/png,image/gif,image/webp">
-      </label>
-      <label>Bild-URL (optional, statt Upload)
-        <input type="url" name="image_url" placeholder="https://…/bild.jpg">
-      </label>
-      <label>Video-Link (optional, kein Upload — nur eingebetteter Player)
-        <input type="url" name="video_url" placeholder="https://www.youtube.com/watch?v=… / https://youtu.be/… / Twitch-Clip / Vimeo">
-      </label>
-      <p class="muted small">Erlaubt: YouTube, Twitch-Clips und Vimeo als https-Link. Das Video wird als Player im Beitrag angezeigt. Fremde URLs werden abgelehnt. Mindestens Text, Bild oder Video nötig.</p>
-      <button class="btn" type="submit">Posten</button>
-      <button class="btn btn-ghost" type="submit" onclick="this.form.querySelector('input[name=action]').value='entwurf';">Als Entwurf speichern</button>
-      <?php if (trim((string) ($draft['content'] ?? '')) !== ''): ?><span class="muted small">Entwurf vom letzten Besuch geladen.</span><?php endif; ?>
-    </form>
-    <?php else: ?>
-    <p class="alert"><?php echo e(memberCanError($me, 'wall_post')); ?></p>
-    <?php endif; ?>
+
 
     <?php if ($posts === []): ?>
       <p class="muted">Noch keine Beiträge<?php echo $tag !== '' ? ' mit #' . e($tag) : ''; ?> — sei der Erste!</p>
@@ -561,7 +569,7 @@ include __DIR__ . '/includes/header.php';
                   <label>Kommentar (max. 500 Zeichen)
                     <input type="text" name="kommentar" maxlength="500" required placeholder="Schreib einen Kommentar …">
                   </label>
-                  <button class="btn btn-small" type="submit">Kommentieren</button>
+                  <button class="btn btn-small" type="submit" title="Kommentar senden" aria-label="Kommentar senden">➤</button>
                 </form>
                 <?php else: ?>
                 <p class="muted small"><?php echo e(memberCanError($me, 'wall_comment')); ?></p>

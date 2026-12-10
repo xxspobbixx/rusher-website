@@ -24,33 +24,75 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'sitzu
 }
 $mySessions = getUserSessions('member', (int) $member['id']);
 $totpEnabled = (int) ($member['totp_enabled'] ?? 0) === 1;
+// v7.2: Sitzungen lesbar — rohen User-Agent zu „Browser · OS" kürzen
+// (statt 60-Zeichen-Rohstring über mehrere Zeilen).
+function shortUserAgent72(string $ua): string
+{
+    $os = 'Unbekanntes Gerät';
+    if (stripos($ua, 'Android') !== false) { $os = 'Android'; }
+    elseif (stripos($ua, 'iPhone') !== false || stripos($ua, 'iPad') !== false) { $os = 'iOS'; }
+    elseif (stripos($ua, 'Windows') !== false) { $os = 'Windows'; }
+    elseif (stripos($ua, 'Mac OS') !== false) { $os = 'macOS'; }
+    elseif (stripos($ua, 'Linux') !== false) { $os = 'Linux'; }
+    $browser = 'Browser';
+    if (stripos($ua, 'Edg/') !== false || stripos($ua, 'Edge/') !== false) { $browser = 'Edge'; }
+    elseif (stripos($ua, 'OPR/') !== false || stripos($ua, 'Opera') !== false) { $browser = 'Opera'; }
+    elseif (stripos($ua, 'Firefox/') !== false) { $browser = 'Firefox'; }
+    elseif (stripos($ua, 'Chrome/') !== false) { $browser = 'Chrome'; }
+    elseif (stripos($ua, 'Safari/') !== false) { $browser = 'Safari'; }
+    return $os . ' · ' . $browser;
+}
 include __DIR__ . '/includes/header.php';
 ?>
 <section class="section">
   <div class="container narrow">
     <p class="eyebrow">Mitglieder</p>
-    <h1>Willkommen, <?php echo e($member['display_name']); ?>! <?php echo groupBadgeHtml($member); ?></h1>
-    <?php if ($welcome): ?><p class="alert">🎉 Dein Konto ist angelegt — willkommen in der Community! Hier siehst du deine Daten auf einen Blick.</p><?php endif; ?>
-    <div class="profile-head">
-      <?php if (!empty($member['avatar_url'])): ?>
-        <img class="avatar avatar-xl" src="<?php echo e($member['avatar_url']); ?>" alt="Dein Avatar">
+    <div class="profile-hero">
+      <?php if (!empty($member['cover_image'] ?? '')): ?>
+        <div class="profile-hero-cover"><img src="<?php echo e($member['cover_image']); ?>" alt="Dein Cover-Bild"></div>
+      <?php elseif (!empty($member['cover_color'] ?? '')): ?>
+        <div class="profile-hero-cover" style="background: <?php echo e($member['cover_color']); ?>"></div>
       <?php else: ?>
-        <span class="avatar avatar-xl" aria-hidden="true"><?php echo e(memberInitials($member)); ?></span>
+        <div class="profile-hero-cover" aria-hidden="true"></div>
       <?php endif; ?>
-      <div>
-        <p><strong><?php echo e($member['display_name']); ?></strong> <?php echo groupBadgeHtml($member); ?> · @<?php echo e($member['username']); ?></p>
-        <p><span class="role-badge role-<?php echo e($member['role']); ?>"><?php echo e(memberRoleLabel((string) $member['role'])); ?></span>
-        <span class="muted small"><?php echo e(profileVisibilityLabel($member)); ?></span></p>
+      <div class="profile-hero-body">
+        <div class="profile-hero-avatar">
+          <?php if (!empty($member['avatar_url'])): ?>
+            <img class="avatar avatar-xl" src="<?php echo e($member['avatar_url']); ?>" alt="Dein Avatar">
+          <?php else: ?>
+            <span class="avatar avatar-xl" aria-hidden="true"><?php echo e(memberInitials($member)); ?></span>
+          <?php endif; ?>
+        </div>
+        <div class="profile-hero-info">
+          <h1 class="profile-hero-name">Willkommen, <?php echo e($member['display_name']); ?>!</h1>
+          <?php if (!empty($member['profile_title'] ?? '')): ?><p class="profile-hero-status">💬 <?php echo e($member['profile_title']); ?></p><?php endif; ?>
+          <p class="profile-hero-meta">@<?php echo e($member['username']); ?> · <?php echo e(profileVisibilityLabel($member)); ?></p>
+          <div class="profile-hero-badges"><?php echo groupBadgeHtml($member); ?></div>
+          <div class="profile-hero-actions profile-hero-actions--stack">
+            <a class="btn" href="profil-bearbeiten.php">✏️ Profil bearbeiten</a>
+            <a class="btn btn-ghost" href="profil-bearbeiten.php">✏️ Einstellungen</a>
+            <button class="btn btn-ghost btn-icon" type="button" title="Profil-Link kopieren" onclick="navigator.clipboard && navigator.clipboard.writeText(location.origin + '/profil.php?user=<?php echo urlencode((string) $member['username']); ?>'); this.textContent = '✓';">🔗</button>
+          </div>
+        </div>
       </div>
     </div>
-    <ul class="facts">
-      <li><span>E-Mail</span><strong><?php echo e($member['email']); ?></strong></li>
-      <li><span>Dabei seit</span><strong><?php echo e(formatDate($member['created_at'])); ?></strong></li>
-      <li><span>Zuletzt eingeloggt</span><strong><?php echo e(memberLastSeen($member['last_activity'], $member['last_login'])); ?></strong></li>
-      <li><span>Gästebuch-Einträge</span><strong><?php echo $guestbookCount; ?></strong></li>
-      <li><span>Profilbesucher</span><strong><?php echo (int) $member['profile_views']; ?></strong></li>
-      <li><span>Gemerkte Inhalte</span><strong><?php echo count($favorites); ?></strong></li>
-    </ul>
+    <?php if (!empty($member['bio'])): ?>
+    <div class="card details-card">
+      <h2>Über mich</h2>
+      <p><?php echo nl2br(e($member['bio'])); ?></p>
+    </div>
+    <?php endif; ?>
+    <div class="card details-card">
+      <h2>Details</h2>
+      <ul class="details-list">
+        <li><span class="details-label">E-Mail</span><span class="details-value"><?php echo e($member['email']); ?></span></li>
+        <li><span class="details-label">Dabei seit</span><span class="details-value"><?php echo e(formatDate($member['created_at'])); ?></span></li>
+        <li><span class="details-label">Zuletzt eingeloggt</span><span class="details-value"><?php echo e(memberLastSeen($member['last_activity'], $member['last_login'])); ?></span></li>
+        <li><span class="details-label">Gästebuch-Einträge</span><span class="details-value"><?php echo $guestbookCount; ?></span></li>
+        <li><span class="details-label">Profilbesucher</span><span class="details-value"><?php echo (int) $member['profile_views']; ?></span></li>
+        <li><span class="details-label">Gemerkte Inhalte</span><span class="details-value"><?php echo count($favorites); ?></span></li>
+      </ul>
+    </div>
     <div class="card privacy-box">
       <h2>Was ist von mir sichtbar?</h2>
       <ul>
@@ -71,8 +113,7 @@ include __DIR__ . '/includes/header.php';
     <?php endif; ?>
     </div>
     <?php if (!empty($_SESSION['r2510_daily_bonus'])): $db = $_SESSION['r2510_daily_bonus']; unset($_SESSION['r2510_daily_bonus']); ?><p class="alert">☀️ Tagesbonus: +<?php echo (int) $db['bonus']; ?> Punkte — Login-Streak: <?php echo (int) $db['streak']; ?> Tage<?php echo !empty($db['frozen']) ? ' (ein Streak-Freezer hat deinen Streak gerettet ❄️)' : ''; ?>!</p><?php endif; ?>
-    <p><a class="btn" href="profil-bearbeiten.php">Profil bearbeiten</a>
-    <a class="btn btn-ghost" href="profil.php?user=<?php echo urlencode((string) $member['username']); ?>">Öffentliches Profil ansehen</a>
+    <p><a class="btn btn-ghost" href="profil.php?user=<?php echo urlencode((string) $member['username']); ?>">Öffentliches Profil ansehen</a>
     <a class="btn btn-ghost" href="wall.php">Zur Wall</a>
     <a class="btn btn-ghost" href="feedback.php">Feedback-Board</a>
     <a class="btn btn-ghost" href="clips.php">Clips-Feed</a>
@@ -109,9 +150,8 @@ include __DIR__ . '/includes/header.php';
     <?php else: ?>
       <ul class="news-list">
         <?php foreach ($mySessions as $s): ?>
-        <li><strong><?php echo e((string) ($s['ip'] ?? '')); ?></strong> · <span class="muted small"><?php echo e(mb_substr((string) ($s['user_agent'] ?? ''), 0, 60)); ?></span><br>
-        <span class="muted small">Angemeldet: <?php echo e((string) ($s['created_at'] ?? '')); ?> · Zuletzt aktiv: <?php echo e((string) ($s['last_activity'] ?? '')); ?></span>
-        <?php if ((int) $s['id'] === (int) ($_SESSION['session_record_member'] ?? 0)): ?> <span class="role-badge">Diese Sitzung</span><?php endif; ?></li>
+        <li><strong><?php echo e(shortUserAgent72((string) ($s['user_agent'] ?? ''))); ?></strong><?php if ((int) $s['id'] === (int) ($_SESSION['session_record_member'] ?? 0)): ?> <span class="role-badge">Diese Sitzung</span><?php endif; ?><br>
+        <span class="muted small">IP <?php echo e((string) ($s['ip'] ?? '')); ?> · Angemeldet: <?php echo e((string) ($s['created_at'] ?? '')); ?> · Zuletzt aktiv: <?php echo e((string) ($s['last_activity'] ?? '')); ?></span></li>
         <?php endforeach; ?>
       </ul>
       <form method="post" action="mein-profil.php">

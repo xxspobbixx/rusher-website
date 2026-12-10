@@ -999,7 +999,7 @@ INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES
 
 -- v6.7: Theme-Manager — aktives Theme (Standard: discord-night).
 -- Nur EIN Theme ist aktiv (Admin-Panel → System → Themes).
-INSERT INTO settings (`key`, `value`) VALUES ('active_theme', 'discord-night')
+INSERT INTO settings (`key`, `value`) VALUES ('active_theme', 'primetime')
 ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);
 
 -- v6.7: GitHub-Token entfernt — das Repo ist öffentlich, Update-Prüfung
@@ -1492,7 +1492,7 @@ INSERT IGNORE INTO settings (`key`, `value`) VALUES
 ('rules_version', '1'),
 ('rules_text', 'Sei respektvoll zu anderen Mitgliedern. Kein Spam, keine Beleidigungen, keine unerlaubten Inhalte. Wer gegen die Regeln verstößt, kann verwarnt oder gesperrt werden.');
 
-INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.1')
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.2')
 ON DUPLICATE KEY UPDATE `value` = '7.0';
 
 -- ============================================================

@@ -140,7 +140,7 @@ include __DIR__ . '/includes/header.php';
       <?php foreach ($friends as $m): ?><li>
         <strong><a href="profil.php?user=<?php echo urlencode((string) $m['username']); ?>"><?php echo e($m['display_name']); ?></a></strong>
         <span class="muted small">@<?php echo e($m['username']); ?></span>
-        <?php if (memberIsOnline($m['last_activity'], (bool) ($m['invisible_mode'] ?? 0))): ?><span class="online-dot">● online</span><?php endif; ?>
+        <?php if (memberIsOnline($m['last_activity'], (bool) ($m['invisible_mode'] ?? 0))): ?><span class="online-dot" aria-hidden="true"></span> <span class="online-text">online</span><?php endif; ?>
         <form method="post" action="freunde.php" class="inline-form">
           <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
           <input type="hidden" name="aktion" value="entfernen">

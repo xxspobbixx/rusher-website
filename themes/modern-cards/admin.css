@@ -1,4 +1,4 @@
-/* rusher2510 — Admin-Panel, Theme "Modern Cards" (v7.1).
+/* rusher2510 — Admin-Panel, Theme "Modern Cards" (v7.2).
    WordPress-ähnlicher Theme-Manager: nur EIN Theme ist aktiv (Admin-Panel
    -> System -> Themes). Diese Datei ist das komplette Admin-CSS des Themes.
    Responsive: Breakpoints 320 / 375 / 425 / 768 / 1024 / 1280 / 1440 /
@@ -184,6 +184,11 @@ h3 { font-size: 1rem; margin: 0 0 10px; }
 .stat-card.stat-info .stat-icon { color: var(--cyan); }
 .stat-body { min-width: 0; }
 .stat-num { display: block; font-size: 1.7rem; font-weight: 800; line-height: 1.1; color: var(--text); }
+/* v7.2: Anti-Überlappung (Dashboard-Statistiken) — lange Werte brechen
+   um, Grid-Items laufen nie über. Dashboard-Grid ist unter 768 px
+   einspaltig (Media-Query oben). */
+.stat-card, .admin-table td, .admin-table th { min-width: 0; overflow-wrap: break-word; }
+.stat-num { overflow-wrap: anywhere; word-break: break-all; }
 .stat-label { display: block; color: var(--muted); font-size: .88rem; margin-top: 2px; }
 .stat-sub { display: block; color: var(--muted-2); font-size: .8rem; margin-top: 4px; }
 .stat-sub a { color: var(--muted); }
@@ -324,7 +329,7 @@ textarea { resize: vertical; min-height: 90px; }
 .pw-strength[data-score="0"], .pw-strength[data-score="1"] { color: var(--red); }
 .pw-strength[data-score="2"] { color: var(--amber); }
 .pw-strength[data-score="3"], .pw-strength[data-score="4"] { color: var(--ok-text); }
-.announcement-banner { color: #fff; padding: 10px 16px; font-weight: 600; text-align: center; }
+.announcement-banner { background: linear-gradient(90deg, #7C3AED, #2563EB 55%, #06B6D4); color: #fff; padding: 10px 16px; font-weight: 600; text-align: center; }
 .announcement-banner a { color: #fff; text-decoration: underline; }
 
 /* ---------- Responsive (Admin) ---------- */
@@ -351,7 +356,7 @@ textarea { resize: vertical; min-height: 90px; }
   .admin-main { padding: 20px 14px 32px; }
   .admin-footer { padding: 0 14px 22px; }
   .page-head h1 { font-size: 1.45rem; }
-  .stat-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .stat-grid { grid-template-columns: 1fr; gap: 10px; }
   .stat-num { font-size: 1.45rem; }
   .card, .chart-card { padding: 16px; }
   .queue-item { flex-wrap: wrap; }
@@ -379,7 +384,7 @@ textarea { resize: vertical; min-height: 90px; }
   .admin-footer { padding: 0 10px 20px; }
   .page-head h1 { font-size: 1.3rem; }
   .card, .chart-card { padding: 14px; }
-  .stat-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat-grid { grid-template-columns: 1fr; gap: 8px; }
   .stat-card { padding: 12px; }
   .stat-num { font-size: 1.3rem; }
   .admin-table { font-size: .85rem; }

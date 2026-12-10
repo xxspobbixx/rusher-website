@@ -8,6 +8,15 @@ require_once __DIR__ . '/member_auth.php';
 $github = setting('github_url', 'https://github.com/rusher2510');
 $footerLoggedIn = isMemberLoggedIn();
 $footerIsPanelAdmin = isPanelAdmin();
+$footerOnline = 0;
+try {
+    if (function_exists('getCommunityStats')) {
+        $footerStats = getCommunityStats();
+        $footerOnline = (int) ($footerStats['online'] ?? 0);
+    }
+} catch (Throwable $ex) {
+    $footerOnline = 0;
+}
 ?>
 </main>
 <footer class="site-footer">
@@ -79,6 +88,7 @@ $footerIsPanelAdmin = isPanelAdmin();
     <div>
       <a class="btn btn-small" href="<?php echo e($github); ?>" target="_blank" rel="noopener">GitHub ↗</a>
       <p class="muted small">© <?php echo date('Y'); ?> rusher2510 · Alle Inhalte aus der Datenbank</p>
+      <p class="muted small">🟢 <?php echo $footerOnline; ?> Mitglieder online</p>
     </div>
   </div>
 </footer>

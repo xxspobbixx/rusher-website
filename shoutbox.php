@@ -59,6 +59,9 @@ include __DIR__ . '/includes/header.php';
         <a class="btn btn-small<?php echo $kanal === $kKey ? '' : ' btn-ghost'; ?>" href="shoutbox.php?kanal=<?php echo e($kKey); ?>"><?php echo e($kLabel); ?></a>
       <?php endforeach; ?>
     </p>
+    <div class="shoutbox-card">
+      <div class="shoutbox-card-head">💬 Shoutbox · <?php echo e(chatChannelLabel($kanal)); ?></div>
+      <div class="shoutbox-card-body">
     <form method="post" action="shoutbox.php?kanal=<?php echo e($kanal); ?>" class="form-block">
       <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
       <input type="hidden" name="action" value="posten">
@@ -69,6 +72,8 @@ include __DIR__ . '/includes/header.php';
       <p class="char-count" id="shoutCount">0 / 200 Zeichen</p>
       <button class="btn" type="submit">Senden</button>
     </form>
+      </div>
+    </div>
     <p class="shout-count">Kanal <strong><?php echo e(chatChannelLabel($kanal)); ?></strong>: <?php echo $gesamt === 0 ? 'noch keine Nachrichten' : 'zeige ' . ($offset + 1) . '–' . $bis . ' von ' . $gesamt . ' Nachrichten'; ?><?php echo $seite > 1 ? ' · Seite ' . $seite : ''; ?></p>
     <?php if ($rows === []): ?>
       <p class="muted">Noch keine Nachrichten — sei der Erste!</p>

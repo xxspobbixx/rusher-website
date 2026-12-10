@@ -65,7 +65,7 @@ include __DIR__ . '/includes/header.php';
 <section class="section">
   <div class="container">
     <p class="eyebrow">Community</p>
-    <h1>Mitglieder</h1>
+    <h1>👥 Mitglieder</h1>
     <p class="muted"><?php echo $total; ?> <?php echo $total === 1 ? 'Mitglied' : 'Mitglieder'; ?> · Nur sichtbare, aktive Profile eingeloggter Mitglieder.</p>
     <form method="get" action="mitglieder.php" class="filter-bar">
       <input type="search" name="q" placeholder="Name suchen …" value="<?php echo e($q); ?>" aria-label="Mitglieder suchen">
@@ -88,22 +88,24 @@ include __DIR__ . '/includes/header.php';
       <div class="cards member-grid">
         <?php foreach ($members as $m): ?>
           <article class="card member-card">
-            <a class="member-head" href="profil.php?user=<?php echo urlencode((string) $m['username']); ?>">
-              <?php if (!empty($m['avatar_url'])): ?>
-                <img class="avatar avatar-lg" src="<?php echo e($m['avatar_url']); ?>" alt="Avatar von <?php echo e($m['display_name']); ?>">
-              <?php else: ?>
-                <span class="avatar avatar-lg" aria-hidden="true"><?php echo e(memberInitials($m)); ?></span>
-              <?php endif; ?>
-              <span>
-                <strong><?php echo e($m['display_name']); ?></strong> <?php echo verifiedBadgeHtml($m); ?> <?php echo groupBadgeHtml($m); ?> <?php echo levelBadgeHtml((int) ($m['points'] ?? 0)); ?>
-                <span class="muted small">@<?php echo e($m['username']); ?></span>
-                <?php if (memberIsOnline($m['last_activity'], (bool) ($m['invisible_mode'] ?? 0))): ?><span class="online-dot" title="Jetzt online">● online</span><?php endif; ?>
-              </span>
-            </a>
-            <p><span class="role-badge role-<?php echo e($m['role']); ?>"><?php echo e(memberRoleLabel((string) $m['role'])); ?></span></p>
-            <?php if (!empty($m['favorite_game'])): ?><p class="muted small">🎮 <?php echo e($m['favorite_game']); ?></p><?php endif; ?>
-            <p class="muted small">Dabei seit <?php echo e(formatDate($m['created_at'])); ?><br>Zuletzt online: <?php echo e(memberLastSeen($m['last_activity'], $m['last_login'], (bool) ($m['invisible_mode'] ?? 0))); ?></p>
-            <a href="profil.php?user=<?php echo urlencode((string) $m['username']); ?>">Profil ansehen ↗</a>
+            <div class="member-card-main">
+              <a class="member-head" href="profil.php?user=<?php echo urlencode((string) $m['username']); ?>">
+                <?php if (!empty($m['avatar_url'])): ?>
+                  <img class="avatar avatar-lg" src="<?php echo e($m['avatar_url']); ?>" alt="Avatar von <?php echo e($m['display_name']); ?>">
+                <?php else: ?>
+                  <span class="avatar avatar-lg" aria-hidden="true"><?php echo e(memberInitials($m)); ?></span>
+                <?php endif; ?>
+                <?php if (memberIsOnline($m['last_activity'], (bool) ($m['invisible_mode'] ?? 0))): ?><span class="online-dot" aria-hidden="true"></span><?php endif; ?>
+                <span>
+                  <strong><?php echo e($m['display_name']); ?></strong> <?php echo verifiedBadgeHtml($m); ?> <?php echo groupBadgeHtml($m); ?> <?php echo levelBadgeHtml((int) ($m['points'] ?? 0)); ?>
+                  <span class="muted small">@<?php echo e($m['username']); ?></span>
+                  <?php if (memberIsOnline($m['last_activity'], (bool) ($m['invisible_mode'] ?? 0))): ?><span class="online-text">online</span><?php endif; ?>
+                </span>
+              </a>
+              <?php if (!empty($m['favorite_game'])): ?><p class="muted small">🎮 <?php echo e($m['favorite_game']); ?></p><?php endif; ?>
+              <p class="muted small">Dabei seit <?php echo e(formatDate($m['created_at'])); ?><br>Zuletzt online: <?php echo e(memberLastSeen($m['last_activity'], $m['last_login'], (bool) ($m['invisible_mode'] ?? 0))); ?></p>
+            </div>
+            <a class="btn btn-small member-card-btn" href="profil.php?user=<?php echo urlencode((string) $m['username']); ?>">Profil</a>
           </article>
         <?php endforeach; ?>
       </div>

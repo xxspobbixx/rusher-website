@@ -1,4 +1,4 @@
-/* rusher2510 — Theme "Sommer" (v7.1).
+/* rusher2510 — Theme "Sommer" (v7.2).
    WordPress-ähnlicher Theme-Manager: nur EIN Theme ist aktiv (Admin-Panel
    -> System -> Themes). Diese Datei ist das komplette Frontend-CSS des
    Themes (Variablen + Layout). Kein Code aus fremden Projekten.
@@ -40,9 +40,14 @@
   --hatch-widget-surface: var(--card);
   --hatch-widget-surface-muted: var(--bg2);
   --hatch-widget-shadow: var(--shadow);
+  --gradient: linear-gradient(135deg, #7C3AED, #2563EB 55%, #06B6D4);
+  --footer-bg: #ffefd0;
+  --footer-text: #33302a;
+  --footer-muted: #6b655a;
+  --chatbar-bg: #fff7e6;
 }
 
-/* v7.1-Design-System (gemeinsamer Body aller Themes — nur :root oben
+/* v7.2-Design-System (gemeinsamer Body aller Themes — nur :root oben
    unterscheidet die Themes). Frisch geschrieben, kein fremder Code.
    Tokens: Farben, Abstände, Radien, Schatten, Schriftgrößen.
    Responsive: 320 / 375 / 425 / 768 / 1024 / 1280 / 1440 / 1920+,
@@ -61,32 +66,47 @@ img { height: auto; }
 table { max-width: 100%; }
 input, textarea, select, button { max-width: 100%; }
 html, body { overflow-x: clip; }
+/* v7.2: Anti-Überlappung (Bugfix Live-Befund mein-profil.php) — kein
+   Element darf je über ein anderes laufen: Grid-/Flex-Kinder bekommen
+   min-width 0, lange Werte (E-Mail, URLs, Namen) brechen um statt zu
+   überlaufen. Gilt für alle Themes, hell wie dunkel. */
+.card, .wall-post, .forum-post, .news-list li, .chat-list li, .shout-item,
+.msg-bubble, .facts li, .facts div, .profile-hero, .member-card { min-width: 0; overflow-wrap: break-word; }
+.facts strong, .profile-hero-name, code, .wall-content, .msg-bubble,
+.profile-hero-meta { overflow-wrap: anywhere; }
+.facts strong { word-break: break-all; }
 ::selection { background: var(--accent); color: #fff; }
 
-.container { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+.container { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
 .narrow { max-width: 760px; }
 .muted { color: var(--muted); }
 .small { font-size: .85rem; }
 .accent { color: var(--accent); }
-.eyebrow { color: var(--accent); font-family: var(--mono); text-transform: uppercase; letter-spacing: .12em; font-size: .78rem; font-weight: 700; margin-bottom: .4rem; }
+.eyebrow { color: var(--muted); font-family: var(--font); font-size: .9rem; font-weight: 700; margin-bottom: .4rem; }
 h1, h2, h3 { line-height: 1.25; letter-spacing: -.01em; }
-h1 { font-size: clamp(1.9rem, 4vw, 2.6rem); margin: .2rem 0 1rem; font-weight: 800; }
-h2 { font-size: 1.4rem; margin-top: 2.2rem; }
-h3 { font-size: 1.15rem; }
-.lead { font-size: 1.1rem; }
+h1 { font-size: clamp(1.75rem, 3.4vw, 2.375rem); margin: .2rem 0 1rem; font-weight: 800; }
+h2 { font-size: 1.3rem; margin-top: 2rem; }
+h3 { font-size: 1.1rem; }
+.lead { font-size: 1.05rem; }
 
 /* ---------- Header / Navigation ---------- */
 .site-header { position: sticky; top: 0; z-index: 100; background: var(--header-bg); border-bottom: 1px solid var(--line); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-.header-inner { display: flex; align-items: center; gap: 14px; min-height: 64px; }
-.logo { font-family: var(--mono); font-weight: 800; font-size: 1.25rem; color: var(--text); text-decoration: none; letter-spacing: -.02em; }
+.header-inner { display: flex; align-items: center; gap: 14px; min-height: 78px; }
+.logo { font-family: var(--font); font-weight: 800; font-size: 1.35rem; color: var(--text); text-decoration: none; letter-spacing: -.02em; }
 .logo:hover { text-decoration: none; color: var(--text); }
 .logo span { color: var(--accent); }
 .logo-dot { color: var(--accent2); }
+.logo-mark { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #7C3AED, #2563EB 55%, #06B6D4); color: #fff; font-size: .95rem; font-weight: 800; margin-right: 2px; vertical-align: -8px; }
 .main-nav { margin-left: auto; }
 .main-nav-list { list-style: none; margin: 0; padding: 0; display: flex; gap: 2px; flex-wrap: wrap; align-items: center; }
 .main-nav-list > li { position: relative; }
 .main-nav a { color: var(--text); text-decoration: none; padding: 8px 12px; border-radius: 10px; display: inline-block; font-weight: 600; font-size: .95rem; transition: background .15s ease, color .15s ease; }
-.main-nav a:hover, .main-nav a.active, .nav-item.active > a, .nav-item.active > .nav-group-btn { background: var(--accent-soft); color: var(--accent); text-decoration: none; }
+.main-nav a:hover, .main-nav a.active, .nav-item.active > a { background: var(--accent-soft); color: var(--accent); text-decoration: none; }
+/* v7.2: Gruppen-Button (z. B. „Community") bekommt KEINE Lila-Fläche mehr —
+   nur einen dezenten Unterstrich. Die Lila-Fläche markiert nur die echte
+   Seite (z. B. „Nachrichten" im Untermenü), sonst wirkt die Gruppe aktiv,
+   obwohl man auf einer Unterseite ist. */
+.nav-item.active > .nav-group-btn { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); background: transparent; }
 .main-nav a.active { box-shadow: inset 0 -2px 0 var(--accent); border-radius: 10px 10px 0 0; }
 .nav-group-btn { background: transparent; border: 0; color: var(--text); font: inherit; font-weight: 600; font-size: .95rem; padding: 8px 12px; border-radius: 10px; cursor: pointer; white-space: nowrap; transition: background .15s ease, color .15s ease; }
 .nav-group-btn:hover { background: var(--accent-soft); color: var(--accent); }
@@ -101,16 +121,24 @@ h3 { font-size: 1.15rem; }
 }
 .nav-admin { font-weight: 700; border: 1px solid var(--line); }
 .nav-login { font-weight: 700; border: 1px solid var(--accent); border-radius: 10px; }
-.status-pill { font-family: var(--mono); font-size: .72rem; font-weight: 700; color: var(--accent2); border: 1px solid var(--accent2); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+.status-pill { font-family: var(--font); font-size: .72rem; font-weight: 700; color: var(--accent2); border: 1px solid var(--accent2); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
 .menu-toggle { display: none; margin-left: auto; background: var(--bg2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; }
 
 /* ---------- Hero ---------- */
-.hero { padding: 64px 0 48px; background: radial-gradient(700px 320px at 18% 0%, var(--hero-glow), transparent), radial-gradient(500px 260px at 85% 10%, var(--hero-glow), transparent), var(--bg); border-bottom: 1px solid var(--line); }
-.hero-text { font-size: 1.12rem; color: var(--muted); max-width: 640px; }
-.hero-tags { display: flex; gap: 8px; flex-wrap: wrap; font-family: var(--mono); font-size: .82rem; }
-.hero-tags span { border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; background: var(--bg2); }
+.hero { padding: 48px 0 40px; background: linear-gradient(135deg, #7C3AED 0%, #2563EB 55%, #06B6D4 100%); color: #fff; border-bottom: 0; }
+.hero-text { font-size: 1rem; color: rgba(255, 255, 255, .88); max-width: 640px; }
+.hero-tags { display: flex; gap: 8px; flex-wrap: wrap; font-family: var(--font); font-size: .82rem; }
+.hero-tags span { border: 1px solid rgba(255, 255, 255, .4); border-radius: 999px; padding: 6px 12px; background: rgba(255, 255, 255, .14); color: #fff; }
 .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; margin: 24px 0; }
-.hero-status code { font-family: var(--mono); color: var(--muted); font-size: .85rem; }
+.hero-status code { font-family: var(--mono); color: rgba(255, 255, 255, .85); font-size: .85rem; }
+.hero h1 { font-size: clamp(2rem, 5vw, 2.5rem); color: #fff; }
+.hero .eyebrow { color: rgba(255, 255, 255, .85); }
+.hero .accent { color: #FDE68A; }
+.hero .btn { background: #fff; border-color: #fff; color: #1D4ED8; }
+.hero .btn:hover { color: #1D4ED8; }
+.hero .btn-ghost { background: transparent; border-color: rgba(255, 255, 255, .65); color: #fff; }
+.hero .btn-ghost:hover { border-color: #fff; color: #fff; background: rgba(255, 255, 255, .12); }
+.hero-members { color: rgba(255, 255, 255, .9); font-weight: 600; margin: 4px 0 0; }
 
 /* ---------- Buttons ---------- */
 .btn { display: inline-block; background: var(--accent); color: var(--btn-text); font-weight: 700; text-decoration: none; padding: 10px 18px; border-radius: 12px; border: 1px solid var(--accent); cursor: pointer; font-size: .95rem; line-height: 1.35; text-align: center; transition: transform .15s ease, filter .15s ease, box-shadow .15s ease, background .15s ease; }
@@ -126,31 +154,40 @@ h3 { font-size: 1.15rem; }
 .btn-small { padding: 7px 13px; font-size: .88rem; border-radius: 10px; }
 
 /* ---------- Sektionen / Karten ---------- */
-.section { padding: 40px 0; }
+.section { padding: 32px 0; }
 .section-alt { background: var(--bg2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 24px 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 24px 0; align-items: start; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow-sm); transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease; }
 .card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: var(--shadow); }
-.card-icon { font-size: 1.6rem; color: var(--accent); }
-.tags { font-family: var(--mono); font-size: .8rem; color: var(--muted); }
+.card-icon { font-size: 1.6rem; color: var(--accent); margin-bottom: 4px; }
+.card h3 { margin: 4px 0 8px; }
+.card > p { margin: 6px 0 10px; }
+.tags { font-family: var(--font); font-size: .8rem; color: var(--muted); }
 .tags span { display: inline-block; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; margin: 2px; }
-.filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 20px 0; align-items: center; }
+.filter-bar { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 10px; margin: 20px 0; align-items: center; }
 .filter-btn { background: var(--bg2); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; cursor: pointer; font: inherit; transition: border-color .15s ease, color .15s ease; }
 .filter-btn.active, .filter-btn:hover { border-color: var(--accent); color: var(--accent); }
 .news-list { list-style: none; padding: 0; }
 .news-list li { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; margin-bottom: 12px; box-shadow: var(--shadow-sm); }
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 24px 0; }
-.facts div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; text-align: center; }
-.facts strong { display: block; font-size: 1.1rem; color: var(--accent); }
-.facts span { color: var(--muted); font-size: .85rem; }
+/* v7.2: Statistik-Grid als saubere Karten (Primetime-Look) — Desktop
+   3 Spalten, Handy 1 Spalte (siehe Media-Query unten). Jede Statistik ist
+   eine eigene Karte: Label oben klein/grau, Wert unten groß/fett, lange
+   Werte brechen um (word-break: break-all). */
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 24px 0; }
+.facts li, .facts div { display: flex; flex-direction: column; gap: 2px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; overflow-wrap: break-word; }
+.facts li span, .facts div span { color: var(--muted); font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; overflow-wrap: break-word; }
+.facts li strong, .facts div strong { display: block; font-size: 1.05rem; font-weight: 700; color: var(--text); overflow-wrap: anywhere; word-break: break-all; }
+.facts div { text-align: center; align-items: center; }
+.facts li strong { font-size: 1.75rem; }
 
 /* ---------- Footer ---------- */
-.site-footer { border-top: 1px solid var(--line); padding: 40px 0 32px; background: var(--bg2); }
+.site-footer { border-top: 1px solid var(--line); padding: 40px 0 32px; background: var(--footer-bg, var(--bg2)); color: var(--footer-text, var(--text)); }
+.site-footer .muted { color: var(--footer-muted, var(--muted)); }
 .footer-inner { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
 .footer-groups { display: flex; gap: 32px; flex-wrap: wrap; }
-.footer-group h3 { margin: 0 0 10px; font-size: .82rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.footer-group h3 { margin: 0 0 10px; font-size: .82rem; text-transform: uppercase; letter-spacing: .1em; color: var(--footer-muted, var(--muted)); }
 .footer-nav { display: flex; flex-direction: column; gap: 7px; }
-.footer-nav a { color: var(--muted); text-decoration: none; }
+.footer-nav a { color: var(--footer-muted, var(--muted)); text-decoration: none; }
 .footer-nav a:hover { color: var(--accent); text-decoration: none; }
 .footer-search { display: flex; gap: 8px; margin-top: 16px; max-width: 320px; }
 .footer-search input { flex: 1; background: var(--input-bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; font: inherit; min-width: 0; }
@@ -161,7 +198,7 @@ h3 { font-size: 1.15rem; }
 .form-block input, .form-block textarea, .form-block select,
 .filter-bar input[type="search"], .filter-bar select {
   background: var(--input-bg); color: var(--text); border: 1px solid var(--line);
-  border-radius: 10px; padding: 11px 12px; font: inherit; width: 100%;
+  border-radius: var(--radius-sm); padding: 12px 14px; font: inherit; width: 100%;
   transition: border-color .15s ease, box-shadow .15s ease;
 }
 .form-block input::placeholder, .form-block textarea::placeholder { color: var(--muted); opacity: .8; }
@@ -170,6 +207,14 @@ h3 { font-size: 1.15rem; }
   outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus);
 }
 .form-block textarea { resize: vertical; min-height: 90px; }
+.form-block input[type="text"], .form-block input[type="search"], .form-block input[type="url"], .form-block input[type="email"], .form-block input[type="password"] { min-height: 48px; }
+/* v7.2: Checkbox mit Label in EINER Zeile (vorher entkoppelt/umbrochen). */
+.check { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.check input { width: auto; flex: 0 0 auto; accent-color: var(--accent); }
+/* v7.2: Nativer Datei-Button gestylt statt grauem System-Button. */
+input[type="file"] { font: inherit; }
+input[type="file"]::file-selector-button, input[type="file"]::-webkit-file-upload-button { background: var(--accent); color: #fff; border: 0; border-radius: 10px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; margin-right: 10px; }
+.btn-block { display: block; width: 100%; min-height: 48px; }
 .alert { background: var(--card); border: 1px solid var(--accent); border-radius: 10px; padding: 11px 14px; }
 .alert-error { border-color: var(--danger); color: var(--danger); }
 
@@ -178,21 +223,24 @@ h3 { font-size: 1.15rem; }
 .wall-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 
 /* ---------- Stories ---------- */
-.stories-bar { border-bottom: 1px solid var(--line); background: var(--bg2); padding: 16px 0; }
+.stories-bar { border-bottom: 1px solid var(--line); background: var(--bg2); padding: 18px 0; }
 .stories-row { display: flex; gap: 14px; overflow-x: auto; padding: 6px 2px; scrollbar-width: thin; }
 .story-chip { display: flex; flex-direction: column; min-width: 180px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; text-decoration: none; color: var(--text); transition: border-color .15s ease, transform .15s ease; }
 .story-chip:hover { border-color: var(--accent); transform: translateY(-2px); text-decoration: none; }
 .story-dot { color: var(--accent); font-size: .8rem; }
 .story-chip strong { font-size: .95rem; }
-.story { flex: 0 0 auto; width: 96px; text-align: center; background: transparent; border: 0; padding: 0; }
-.story-img { width: 76px; height: 76px; object-fit: cover; border-radius: 50%; border: 3px solid var(--accent); padding: 2px; background: var(--card); display: block; margin: 0 auto 6px; }
-.story .muted { font-size: 12px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.story { flex: 0 0 auto; width: 110px; text-align: center; background: transparent; border: 0; padding: 0; }
+.story-img { width: 92px; height: 92px; object-fit: cover; border-radius: 50%; border: 3px solid transparent; background: linear-gradient(var(--card), var(--card)) padding-box, linear-gradient(135deg, #7C3AED, #2563EB, #06B6D4) border-box; padding: 2px; display: block; margin: 0 auto 6px; }
+.story .muted { font-size: 14px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.story-mine { flex: 0 0 auto; width: 110px; text-align: center; }
+.story-add-plus { display: flex; align-items: center; justify-content: center; width: 92px; height: 92px; margin: 0 auto 6px; border-radius: 50%; border: 3px solid transparent; background: linear-gradient(#6D5DF6, #6D5DF6) padding-box, linear-gradient(135deg, #7C3AED, #2563EB, #06B6D4) border-box; color: #fff; font-size: 2rem; font-weight: 700; cursor: pointer; }
+.story-mine .muted { font-size: 14px; display: block; }
 .story-add { flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; width: 180px; }
 .story-add input { background: var(--input-bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; font: inherit; }
 .story-add input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
 
 /* ---------- Artikel / FAQ / Quiz ---------- */
-.article-body { font-size: 1.05rem; margin: 20px 0; }
+.article-body { font-size: 1rem; margin: 20px 0; }
 .faq-list { display: grid; gap: 12px; margin: 20px 0; }
 .faq-item { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; }
 .faq-item summary { cursor: pointer; font-weight: 700; }
@@ -209,16 +257,27 @@ h3 { font-size: 1.15rem; }
 .avatar { display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: var(--btn-text); font-weight: 700; border-radius: 50%; flex-shrink: 0; object-fit: cover; }
 .avatar-lg { width: 56px; height: 56px; font-size: 1.3rem; }
 .avatar-xl { width: 96px; height: 96px; font-size: 2.2rem; }
-.member-grid { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.member-grid { grid-template-columns: 1fr; }
 .member-card .member-head { display: flex; gap: 12px; align-items: center; color: inherit; text-decoration: none; }
 .member-card .member-head span span { display: block; }
-.role-badge { display: inline-block; background: var(--bg2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: .8rem; font-weight: 700; }
+.member-card { display: flex; gap: 16px; align-items: center; }
+.member-card-main { flex: 1; min-width: 0; }
+.member-card-main p { margin: 6px 0; }
+.member-card .member-head strong { font-size: 1.0625rem; }
+.member-card-btn { flex: 0 0 auto; }
+.member-head { position: relative; }
+/* v7.2: Online-Punkt sitzt unten rechts AM Avatar (weißer Ring), nicht mehr
+   als Text im Namensbereich — vorher verrutscht + schwarzer Punkt darunter. */
+.member-head .online-dot { position: absolute; left: 44px; bottom: 0; width: 12px; height: 12px; box-shadow: 0 0 0 2px var(--card); }
+.online-text { color: var(--ok); font-weight: 600; font-size: .85rem; }
+.role-badge { display: inline-block; background: var(--bg2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: .8rem; font-weight: 700; color: var(--text); }
 .role-moderator { border-color: var(--warn); color: var(--warn); }
 .role-admin { border-color: var(--danger); color: var(--danger); }
 .online-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); margin-right: 4px; box-shadow: 0 0 0 2px rgba(87, 242, 135, .25); }
 .profile-head { display: flex; gap: 20px; align-items: center; margin: 16px 0; }
-.facts { list-style: none; padding: 0; margin: 20px 0; display: grid; gap: 8px; }
-.facts li { display: flex; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+/* v7.2: alte .facts-Listen-Definition entfernt (flex space-between
+   ließ lange Werte wie E-Mails über das Label laufen) — .facts ist jetzt
+   immer das Karten-Grid oben. */
 .pagination { display: flex; gap: 16px; align-items: center; margin: 24px 0; }
 .fav-btn { background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; font: inherit; margin-top: 8px; transition: border-color .15s ease, color .15s ease; }
 .fav-btn:hover { border-color: var(--accent); color: var(--accent); }
@@ -231,13 +290,65 @@ h3 { font-size: 1.15rem; }
 .privacy-box { margin: 20px 0; }
 .privacy-box ul { margin: 8px 0; padding-left: 20px; }
 .profile-cover { height: 12px; border-radius: 12px 12px 0 0; margin: -20px -20px 16px; }
-.profile-title { display: inline-block; font-family: var(--mono); font-size: .9rem; color: var(--accent); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; }
+.profile-title { display: inline-block; font-family: var(--font); font-size: .9rem; color: var(--accent); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; }
 .profile-title.frame-gold { border-color: #f59e0b; color: #f59e0b; }
 .profile-title.frame-neon { border-color: var(--accent2); color: var(--accent2); box-shadow: 0 0 8px rgba(34,211,238,.4); }
 .profile-title.frame-minimal { border-color: var(--muted); color: var(--muted); }
 
+/* ---- v7.2: Profil-Hero im Primetime-Look (NEU: Avatar überlappt das
+   Cover NICHT — 100px freie Fläche in Hintergrundfarbe dazwischen, Cover
+   vollbreit ohne runde Ecken oben, Avatar 140px mit Verlauf-Ring
+   Orange→Türkis→Violett + violetter Glow, Name 36–40px extrafett) ---- */
+.profile-hero { background: transparent; border: 0; box-shadow: none; margin: 0 -20px 8px; overflow: visible; }
+.profile-hero-cover { height: 235px; background: linear-gradient(135deg, #7C3AED 0%, #2563EB 55%, #06B6D4 100%); border-radius: 0; }
+.profile-hero-cover img { width: 100%; height: 235px; object-fit: cover; display: block; }
+.profile-hero-body { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; padding: 100px 20px 0; }
+.profile-hero-avatar { flex: 0 0 auto; position: relative; }
+.profile-hero .avatar-xl { width: 140px; height: 140px; font-size: 2.6rem; border: 4px solid transparent; border-radius: 50%; background: linear-gradient(var(--card), var(--card)) padding-box, linear-gradient(135deg, #F59E0B, #06B6D4, #7C3AED) border-box; box-shadow: 0 8px 32px rgba(124, 93, 246, .35); }
+.profile-hero-avatar .online-dot { position: absolute; right: 10px; bottom: 10px; width: 16px; height: 16px; box-shadow: 0 0 0 3px var(--card); }
+.profile-hero-info { flex: 1 1 240px; min-width: 0; padding-top: 8px; }
+.profile-hero-name { font-size: clamp(2rem, 6vw, 2.5rem); line-height: 1.2; font-weight: 800; margin: 0; overflow-wrap: anywhere; word-break: break-word; }
+.profile-hero-status { color: #06B6D4; font-size: 1.125rem; font-weight: 600; margin: 6px 0 0; overflow-wrap: anywhere; }
+.profile-hero-meta { color: var(--muted); font-size: .95rem; margin: 4px 0 0; overflow-wrap: anywhere; }
+.profile-hero-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+.profile-hero-badges .role-badge { background: #fff; border: 1px solid #CBD5E1; color: #0F172A; font-size: .875rem; padding: 6px 12px; }
+.profile-hero-badges .role-admin::before { content: "👑 "; }
+.profile-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.profile-hero-actions .btn { flex: 1 1 160px; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; }
+.profile-hero-actions form { flex: 1 1 160px; display: flex; min-width: 0; }
+.profile-hero-actions form .btn { flex: 1; }
+.profile-hero-actions--stack { flex-direction: column; }
+.profile-hero-actions--stack .btn, .profile-hero-actions--stack form { flex: 1 1 auto; width: 100%; }
+.profile-hero-actions .btn-icon { flex: 0 0 48px; min-width: 48px; padding: 0; }
+.profile-hero-actions--stack .btn-icon { flex: 0 0 48px; width: 48px; align-self: flex-start; }
+.profile-hero-extra { padding: 16px 20px 0; }
+.profile-hero-extra p { margin: 6px 0; overflow-wrap: break-word; }
+.privacy-box ul { margin: 8px 0; padding-left: 20px; display: grid; gap: 6px; }
+.privacy-box li { overflow-wrap: break-word; }
+/* Details-Karte (Primetime): Label links grau 14px, Wert rechts dunkel
+   15px — KEIN Grid mehr, lange Werte (E-Mail) brechen um, nichts kann
+   mehr kollidieren („AllesDabei seit" ist damit unmöglich). */
+.details-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); margin: 0 0 20px; }
+.details-card h2 { margin: 0 0 8px; font-size: 1.25rem; }
+.details-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.details-list li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.details-list li:last-child { border-bottom: 0; }
+.details-label { color: var(--muted); font-size: .875rem; flex: 0 0 auto; }
+.details-value { color: var(--text); font-size: .9375rem; font-weight: 600; text-align: right; min-width: 0; overflow-wrap: anywhere; word-break: break-all; }
+@media (max-width: 767px) {
+  .profile-hero { margin: 0 -14px 8px; }
+  .profile-hero-cover, .profile-hero-cover img { height: 180px; }
+  .profile-hero-body { padding: 72px 16px 0; gap: 12px; }
+  .profile-hero .avatar-xl { width: 120px; height: 120px; font-size: 2.2rem; }
+  .profile-hero-name { font-size: 1.9rem; }
+  .profile-hero-extra { padding: 12px 16px 0; }
+  .profile-hero-actions .btn, .profile-hero-actions form { flex: 1 1 100%; }
+}
+@media (max-width: 425px) { .profile-hero { margin: 0 -12px 8px; } }
+@media (max-width: 320px) { .profile-hero { margin: 0 -10px 8px; } }
+
 /* ---- Wall, Feedback-Board, AMA, Clips ---- */
-.wall-list { list-style: none; padding: 0; display: grid; gap: 14px; margin: 20px 0; }
+.wall-list { list-style: none; padding: 0; display: grid; gap: 16px; margin: 20px 0; }
 .wall-post { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow-sm); transition: border-color .15s ease, box-shadow .15s ease; }
 .wall-post:hover { border-color: var(--accent); }
 .wall-head { display: flex; align-items: center; gap: 10px; justify-content: space-between; margin-bottom: 8px; }
@@ -261,11 +372,30 @@ h3 { font-size: 1.15rem; }
 .status-done { background: rgba(34, 197, 94, .16); color: var(--ok); }
 .status-declined { background: rgba(248, 113, 113, .16); color: var(--danger); }
 .wall-form textarea { min-height: 80px; }
-.group-badge { display: inline-block; font-size: .68rem; font-weight: 700; letter-spacing: .04em; line-height: 1; padding: .22em .5em; border-radius: 999px; vertical-align: middle; white-space: nowrap; }
+/* v7.2: Wall-Komponist als weiße Karte (Primetime) — Avatar 48px mit
+   Verlauf-Ring, Format-Buttons kleine weiße Quadrate (Radius 10px),
+   Hinweis darunter vollständig + umbrechbar. */
+.wall-form { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); }
+.wall-composer-head { display: flex; gap: 12px; align-items: center; margin-bottom: 4px; }
+.wall-composer-head .avatar { width: 48px; height: 48px; font-size: 1.1rem; border: 3px solid transparent; background: linear-gradient(var(--card), var(--card)) padding-box, linear-gradient(135deg, #7C3AED, #2563EB, #06B6D4) border-box; }
+.wall-composer-head strong { font-size: 1rem; }
+.composer-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.composer-hint { overflow-wrap: break-word; }
+.wall-form .wall-btn { border-radius: 10px; background: var(--card); min-width: 36px; }
+/* v7.2: Aktions-Hierarchie — Reaktionen als Pills in eigener Zeile, der
+   Rest (Merken/Teilen/Reposten/…) kleiner in der zweiten Zeile. */
+.wall-reactions { flex: 1 1 100%; }
+.wall-reactions .wall-btn { background: var(--card); border-radius: 999px; }
+.wall-actions .wall-btn { font-size: .85rem; padding: 5px 11px; }
+.wall-comments .comment-form { display: flex; gap: 8px; align-items: flex-end; }
+.wall-comments .comment-form label { flex: 1; min-width: 0; }
+.wall-comments .comment-form input { width: 100%; background: var(--bg2); border-radius: 999px; }
+.wall-comments .comment-form .btn { border-radius: 50%; width: 40px; height: 40px; padding: 0; flex: 0 0 40px; }
+.group-badge { display: inline-block; font-size: .68rem; font-weight: 700; letter-spacing: .04em; line-height: 1; padding: .22em .5em; border-radius: 999px; vertical-align: middle; white-space: nowrap; color: var(--text); background: var(--bg2); border: 1px solid var(--line); }
 
 /* ---- Benachrichtigungs-Glocke ---- */
 .notif-bell-wrap { position: relative; flex-shrink: 0; }
-.notif-bell { position: relative; background: var(--bg2); border: 1px solid var(--line); border-radius: 50%; width: 40px; height: 40px; font-size: 1.05rem; line-height: 1; cursor: pointer; color: var(--text); transition: border-color .15s ease, background .15s ease; }
+.notif-bell { position: relative; background: var(--bg2); border: 1px solid var(--line); border-radius: 50%; width: 48px; height: 48px; font-size: 1.15rem; line-height: 1; cursor: pointer; color: var(--text); transition: border-color .15s ease, background .15s ease; }
 .notif-bell:hover { border-color: var(--accent); background: var(--card-hover); }
 .notif-count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: var(--danger); color: #fff; font-size: .7rem; font-weight: 700; line-height: 18px; text-align: center; border: 2px solid var(--bg); }
 .notif-dropdown { position: absolute; right: 0; top: calc(100% + 10px); width: min(360px, calc(100vw - 24px)); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-lg); padding: .75rem; z-index: 200; }
@@ -297,9 +427,9 @@ h3 { font-size: 1.15rem; }
 .wall-lightbox { position: fixed; inset: 0; background: rgba(0, 0, 0, .85); display: flex; align-items: center; justify-content: center; z-index: 300; cursor: zoom-out; padding: 1rem; }
 .wall-lightbox img { max-width: 100%; max-height: 90vh; border-radius: 8px; }
 .wall-upload-image { cursor: zoom-in; }
-.gallery-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; margin: .5rem 0 1rem; }
+.gallery-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: .5rem 0 1rem; }
 .gallery-item { margin: 0; }
-.gallery-item img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; display: block; cursor: zoom-in; }
+.gallery-item img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; display: block; cursor: zoom-in; }
 .gallery-item figcaption { margin-top: .3rem; font-size: .85rem; }
 @media (max-width: 720px) { .gallery-grid { grid-template-columns: repeat(2, 1fr); } }
 
@@ -311,7 +441,9 @@ h3 { font-size: 1.15rem; }
 .level-badge { display: inline-block; font-size: .68rem; font-weight: 700; letter-spacing: .04em; line-height: 1; padding: .3em .55em; border-radius: 999px; vertical-align: middle; white-space: nowrap; background: var(--accent); color: var(--btn-text); }
 .level-bar { background: var(--bg2); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; height: 10px; margin: 8px 0 20px; }
 .level-bar-fill { background: var(--accent); height: 100%; }
-.announcement-banner { color: #fff; padding: 10px 16px; font-weight: 600; text-align: center; }
+.announcement-banner { background: linear-gradient(90deg, #7C3AED, #2563EB 55%, #06B6D4); color: #fff; padding: 0; font-weight: 600; overflow: hidden; min-height: 45px; display: flex; align-items: center; }
+.announcement-banner .container { white-space: nowrap; animation: ticker-scroll 22s linear infinite; }
+@keyframes ticker-scroll { from { transform: translateX(100%); } to { transform: translateX(-100%); } }
 .announcement-banner a { color: #fff; text-decoration: underline; }
 .badge-unread { display: inline-block; background: var(--danger); color: #fff; font-size: .7rem; font-weight: 700; border-radius: 999px; padding: 2px 8px; vertical-align: middle; }
 
@@ -361,6 +493,19 @@ h3 { font-size: 1.15rem; }
 .shout-item-main { flex: 1; min-width: 0; }
 .shout-item-main p { margin: 4px 0; overflow-wrap: break-word; }
 .shout-count { color: var(--muted); font-size: .88rem; margin: 12px 0 0; }
+/* v7.2: Shoutbox als Karte mit dunkelblau/violetter Kopfleiste. */
+.shoutbox-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); margin: 16px 0; }
+.shoutbox-card-head { background: linear-gradient(135deg, #1E3A8A, #7C3AED); color: #fff; padding: 12px 16px; font-weight: 700; }
+.shoutbox-card-body { padding: 16px; }
+.shoutbox-card-body .form-block { margin: 0; max-width: none; }
+/* v7.2: Schöne kleine Leerzustände statt riesiger Platzhalter-Karten. */
+.empty-state { background: var(--card); border: 1px dashed var(--line-strong); border-radius: var(--radius); padding: 24px 20px; text-align: center; color: var(--muted); margin: 16px 0; }
+.empty-state h3 { color: var(--text); margin: 0 0 6px; }
+.empty-state p { margin: 6px 0 12px; }
+/* v7.2: Hinweis-Details („?"-Feld, z. B. Nachrichten-Einleitung). */
+.hint-details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin: 12px 0; }
+.hint-details summary { cursor: pointer; font-weight: 700; }
+.hint-details p { margin: 8px 0 0; }
 .load-more-wrap { text-align: center; margin: 16px 0; }
 
 /* ---- Forum ---- */
@@ -422,7 +567,9 @@ h3 { font-size: 1.15rem; }
 .progress { background: var(--bg2); border: 1px solid var(--line); border-radius: 999px; height: 12px; overflow: hidden; }
 .progress-bar { background: var(--accent); height: 100%; }
 .badge-earned { border-color: var(--accent); }
-.badge-locked { opacity: .55; }
+.badge-locked { opacity: 1; border-style: dashed; }
+.badge-locked .card-icon { opacity: .65; }
+.badge-open { display: inline-block; border: 1px dashed var(--line-strong); color: var(--muted); border-radius: 999px; padding: 2px 10px; font-size: .8rem; font-weight: 700; }
 .profile-cover-img { width: 100%; max-height: 300px; object-fit: cover; border-radius: var(--radius); display: block; margin: 10px 0; }
 .profile-cover-preview { width: 100%; max-height: 150px; object-fit: cover; border-radius: 8px; margin-top: 6px; }
 .clip-video { width: 100%; max-width: 560px; border-radius: 8px; background: #000; }
@@ -435,8 +582,8 @@ h3 { font-size: 1.15rem; }
   .wheel-wrap, .wheel { width: 240px; height: 240px; }
   .wheel-seg { width: 120px; height: 120px; }
   .stories-row { gap: 8px; }
-  .story { width: 84px; }
-  .story-img { width: 64px; height: 64px; }
+  .story { width: 100px; }
+  .story-img { width: 84px; height: 84px; }
 }
 
 /* ---- v7.1: Responsive Breakpoints (mobile-first, kein horizontales Scrollen) ----
@@ -456,7 +603,18 @@ h3 { font-size: 1.15rem; }
 /* Handy-Header: Menü klappt per .menu-toggle auf (JS in app.js), Gruppen als
    Akkordeon. Glocke bleibt sichtbar, Dropdown wird fixiert (siehe unten). */
 @media (max-width: 720px) {
-  .menu-toggle { display: block; flex-shrink: 0; order: 2; }
+  .menu-toggle { display: block; flex-shrink: 0; order: 3; margin-left: 0; width: 48px; height: 48px; border-radius: 50%; padding: 0; }
+  .notif-bell-wrap { order: 2; margin-left: auto; }
+  .footer-inner { flex-direction: column; }
+  .footer-groups { flex-direction: column; gap: 20px; }
+  .site-footer { padding-bottom: 110px; }
+  h1 { font-size: 1.75rem; }
+  h2 { font-size: 1.25rem; }
+  .filter-bar { grid-template-columns: 1fr; }
+  .filter-bar .btn { width: 100%; }
+  .stories-row { flex-wrap: wrap; }
+  .story-add { width: 100%; flex: 1 1 100%; }
+  .story-add input, .story-add .btn { width: 100%; }
   .status-pill { display: none; }
   .main-nav { display: none; width: 100%; padding-bottom: 12px; order: 4; flex-basis: 100%; margin-left: 0; }
   .main-nav.open { display: block; }
@@ -482,8 +640,9 @@ h3 { font-size: 1.15rem; }
 /* Kleine Handys (<= 425px). */
 @media (max-width: 425px) {
   .container { padding: 0 12px; }
-  h1 { font-size: 1.7rem; }
+  h1 { font-size: 1.8rem; }
   h2 { font-size: 1.25rem; }
+  body { font-size: 15px; }
   .hero { padding: 36px 0 28px; }
   .hero-text { font-size: 1.05rem; }
   .section { padding: 32px 0; }
@@ -501,7 +660,6 @@ h3 { font-size: 1.15rem; }
   .footer-search { max-width: none; }
   .pagination { flex-wrap: wrap; gap: 8px; }
   .story-chip { min-width: 150px; }
-  .facts { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
   .msg-avatar { width: 30px; height: 30px; flex-basis: 30px; font-size: .75rem; }
   .msg-bubble { max-width: calc(100% - 40px); padding: 8px 12px; }
 }
@@ -510,7 +668,7 @@ h3 { font-size: 1.15rem; }
 @media (max-width: 375px) {
   .logo { font-size: .95rem; }
   .menu-toggle { padding: 6px 10px; }
-  h1 { font-size: 1.5rem; }
+  h1 { font-size: 1.7rem; }
   .hero-tags { font-size: .78rem; }
   .btn-small { padding: 6px 10px; font-size: .85rem; }
   .wall-btn { padding: 5px 10px; font-size: .85rem; }
@@ -520,11 +678,27 @@ h3 { font-size: 1.15rem; }
 @media (max-width: 320px) {
   .container { padding: 0 10px; }
   .logo { font-size: .88rem; }
-  h1 { font-size: 1.35rem; }
+  h1 { font-size: 1.6rem; }
   .card { padding: 12px; }
   .cards { grid-template-columns: 1fr; }
   .member-grid { grid-template-columns: 1fr; }
-  .facts { grid-template-columns: 1fr 1fr; }
+}
+
+/* v7.2: Überlappungs-Bugfix — alle mehrspaltigen Statistik-/Karten-Grids
+   (Profil-Statistiken, Dashboard-Zahlen, Mitgliederliste, Startseiten-
+   Karten) werden unter 768 px EINspaltig. Auf dem Handy quetscht sich
+   nichts mehr in 2–3 Spalten, nichts läuft ineinander, kein horizontales
+   Scrollen. Galerie: 2 Spalten bis 480 px, darunter 1 Spalte. */
+@media (max-width: 767px) {
+  .facts { grid-template-columns: 1fr; }
+  .member-grid { grid-template-columns: 1fr; }
+  .cards { grid-template-columns: 1fr; }
+  .gallery-grid { grid-template-columns: repeat(2, 1fr); }
+}
+/* v7.2: Auf Touch-Geräten bleibt :hover nach dem Tippen hängen (blauer
+   Rahmen ohne Grund) — Hover-Effekte dort ganz abschalten. */
+@media (hover: none) {
+  .card:hover, .wall-post:hover, .story-chip:hover { border-color: var(--line); transform: none; box-shadow: var(--shadow-sm); }
 }
 
 @media (prefers-reduced-motion: reduce) {

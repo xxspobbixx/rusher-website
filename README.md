@@ -1,27 +1,65 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v7.1)
+# rusher2510 — Persönliche Website mit Admin-Panel (v7.2)
 
-Gaming · Coding · Streaming. Dunkles Gaming-Design, inspiriert von
-https://forum.rusher2510.de/ (nur als Idee, kein 1:1-Klon, keine fremden Assets).
-**Update von v7.0 auf v7.1:** Dateien drüberkopieren (eigene
+Gaming · Coding · Streaming. Helles Primetime-Design (Lavendel-Weiß,
+Verlauf Violett → Blau → Türkis), nach dem Look von
+https://test.srv-src.de/ (nur als Vorbild, kein 1:1-Klon, keine fremden
+Assets, alles frisch geschrieben).
+**Update von v7.1 auf v7.2:** Dateien drüberkopieren (eigene
 `includes/config.php` NICHT überschreiben), dann `install/?repair=1`
-aufrufen — der Installer setzt `site_version` = `7.1` (alte Daten
-bleiben, kein manueller Import nötig). Alternativ nur
-`migrate-v7.0-to-v7.1.sql` importieren. Danach im Browser einmal hart
-neu laden (Strg+F5) — alle CSS/JS-Links tragen jetzt `?v=7.1`.
-**Hinweis nach dem Update:** Die Regeln sind neu in v7.0 (Version 1) —
-jedes Mitglied bestätigt sie einmalig beim nächsten Login
-(`regeln.php`), erst danach ist die Community wieder nutzbar. Wenn der
-Admin später Text oder Version der Regeln ändert (Admin →
-Einstellungen), müssen alle Mitglieder sie erneut bestätigen.
-**Neu in v7.1: Reines Design-Update + Chat- und Shoutbox-Fixes** — siehe
-Abschnitt „Neu in v7.1" unten. Keine neuen Features, keine
+aufrufen — der Installer setzt `site_version` = `7.2` (alte Daten
+bleiben, kein manueller Import nötig) und stellt das Standard-Theme
+von `discord-night` auf `primetime` (hell) um, falls kein anderes
+Theme bewusst gewählt wurde. Alternativ nur
+`migrate-v7.1-to-v7.2.sql` importieren. Danach im Browser einmal hart
+neu laden (Strg+F5) — alle CSS/JS-Links tragen jetzt `?v=7.2`.
+**Neu in v7.2: Reines Design-Update (Primetime-Look) + Live-Bugfixes**
+— siehe Abschnitt „Neu in v7.2" unten. Keine neuen Features, keine
 Funktionsänderungen (außer den unten genannten Bugfixes), alle URLs,
-Menüs und Berechtigungen bleiben wie in v7.0.
-**v7.1 ist ein normales Release (kein Pre-Release):** Das GitHub-Release
-v7.1 bitte als **„Latest"** veröffentlichen, NICHT als „Pre-release".
+Menüs und Berechtigungen bleiben wie in v7.1. Der Updater
+(`includes/update.php`) ist unverändert, inkl. codeload-Fallback über
+`codeload.github.com`, falls der Download von
+`release-assets.githubusercontent.com` fehlschlägt.
+**v7.2 ist ein normales Release (kein Pre-Release):** Das GitHub-Release
+v7.2 bitte als **„Latest"** veröffentlichen, NICHT als „Pre-release".
 Der Update-Manager findet es dann als normales Update. Das Update von
-v7.0 auf v7.1 geht per ZIP/Repair — nach dem Release auch über
+v7.1 auf v7.2 geht per ZIP/Repair — nach dem Release auch über
 System → Update (Ein-Klick-Update).
+**Hinweis:** Die Regeln (Version 1, aus v7.0) muss jedes Mitglied
+einmalig beim nächsten Login bestätigen (`regeln.php`). Wenn der Admin
+später Text oder Version der Regeln ändert (Admin → Einstellungen),
+müssen alle Mitglieder sie erneut bestätigen.
+
+## Neu in v7.2
+
+### Primetime-Look: helles Standard-Theme (statt Discord Night dunkel)
+- **Neues Standard-Theme „Primetime"** (`themes/primetime/`): Hintergrund #EEF2FF (helles Lavendel-Blau), Karten #FFFFFF, Text #0F172A, Sekundärtext #5B6B82, Borders #E2E8F0, Primärblau #2563EB, Verlauf Violett #7C3AED → Blau #2563EB → Türkis #06B6D4, Footer/Chat-Leiste dunkel #0F172A/#111827. Discord Night bleibt als alternatives Theme im Theme-Manager (Admin → System → Themes) — Standard ist jetzt hell. Alle 9 Themes (primetime, discord-night, modern-cards, classic-board + 5 Saison-Themes) im gleichen System, Fallback-CSS in `assets/css/` ist jetzt ebenfalls Primetime.
+- **Verlauf wiederholt sich konsequent**: Ticker (Ankündigungs-Banner, ca. 45 px, weiße Laufschrift), Hero, Story-Ringe, Avatar-Ringe, Shoutbox-Kopfleiste.
+- **Header**: sticky, ca. 78 px, weiß (helles Theme), Logo mit `</>`-Marke im Verlauf + Wortmarke „rusher2510_", rechts runde Icon-Buttons (Glocke 48 px) + Hamburger. Die Glocke ist ein eigenes Icon rechts — kein grauer Kreis mehr neben dem Logo.
+- **Typografie**: EINE Schrift (System-Fonts) — die Monospace-Kicker („MITGLIEDER", „COMMUNITY · NUR FÜR MITGLIEDER") sind weg, Kicker sind jetzt klein/grau in der normalen Schrift. H1 Handy 28–32 px (Desktop max. 40 px), Fließtext 15–16 px, Buttons 15–16 px, Karten-Padding 16–20 px, Spacing-Raster 8/16/24 px. Kontraste erhöht (Sekundärtext dunkler, Pillen/Badges mit Textfarbe statt Grau auf Grau).
+- **Footer**: dunkel (#0F172A), mobil einspaltig gestapelt (vorher enges 3-spaltiges Raster), unten „© 2026 … · 🟢 N Mitglieder online". Die Chat-Leiste unten ist dunkel (#111827, ca. 56 px), der schwebende Chat-Button ist 56 px und sitzt auf dem Handy über der Leiste (bottom 68 px) — er verdeckt keinen Footer-/Formular-Inhalt mehr, der Footer hat auf dem Handy unten 110 px Luft.
+- **Hamburger-Menü**: Der Gruppen-Button (z. B. „Community") bekommt keine Lila-Fläche mehr — nur einen dezenten Unterstrich. Die Lila-Fläche markiert nur die echte Seite (z. B. „Nachrichten" im Untermenü). Der Admin-Link erscheint weiterhin nur bei aktiver Panel-Admin-Session (`$_SESSION['admin_id']`, nur per Admin-Login gesetzt) — ein reiner Member-Login sieht ihn nicht (geprüft: `login.php` setzt keine Admin-Session, auch nicht beim verknüpften Admin-Mitgliedskonto).
+
+### Profilseiten komplett neu (mein-profil.php, profil.php) — kein Statistik-Grid mehr
+- **Profil-Hero im Primetime-Look, EIN Muster für eigenes und fremdes Profil**: Cover vollbreit (235 px, keine runden Ecken oben), darunter ca. 100 px freie Fläche in Hintergrundfarbe — der Avatar ÜBERLAPPT das Cover NICHT mehr. Avatar linksbündig, 140 px Ø, kreisrund, Verlauf-Ring Orange → Türkis → Violett + violetter Glow. Darunter Name 36–40 px extrafett, Status (Profil-Titel, türkis, z. B. „💬 Langeweile") 18 px, „👑 Admin"-Pille (weiß, graue Border, vollrund, 14 px), Haustier-Zeile („🐱 Garfield Lv.1"), Badges, Online-Status.
+- **Details-Karte statt Statistik-Grid** (das ist der Fix für den Screenshot-Bug): „Über mich"-Karte + „Details"-Karte mit Label/Wert-Zeilen (Label links grau 14 px, Wert rechts dunkel 15 px, E-Mail mit `word-break: break-all`). Kein 3-spaltiges Grid mehr — „AllesDabei seit" und die E-Mail-Überlappung sind damit unmöglich. Gilt für beide Profilseiten; die E-Mail steht nur im eigenen Profil, nie im fremden.
+- **Aktionen einheitlich**: Eigenes Profil: „✏️ Profil bearbeiten" + „✏️ Einstellungen" als volle Breite gestapelt (48 px, weiß, graue Border) + „🔗 Teilen"-Icon-Button (kopiert den Profil-Link). Fremdes Profil: gleiche Button-Reihe, gleiche Größe (Freundschaftsanfrage / Melden / Blockieren / Teilen). Online-Punkt sitzt unten rechts AM Avatar (weißer Ring), in der Mitgliederliste genauso.
+- **Sitzungen lesbar**: Statt rohem User-Agent-String („Android · Chrome, diese Sitzung"), IP klein/grau, Button einheitlich. „Meine Statistik" als separates zweites Grid gibt es nicht mehr — alle Profil-Statistiken stehen in der einen Details-Karte.
+- **Erfolge (badges.php)**: Gesperrte Badges nicht mehr Grau auf Grau (volle Deckkraft, gestrichelter Rahmen, „OFFEN"-Pille mit sichtbarer Border statt kleinem grauem Text).
+- **Profil bearbeiten**: Die 3 Speicher-Buttons (Profil / E-Mail / Passwort) sind jetzt alle volle Breite, 48 px hoch (`btn-block`); Bio ist eine Textarea mit 3 Zeilen.
+
+### Startseite, Wall, Mitglieder, Shoutbox, Forum, Nachrichten
+- **Startseite**: Kompakter Hero im Primetime-Verlauf (weiße Headline ca. 40 px, weißer Button + transparenter Button mit weißem Rahmen, „👥 N+ Mitglieder"), Chips statt Monospace-Pillen. „Was dich erwartet"-Karten kompakt (`align-items: start`, kein 500-px-Stretch, kein hängender Hover-Rahmen auf Touch). „Community in Zahlen": Zahlen 28 px statt riesig. Leere Bereiche (Projekte/Artikel/News) als kleine `.empty-state`-Boxen statt großer Platzhalter-Karten. News-Liste ist eine normale 1-spaltige Liste (kein horizontales Scrollen, keine abgeschnittene 3. Karte).
+- **Wall**: Reihenfolge neu — Komponist GANZ OBEN (nach der Begrüßung „Willkommen zurück!"), danach Stories, Checkliste, Tages-Quests, Top 5, dann die Beiträge. Komponist als weiße Karte (Avatar 48 px mit Verlauf-Ring, Format-Buttons kleine weiße Quadrate Radius 10 px, Textarea, YouTube-Feld, blauer „Posten"-Button, „🎭 Anonym posten"-Checkbox mit Label in einer Zeile). Format-Hinweis steht vollständig darunter und bricht um. Stories-Zeile hell-lavendel, Story-Kreis ca. 92 px mit Verlauf-Ring, „Deine Story"-Kreis mit weißem „+" (fokussiert das Eingabefeld); auf dem Handy einspaltig, nichts abgeschnitten (Story-Eingabe volle Breite). Beiträge: weiße Karten, Kopf Avatar 40 px + Name 16 px fett + Datum grau 13 px, Bild volle Breite Radius 12 px, Reaktionen als Pills in eigener Zeile, Merken/Teilen/Reposten kleiner in der zweiten Zeile, Kommentarfeld hellgrau vollrund + blauer ➤-Button. Überschriften „🎯 Tages-Quests" und „🏆 Top 5 dieser Woche", H1 „📋 Wall".
+- **Mitgliederliste**: H1 „👥 Mitglieder" + Anzahl, Filter als Raster (Suche + Rolle + Sortierung + Filtern-Button in einer Zeile, auf dem Handy alles volle Breite inkl. Button), 1-spaltige Liste, je Zeile weiße Karte (Avatar 56 px mit Online-Punkt, Name 17 px fett, Gruppen-Badge + Status türkis, „online" grün bzw. „Zuletzt online …" grau, rechts blauer „Profil"-Button, alle gleich breit). Der Badge zeigt die GRUPPE des Mitglieds (`groupBadgeHtml`) — die separate rote Rollen-Pille („Admin") ist aus der Liste entfernt.
+- **Shoutbox**: Karte mit dunkelblau/violetter Kopfleiste („💬 Shoutbox · Kanal") + Eingabe + Senden-Button.
+- **Gästebuch**: Eingabefeld weiß, Border #E2E8F0, Radius 12 px, ca. 48 px hoch, blauer „Eintragen"-Button; Bilder 2-spaltiges Grid, 8 px Gap, quadratisch, Radius 12 px.
+- **Forum**: Schöner Leerzustand (`.empty-state`) mit „Erste Kategorie erstellen"-Button für Admins statt nur „Noch keine Kategorien vorhanden." auf leerer Seite.
+- **Nachrichten**: Einleitung auf 1–2 Zeilen Begrüßung gekürzt, die 7-zeilige Funktions-Dokumentation steckt jetzt in einem aufklappbaren „ℹ️ Wie funktionieren die Chats?"-Hinweisfeld.
+- **Datei-Buttons**: Der native „Datei auswählen"-Button ist jetzt gestylt (blau, abgerundet) statt grauem System-Button.
+
+### Überlappungs-Bugfix (aus v7.2, bleibt)
+- Alle mehrspaltigen Grids (Profil-Statistiken, Dashboard-Statistiken, Mitgliederliste, Startseiten-Karten) sind unter 768 px einspaltig; `min-width: 0` + `word-break: break-all`/`overflow-wrap: anywhere` auf allen Karten/Grid-Items; kein Element läuft über ein anderes; kein horizontales Scrollen (320/375/768 px geprüft).
+- Hinweis: Die Checkbox „Auch als Forum-Beitrag posten" und eine „Meine Statistik"-Sektion existieren im v7.1/v7.2-Code nicht (sie stammten vom älteren Live-Stand) — die zugrunde liegenden Probleme (Checkbox-Label entkoppelt, zwei verschiedene Statistik-Muster) sind trotzdem behoben: Alle Checkboxen (Anonym, Unsichtbar-Modus) haben Label in einer Zeile, alle Statistiken folgen dem einen Details-Karten-Muster.
 
 ## Neu in v7.1
 

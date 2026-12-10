@@ -37,7 +37,7 @@ include __DIR__ . '/includes/header.php';
           <h3><?php echo e((string) $badge['name']); ?></h3>
           <p class="muted small"><?php echo e((string) $badge['description']); ?></p>
           <p class="muted small">Belohnung: <strong>+<?php echo (int) $badge['points']; ?> Punkte</strong> · Fortschritt: <?php echo (int) ($metrics[(string) $badge['rule_key']] ?? 0); ?> / <?php echo (int) $badge['rule_value']; ?> (<?php echo $prog; ?> %)</p>
-          <p><?php echo $got ? '<span class="badge-repost">ABGESCHLOSSEN ✓</span> · ' . e(formatDate((string) $mineById[(int) $badge['id']]['awarded_at'])) : '<span class="muted small">OFFEN</span>'; ?></p>
+          <p><?php echo $got ? '<span class="badge-repost">ABGESCHLOSSEN ✓</span> · ' . e(formatDate((string) $mineById[(int) $badge['id']]['awarded_at'])) : '<span class="badge-open">OFFEN</span>'; ?></p>
           <div class="progress"><div class="progress-bar" style="width:<?php echo $prog; ?>%"></div></div>
         </article>
       <?php endforeach; ?>

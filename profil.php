@@ -139,39 +139,89 @@ include __DIR__ . '/includes/header.php';
 <section class="section">
   <div class="container narrow">
     <p class="eyebrow"><a href="mitglieder.php">← Mitglieder</a></p>
-    <div class="profile-head">
-      <?php if (!empty($member['avatar_url'])): ?>
-        <img class="avatar avatar-xl" src="<?php echo e($member['avatar_url']); ?>" alt="Avatar von <?php echo e($member['display_name']); ?>">
+    <div class="profile-hero">
+      <?php if (!empty($member['cover_image'])): ?>
+        <div class="profile-hero-cover"><img src="<?php echo e($member['cover_image']); ?>" alt="Cover-Bild von <?php echo e($member['display_name']); ?>"></div>
+      <?php elseif (!empty($member['cover_color'])): ?>
+        <div class="profile-hero-cover" style="background: <?php echo e($member['cover_color']); ?>"></div>
       <?php else: ?>
-        <span class="avatar avatar-xl" aria-hidden="true"><?php echo e(memberInitials($member)); ?></span>
+        <div class="profile-hero-cover" aria-hidden="true"></div>
       <?php endif; ?>
-      <div>
-        <h1><?php echo e($member['display_name']); ?> <?php echo verifiedBadgeHtml($member); ?> <?php echo groupBadgeHtml($member); ?> <?php echo levelBadgeHtml((int) ($member['points'] ?? 0)); ?></h1>
-        <p class="muted">@<?php echo e($member['username']); ?> · <span class="role-badge role-<?php echo e($member['role']); ?>"><?php echo e(memberRoleLabel((string) $member['role'])); ?></span>
-        <?php if (memberIsOnline($member['last_activity'], (bool) ($member['invisible_mode'] ?? 0))): ?><span class="online-dot">● online</span><?php endif; ?></p>
+      <div class="profile-hero-body">
+        <div class="profile-hero-avatar">
+          <?php if (!empty($member['avatar_url'])): ?>
+            <img class="avatar avatar-xl" src="<?php echo e($member['avatar_url']); ?>" alt="Avatar von <?php echo e($member['display_name']); ?>">
+          <?php else: ?>
+            <span class="avatar avatar-xl" aria-hidden="true"><?php echo e(memberInitials($member)); ?></span>
+          <?php endif; ?>
+          <?php if (memberIsOnline($member['last_activity'], (bool) ($member['invisible_mode'] ?? 0))): ?><span class="online-dot" aria-hidden="true"></span><?php endif; ?>
+        </div>
+        <div class="profile-hero-info">
+          <h1 class="profile-hero-name"><?php echo e($member['display_name']); ?></h1>
+          <?php if (!empty($member['profile_title'])): ?><p class="profile-hero-status">💬 <?php echo e($member['profile_title']); ?></p><?php endif; ?>
+          <p class="profile-hero-meta">@<?php echo e($member['username']); ?><?php if (memberIsOnline($member['last_activity'], (bool) ($member['invisible_mode'] ?? 0))): ?> · <span class="online-text">online</span><?php endif; ?></p>
+          <div class="profile-hero-badges"><?php echo verifiedBadgeHtml($member); ?> <?php echo groupBadgeHtml($member); ?> <?php echo levelBadgeHtml((int) ($member['points'] ?? 0)); ?></div>
+          <?php if ($isOwner): ?>
+          <div class="profile-hero-actions profile-hero-actions--stack">
+            <a class="btn" href="profil-bearbeiten.php">✏️ Profil bearbeiten</a>
+            <a class="btn btn-ghost" href="profil-bearbeiten.php">✏️ Einstellungen</a>
+            <button class="btn btn-ghost btn-icon" type="button" title="Profil-Link kopieren" onclick="navigator.clipboard && navigator.clipboard.writeText(location.href); this.textContent = '✓';">🔗</button>
+          </div>
+          <?php else: ?>
+          <div class="profile-hero-actions">
+            <?php if ($friendStatus === 'none'): ?>
+            <form method="post" action="freunde.php" class="inline-form">
+              <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+              <input type="hidden" name="aktion" value="anfrage-post">
+              <input type="hidden" name="username" value="<?php echo e($member['username']); ?>">
+              <button class="btn" type="submit">Freundschaftsanfrage senden</button>
+            </form>
+            <?php elseif ($friendStatus === 'pending_sent'): ?><span class="muted small">Freundschaftsanfrage gesendet.</span>
+            <?php elseif ($friendStatus === 'pending_received'): ?><a class="btn" href="freunde.php">Anfrage annehmen →</a>
+            <?php elseif ($friendStatus === 'friends'): ?><span class="muted small">Ihr seid befreundet.</span><?php endif; ?>
+            <a class="btn btn-ghost" href="melden.php?typ=profil&amp;id=<?php echo (int) $member['id']; ?>">Melden</a>
+            <form method="post" action="freunde.php" class="inline-form" data-confirm="Wirklich blockieren? Ihr seht euch dann gegenseitig nicht mehr.">
+              <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+              <input type="hidden" name="aktion" value="blockieren-post">
+              <input type="hidden" name="username" value="<?php echo e($member['username']); ?>">
+              <button class="btn btn-ghost" type="submit">Blockieren</button>
+            </form>
+            <button class="btn btn-ghost btn-icon" type="button" title="Profil-Link kopieren" onclick="navigator.clipboard && navigator.clipboard.writeText(location.href); this.textContent = '✓';">🔗</button>
+          </div>
+          <?php endif; ?>
+        </div>
+      </div>
+      <div class="profile-hero-extra">
+
+        <?php $shopStyle = v70ShopDisplay((int) $member['id']); $activePet = v70ActivePet((int) $member['id']); $memberBadges = v70MyBadges((int) $member['id']); ?>
+        <?php if ($shopStyle['title'] !== ''): ?><p class="muted">🏷️ Shop-Titel: <strong><?php echo e($shopStyle['title']); ?></strong></p><?php endif; ?>
+        <?php if ($activePet !== null): ?><p class="muted"><?php echo e((string) $activePet['emoji']); ?> <?php echo e((string) $activePet['name']); ?> Lv.<?php echo (int) $activePet['level']; ?> <span class="muted small">(+<?php echo (int) $activePet['bonus_percent']; ?>% Punkte-Bonus)</span></p><?php endif; ?>
+        <?php if ((int) ($member['login_streak'] ?? 0) > 0): ?><p class="muted">🔥 Login-Streak: <strong><?php echo (int) $member['login_streak']; ?> Tage</strong><?php echo (int) ($member['streak_freezer'] ?? 0) > 0 ? ' · ❄️ ' . (int) $member['streak_freezer'] . ' Streak-Freezer' : ''; ?></p><?php endif; ?>
+        <?php if ($memberBadges !== []): ?><p class="muted">🏅 Badges (<?php echo count($memberBadges); ?>): <?php foreach (array_slice($memberBadges, 0, 8) as $b): ?><span title="<?php echo e((string) $b['name']); ?>"><?php echo e((string) $b['icon']); ?></span> <?php endforeach; ?><a href="badges.php">Alle Badges →</a></p><?php endif; ?>
+        <?php if (!empty($member['profile_song'])): ?><p class="muted">🎵 Profil-Song: <a href="<?php echo e($member['profile_song']); ?>" target="_blank" rel="noopener">Anhören ↗</a> (kein Autoplay)</p><?php endif; ?>
+        <?php if (!empty($member['signature'])): ?><p class="muted">✒️ Signatur: <em><?php echo e($member['signature']); ?></em></p><?php endif; ?>
+        <?php if ($ownHidden): ?><p class="alert">Dein Profil ist versteckt — nur du siehst diese Seite. Ändern unter <a href="profil-bearbeiten.php">Profil bearbeiten</a>.</p><?php endif; ?>
       </div>
     </div>
-    <?php if (!empty($member['cover_image'])): ?><img class="profile-cover-img" src="<?php echo e($member['cover_image']); ?>" alt="Cover-Bild von <?php echo e($member['display_name']); ?>"><?php elseif (!empty($member['cover_color'])): ?><div class="profile-cover" style="background: <?php echo e($member['cover_color']); ?>">&nbsp;</div><?php endif; ?>
-    <?php if (!empty($member['profile_title'])): ?><p class="profile-title frame-<?php echo e((string) ($member['frame_style'] ?? 'none')); ?>"><?php echo e($member['profile_title']); ?></p><?php endif; ?>
-    <?php $shopStyle = v70ShopDisplay((int) $member['id']); $activePet = v70ActivePet((int) $member['id']); $memberBadges = v70MyBadges((int) $member['id']); ?>
-    <?php if ($shopStyle['title'] !== ''): ?><p class="muted">🏷️ Shop-Titel: <strong><?php echo e($shopStyle['title']); ?></strong></p><?php endif; ?>
-    <?php if ($activePet !== null): ?><p class="muted">🐾 Haustier: <strong><?php echo e((string) $activePet['emoji'] . ' ' . $activePet['name']); ?></strong> (Level <?php echo (int) $activePet['level']; ?>, +<?php echo (int) $activePet['bonus_percent']; ?>% Punkte-Bonus)</p><?php endif; ?>
-    <?php if ((int) ($member['login_streak'] ?? 0) > 0): ?><p class="muted">🔥 Login-Streak: <strong><?php echo (int) $member['login_streak']; ?> Tage</strong><?php echo (int) ($member['streak_freezer'] ?? 0) > 0 ? ' · ❄️ ' . (int) $member['streak_freezer'] . ' Streak-Freezer' : ''; ?></p><?php endif; ?>
-    <?php if ($memberBadges !== []): ?><p class="muted">🏅 Badges (<?php echo count($memberBadges); ?>): <?php foreach (array_slice($memberBadges, 0, 8) as $b): ?><span title="<?php echo e((string) $b['name']); ?>"><?php echo e((string) $b['icon']); ?></span> <?php endforeach; ?><a href="badges.php">Alle Badges →</a></p><?php endif; ?>
-    <?php if (!empty($member['profile_song'])): ?><p class="muted">🎵 Profil-Song: <a href="<?php echo e($member['profile_song']); ?>" target="_blank" rel="noopener">Anhören ↗</a> (kein Autoplay)</p><?php endif; ?>
-    <?php if (!empty($member['signature'])): ?><p class="muted">✒️ Signatur: <em><?php echo e($member['signature']); ?></em></p><?php endif; ?>
-    <?php if ($ownHidden): ?><p class="alert">Dein Profil ist versteckt — nur du siehst diese Seite. Ändern unter <a href="profil-bearbeiten.php">Profil bearbeiten</a>.</p><?php endif; ?>
-    <?php if (!empty($member['bio'])): ?><p><?php echo nl2br(e($member['bio'])); ?></p><?php endif; ?>
-    <ul class="facts">
-      <?php if (!empty($member['favorite_game'])): ?><li><span>Lieblingsspiel</span><strong><?php echo e($member['favorite_game']); ?></strong></li><?php endif; ?>
-      <li><span>Dabei seit</span><strong><?php echo e(formatDate($member['created_at'])); ?></strong></li>
-      <li><span>Zuletzt online</span><strong><?php echo e(memberLastSeen($member['last_activity'], $member['last_login'], (bool) ($member['invisible_mode'] ?? 0))); ?></strong></li>
-      <li><span>Gästebuch-Einträge</span><strong><?php echo $guestbookCount; ?></strong></li>
-      <?php if ($isOwner): ?><li><span>Profilbesucher</span><strong><?php echo (int) $member['profile_views']; ?></strong></li><?php endif; ?>
-      <li><span>Punkte</span><strong><?php echo (int) ($member['points'] ?? 0); ?> · Level <?php echo memberLevel((int) ($member['points'] ?? 0)); ?> (<?php echo e(levelName(memberLevel((int) ($member['points'] ?? 0)))); ?>)</strong></li>
-      <li><span>Login-Streak</span><strong><?php echo (int) ($member['login_streak'] ?? 0); ?> Tage · Tagesbonus +5 Punkte</strong></li>
-      <?php if (!empty($member['profile_title'])): ?><li><span>Titel</span><strong><?php echo e($member['profile_title']); ?></strong></li><?php endif; ?>
-    </ul>
+    <?php if (!empty($member['bio'])): ?>
+    <div class="card details-card">
+      <h2>Über mich</h2>
+      <p><?php echo nl2br(e($member['bio'])); ?></p>
+    </div>
+    <?php endif; ?>
+    <div class="card details-card">
+      <h2>Details</h2>
+      <ul class="details-list">
+        <?php if (!empty($member['favorite_game'])): ?><li><span class="details-label">Lieblingsspiel</span><span class="details-value"><?php echo e($member['favorite_game']); ?></span></li><?php endif; ?>
+        <li><span class="details-label">Dabei seit</span><span class="details-value"><?php echo e(formatDate($member['created_at'])); ?></span></li>
+        <li><span class="details-label">Zuletzt online</span><span class="details-value"><?php echo e(memberLastSeen($member['last_activity'], $member['last_login'], (bool) ($member['invisible_mode'] ?? 0))); ?></span></li>
+        <li><span class="details-label">Gästebuch-Einträge</span><span class="details-value"><?php echo $guestbookCount; ?></span></li>
+        <?php if ($isOwner): ?><li><span class="details-label">Profilbesucher</span><span class="details-value"><?php echo (int) $member['profile_views']; ?></span></li><?php endif; ?>
+        <li><span class="details-label">Punkte</span><span class="details-value"><?php echo (int) ($member['points'] ?? 0); ?> · Level <?php echo memberLevel((int) ($member['points'] ?? 0)); ?> (<?php echo e(levelName(memberLevel((int) ($member['points'] ?? 0)))); ?>)</span></li>
+        <li><span class="details-label">Login-Streak</span><span class="details-value"><?php echo (int) ($member['login_streak'] ?? 0); ?> Tage · Tagesbonus +5 Punkte</span></li>
+        <?php if (!empty($member['profile_title'])): ?><li><span class="details-label">Titel</span><span class="details-value"><?php echo e($member['profile_title']); ?></span></li><?php endif; ?>
+      </ul>
+    </div>
     <?php $shownLinks = array_filter($links, static fn($u) => trim((string) $u) !== ''); ?>
     <?php if ($shownLinks !== []): ?>
       <h2>Links</h2>
@@ -181,29 +231,7 @@ include __DIR__ . '/includes/header.php';
         <?php endforeach; ?>
       </p>
     <?php endif; ?>
-    <?php if ($isOwner): ?>
-      <p><a class="btn" href="profil-bearbeiten.php">Profil bearbeiten</a> <a class="btn btn-ghost" href="mein-profil.php">Mein Profil</a></p>
-    <?php else: ?>
-      <p>
-        <?php if ($friendStatus === 'none'): ?>
-          <form method="post" action="freunde.php" class="inline-form">
-            <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-            <input type="hidden" name="aktion" value="anfrage-post">
-            <input type="hidden" name="username" value="<?php echo e($member['username']); ?>">
-            <button class="btn btn-small" type="submit">Freundschaftsanfrage senden</button>
-          </form>
-        <?php elseif ($friendStatus === 'pending_sent'): ?><span class="muted small">Freundschaftsanfrage gesendet.</span>
-        <?php elseif ($friendStatus === 'pending_received'): ?><a class="btn btn-small" href="freunde.php">Anfrage annehmen →</a>
-        <?php elseif ($friendStatus === 'friends'): ?><span class="muted small">Ihr seid befreundet.</span><?php endif; ?>
-        <a class="btn btn-small btn-ghost" href="melden.php?typ=profil&amp;id=<?php echo (int) $member['id']; ?>">Melden</a>
-        <form method="post" action="freunde.php" class="inline-form" data-confirm="Wirklich blockieren? Ihr seht euch dann gegenseitig nicht mehr.">
-          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-          <input type="hidden" name="aktion" value="blockieren-post">
-          <input type="hidden" name="username" value="<?php echo e($member['username']); ?>">
-          <button class="btn btn-small btn-ghost" type="submit">Blockieren</button>
-        </form>
-      </p>
-    <?php endif; ?>
+
     <?php
       // Freundesliste des Profil-Inhabers (nur sichtbare Profile, nur für
       // eingeloggte Mitglieder — nie für Gäste, nie E-Mails).

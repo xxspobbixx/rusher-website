@@ -210,7 +210,7 @@ include __DIR__ . '/includes/header.php';
         <input type="checkbox" name="invisible_mode" value="1"<?php echo (bool) ($member['invisible_mode'] ?? 0) ? ' checked' : ''; ?> style="width:auto;"> Unsichtbar sein (kein Online-Status, keine „Zuletzt online"-Zeit, nicht im Online-Zähler)
       </label>
       <p class="muted small">Deine E-Mail-Adresse wird nie öffentlich angezeigt — auch nicht für eingeloggte Mitglieder. Sie steht nur in deinem eigenen Profil und im Admin-Panel.</p>
-      <button class="btn" type="submit">Profil speichern</button>
+      <button class="btn btn-block" type="submit">Profil speichern</button>
     </form>
 
     <h2>E-Mail ändern</h2>
@@ -220,7 +220,7 @@ include __DIR__ . '/includes/header.php';
       <label>Neue E-Mail-Adresse
         <input type="email" name="email" maxlength="255" value="<?php echo e($member['email']); ?>" required>
       </label>
-      <button class="btn" type="submit">E-Mail ändern</button>
+      <button class="btn btn-block" type="submit">E-Mail ändern</button>
     </form>
 
     <h2>Passwort ändern</h2>
@@ -236,7 +236,7 @@ include __DIR__ . '/includes/header.php';
       <label>Neues Passwort wiederholen
         <input type="password" name="new_password_repeat" minlength="8" required autocomplete="new-password">
       </label>
-      <button class="btn" type="submit">Passwort ändern</button>
+      <button class="btn btn-block" type="submit">Passwort ändern</button>
     </form>
   </div>
 </section>

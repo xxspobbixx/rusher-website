@@ -261,10 +261,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step !== 0) {
 
                 // Seiten-Infos aus Schritt 4 in die Einstellungen schreiben.
                 $stmt = $pdo->prepare('INSERT INTO `' . $pfx . 'settings` (`key`, `value`) VALUES (:k, :v) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)');
-                foreach (['site_title' => $site['title'], 'site_description' => $site['description'], 'site_version' => '7.1'] as $k => $v) {
+                foreach (['site_title' => $site['title'], 'site_description' => $site['description'], 'site_version' => '7.2'] as $k => $v) {
                     $stmt->execute([':k' => $k, ':v' => $v]);
                 }
-                $log[] = 'Einstellungen gespeichert (Seitentitel, Beschreibung, Version 7.1).';
+                // v7.2: Standard-Theme ist jetzt Primetime (hell). Beim Update
+                // wird ein noch auf dem alten Standard 'discord-night'
+                // stehendes Theme auf 'primetime' umgestellt — ein bewusst
+                // gewähltes anderes Theme bleibt, wie es ist.
+                $themeStmt = $pdo->prepare("SELECT `value` FROM `" . $pfx . "settings` WHERE `key` = 'active_theme' LIMIT 1");
+                $themeStmt->execute();
+                if ((string) ($themeStmt->fetchColumn() ?: '') === 'discord-night') {
+                    $stmt->execute([':k' => 'active_theme', ':v' => 'primetime']);
+                    $log[] = 'Standard-Theme auf „Primetime“ (hell) umgestellt — im Admin-Panel unter System → Themes jederzeit änderbar.';
+                }
+                $log[] = 'Einstellungen gespeichert (Seitentitel, Beschreibung, Version 7.2).';
 
                 // Erst jetzt config.php schreiben + Sperre anlegen.
                 if (!install_write_config($db)) {
@@ -314,7 +324,7 @@ $steps = [1 => 'Willkommen', 2 => 'System-Check', 3 => 'Datenbank', 4 => 'Seite 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Installation · rusher2510</title>
-<link rel="stylesheet" href="<?php echo install_e($base); ?>/assets/css/style.css?v=7.1">
+<link rel="stylesheet" href="<?php echo install_e($base); ?>/assets/css/style.css?v=7.2">
 <link rel="stylesheet" href="<?php echo install_e($base); ?>/install/install.css">
 </head>
 <body>
@@ -357,7 +367,7 @@ $steps = [1 => 'Willkommen', 2 => 'System-Check', 3 => 'Datenbank', 4 => 'Seite 
         <h2>Bereits installiert</h2>
         <p>Diese Seite ist bereits eingerichtet. Der Installer ist gesperrt, damit niemand die Installation überschreiben kann.</p>
         <p>Für eine Neuinstallation: <code>storage/installed.lock</code> und <code>includes/config.php</code> auf dem Server löschen (oder <code>config.example.php</code> als neue <code>config.php</code> ablegen) — dann startet der Installer wieder.</p>
-      <p>Für ein <strong>Update</strong> auf eine neue Version (z. B. v7.0 → v7.1): neue Dateien drüberkopieren (<code>includes/config.php</code> <strong>nicht</strong> überschreiben) und dann <code>install/?repair=1</code> aufrufen — der Installer legt fehlende Tabellen an und aktualisiert die Version. Im Schritt „Seite &amp; Admin" das bisherige Admin-Passwort erneut eingeben und <strong>„Demo-Inhalte" NICHT anhaken</strong> (sonst werden Demo-Inhalte zurückgesetzt).</p>
+      <p>Für ein <strong>Update</strong> auf eine neue Version (z. B. v7.1 → v7.2): neue Dateien drüberkopieren (<code>includes/config.php</code> <strong>nicht</strong> überschreiben) und dann <code>install/?repair=1</code> aufrufen — der Installer legt fehlende Tabellen an und aktualisiert die Version. Im Schritt „Seite &amp; Admin" das bisherige Admin-Passwort erneut eingeben und <strong>„Demo-Inhalte" NICHT anhaken</strong> (sonst werden Demo-Inhalte zurückgesetzt).</p>
         <p><a class="btn" href="<?php echo install_e($base); ?>/index.php">Zur Startseite ↗</a></p>
       </div>
     <?php else: ?>
@@ -388,7 +398,7 @@ $steps = [1 => 'Willkommen', 2 => 'System-Check', 3 => 'Datenbank', 4 => 'Seite 
           <p><a class="btn" href="<?php echo install_e(install_step_url(2)); ?>">Installation starten →</a></p>
           <details class="install-update-hint">
             <summary>Update statt Neuinstallation?</summary>
-            <p>Wenn die Seite schon läuft (z. B. v7.0) und du nur auf v7.1 aktualisieren willst: <strong>Nicht</strong> neu installieren, sondern die v7.1-Dateien über die alten kopieren (die bestehende <code>includes/config.php</code> <strong>nicht</strong> überschreiben) und dann <code>install/?repair=1</code> aufrufen — der Installer legt fehlende Tabellen selbst an und aktualisiert die Version. Es muss nichts von Hand importiert werden. Siehe README, Abschnitt „Update“.</p>
+            <p>Wenn die Seite schon läuft (z. B. v7.1) und du nur auf v7.2 aktualisieren willst: <strong>Nicht</strong> neu installieren, sondern die v7.2-Dateien über die alten kopieren (die bestehende <code>includes/config.php</code> <strong>nicht</strong> überschreiben) und dann <code>install/?repair=1</code> aufrufen — der Installer legt fehlende Tabellen selbst an und aktualisiert die Version. Es muss nichts von Hand importiert werden. Siehe README, Abschnitt „Update“.</p>
           </details>
         </div>
       <?php elseif ($step === 2): ?>

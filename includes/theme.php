@@ -6,7 +6,7 @@
 // Header/Footer/Admin-Topbar und theme.php wechselt nichts mehr.
 // Themes liegen in themes/<slug>/ mit theme.json + style.css (dazu
 // optional admin.css + screenshot.png). Das aktive Theme steht in
-// settings.active_theme (Standard 'discord-night'). Fehlt der
+// settings.active_theme (Standard 'primetime'). Fehlt der
 // Theme-Ordner oder die CSS-Datei, greift das eingebaute Fallback-CSS
 // aus assets/css/. Alte Slugs mit Unterstrich (discord_night) werden
 // auf Bindestrich gemappt, damit alte Einstellungen weiter funktionieren.
@@ -16,7 +16,7 @@ declare(strict_types=1);
 function builtinThemes(): array
 {
     // v6.8: + 5 eingebaute Saison-Themes (nicht löschbar, nur aktivierbar).
-    return ['discord-night', 'modern-cards', 'classic-board', 'weihnachten', 'halloween', 'sommer', 'winter', 'fruehling'];
+    return ['primetime', 'discord-night', 'modern-cards', 'classic-board', 'weihnachten', 'halloween', 'sommer', 'winter', 'fruehling'];
 }
 
 /** Slug normalisieren: klein, Unterstrich → Bindestrich, nur a-z0-9-_. */
@@ -59,6 +59,7 @@ function readThemeMeta(string $slug): ?array
 function builtinThemeFallbackMeta(string $slug): array
 {
     $names = [
+        'primetime' => 'Primetime',
         'discord-night' => 'Discord Night',
         'modern-cards' => 'Modern Cards',
         'classic-board' => 'Classic Board',
@@ -123,10 +124,10 @@ function availableThemes(): array
     return $out;
 }
 
-/** Standard-Theme (dunkles Discord-Night-Design). */
+/** Standard-Theme (helles Primetime-Design, ab v7.2). */
 function defaultTheme(): string
 {
-    return 'discord-night';
+    return 'primetime';
 }
 
 /** Ist das ein installiertes Theme? */

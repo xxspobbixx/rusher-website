@@ -70,7 +70,7 @@ $navGroup = match ($navScript) {
 <body>
 <header class="site-header">
   <div class="container header-inner">
-    <a class="logo" href="index.php">rusher<span>2510</span><span class="logo-dot">_</span></a>
+    <a class="logo" href="index.php"><span class="logo-mark">&lt;/&gt;</span> rusher<span>2510</span><span class="logo-dot">_</span></a>
     <button class="menu-toggle" id="menuToggle" aria-label="Menü öffnen" aria-expanded="false" aria-controls="mainNav">☰</button>
     <nav class="main-nav" id="mainNav" aria-label="Hauptmenü">
       <ul class="main-nav-list">

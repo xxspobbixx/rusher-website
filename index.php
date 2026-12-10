@@ -43,6 +43,7 @@ include __DIR__ . '/includes/header.php';
       <a class="btn" href="ueber-mich.php">Lern mich kennen ↗</a>
       <a class="btn btn-ghost" href="projekte.php">Meine Projekte</a>
     </div>
+    <?php if ($communityStats !== null): ?><p class="hero-members">👥 <?php echo (int) $communityStats['members_total']; ?>+ Mitglieder</p><?php endif; ?>
     <p class="hero-status"><code>R2510ONLINE / CREATIVE MODE</code><br><code class="accent">SYSTEM READY_ BUILD · PLAY · REPEAT</code></p>
   </div>
 </section>
@@ -131,7 +132,7 @@ include __DIR__ . '/includes/header.php';
   <div class="container">
     <h2>Neueste Projekte</h2>
     <?php if ($latestProjects === []): ?>
-      <p class="muted">Noch keine Projekte eingetragen.</p>
+      <div class="empty-state"><p>Noch keine Projekte eingetragen.</p></div>
     <?php else: ?>
       <div class="cards">
         <?php foreach ($latestProjects as $p): ?>
@@ -153,7 +154,7 @@ include __DIR__ . '/includes/header.php';
   <div class="container">
     <h2>Neueste Artikel</h2>
     <?php if ($latestArticles === []): ?>
-      <p class="muted">Noch keine Artikel vorhanden.</p>
+      <div class="empty-state"><p>Noch keine Artikel vorhanden.</p></div>
     <?php else: ?>
       <div class="cards">
         <?php foreach ($latestArticles as $a): ?>
@@ -258,7 +259,7 @@ include __DIR__ . '/includes/header.php';
     <p class="eyebrow">Stay curious</p>
     <h2>Was gibt’s Neues?</h2>
     <?php if ($newsPosts === []): ?>
-      <p class="muted">Noch keine News-Beiträge. Schau bei den Projekten vorbei oder entdecke News aus dem RSS-Feed.</p>
+      <div class="empty-state"><p>Noch keine News-Beiträge. Schau bei den Projekten vorbei oder entdecke News aus dem RSS-Feed.</p></div>
     <?php else: ?>
       <ul class="news-list">
         <?php foreach ($newsPosts as $n): ?>

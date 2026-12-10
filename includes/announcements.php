@@ -72,5 +72,9 @@ function announcementBannerHtml(?array $ann): string
     if (trim((string) ($ann['link'] ?? '')) !== '') {
         $text = '<a href="' . e((string) $ann['link']) . '">' . $text . '</a>';
     }
-    return '<div class="announcement-banner" style="background:' . e($color) . '"><div class="container">' . $text . '</div></div>';
+    // v7.2: Standard ist der Primetime-Verlaufs-Ticker (kein Inline-Style,
+    // der Verlauf kommt aus dem CSS); nur eine vom Admin bewusst gewählte
+    // Farbe (nicht der Standard Grün #16a34a) wird einfarbig übernommen.
+    $style = $color === '#16a34a' ? '' : ' style="background:' . e($color) . '"';
+    return '<div class="announcement-banner"' . $style . '><div class="container">' . $text . '</div></div>';
 }

@@ -1,4 +1,4 @@
-/* v7.1: Chat-Leiste — feste Leiste unten, schwebende Chat-Fenster, Kanäle,
+/* v7.2: Chat-Leiste — feste Leiste unten, schwebende Chat-Fenster, Kanäle,
    Online-Liste. Nutzt die Theme-Variablen (themes/<slug>/style.css), damit
    alle Panels im aktiven Theme sind — kein weißer Fremdkörper mehr im
    dunklen Design. Wird nur für eingeloggte Mitglieder geladen.
@@ -17,16 +17,16 @@ body { padding-bottom: 72px; }
   gap: 6px;
   align-items: center;
   padding: 8px 12px;
-  background: var(--bg);
-  color: var(--text);
+  background: var(--chatbar-bg, var(--bg));
+  color: var(--footer-text, var(--text));
   border-top: 1px solid var(--line);
   font-size: 0.9rem;
   box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.35);
 }
 #chatbar button {
-  background: var(--card);
-  color: var(--text);
-  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, .08);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, .16);
   border-radius: 10px;
   padding: 7px 11px;
   cursor: pointer;
@@ -245,7 +245,7 @@ body { padding-bottom: 72px; }
   #chatbar.chatbar-open { display: flex; }
   #chatbar button { padding: 7px 9px; }
   #chatbar .chatbar-label { display: none; }
-  #chatbarFab { display: block; bottom: 16px; }
+  #chatbarFab { display: block; bottom: 68px; }
   #chatbarWindows { left: 0; right: 0; bottom: 0; }
   .chatwin { width: 100%; max-width: 100%; height: 100dvh; border-radius: 0; border: 0; }
   .chatwin-body { height: auto; flex: 1; }
@@ -254,3 +254,7 @@ body { padding-bottom: 72px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* v7.2: Anti-Überlappung — lange Chat-Texte und Namen brechen um. */
+#chatbar, .chatbar-panel, .chatwin, .chatwin-body, .chatmsg { min-width: 0; overflow-wrap: break-word; }
+.chatmsg p, .chatbar-chat-main { overflow-wrap: anywhere; }
