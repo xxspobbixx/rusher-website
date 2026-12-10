@@ -308,7 +308,9 @@ include __DIR__ . '/includes/header.php';
         <div class="msg-list" id="conversationList" data-chat="u:<?php echo (int) $partner['id']; ?>" data-last-id="<?php echo (int) end($conversation)['id']; ?>">
           <?php foreach ($conversation as $m): $mine = (int) $m['sender_id'] === (int) $me['id']; $reactions = chatMessageReactions((int) $m['id']); $reported = chatHasOpenReport('private', (int) $m['id']); $editable = $mine && !$reported && (time() - strtotime((string) $m['created_at']) <= 5 * 60); ?>
             <article class="msg<?php echo $mine ? ' msg-mine' : ''; ?>" id="msg-<?php echo (int) $m['id']; ?>">
-              <p class="msg-meta"><strong><?php echo e($m['sender_display']); ?></strong> <span class="muted small"><?php echo e(formatDate((string) $m['created_at'])); ?> · <?php echo date('H:i', strtotime((string) $m['created_at'])); ?> Uhr</span><?php if ($mine): ?> <span class="muted small">· <?php echo (int) $m['is_read'] === 1 ? '✓✓ gelesen' . (!empty($m['read_at']) ? ' ' . date('H:i', strtotime((string) $m['read_at'])) . ' Uhr' : '') : '✓ gesendet'; ?></span><?php endif; ?><?php if (!empty($m['edited_at'])): ?> <span class="muted small">· bearbeitet</span><?php endif; ?><?php if ($reported): ?> <span class="badge-repost">GEMELDET — GESPERRT</span><?php endif; ?></p>
+              <?php if (!empty($m['sender_avatar'])): ?><img class="msg-avatar" src="<?php echo e((string) $m['sender_avatar']); ?>" alt="Avatar von <?php echo e($m['sender_display']); ?>"><?php else: ?><span class="msg-avatar" aria-hidden="true"><?php echo e(memberInitials(['display_name' => $m['sender_display']])); ?></span><?php endif; ?>
+              <div class="msg-bubble">
+              <p class="msg-meta"><strong><?php echo e($m['sender_display']); ?></strong> <span><?php echo e(formatDateTime((string) $m['created_at'])); ?></span><?php if ($mine): ?> <span class="msg-read">· <?php echo (int) $m['is_read'] === 1 ? '✓✓ gelesen' . (!empty($m['read_at']) ? ' ' . date('H:i', strtotime((string) $m['read_at'])) : '') : '✓ gesendet'; ?></span><?php endif; ?><?php if (!empty($m['edited_at'])): ?> <span>· bearbeitet</span><?php endif; ?><?php if ($reported): ?> <span class="badge-repost">GEMELDET — GESPERRT</span><?php endif; ?></p>
               <?php if (!empty($m['reply_to'])): ?><p class="muted small">↩ Antwort auf Nachricht #<?php echo (int) $m['reply_to']; ?></p><?php endif; ?>
               <p><?php echo nl2br(e((string) $m['message'])); ?></p>
               <?php if (!empty($m['image_path'])): ?><p><a href="<?php echo e((string) $m['image_path']); ?>" target="_blank" rel="noopener"><img src="<?php echo e((string) $m['image_path']); ?>" alt="Bild-Anhang" class="chatmsg-img"></a></p><?php endif; ?>
@@ -359,19 +361,20 @@ include __DIR__ . '/includes/header.php';
                   </form>
                 <?php endif; ?>
               </div>
+              </div>
             </article>
           <?php endforeach; ?>
         </div>
       <?php endif; ?>
       <?php if (canSendMessage((int) $me['id'], $partner)): ?>
-        <form method="post" action="nachrichten.php?mit=<?php echo urlencode((string) $partner['username']); ?>" enctype="multipart/form-data" class="form-block">
+        <form method="post" action="nachrichten.php?mit=<?php echo urlencode((string) $partner['username']); ?>" enctype="multipart/form-data" class="form-block chat-composer">
           <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
           <input type="hidden" name="action" value="senden">
           <input type="hidden" name="an" value="<?php echo e($partner['username']); ?>">
           <input type="hidden" name="antwort_auf" value="0">
           <p id="replyBox" style="display:none"><span id="replyHint"></span> <button type="button" onclick="document.getElementById('replyBox').style.display='none';document.querySelector('input[name=antwort_auf]').value='0';">✕</button></p>
           <label>Nachricht an <?php echo e($partner['display_name']); ?> (max. 2000 Zeichen)
-            <textarea name="nachricht" rows="4" maxlength="2000" required placeholder="Schreib etwas …"></textarea>
+            <textarea name="nachricht" rows="3" maxlength="2000" required placeholder="Schreib etwas …" class="emoji-input"></textarea>
           </label>
           <label>Bild anhängen (optional, JPG/PNG/GIF/WebP, max. 2 MB)
             <input type="file" name="bild" accept="image/jpeg,image/png,image/gif,image/webp">
@@ -409,9 +412,39 @@ include __DIR__ . '/includes/header.php';
                 msgs.forEach(function (m) {
                   var art = document.createElement('article');
                   art.className = 'msg' + (m.mine ? ' msg-mine' : '');
-                  art.innerHTML = '<p class="msg-meta"><strong></strong> <span class="muted small">' + m.at + ' Uhr</span></p><p></p>';
-                  art.querySelector('strong').textContent = m.sender;
-                  art.querySelectorAll('p')[1].textContent = m.text;
+                  var ini = (m.sender || '?').trim().split(/[\s\-_]+/).map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase() || '?';
+                  var av;
+                  if (m.avatar) {
+                    av = document.createElement('img');
+                    av.className = 'msg-avatar';
+                    av.src = m.avatar;
+                    av.alt = '';
+                  } else {
+                    av = document.createElement('span');
+                    av.className = 'msg-avatar';
+                    av.setAttribute('aria-hidden', 'true');
+                    av.textContent = ini;
+                  }
+                  art.appendChild(av);
+                  var bub = document.createElement('div');
+                  bub.className = 'msg-bubble';
+                  var meta = document.createElement('p');
+                  meta.className = 'msg-meta';
+                  var strong = document.createElement('strong');
+                  strong.textContent = m.sender;
+                  meta.appendChild(strong);
+                  meta.appendChild(document.createTextNode(' ' + m.at));
+                  if (m.mine) {
+                    var read = document.createElement('span');
+                    read.className = 'msg-read';
+                    read.textContent = ' · ' + (m.read ? '✓✓ gelesen' + (m.read_at ? ' ' + m.read_at : '') : '✓ gesendet');
+                    meta.appendChild(read);
+                  }
+                  var txt = document.createElement('p');
+                  txt.textContent = m.text;
+                  bub.appendChild(meta);
+                  bub.appendChild(txt);
+                  art.appendChild(bub);
                   list.appendChild(art);
                   if (m.id > lastId) { lastId = m.id; }
                 });
@@ -472,7 +505,9 @@ include __DIR__ . '/includes/header.php';
         <div class="msg-list">
           <?php foreach ($groupMessages as $m): $mine = (int) $m['sender_id'] === (int) $me['id']; $reported = chatHasOpenReport('group', (int) $m['id']); ?>
             <article class="msg<?php echo $mine ? ' msg-mine' : ''; ?>">
-              <p class="msg-meta"><strong><?php echo e($m['sender_display']); ?></strong> <span class="muted small"><?php echo e(formatDate((string) $m['created_at'])); ?> · <?php echo date('H:i', strtotime((string) $m['created_at'])); ?> Uhr</span><?php if (!empty($m['edited_at'])): ?> <span class="muted small">· bearbeitet</span><?php endif; ?><?php if ($reported): ?> <span class="badge-repost">GEMELDET — GESPERRT</span><?php endif; ?></p>
+              <?php if (!empty($m['sender_avatar'])): ?><img class="msg-avatar" src="<?php echo e((string) $m['sender_avatar']); ?>" alt="Avatar von <?php echo e($m['sender_display']); ?>"><?php else: ?><span class="msg-avatar" aria-hidden="true"><?php echo e(memberInitials(['display_name' => $m['sender_display']])); ?></span><?php endif; ?>
+              <div class="msg-bubble">
+              <p class="msg-meta"><strong><?php echo e($m['sender_display']); ?></strong> <span><?php echo e(formatDateTime((string) $m['created_at'])); ?></span><?php if (!empty($m['edited_at'])): ?> <span>· bearbeitet</span><?php endif; ?><?php if ($reported): ?> <span class="badge-repost">GEMELDET — GESPERRT</span><?php endif; ?></p>
               <?php if (!empty($m['reply_to'])): ?><p class="muted small">↩ Antwort auf Nachricht #<?php echo (int) $m['reply_to']; ?></p><?php endif; ?>
               <p><?php echo nl2br(e((string) $m['message'])); ?></p>
               <?php if (!empty($m['image_path'])): ?><p><a href="<?php echo e((string) $m['image_path']); ?>" target="_blank" rel="noopener"><img src="<?php echo e((string) $m['image_path']); ?>" alt="Bild-Anhang" class="chatmsg-img"></a></p><?php endif; ?>
@@ -511,16 +546,17 @@ include __DIR__ . '/includes/header.php';
                   </form>
                 <?php endif; ?>
               </div>
+              </div>
             </article>
           <?php endforeach; ?>
         </div>
       <?php endif; ?>
-      <form method="post" action="nachrichten.php?gruppe=<?php echo $groupId; ?>" enctype="multipart/form-data" class="form-block">
+      <form method="post" action="nachrichten.php?gruppe=<?php echo $groupId; ?>" enctype="multipart/form-data" class="form-block chat-composer">
         <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
         <input type="hidden" name="action" value="senden_gruppe">
         <input type="hidden" name="antwort_auf" value="0">
         <label>Nachricht an die Gruppe (max. 2000 Zeichen)
-          <textarea name="nachricht" rows="4" maxlength="2000" required placeholder="Schreib etwas …"></textarea>
+          <textarea name="nachricht" rows="3" maxlength="2000" required placeholder="Schreib etwas …" class="emoji-input"></textarea>
         </label>
         <label>Bild anhängen (optional, JPG/PNG/GIF/WebP, max. 2 MB)
           <input type="file" name="bild" accept="image/jpeg,image/png,image/gif,image/webp">
@@ -561,24 +597,26 @@ include __DIR__ . '/includes/header.php';
       <?php if ($archived === []): ?>
         <p class="muted">Keine archivierten Chats.</p>
       <?php else: ?>
-        <ul class="news-list">
+        <ul class="chat-list">
           <?php foreach ($archived as $conv): ?>
-            <li><strong><a href="nachrichten.php?mit=<?php echo urlencode((string) $conv['username']); ?>"><?php echo e($conv['display_name']); ?></a></strong>
-              <br><span class="muted small"><?php echo e(chatbarPreview((string) $conv['last']['message'])); ?> · <?php echo e(formatDate((string) $conv['last']['created_at'])); ?></span></li>
+            <li>
+              <?php if (!empty($conv['avatar_url'])): ?><img class="msg-avatar" src="<?php echo e((string) $conv['avatar_url']); ?>" alt="Avatar von <?php echo e($conv['display_name']); ?>"><?php else: ?><span class="msg-avatar" aria-hidden="true"><?php echo e(memberInitials($conv)); ?></span><?php endif; ?>
+              <div class="chat-list-main"><strong><a href="nachrichten.php?mit=<?php echo urlencode((string) $conv['username']); ?>"><?php echo e($conv['display_name']); ?></a></strong>
+              <span class="chat-list-preview"><?php echo e(chatbarPreview((string) $conv['last']['message'])); ?> · <?php echo e(formatDateTime((string) $conv['last']['created_at'])); ?></span></div></li>
           <?php endforeach; ?>
         </ul>
       <?php endif; ?>
 
     <?php else: ?>
       <h2>Neue Nachricht</h2>
-      <form method="post" action="nachrichten.php" enctype="multipart/form-data" class="form-block">
+      <form method="post" action="nachrichten.php" enctype="multipart/form-data" class="form-block chat-composer">
         <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
         <input type="hidden" name="action" value="senden">
         <label>An (Benutzername)
           <input type="text" name="an" maxlength="20" required placeholder="z. B. codekatze">
         </label>
         <label>Nachricht (max. 2000 Zeichen)
-          <textarea name="nachricht" rows="4" maxlength="2000" required placeholder="Schreib etwas …"></textarea>
+          <textarea name="nachricht" rows="3" maxlength="2000" required placeholder="Schreib etwas …" class="emoji-input"></textarea>
         </label>
         <label>Bild anhängen (optional, JPG/PNG/GIF/WebP, max. 2 MB)
           <input type="file" name="bild" accept="image/jpeg,image/png,image/gif,image/webp">
@@ -590,13 +628,16 @@ include __DIR__ . '/includes/header.php';
       <?php if ($visible === []): ?>
         <p class="muted">Noch keine Unterhaltungen — schreib jemandem die erste Nachricht!</p>
       <?php else: ?>
-        <ul class="news-list">
+        <ul class="chat-list">
           <?php foreach ($visible as $conv): ?>
             <li>
+              <?php if (!empty($conv['avatar_url'])): ?><img class="msg-avatar" src="<?php echo e((string) $conv['avatar_url']); ?>" alt="Avatar von <?php echo e($conv['display_name']); ?>"><?php else: ?><span class="msg-avatar" aria-hidden="true"><?php echo e(memberInitials($conv)); ?></span><?php endif; ?>
+              <div class="chat-list-main">
               <strong><a href="nachrichten.php?mit=<?php echo urlencode((string) $conv['username']); ?>"><?php echo e($conv['display_name']); ?></a></strong>
               <?php if ((int) $conv['unread'] > 0): ?><span class="badge-unread"><?php echo (int) $conv['unread']; ?> neu</span><?php endif; ?>
               <?php if ((bool) $conv['muted']): ?><span class="muted small">🔕 stumm</span><?php endif; ?>
-              <br><span class="muted small"><?php echo e(chatbarPreview((string) $conv['last']['message'])); ?> · <?php echo e(formatDate((string) $conv['last']['created_at'])); ?></span>
+              <span class="chat-list-preview"><?php echo e(chatbarPreview((string) $conv['last']['message'])); ?> · <?php echo e(formatDateTime((string) $conv['last']['created_at'])); ?></span>
+              </div>
               <form method="post" action="nachrichten.php" class="inline-form" data-confirm="Chat-Tab wirklich für dich löschen? Die Nachrichten bleiben für dein Gegenüber sichtbar.">
                 <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
                 <input type="hidden" name="action" value="tab_loeschen">
@@ -611,13 +652,16 @@ include __DIR__ . '/includes/header.php';
       <?php if ($online === []): ?>
         <p class="muted">Gerade niemand außer dir online.</p>
       <?php else: ?>
-        <ul class="news-list">
+        <ul class="chat-list">
           <?php foreach ($online as $o): ?>
-            <li><span class="online-dot"></span> <a href="nachrichten.php?mit=<?php echo urlencode((string) $o['username']); ?>"><?php echo e($o['display_name']); ?></a> <span class="muted small">· Chat starten →</span></li>
+            <li>
+              <?php if (!empty($o['avatar_url'])): ?><img class="msg-avatar" src="<?php echo e((string) $o['avatar_url']); ?>" alt="Avatar von <?php echo e($o['display_name']); ?>"><?php else: ?><span class="msg-avatar" aria-hidden="true"><?php echo e(memberInitials($o)); ?></span><?php endif; ?>
+              <div class="chat-list-main"><span class="online-dot"></span> <a href="nachrichten.php?mit=<?php echo urlencode((string) $o['username']); ?>"><?php echo e($o['display_name']); ?></a> <span class="muted small">· Chat starten →</span></div></li>
           <?php endforeach; ?>
         </ul>
       <?php endif; ?>
     <?php endif; ?>
   </div>
 </section>
+<script src="<?php echo e(asset('assets/js/emoji-picker.js')); ?>"></script>
 <?php include __DIR__ . '/includes/footer.php'; ?>

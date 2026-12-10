@@ -1238,7 +1238,7 @@ function v70MemberExportData(int $memberId): array
     };
     return [
         'exported_at' => date('c'),
-        'site_version' => '7.0',
+        'site_version' => SITE_VERSION,
         'member' => $member,
         'wall_posts' => $fetch('wall_posts', 'member_id = :m'),
         'wall_comments' => $fetch('wall_comments', 'member_id = :m'),

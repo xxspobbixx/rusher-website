@@ -1,34 +1,58 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v7.0)
+# rusher2510 — Persönliche Website mit Admin-Panel (v7.1)
 
 Gaming · Coding · Streaming. Dunkles Gaming-Design, inspiriert von
 https://forum.rusher2510.de/ (nur als Idee, kein 1:1-Klon, keine fremden Assets).
-**Update von v6.9 auf v7.0:** Dateien drüberkopieren (eigene
+**Update von v7.0 auf v7.1:** Dateien drüberkopieren (eigene
 `includes/config.php` NICHT überschreiben), dann `install/?repair=1`
-aufrufen — der Installer setzt `site_version` = `7.0` (alte Daten
+aufrufen — der Installer setzt `site_version` = `7.1` (alte Daten
 bleiben, kein manueller Import nötig). Alternativ nur
-`migrate-v6.9-to-v7.0.sql` importieren. Danach im Browser einmal hart
-neu laden (Strg+F5) — alle CSS/JS-Links tragen jetzt `?v=7.0`.
+`migrate-v7.0-to-v7.1.sql` importieren. Danach im Browser einmal hart
+neu laden (Strg+F5) — alle CSS/JS-Links tragen jetzt `?v=7.1`.
 **Hinweis nach dem Update:** Die Regeln sind neu in v7.0 (Version 1) —
 jedes Mitglied bestätigt sie einmalig beim nächsten Login
 (`regeln.php`), erst danach ist die Community wieder nutzbar. Wenn der
 Admin später Text oder Version der Regeln ändert (Admin →
 Einstellungen), müssen alle Mitglieder sie erneut bestätigen.
-**Neu in v7.0: Das große Super-Update** — Gamification (Punkte-Shop,
-Haustiere, Glücksrad, 12 Mini-Spiele, 24 Badges, Login-Streak),
-Wall & Community (Stories 24h, Onboarding, Tagesaufgaben, wöchentliche
-Top 5, 6 Reaktionen, anonymes Posten, Entwürfe, Merken, Forum-Voting,
-Beste Antwort, Abos, LFG-Board, Clips als Kurzvideo-Feed, Cover-Bild,
-Profilfarbe, Profil-Song, Signatur, Umfragen, Wettbewerbe, Changelog,
-Regel-Bestätigung) und Private Chats + Chat-Leiste (Lesebestätigung,
-Tipp-Anzeige, Online-Status, Reaktionen, Antworten, Bearbeiten,
-Bild-Anhang, Suche, Archivieren/Stummschalten, Gruppen-Chats ohne
-Limit, Melden mit Moderations-Queue, Chat-Leiste unten auf jeder Seite
-mit Fenstern, Shoutbox-Kanälen und Online-Liste).
-**v7.0 ist ein normales Release (kein Pre-Release):** Das GitHub-Release
-v7.0 bitte als **„Latest"** veröffentlichen, NICHT als „Pre-release".
+**Neu in v7.1: Reines Design-Update + Chat- und Shoutbox-Fixes** — siehe
+Abschnitt „Neu in v7.1" unten. Keine neuen Features, keine
+Funktionsänderungen (außer den unten genannten Bugfixes), alle URLs,
+Menüs und Berechtigungen bleiben wie in v7.0.
+**v7.1 ist ein normales Release (kein Pre-Release):** Das GitHub-Release
+v7.1 bitte als **„Latest"** veröffentlichen, NICHT als „Pre-release".
 Der Update-Manager findet es dann als normales Update. Das Update von
-v6.9 auf v7.0 geht per ZIP/Repair — nach dem Release auch über
+v7.0 auf v7.1 geht per ZIP/Repair — nach dem Release auch über
 System → Update (Ein-Klick-Update).
+
+## Neu in v7.1
+
+### Design-Überarbeitung (alle Bereiche, alle 8 Themes)
+- **Design-System mit CSS-Variablen** (`themes/<slug>/style.css` + `admin.css`): Farben, Abstände, Radien (12–16 px), Schatten, Schriftgrößen, Fokus-Ringe. Discord Night bleibt Standard-Theme; alle Themes (discord-night, modern-cards, classic-board + 5 Saison-Themes) modernisiert, bessere Kontraste, abgerundete Karten mit weichen Schatten und Hover-Effekten. Theme-Manager und nur-ein-Theme-aktiv bleiben wie bisher.
+- **Layout**: Sticky Header mit Blur, aktive Seite klar markiert (Akzent-Unterstrich), aufgeräumter Footer, einheitliche Container-Breiten und Abstände, moderne Karten-Grids (Startseite, Wall, Mitglieder, Forum, Squads).
+- **Komponenten**: Einheitliche Buttons (Primär/Sekundär/Gefahr, Hover/Disabled/Fokus-Ring), Formulare mit Fokus-Ring, moderne Tabellen mit Hover-Zeilen, Badges/Chips, Tabs, Benachrichtigungs-Dropdown (bleibt jetzt im Viewport, auf dem Handy fixiert).
+- **Startseite & Wall**: Modernerer Hero (kompaktere Typo auf Desktop, größere Abstände), Wall-Posts als moderne Karten (Avatar, Name, Zeit, Reaktionen als Pills, Kommentar-Bereich abgesetzt), Stories als runde Kreise mit Akzent-Ring.
+- **Desktop-Typo kompakter**: H1 max. ca. 42 px statt 48–56 px, Fließtext 16 px — auf dem Handy weiterhin gut lesbar.
+- **Admin-Panel** (`themes/<slug>/admin.css`): gleiche Variablen, moderneres Design (Sidebar, Topbar, Stat-Karten mit Hover, Tabellen, Buttons). Tabellen scrollen auf dem Handy nur innerhalb der Tabelle (`.table-wrap`), nie die ganze Seite.
+- **Responsiv**: Alle Breakpoints (320/375/425/768/1024/1280/1440/1920+) geprüft, kein horizontales Scrollen.
+
+### Chat-Design (nach Live-Befund forum.rusher2510.de)
+- **Echte Sprechblasen** (`nachrichten.php` + Chat-Fenster): eigene Nachrichten rechts in Blurple (#5865f2, weißer Text), andere links in Kartenfarbe — mit Avatar/Initialen-Kreis, Name + Uhrzeit deutsch („10.12.2026, 03:06", ohne Sekunden), dezenter Lesebestätigung („✓✓ gelesen 03:06"). Chat-Liste (Posteingang/Archiv/Online) mit Avatar, Vorschau und ungelesenen Zählern. Eingabefeld als abgerundete Leiste mit rundem Senden-Button.
+- **Chat-Panels im dunklen Theme**: Chat-Leiste, Chat-Fenster und Channel-Panels nutzen jetzt die Theme-Variablen — kein weißer Fremdkörper mehr.
+- **Schwebender Chat-Button**: nur noch 56 px (statt ca. 80 px), sitzt über der Leiste bzw. mit Abstand zum Rand; die Seite hat unten Platz, damit er keine Eingabefelder oder Footer-Texte mehr verdeckt.
+- **Chat-Leiste auf dem Handy**: eine Zeile, nur Icons + Badges (kein Umbruch auf zwei Zeilen mehr).
+- **Emoji-Picker** (reines JS, keine externe Lib): in den Nachrichten-Formularen, in der Shoutbox und erweitert in den Chat-Fenstern (48 Emojis im Formular, 36 im Fenster).
+- **Nachrichten-Formular vereinheitlicht**: kein „Betreff"-Feld, Button heißt überall „Senden" (war im v7.0-Code bereits so — der Live-Befund stammte von einem älteren Stand).
+
+### Shoutbox-Bugfixes (nach Live-Befund)
+- **Kanal-Filter gefixt**: Ursache war die fehlende Spalte `shoutbox.channel` in der Live-DB (v7.0-Migration nicht gelaufen) — der alte Fallback lieferte dann ungefiltert dieselben Nachrichten in jedem Kanal. v7.1: Die Migration legt die Spalte idempotent an (`migrate-v7.0-to-v7.1.sql`, auch per Repair-Modus), und der Code gibt bei fehlender Spalte keine falschen (ungefilterten) Daten mehr zurück, sondern meldet ehrlich, dass `install/?repair=1` nötig ist. Filter jetzt pro Kanal getestet.
+- **Neue Kanäle**: „Hilfe" und „Suche Spieler" (Kanäle der Live-Seite) — bisherige Nachrichten in diesen Kanälen bleiben sichtbar.
+- **Verlauf mit „Mehr laden"**: 30 Nachrichten pro Seite, „Zeige X–Y von Z Nachrichten", statt bisher nur der neuesten Seite ohne Verlauf.
+- **Datum + Uhrzeit**: Shoutbox zeigt jetzt deutsches Datum + Uhrzeit („10.12.2026, 03:06") statt nur das Datum.
+- **Zeichenzähler**: „X / 200 Zeichen" unter dem Eingabefeld, wird rot bei vollem Limit.
+- **Avatare** in der Shoutbox-Liste (Bild oder Initialen).
+
+### Sonstiges
+- **Daten-Export**: `site_version` im JSON-Export nutzt jetzt die echte Version (vorher fest „7.0" verdrahtet).
+- **Updater unverändert**: `includes/update.php` (inkl. codeload-Fallback über `codeload.github.com`) und `admin/update.php` sind aus v7.0 unverändert übernommen.
 
 ## Neu in v7.0
 

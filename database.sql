@@ -417,8 +417,10 @@ CREATE TABLE IF NOT EXISTS shoutbox (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   member_id INT UNSIGNED NOT NULL,
   message VARCHAR(200) NOT NULL,
+  channel VARCHAR(20) NOT NULL DEFAULT 'allgemein',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_member (member_id)
+  INDEX idx_member (member_id),
+  INDEX idx_channel (channel)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Punkte-Log (damit Punkte nachvollziehbar bleiben)
@@ -1490,7 +1492,7 @@ INSERT IGNORE INTO settings (`key`, `value`) VALUES
 ('rules_version', '1'),
 ('rules_text', 'Sei respektvoll zu anderen Mitgliedern. Kein Spam, keine Beleidigungen, keine unerlaubten Inhalte. Wer gegen die Regeln verstößt, kann verwarnt oder gesperrt werden.');
 
-INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.0')
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.1')
 ON DUPLICATE KEY UPDATE `value` = '7.0';
 
 -- ============================================================
@@ -1506,7 +1508,7 @@ ON DUPLICATE KEY UPDATE `value` = '7.0';
 -- in message_reactions (6 Emojis wie Wall). Gruppen-Chats: chat_groups +
 -- chat_group_members + chat_group_messages (OHNE Mitglieder-Limit). Tipp-Anzeige:
 -- chat_typing. Archivieren/Stummschalten: chat_mutes. Shoutbox-Kanäle:
--- shoutbox.channel (allgemein/gaming/offtopic/technik) + Lese-Zeit je Kanal.
+-- shoutbox.channel (allgemein/gaming/offtopic/technik/hilfe/suche-spieler) + Lese-Zeit je Kanal.
 ALTER TABLE private_messages ADD COLUMN IF NOT EXISTS reply_to INT UNSIGNED NULL DEFAULT NULL AFTER recipient_id;
 ALTER TABLE private_messages ADD COLUMN IF NOT EXISTS edited_at DATETIME NULL DEFAULT NULL AFTER message;
 ALTER TABLE private_messages ADD COLUMN IF NOT EXISTS read_at DATETIME NULL DEFAULT NULL AFTER edited_at;

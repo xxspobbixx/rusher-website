@@ -122,13 +122,13 @@ if ($footerLoggedIn):
         $chatbar = chatbarData((int) $chatbarMember['id']);
 ?>
 <div id="chatbar" data-csrf="<?php echo e(csrf_token()); ?>" data-me="<?php echo (int) $chatbarMember['id']; ?>" data-unread="<?php echo (int) $chatbar['unread_total']; ?>" data-channel="allgemein">
-  <button type="button" id="chatbarChatsBtn">💬 Chats<span class="chatbar-badge" id="chatbarChatsBadge"<?php echo (int) $chatbar['unread_private'] === 0 ? ' hidden' : ''; ?>><?php echo (int) $chatbar['unread_private'] > 0 ? (int) $chatbar['unread_private'] : ''; ?></span></button>
-  <button type="button" id="chatbarChannelsBtn">📢 Channels<span class="chatbar-badge"<?php echo array_sum($chatbar['unread_channels']) === 0 ? ' hidden' : ''; ?>><?php echo array_sum($chatbar['unread_channels']) > 0 ? (int) array_sum($chatbar['unread_channels']) : ''; ?></span></button>
-  <button type="button" id="chatbarOnlineBtn">🟢 Online (<?php echo count($chatbar['online']); ?>)</button>
-  <button type="button" id="chatbarNewBtn">✉️ Neuer Chat</button>
+  <button type="button" id="chatbarChatsBtn">💬 <span class="chatbar-label">Chats</span><span class="chatbar-badge" id="chatbarChatsBadge"<?php echo (int) $chatbar['unread_private'] === 0 ? ' hidden' : ''; ?>><?php echo (int) $chatbar['unread_private'] > 0 ? (int) $chatbar['unread_private'] : ''; ?></span></button>
+  <button type="button" id="chatbarChannelsBtn">📢 <span class="chatbar-label">Channels</span><span class="chatbar-badge"<?php echo array_sum($chatbar['unread_channels']) === 0 ? ' hidden' : ''; ?>><?php echo array_sum($chatbar['unread_channels']) > 0 ? (int) array_sum($chatbar['unread_channels']) : ''; ?></span></button>
+  <button type="button" id="chatbarOnlineBtn">🟢 <span class="chatbar-label">Online (<?php echo count($chatbar['online']); ?>)</span></button>
+  <button type="button" id="chatbarNewBtn">✉️ <span class="chatbar-label">Neuer Chat</span></button>
   <span class="chatbar-spacer"></span>
-  <button type="button" id="chatbarSoundBtn">🔔 Sound an</button>
-  <button type="button" id="chatbarReadAllBtn">✓ Alle gelesen</button>
+  <button type="button" id="chatbarSoundBtn">🔔 <span class="chatbar-label">Sound an</span></button>
+  <button type="button" id="chatbarReadAllBtn">✓ <span class="chatbar-label">Alle gelesen</span></button>
   <span class="chatbar-badge" id="chatbarTotalBadge"<?php echo (int) $chatbar['unread_total'] === 0 ? ' hidden' : ''; ?>><?php echo (int) $chatbar['unread_total'] > 0 ? (int) $chatbar['unread_total'] : ''; ?></span>
 </div>
 <button type="button" id="chatbarFab" aria-label="Chat öffnen">💬</button>
@@ -139,14 +139,16 @@ if ($footerLoggedIn):
   <?php else: ?>
     <ul>
       <?php foreach ($chatbar['chats'] as $c): ?>
-        <li><a href="#" data-chat-open data-chat-kind="u" data-chat-id="<?php echo (int) $c['partner_id']; ?>" data-chat-title="<?php echo e((string) $c['display_name']); ?>"><?php echo e((string) $c['display_name']); ?></a>
+        <li>
+          <?php if (!empty($c['avatar_url'])): ?><img class="chatbar-avatar" src="<?php echo e((string) $c['avatar_url']); ?>" alt="Avatar von <?php echo e((string) $c['display_name']); ?>"><?php else: ?><span class="chatbar-avatar" aria-hidden="true"><?php echo e(memberInitials($c)); ?></span><?php endif; ?>
+          <div class="chatbar-chat-main"><a href="#" data-chat-open data-chat-kind="u" data-chat-id="<?php echo (int) $c['partner_id']; ?>" data-chat-title="<?php echo e((string) $c['display_name']); ?>"><?php echo e((string) $c['display_name']); ?></a>
           <?php if ((int) $c['unread'] > 0): ?><span class="chatbar-badge"><?php echo (int) $c['unread']; ?></span><?php endif; ?>
-          <br><span class="muted small"><?php echo e(chatbarPreview((string) $c['last']['message'])); ?></span></li>
+          <span class="chatbar-chat-preview"><?php echo e(chatbarPreview((string) $c['last']['message'])); ?></span></div></li>
       <?php endforeach; ?>
       <?php foreach ($chatbar['groups'] as $g): ?>
-        <li>👥 <a href="#" data-chat-open data-chat-kind="g" data-chat-id="<?php echo (int) $g['id']; ?>" data-chat-title="<?php echo e((string) $g['name']); ?>"><?php echo e((string) $g['name']); ?></a>
+        <li>👥 <div class="chatbar-chat-main"><a href="#" data-chat-open data-chat-kind="g" data-chat-id="<?php echo (int) $g['id']; ?>" data-chat-title="<?php echo e((string) $g['name']); ?>"><?php echo e((string) $g['name']); ?></a>
           <?php if (!empty($chatbar['unread_groups'][(int) $g['id']])): ?><span class="chatbar-badge"><?php echo (int) $chatbar['unread_groups'][(int) $g['id']]; ?></span><?php endif; ?>
-          <br><span class="muted small"><?php echo (int) $g['member_count']; ?> Mitglieder</span></li>
+          <span class="chatbar-chat-preview"><?php echo (int) $g['member_count']; ?> Mitglieder</span></div></li>
       <?php endforeach; ?>
     </ul>
   <?php endif; ?>
@@ -171,7 +173,9 @@ if ($footerLoggedIn):
   <ul id="chatbarOnlineList">
     <?php if ($chatbar['online'] === []): ?><li class="muted small">Gerade niemand online.</li>
     <?php else: foreach ($chatbar['online'] as $o): ?>
-      <li><a href="#" data-chat-open data-chat-kind="u" data-chat-id="<?php echo (int) $o['id']; ?>" data-chat-title="<?php echo e((string) $o['display_name']); ?>"><span class="online-dot"></span> <?php echo e((string) $o['display_name']); ?></a></li>
+      <li>
+        <?php if (!empty($o['avatar_url'])): ?><img class="chatbar-avatar" src="<?php echo e((string) $o['avatar_url']); ?>" alt="Avatar von <?php echo e((string) $o['display_name']); ?>"><?php else: ?><span class="chatbar-avatar" aria-hidden="true"><?php echo e(memberInitials($o)); ?></span><?php endif; ?>
+        <div class="chatbar-chat-main"><a href="#" data-chat-open data-chat-kind="u" data-chat-id="<?php echo (int) $o['id']; ?>" data-chat-title="<?php echo e((string) $o['display_name']); ?>"><span class="online-dot"></span> <?php echo e((string) $o['display_name']); ?></a></div></li>
     <?php endforeach; endif; ?>
   </ul>
 </div>

@@ -35,10 +35,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 // v6.8: Shadow-Ban — Einträge shadow-gebannter Mitglieder sieht nur der Autor.
-$shadowCond = shadowBanColumnExists() ? ' AND (m.shadow_banned = 0 OR m.id = ' . (int) $me['id'] . ')' : '';
-$rows = chatChannelMessages($kanal, 30);
+// v7.1: Verlauf mit "Mehr laden" (30 pro Seite) + Gesamtzahl.
+$proSeite = 30;
+$seite = max(1, (int) ($_GET['seite'] ?? 1));
+$offset = ($seite - 1) * $proSeite;
+$gesamt = chatChannelCount($kanal);
+$rows = chatChannelMessages($kanal, $proSeite, $offset);
 // Shadow-Ban-Filter wie bisher (Autor sieht eigene Einträge trotzdem).
 $rows = array_values(array_filter($rows, static fn(array $r): bool => ((int) ($r['member_id'] ?? 0)) === (int) $me['id'] || empty($r['shadow_banned'] ?? null)));
+$bis = min($gesamt, $offset + count($rows));
+$hatMehr = $gesamt > $offset + $proSeite;
 include __DIR__ . '/includes/header.php';
 ?>
 <section class="section">
@@ -58,18 +64,22 @@ include __DIR__ . '/includes/header.php';
       <input type="hidden" name="action" value="posten">
       <input type="hidden" name="kanal" value="<?php echo e($kanal); ?>">
       <label>Nachricht (max. 200 Zeichen)
-        <input type="text" name="nachricht" maxlength="200" required placeholder="Was gibt's Neues?">
+        <input type="text" name="nachricht" maxlength="200" required placeholder="Was gibt's Neues?" class="emoji-input" data-char-count="#shoutCount">
       </label>
+      <p class="char-count" id="shoutCount">0 / 200 Zeichen</p>
       <button class="btn" type="submit">Senden</button>
     </form>
+    <p class="shout-count">Kanal <strong><?php echo e(chatChannelLabel($kanal)); ?></strong>: <?php echo $gesamt === 0 ? 'noch keine Nachrichten' : 'zeige ' . ($offset + 1) . '–' . $bis . ' von ' . $gesamt . ' Nachrichten'; ?><?php echo $seite > 1 ? ' · Seite ' . $seite : ''; ?></p>
     <?php if ($rows === []): ?>
       <p class="muted">Noch keine Nachrichten — sei der Erste!</p>
     <?php else: ?>
-      <ul class="news-list">
+      <ul class="shout-list">
         <?php foreach ($rows as $r): ?>
-          <li>
+          <li class="shout-item">
+            <?php if (!empty($r['avatar_url'])): ?><img class="msg-avatar" src="<?php echo e((string) $r['avatar_url']); ?>" alt="Avatar von <?php echo e($r['display_name']); ?>"><?php else: ?><span class="msg-avatar" aria-hidden="true"><?php echo e(memberInitials($r)); ?></span><?php endif; ?>
+            <div class="shout-item-main">
             <strong><a href="profil.php?user=<?php echo urlencode((string) $r['username']); ?>"><?php echo e($r['display_name']); ?></a></strong> <?php echo groupBadgeHtml($r); ?>
-            <span class="muted small"><?php echo e(formatDate($r['created_at'])); ?></span>
+            <span class="muted small"><?php echo e(formatDateTime($r['created_at'])); ?></span>
             <p><?php echo nl2br(e($r['message'])); ?></p>
             <?php if (isMemberModerator() || isPanelAdmin()): ?>
               <form method="post" action="shoutbox.php" class="inline-form">
@@ -79,10 +89,15 @@ include __DIR__ . '/includes/header.php';
                 <button class="link-danger" type="submit">Löschen</button>
               </form>
             <?php endif; ?>
+            </div>
           </li>
         <?php endforeach; ?>
       </ul>
+      <?php if ($hatMehr): ?>
+        <p class="load-more-wrap"><a class="btn btn-secondary" href="shoutbox.php?kanal=<?php echo e($kanal); ?>&amp;seite=<?php echo $seite + 1; ?>">Mehr laden ↓</a></p>
+      <?php endif; ?>
     <?php endif; ?>
   </div>
 </section>
+<script src="<?php echo e(asset('assets/js/emoji-picker.js')); ?>"></script>
 <?php include __DIR__ . '/includes/footer.php'; ?>

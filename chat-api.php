@@ -46,7 +46,7 @@ try {
                 }
             }
             $out['counts'] = chatUnreadCounts($meId);
-            $out['online'] = array_map(static fn(array $m): array => ['id' => (int) $m['id'], 'username' => $m['username'], 'display_name' => $m['display_name']], chatOnlineMembers($meId, 20));
+            $out['online'] = array_map(static fn(array $m): array => ['id' => (int) $m['id'], 'username' => $m['username'], 'display_name' => $m['display_name'], 'avatar' => (string) ($m['avatar_url'] ?? '')], chatOnlineMembers($meId, 20));
             $out['messages'] = [];
             $out['typing'] = [];
             foreach ($openChats as [$kind, $id]) {
@@ -82,7 +82,7 @@ try {
             $channel = (string) ($_GET['channel'] ?? '');
             if ($channel !== '' && isset(chatChannels()[$channel])) {
                 $out['channel_messages'] = array_map(static function (array $r): array {
-                    return ['id' => (int) $r['id'], 'user' => $r['display_name'], 'username' => $r['username'], 'text' => $r['message'], 'at' => $r['created_at']];
+                    return ['id' => (int) $r['id'], 'user' => $r['display_name'], 'username' => $r['username'], 'text' => $r['message'], 'at' => date('d.m.Y, H:i', strtotime((string) $r['created_at']))];
                 }, chatChannelMessages($channel, 30));
                 chatMarkChannelRead($meId, $channel);
             }
@@ -266,15 +266,17 @@ function chatApiFormatMessages(array $msgs, int $meId, string $kind): array
             'id' => (int) $m['id'],
             'mine' => (int) $m['sender_id'] === $meId,
             'sender' => $m['sender_display'],
+            'avatar' => (string) ($m['sender_avatar'] ?? ''),
             'text' => $m['message'],
-            'at' => date('H:i', strtotime((string) $m['created_at'])),
+            // v7.1: deutsches Datum + Uhrzeit ("10.12.2026, 03:06"), kein ISO.
+            'at' => date('d.m.Y, H:i', strtotime((string) $m['created_at'])),
             'edited' => !empty($m['edited_at']),
             'image' => $m['image_path'] ?? '',
             'reply_to' => (int) ($m['reply_to'] ?? 0),
         ];
         if ($kind === 'private') {
             $item['read'] = (int) ($m['is_read'] ?? 0) === 1;
-            $item['read_at'] = $m['read_at'] ?? null;
+            $item['read_at'] = !empty($m['read_at']) ? date('H:i', strtotime((string) $m['read_at'])) : null;
             $item['reactions'] = chatMessageReactions((int) $m['id']);
         }
         $out[] = $item;

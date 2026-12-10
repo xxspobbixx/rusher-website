@@ -127,6 +127,17 @@ function formatDate(?string $date): string
     return $ts === false ? '' : date('d.m.Y', $ts);
 }
 
+/** v7.1: Deutsches Datum + Uhrzeit, z. B. "10.12.2026, 03:06"
+    (ohne Sekunden, kein ISO-Format) — für Chat, Shoutbox, Benachrichtigungen. */
+function formatDateTime(?string $date): string
+{
+    if (!$date) {
+        return '';
+    }
+    $ts = strtotime($date);
+    return $ts === false ? '' : date('d.m.Y, H:i', $ts);
+}
+
 /** Sichtbare Projekte aus der DB, optional nach Kategorie gefiltert. */
 function getProjects(?string $category = null): array
 {

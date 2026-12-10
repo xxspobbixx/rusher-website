@@ -132,7 +132,15 @@
   }
   function renderMessage(m, kind) {
     var d = el('div', 'chatmsg' + (m.mine ? ' chatmsg-mine' : ''));
-    var html = '<div class="chatmsg-head"><strong>' + esc(m.sender) + '</strong> <span class="muted small">' + esc(m.at) + '</span></div>';
+    // v7.1: Avatar/Initialen-Kreis neben jeder Nachricht (Messenger-Stil).
+    var av = '';
+    if (m.avatar) {
+      av = '<img class="chatmsg-avatar" src="' + esc(m.avatar) + '" alt="">';
+    } else {
+      var ini = (m.sender || '?').trim().split(/[\s\-_]+/).map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase() || '?';
+      av = '<span class="chatmsg-avatar" aria-hidden="true">' + esc(ini) + '</span>';
+    }
+    var html = '<div class="chatmsg-bubble"><div class="chatmsg-head"><strong>' + esc(m.sender) + '</strong> <span class="muted small">' + esc(m.at) + '</span></div>';
     if (m.reply_to) { html += '<div class="chatmsg-reply">↩ Antwort auf Nachricht #' + m.reply_to + '</div>'; }
     html += '<p>' + esc(m.text) + (m.edited ? ' <span class="muted small">(bearbeitet)</span>' : '') + '</p>';
     if (m.image) { html += '<p><a href="' + esc(m.image) + '" target="_blank" rel="noopener"><img src="' + esc(m.image) + '" alt="Bild-Anhang" class="chatmsg-img"></a></p>'; }
@@ -143,9 +151,10 @@
       if (reacts) { html += '<p class="chatmsg-reactions">' + reacts + '</p>'; }
     }
     if (m.mine && kind === 'private') {
-      html += '<p class="muted small">' + (m.read ? '✓✓ gelesen' + (m.read_at ? ' ' + esc(m.read_at) : '') : '✓ gesendet') + '</p>';
+      html += '<p class="chatmsg-read">' + (m.read ? '✓✓ gelesen' + (m.read_at ? ' ' + esc(m.read_at) : '') : '✓ gesendet') + '</p>';
     }
-    d.innerHTML = html;
+    html += '</div>';
+    d.innerHTML = av + html;
     return d;
   }
 
@@ -205,10 +214,25 @@
     if (!users.length) { list.innerHTML = '<li class="muted small">Gerade niemand online.</li>'; return; }
     users.forEach(function (u) {
       var li = el('li', '');
+      var av;
+      if (u.avatar) {
+        av = document.createElement('img');
+        av.className = 'chatbar-avatar';
+        av.src = u.avatar;
+        av.alt = '';
+      } else {
+        av = document.createElement('span');
+        av.className = 'chatbar-avatar';
+        av.setAttribute('aria-hidden', 'true');
+        av.textContent = (u.display_name || '?').trim().split(/[\s\-_]+/).map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase() || '?';
+      }
+      li.appendChild(av);
+      var main = el('div', 'chatbar-chat-main');
       var a = el('a', '', '<span class="online-dot"></span> ' + esc(u.display_name));
       a.href = '#';
       a.addEventListener('click', function (ev) { ev.preventDefault(); openWindow('u', u.id, u.display_name); });
-      li.appendChild(a);
+      main.appendChild(a);
+      li.appendChild(main);
       list.appendChild(li);
     });
   }

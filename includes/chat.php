@@ -10,15 +10,26 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/functions.php';
+// v7.1-BUGFIX (Live-Befund: Shoutbox-Kanal-Tabs zeigten in jedem Kanal
+// dieselbe Nachricht): v70ColumnExists()/v70TableExists() liegen in
+// gamification.php, die auf Seiten wie shoutbox.php/nachrichten.php NICHT
+// geladen war, bevor chat.php seine Queries baute. Dann griff überall der
+// Fallback ohne Kanal-Filter (bzw. Reply/Bild/Lesebestätigung wurde still
+// übersprungen). chat.php lädt gamification.php jetzt selbst — kein Zyklus
+// (gamification.php braucht nur functions.php + points.php).
+require_once __DIR__ . '/gamification.php';
 
 /** Shoutbox-Kanäle der Chat-Leiste. */
 function chatChannels(): array
 {
+    // v7.1: + Hilfe + Suche Spieler (Kanäle der Live-Seite).
     return [
         'allgemein' => 'Allgemein',
         'gaming' => 'Gaming',
         'offtopic' => 'Off-Topic',
         'technik' => 'Technik',
+        'hilfe' => 'Hilfe',
+        'suche-spieler' => 'Suche Spieler',
     ];
 }
 
@@ -128,7 +139,7 @@ function chatSendPrivate(int $senderId, array $recipient, string $text, ?int $re
 function chatConversation(int $memberId, int $partnerId, int $limit = 200, int $afterId = 0): array
 {
     try {
-        $sql = 'SELECT pm.*, s.username AS sender_username, s.display_name AS sender_display FROM {private_messages} pm'
+        $sql = 'SELECT pm.*, s.username AS sender_username, s.display_name AS sender_display, s.avatar_url AS sender_avatar FROM {private_messages} pm'
             . ' JOIN {members} s ON s.id = pm.sender_id'
             . ' WHERE ((pm.sender_id = :me1 AND pm.recipient_id = :p1) OR (pm.sender_id = :p2 AND pm.recipient_id = :me2))';
         $params = [':me1' => $memberId, ':p1' => $partnerId, ':p2' => $partnerId, ':me2' => $memberId];
@@ -641,7 +652,7 @@ function chatSendGroupMessage(int $senderId, int $groupId, string $text, ?int $r
 function chatGroupMessages(int $groupId, int $limit = 200, int $afterId = 0): array
 {
     try {
-        $sql = 'SELECT gm.*, s.username AS sender_username, s.display_name AS sender_display FROM {chat_group_messages} gm JOIN {members} s ON s.id = gm.sender_id WHERE gm.group_id = :g';
+        $sql = 'SELECT gm.*, s.username AS sender_username, s.display_name AS sender_display, s.avatar_url AS sender_avatar FROM {chat_group_messages} gm JOIN {members} s ON s.id = gm.sender_id WHERE gm.group_id = :g';
         $params = [':g' => $groupId];
         if ($afterId > 0) {
             $sql .= ' AND gm.id > :after';
@@ -746,29 +757,56 @@ function chatPostChannelMessage(array $member, string $channel, string $text): a
     if (function_exists('v70ColumnExists') && v70ColumnExists('shoutbox', 'channel')) {
         $pdo->prepare('INSERT INTO {shoutbox} (member_id, message, channel) VALUES (:m, :msg, :c)')->execute([':m' => (int) $member['id'], ':msg' => $text, ':c' => $channel]);
     } else {
-        $pdo->prepare('INSERT INTO {shoutbox} (member_id, message) VALUES (:m, :msg)')->execute([':m' => (int) $member['id'], ':msg' => $text]);
+        // v7.1: Spalte fehlt (Migration nicht gelaufen) — NICHT still ohne
+        // Kanal speichern: Die Nachricht wäre danach in keinem Kanal sichtbar
+        // bzw. würde im alten Fallback in allen Kanälen auftauchen. Stattdessen
+        // ehrlicher Fehler mit Reparatur-Hinweis.
+        return ['ok' => false, 'error' => 'Shoutbox-Kanal-Spalte fehlt in der Datenbank — bitte einmal install/?repair=1 aufrufen (legt die Spalte an, ohne Daten zu löschen).'];
     }
     awardPoints((int) $member['id'], 'shoutbox', 1, 'shout-' . (string) $pdo->lastInsertId());
     return ['ok' => true, 'msg' => 'Geschrieben! (+1 Punkt)'];
 }
 
-/** Neueste Nachrichten eines Kanals (max. 30). */
-function chatChannelMessages(string $channel, int $limit = 30): array
+/** Neueste Nachrichten eines Kanals (max. $limit, ab $offset — v7.1: Verlauf
+    mit "Mehr laden"). Liefert älteste zuerst (chronologisch lesbar). */
+function chatChannelMessages(string $channel, int $limit = 30, int $offset = 0): array
 {
     $channel = chatChannels()[$channel] ?? null ? $channel : 'allgemein';
     try {
         $pdo = getPDO();
         if (function_exists('v70ColumnExists') && v70ColumnExists('shoutbox', 'channel')) {
-            $stmt = $pdo->prepare("SELECT s.*, m.username, m.display_name, m.group_id, m.role, m.status, m.shadow_banned FROM {shoutbox} s JOIN {members} m ON m.id = s.member_id WHERE m.status = 'active' AND s.channel = :c ORDER BY s.created_at DESC, s.id DESC LIMIT :lim");
+            $stmt = $pdo->prepare("SELECT s.*, m.username, m.display_name, m.avatar_url, m.group_id, m.role, m.status, m.shadow_banned FROM {shoutbox} s JOIN {members} m ON m.id = s.member_id WHERE m.status = 'active' AND s.channel = :c ORDER BY s.created_at DESC, s.id DESC LIMIT :lim OFFSET :off");
             $stmt->bindValue(':c', $channel);
         } else {
-            $stmt = $pdo->prepare("SELECT s.*, m.username, m.display_name, m.group_id, m.role, m.status, m.shadow_banned FROM {shoutbox} s JOIN {members} m ON m.id = s.member_id WHERE m.status = 'active' ORDER BY s.created_at DESC, s.id DESC LIMIT :lim");
+            // v7.1: Spalte fehlt (Migration nicht gelaufen) — NICHT ungefiltert
+            // zurückgeben: Früher standen dann in jedem Kanal dieselben
+            // Nachrichten (Live-Bug v7.0). Lieber leer + Diagnose, bis die
+            // Migration (install/?repair=1) die Spalte anlegt.
+            return [];
         }
         $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':off', max(0, $offset), PDO::PARAM_INT);
         $stmt->execute();
         return array_reverse($stmt->fetchAll());
     } catch (Throwable $ex) {
         return [];
+    }
+}
+
+/** v7.1: Anzahl sichtbarer Nachrichten eines Kanals (für "X von Y"). */
+function chatChannelCount(string $channel): int
+{
+    $channel = chatChannels()[$channel] ?? null ? $channel : 'allgemein';
+    try {
+        $pdo = getPDO();
+        if (!function_exists('v70ColumnExists') || !v70ColumnExists('shoutbox', 'channel')) {
+            return 0;
+        }
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM {shoutbox} s JOIN {members} m ON m.id = s.member_id WHERE m.status = 'active' AND s.channel = :c");
+        $stmt->execute([':c' => $channel]);
+        return (int) $stmt->fetchColumn();
+    } catch (Throwable $ex) {
+        return 0;
     }
 }
 
