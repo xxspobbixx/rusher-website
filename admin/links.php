@@ -49,7 +49,6 @@ $rows = $pdo->query('SELECT * FROM {links} ORDER BY `group` ASC, sort_order ASC,
 <?php admin_page_start('Links', 'links', [
     'subtitle' => 'Gruppen: <code>stream</code> (Twitch/YouTube), <code>social</code> (Discord/GitHub u. a.), <code>skill</code> (Schwerpunkte auf „Über mich“).',
 ]); ?>
-<p class="muted">Gruppen: <code>stream</code> (Twitch/YouTube), <code>social</code> (Discord/GitHub u. a.), <code>skill</code> (Schwerpunkte auf „Über mich“).</p>
 <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
 <div class="card">
 <form method="post" action="links.php">

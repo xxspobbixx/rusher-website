@@ -132,6 +132,15 @@ foreach (adminSecurityWarnings() as $secWarn) {
 }
 $failedLogins24h = 0;
 try { $failedLogins24h = (int) $pdo->query("SELECT COUNT(*) FROM {login_history} WHERE success = 0 AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)")->fetchColumn(); } catch (Throwable $ex) {}
+// v7.4.1: Impressum/Datenschutz noch Platzhalter? Dann warnen.
+try {
+    $impMissing = str_contains((string) setting('impressum_name', ''), '[') || str_contains((string) setting('impressum_email', ''), '[') || str_contains((string) setting('datenschutz_text', ''), '[');
+} catch (Throwable $ex) {
+    $impMissing = false;
+}
+if ($impMissing) {
+    echo '<p class="alert alert-warn">⚠ Impressum und Datenschutz enthalten noch Platzhalter ([Name hier eintragen] usw.) — bitte unter <a href="einstellungen.php">System → Einstellungen</a> mit den echten Angaben ausfüllen.</p>';
+}
 if ($failedLogins24h > 0) {
     echo '<p class="alert alert-warn">' . $failedLogins24h . ' fehlgeschlagene Login-Versuche in den letzten 24 Stunden — <a href="sicherheit.php">Verlauf ansehen →</a></p>';
 }

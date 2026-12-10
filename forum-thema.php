@@ -75,6 +75,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             // v7.3: Erste Forum-Antwort überhaupt — +10 Punkte, einmalig
                             // je Mitglied (Einmal-Schutz über ref_key).
                             v70Award((int) $me['id'], 'forum_antwort_erste', 10, 'forum-erste-antwort-' . (int) $me['id']);
+                            // v7.4.1: Badge-Prüfung direkt nach dem Forum-Beitrag.
+                            // Vorher lief sie nur bei Login / badges.php / Wall /
+                            // Glücksrad / Spiel — ein neues Forum-Thema bzw. eine
+                            // Antwort hat das Badge „Diskutant" (+25) erst beim
+                            // nächsten Besuch von badges.php ausgelöst, sodass die
+                            // Punkteanzeige vorher 31 und danach 56 zeigte
+                            // (Live-Audit 2026-12-10). Alle Anzeigen lesen frisch
+                            // aus der DB; der Sprung war ein legitimer, aber
+                            // verspäteter Badge-Award — kein doppelter Award
+                            // (ref_key + INSERT IGNORE schützen).
+                            if (function_exists('v70CheckBadges')) {
+                                v70CheckBadges((int) $me['id']);
+                            }
                         }
                         if ($hideReply) {
                             $msg = 'Deine Antwort enthält ein gesperrtes Wort und wurde automatisch ausgeblendet — ein Moderator prüft sie (Moderation).';

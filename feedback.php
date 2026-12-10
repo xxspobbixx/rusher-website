@@ -65,11 +65,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $rows = getFeedbackPosts((int) $me['id'], $statusFilter, 30);
-// v7.3-Bugfix (Live-Audit 2026-12-10: Filter zählte „In Arbeit: 1", aber
-// keine Karte zeigte „In Arbeit"): Die Zählung lief ohne den
-// Mitglieder-Filter der Liste — getFeedbackPosts() zeigt nur Feedback von
-// aktiven Mitgliedern (m.status = 'active'). Ein „In Arbeit"-Eintrag
-// eines gesperrten/inaktiven Mitglieds wurde gezählt, aber nicht angezeigt.
+// v7.4.1-Bugfix (Live-Audit 2026-12-10): Der Zähler war korrekt
+// („In Arbeit: 1"), aber alle Karten zeigten „Offen" — getFeedbackPosts()
+// lieferte f.* und danach m.status, das denselben Array-Schlüssel
+// 'status' überschrieb ('active' → Label „Offen"). Seit v7.4.1 liefert
+// getFeedbackPosts() f.status als feedback_status (s. community.php);
+// Zähler und Liste nutzen denselben Mitglieder-Filter (m.status='active').
+// Die v7.3-Annahme (Zähler ohne Mitglieder-Filter) war falsch.
 $statusCounts = [];
 foreach ($pdo->query("SELECT f.status, COUNT(*) AS c FROM {feedback_posts} f JOIN {members} m ON m.id = f.member_id WHERE m.status = 'active' GROUP BY f.status")->fetchAll() as $r) {
     $statusCounts[$r['status']] = (int) $r['c'];
@@ -109,7 +111,7 @@ include __DIR__ . '/includes/header.php';
       <ul class="news-list">
         <?php foreach ($rows as $r): ?>
           <li>
-            <span class="status-badge <?php echo e(feedbackStatusClass((string) $r['status'])); ?>"><?php echo e(feedbackStatusLabel((string) $r['status'])); ?></span>
+            <span class="status-badge <?php echo e(feedbackStatusClass((string) ($r['feedback_status'] ?? $r['status']))); ?>"><?php echo e(feedbackStatusLabel((string) ($r['feedback_status'] ?? $r['status']))); ?></span>
             <strong><?php echo e($r['title']); ?></strong>
             <span class="muted small">von <a href="profil.php?user=<?php echo urlencode((string) $r['username']); ?>"><?php echo e($r['display_name']); ?></a> <?php echo groupBadgeHtml($r); ?> · <?php echo e(formatDate($r['created_at'])); ?></span>
             <p><?php echo nl2br(e($r['content'])); ?></p>

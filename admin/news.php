@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/admin_layout.php';
+require_once __DIR__ . '/../includes/seo.php'; // v7.4.1: seoWriteStaticSitemap()
 requireLogin();
 $pdo = getPDO();
 $msg = '';
@@ -42,6 +43,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare('INSERT INTO {news_posts} (title, excerpt, content, published_at, visible) VALUES (:title, :excerpt, :content, :published_at, :visible)')->execute($data);
             }
             $msg = 'News-Beitrag gespeichert.';
+            // v7.4.1: Statische Sitemap neu erzeugen (nginx) — darf nie fehlschlagen.
+            if (function_exists('seoWriteStaticSitemap')) { seoWriteStaticSitemap(); }
         }
     }
 }

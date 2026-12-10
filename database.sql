@@ -206,11 +206,17 @@ INSERT INTO settings (`key`, `value`) VALUES
 ('show_new_members_home', '0')
 ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);
 
--- Seed: Projekte
+-- Seed: Projekte (Platzhalter-Kategorien ohne Link — echte Projekt-URLs
+-- bitte im Admin unter Inhalte → Projekte eintragen. Vor v7.4.1 zeigten
+-- alle drei auf die generische https://github.com/rusher2510, doppelt
+-- zum GitHub-Link unter Inhalte → Links; das ist der im Live-Audit
+-- 2026-12-10 gefundene doppelte GitHub-Eintrag. Live-Daten werden von
+-- der Migration NICHT geändert — den doppelten Link dort bitte im Admin
+-- selbst löschen/korrigieren.)
 INSERT INTO projects (title, category, description, tags, url, visible, sort_order) VALUES
-('Webprojekte', 'Webprojekte', 'Webseiten mit PHP, CSS und JavaScript — vom Portfolio bis zu kleinen Tools.', 'PHP, CSS, JavaScript', 'https://github.com/rusher2510', 1, 1),
-('Bots & Automatisierung', 'Bots & Automatisierung', 'Bots und Automatisierungen für Community, Server und Alltag.', 'Node.js, Java', 'https://github.com/rusher2510', 1, 2),
-('Desktop & Server', 'Desktop & Server', 'Tools und Server-Projekte auf Windows, Linux und mit Docker.', 'Windows, Linux, Docker', 'https://github.com/rusher2510', 1, 3);
+('Webprojekte', 'Webprojekte', 'Webseiten mit PHP, CSS und JavaScript — vom Portfolio bis zu kleinen Tools.', 'PHP, CSS, JavaScript', '', 1, 1),
+('Bots & Automatisierung', 'Bots & Automatisierung', 'Bots und Automatisierungen für Community, Server und Alltag.', 'Node.js, Java', '', 1, 2),
+('Desktop & Server', 'Desktop & Server', 'Tools und Server-Projekte auf Windows, Linux und mit Docker.', 'Windows, Linux, Docker', '', 1, 3);
 
 -- Seed: News
 INSERT INTO news_posts (title, excerpt, content, published_at, visible) VALUES
@@ -1196,7 +1202,7 @@ CREATE TABLE IF NOT EXISTS pets (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   slug VARCHAR(50) NOT NULL UNIQUE,
   name VARCHAR(50) NOT NULL,
-  rarity ENUM('Gewoehnlich', 'Selten', 'Episch', 'Legendaer') NOT NULL DEFAULT 'Gewoehnlich',
+  rarity ENUM('Gewöhnlich', 'Selten', 'Episch', 'Legendär') NOT NULL DEFAULT 'Gewöhnlich',
   emoji VARCHAR(10) NOT NULL DEFAULT '',
   bonus_percent INT NOT NULL DEFAULT 0,
   price INT UNSIGNED NOT NULL DEFAULT 0,
@@ -1217,14 +1223,14 @@ CREATE TABLE IF NOT EXISTS member_pets (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 INSERT IGNORE INTO pets (slug, name, rarity, emoji, bonus_percent, price, description) VALUES
-('hund', 'Hund', 'Gewoehnlich', '🐶', 2, 0, 'Treu und immer dabei. Dein erstes Haustier — gratis.'),
-('katze', 'Katze', 'Gewoehnlich', '🐱', 2, 100, 'Unabhängig, aber herzlich.'),
+('hund', 'Hund', 'Gewöhnlich', '🐶', 2, 0, 'Treu und immer dabei. Dein erstes Haustier — gratis.'),
+('katze', 'Katze', 'Gewöhnlich', '🐱', 2, 100, 'Unabhängig, aber herzlich.'),
 ('hase', 'Hase', 'Selten', '🐰', 5, 200, 'Schnell und neugierig.'),
 ('fuchs', 'Fuchs', 'Selten', '🦊', 5, 500, 'Schlau und flink.'),
 ('eule', 'Eule', 'Episch', '🦉', 10, 800, 'Weise und wachsam — sieht alles.'),
 ('panda', 'Panda', 'Episch', '🐼', 10, 1000, 'Entspannt und beliebt.'),
-('einhorn', 'Einhorn', 'Legendaer', '🦄', 15, 2500, 'Magisch und selten — ein echter Hingucker.'),
-('drache', 'Drache', 'Legendaer', '🐲', 15, 5000, 'Der König der Haustiere. Feuerspeiend, aber lieb.');
+('einhorn', 'Einhorn', 'Legendär', '🦄', 15, 2500, 'Magisch und selten — ein echter Hingucker.'),
+('drache', 'Drache', 'Legendär', '🐲', 15, 5000, 'Der König der Haustiere. Feuerspeiend, aber lieb.');
 
 -- ============================================================
 -- v7.0: Glücksrad, Mini-Spiele, Badges, Tagesaufgaben
@@ -1491,14 +1497,24 @@ INSERT IGNORE INTO settings (`key`, `value`) VALUES
 ('rules_version', '1'),
 ('rules_text', 'Sei respektvoll zu anderen Mitgliedern. Kein Spam, keine Beleidigungen, keine unerlaubten Inhalte. Wer gegen die Regeln verstößt, kann verwarnt oder gesperrt werden.');
 
-INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.4')
-ON DUPLICATE KEY UPDATE `value` = '7.4';
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.4.1')
+ON DUPLICATE KEY UPDATE `value` = '7.4.1';
 
 -- v7.4: SEO-Einstellungen (Core, System → SEO).
 INSERT INTO settings (`key`, `value`) VALUES
 ('seo_meta_description', 'Rusher-Website – Gaming, Coding & Streaming Community: Mitglieder, Wall, Squads, Forum, Events und mehr. Jetzt Mitglied werden.'),
 ('seo_title_suffix', 'rusher2510 – Gaming, Coding & Streaming'),
 ('site_url', 'https://forum.rusher2510.de')
+ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);
+
+-- v7.4.1: Impressum & Datenschutz (öffentliche Seiten, Footer-Links).
+-- Platzhalter — bitte im Admin unter System → Einstellungen ausfüllen.
+INSERT INTO settings (`key`, `value`) VALUES
+('impressum_name', '[Name hier eintragen]'),
+('impressum_adresse', '[Straße und Hausnummer, PLZ Ort]'),
+('impressum_email', '[E-Mail-Adresse]'),
+('impressum_text', 'Angaben gemäß § 5 TMG.'),
+('datenschutz_text', '[Bitte hier die Datenschutzerklärung eintragen: Wer speichert welche Daten, wozu, wie lange — z. B. Mitgliederdaten, Logins, Cookies.]')
 ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);
 
 -- ============================================================
@@ -1687,6 +1703,9 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '7.3.1');
 INSERT INTO changelog (title, `text`, version, `public`, created_at)
 SELECT 'v7.4 — SEO-Update', 'SEO-Update nach dem Seobility-Check (On-page 73 %): zentrales SEO-Modul (Meta-Description, lange Titel, Canonical, Robots, Open Graph, Twitter Cards, Favicon, JSON-LD), echte robots.txt und Sitemap nur mit öffentlichen URLs, SEO-Text „Über die Community" auf der Startseite, weniger fette Tags, Admin-Seite System → SEO und SEO-Gruppe in der Diagnose.', '7.4', 1, NOW()
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '7.4');
+INSERT INTO changelog (title, `text`, version, `public`, created_at)
+SELECT 'v7.4.1 — Hotfix: Sitemap, Diagnose, Impressum & Punkte', 'Hotfix nach dem Live-Audit vom 10.12.2026: Sitemap liegt jetzt als echte statische Datei vor (nginx ignoriert .htaccess-Rewrites — /sitemap.xml lieferte vorher die Startseite statt XML) und wird bei jedem Speichern von Artikeln, News, Events und Forum-Kategorien neu erzeugt, dazu ein Button unter System → SEO. Die Diagnose-SEO-Gruppe zeigte „fehlt" auch bei bestandenen Checks — behoben. Neue öffentliche Seiten Impressum und Datenschutz (Footer-Links, Inhalt unter System → Einstellungen). Feedback-Status werden wieder korrekt angezeigt, Haustier-Seltenheit heißt jetzt „Gewöhnlich" statt „Gewoehnlich", der Hero zeigt bei wenigen Mitgliedern die genaue Zahl, doppelte Links/Footer-Einträge entfernt und Badges (z. B. „Diskutant" +25) werden jetzt sofort beim Forum-Beitrag vergeben statt erst beim nächsten badges.php-Besuch.', '7.4.1', 1, NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '7.4.1');
 
 -- ============================================================
 -- v7.3: Shop-Ausbau — neue Typen + 20 neue Artikel (insgesamt 39).

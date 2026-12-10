@@ -338,6 +338,8 @@ if (!function_exists('seoSitemapUrls')) {
             'suche.php' => $today,
             'newsletter.php' => $today,
             'regeln.php' => $today,
+            'impressum.php' => $today,
+            'datenschutz.php' => $today,
         ];
         try {
             $pdo = getPDO();
@@ -356,6 +358,52 @@ if (!function_exists('seoSitemapUrls')) {
         } catch (Throwable $ex) {
         }
         return $urls;
+    }
+}
+
+if (!function_exists('seoSitemapXml')) {
+    /** Sitemap als XML-String (aus seoSitemapUrls()). */
+    function seoSitemapXml(): string
+    {
+        $base = seoSiteUrl();
+        if ($base === '') {
+            $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+            $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
+            $base = $host !== '' ? $scheme . '://' . $host : '';
+        }
+        $out = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
+        $out .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
+        foreach (seoSitemapUrls() as $path => $date) {
+            $out .= '  <url><loc>' . e($base . '/' . ltrim($path, '/')) . '</loc><lastmod>' . e($date) . '</lastmod></url>' . "\n";
+        }
+        $out .= '</urlset>';
+        return $out;
+    }
+}
+
+if (!function_exists('seoWriteStaticSitemap')) {
+    /**
+     * Statische sitemap.xml im Paket-Root schreiben (v7.4.1).
+     * Nötig, weil der Live-Server mit nginx läuft: .htaccess-Rewrites
+     * (sitemap.xml → sitemap.php) greifen dort nicht, /sitemap.xml
+     * lieferte deshalb die Startseiten-HTML statt XML (Live-Audit
+     * 2026-12-10). Die statische Datei wird direkt ausgeliefert;
+     * sitemap.php bleibt der dynamische Fallback (Apache mit Rewrite).
+     * Schlägt das Schreiben fehl (Rechte), wird false zurückgegeben —
+     * das Speichern von Inhalten darf dadurch nie fehlschlagen.
+     */
+    function seoWriteStaticSitemap(): bool
+    {
+        try {
+            $path = dirname(__DIR__) . '/sitemap.xml';
+            $xml = seoSitemapXml();
+            if ($xml === '') {
+                return false;
+            }
+            return file_put_contents($path, $xml) !== false;
+        } catch (Throwable $ex) {
+            return false;
+        }
     }
 }
 

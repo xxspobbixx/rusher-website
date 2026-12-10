@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/events.php'; // eventIsGiveaway()
 require_once __DIR__ . '/../includes/admin_layout.php';
+require_once __DIR__ . '/../includes/seo.php'; // v7.4.1: seoWriteStaticSitemap()
 requireLogin();
 $pdo = getPDO();
 $id = (int) ($_GET['id'] ?? 0);
@@ -67,6 +68,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $data[':id'] = $id;
         $pdo->prepare('UPDATE {events} SET title=:title, description=:description, event_date=:event_date, location=:location, type=:type, visible=:visible, max_participants=:max_participants, registration_deadline=:registration_deadline, is_giveaway=:is_giveaway, prize=:prize WHERE id=:id')->execute($data);
         $msg = 'Event gespeichert.';
+        // v7.4.1: Statische Sitemap neu erzeugen (nginx) — darf nie fehlschlagen.
+        if (function_exists('seoWriteStaticSitemap')) { seoWriteStaticSitemap(); }
     } else {
         $pdo->prepare('INSERT INTO {events} (title, description, event_date, location, type, visible, max_participants, registration_deadline, is_giveaway, prize) VALUES (:title, :description, :event_date, :location, :type, :visible, :max_participants, :registration_deadline, :is_giveaway, :prize)')->execute($data);
         $id = (int) $pdo->lastInsertId();

@@ -24,6 +24,13 @@ $keys = [
     'twitch_url'  => 'Twitch-URL',
     'youtube_url' => 'YouTube-URL',
     'discord_url' => 'Discord-URL',
+    // v7.4.1: Impressum & Datenschutz (öffentliche Seiten, Footer-Links).
+    // Platzhalter bitte ausfüllen — das Dashboard warnt, solange sie stehen.
+    'impressum_name' => 'Impressum: Name',
+    'impressum_adresse' => 'Impressum: Adresse (Straße, PLZ Ort)',
+    'impressum_email' => 'Impressum: E-Mail',
+    'impressum_text' => 'Impressum: Freier Text (z. B. Angaben gemäß § 5 TMG)',
+    'datenschutz_text' => 'Datenschutz: Freier Text (Datenschutzerklärung)',
 ];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
@@ -64,7 +71,7 @@ foreach ($pdo->query('SELECT `key`, `value` FROM {settings}')->fetchAll() as $ro
   <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
   <?php foreach ($keys as $k => $label): ?>
     <label><?php echo e($label); ?>
-      <?php if ($k === 'hero_text' || $k === 'about_text' || $k === 'site_description'): ?>
+      <?php if ($k === 'hero_text' || $k === 'about_text' || $k === 'site_description' || $k === 'impressum_text' || $k === 'datenschutz_text'): ?>
         <textarea name="<?php echo e($k); ?>" rows="4"><?php echo e((string) ($values[$k] ?? '')); ?></textarea>
       <?php else: ?>
         <input type="text" name="<?php echo e($k); ?>" value="<?php echo e((string) ($values[$k] ?? '')); ?>">

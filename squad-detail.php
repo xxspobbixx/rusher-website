@@ -8,6 +8,7 @@
 // bearbeiten/löschen.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
+require_once __DIR__ . '/includes/gamification.php'; // v7.4.1: v70CheckBadges() nach Squad-Beitritt
 require_once __DIR__ . '/includes/link_security.php';
 requireMemberLogin('Bitte einloggen, um Squads zu sehen.');
 $me = currentMember();
@@ -69,6 +70,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ->execute([':s' => $squadId, ':m' => (int) $me['id']]);
                 $isMember = true;
                 $msg = 'Willkommen im Squad „' . $squad['name'] . '"!';
+                // v7.4.1: Badge-Prüfung (Badge „Teamplayer" +25).
+                if (function_exists('v70CheckBadges')) {
+                    v70CheckBadges((int) $me['id']);
+                }
             }
         }
     } elseif ($action === 'verlassen') {

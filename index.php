@@ -43,7 +43,7 @@ include __DIR__ . '/includes/header.php';
       <a class="btn" href="ueber-mich.php">Lern mich kennen ↗</a>
       <a class="btn btn-ghost" href="projekte.php">Meine Projekte</a>
     </div>
-    <?php if ($communityStats !== null): ?><p class="hero-members">👥 <?php echo (int) $communityStats['members_total']; ?>+ Mitglieder</p><?php endif; ?>
+    <?php if ($communityStats !== null): ?><p class="hero-members">👥 <?php echo (int) $communityStats['members_total'] < 10 ? (int) $communityStats['members_total'] . ' Mitglieder' : (int) $communityStats['members_total'] . '+ Mitglieder'; ?></p><?php endif; ?>
     <p class="hero-status"><code>R2510ONLINE / CREATIVE MODE</code><br><code class="accent">SYSTEM READY_ BUILD · PLAY · REPEAT</code></p>
   </div>
 </section>

@@ -6,6 +6,7 @@
 // Berechtigung 'squad_create', Beitreten 'squad_join'.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
+require_once __DIR__ . '/includes/gamification.php'; // v7.4.1: v70CheckBadges() nach Squad-Erstellung
 requireMemberLogin('Bitte einloggen, um die Squads zu sehen.');
 $me = currentMember();
 if ($me === null) {
@@ -45,6 +46,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $squadId = (int) $pdo->lastInsertId();
                 $pdo->prepare("INSERT INTO {squad_memberships} (squad_id, member_id, role) VALUES (:s, :m, 'leader')")
                     ->execute([':s' => $squadId, ':m' => (int) $me['id']]);
+                // v7.4.1: Badge-Prüfung (Badge „Teamplayer" +25).
+                if (function_exists('v70CheckBadges')) {
+                    v70CheckBadges((int) $me['id']);
+                }
                 header('Location: squad-detail.php?id=' . $squadId);
                 exit;
             }

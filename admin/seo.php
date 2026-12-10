@@ -17,6 +17,15 @@ $robotsCurrent = is_file($robotsPath) ? (string) file_get_contents($robotsPath) 
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
+    // v7.4.1: Sitemap neu erzeugen (statische Datei — s. seoWriteStaticSitemap()).
+    if ((string) ($_POST['action'] ?? '') === 'sitemap_regen') {
+        $ok = seoWriteStaticSitemap();
+        auditLog('seo_sitemap', 'Statische Sitemap neu erzeugt (' . ($ok ? 'OK' : 'FEHLER — Datei nicht beschreibbar?') . ').');
+        $msg = $ok ? 'Sitemap neu erzeugt (sitemap.xml im Paket-Root).' : 'Sitemap konnte nicht geschrieben werden — Datei-Rechte für sitemap.xml prüfen.';
+        if (!$ok) {
+            $msgError = 'Hinweis: sitemap.xml ist nicht beschreibbar. Datei-Rechte prüfen oder sitemap.xml per FTP ersetzen.';
+        }
+    } else {
     $desc = seoCleanText(trim((string) ($_POST['seo_meta_description'] ?? '')), 155);
     $suffix = trim((string) ($_POST['seo_title_suffix'] ?? ''));
     $siteUrl = rtrim(trim((string) ($_POST['site_url'] ?? '')), '/');
@@ -51,6 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($robotsSaved === false) {
         $msgError = 'Hinweis: robots.txt konnte nicht geschrieben werden (Datei nicht beschreibbar) — die SEO-Einstellungen sind trotzdem gespeichert. Datei-Rechte prüfen oder robots.txt per FTP ersetzen.';
     }
+    } // else: kein sitemap_regen — normale SEO-Einstellungen
 }
 $values = [];
 foreach ($pdo->query('SELECT `key`, `value` FROM {settings}')->fetchAll() as $row) {
@@ -85,9 +95,16 @@ $base = rtrim($seoSiteUrl, '/');
     <p class="alert">robots.txt ist nicht beschreibbar — Änderungen hier werden nicht gespeichert. Datei-Rechte prüfen.</p>
   <?php endif; ?>
   <h2>Sitemap</h2>
-  <p>Die Sitemap wird bei jedem Aufruf frisch aus der Datenbank erzeugt — kein manuelles Neugenerieren nötig. Sie enthält nur öffentliche Seiten, Artikel, News, Events und öffentlich lesbare Forum-Kategorien (keine Mitglieder-URLs).</p>
+  <p>Die Sitemap liegt als echte Datei <code>sitemap.xml</code> im Paket-Root — sie wird bei jedem Speichern von Artikeln, News, Events und Forum-Kategorien automatisch neu erzeugt. Auf nginx-Servern greift der .htaccess-Rewrite nicht, deshalb ist die statische Datei Pflicht (v7.4.1-Fix: /sitemap.xml lieferte vorher die Startseiten-HTML statt XML). Sie enthält nur öffentliche Seiten, Artikel, News, Events und öffentlich lesbare Forum-Kategorien (keine Mitglieder-URLs).</p>
+  <?php
+    // v7.4.1: Status der statischen Sitemap.
+    $sitemapPath = __DIR__ . '/../sitemap.xml';
+    $sitemapInfo = is_file($sitemapPath) ? ('vorhanden, ' . number_format(filesize($sitemapPath), 0, ',', '.') . ' Bytes, Stand ' . date('d.m.Y H:i', (int) filemtime($sitemapPath)) . ' Uhr') : 'FEHLT — bitte unten neu erzeugen';
+  ?>
+  <p class="muted">Status: <?php echo e($sitemapInfo); ?></p>
   <p><a class="btn btn-ghost" href="<?php echo e($base); ?>/sitemap.xml" target="_blank" rel="noopener">sitemap.xml ansehen ↗</a>
-     <a class="btn btn-ghost" href="<?php echo e($base); ?>/robots.txt" target="_blank" rel="noopener">robots.txt ansehen ↗</a></p>
+     <a class="btn btn-ghost" href="<?php echo e($base); ?>/robots.txt" target="_blank" rel="noopener">robots.txt ansehen ↗</a>
+     <button class="btn btn-secondary" type="submit" name="action" value="sitemap_regen">Sitemap neu erzeugen</button></p>
   <h2>Favicon &amp; Open-Graph-Bild</h2>
   <p class="muted">Favicon: <code>assets/img/favicon.svg</code> (wird auch als Apple-Touch-Icon genutzt). Open-Graph-Bild: <code>assets/img/og-image.svg</code>. Beide Dateien liegen im Paket und werden auf jeder Seite im <code>&lt;head&gt;</code> verlinkt — hier gibt es nichts zu konfigurieren.</p>
   <button class="btn" type="submit">Speichern</button>

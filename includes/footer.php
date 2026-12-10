@@ -53,7 +53,6 @@ try {
           <a href="mitglieder.php">Mitglieder</a>
           <a href="shoutbox.php">Shoutbox</a>
           <a href="freunde.php">Freunde</a>
-          <a href="squad.php">Squad</a>
           <a href="squads.php">Squads</a>
           <a href="nachrichten.php">Nachrichten</a>
           <a href="neu.php">Alle Neuigkeiten im Überblick</a>
@@ -83,6 +82,8 @@ try {
             <a href="registrieren.php">Registrieren</a>
           <?php endif; ?>
           <?php if ($footerIsPanelAdmin): ?><a href="admin/">Admin</a><?php endif; ?>
+          <a href="impressum.php">Impressum</a>
+          <a href="datenschutz.php">Datenschutz</a>
         </nav>
       </div>
     </div>

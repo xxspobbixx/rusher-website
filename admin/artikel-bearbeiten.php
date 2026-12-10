@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/admin_layout.php';
+require_once __DIR__ . '/../includes/seo.php'; // v7.4.1: seoWriteStaticSitemap()
 requireLogin();
 $pdo = getPDO();
 $id = (int) ($_GET['id'] ?? 0);
@@ -66,10 +67,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $pdo->prepare('UPDATE {articles} SET title=:title, slug=:slug, category=:category, excerpt=:excerpt, content=:content, visible=:visible, published_at=:published_at WHERE id=:id')->execute($data);
             $msg = 'Artikel gespeichert.';
+            // v7.4.1: Statische Sitemap neu erzeugen (nginx) — darf nie fehlschlagen.
+            if (function_exists('seoWriteStaticSitemap')) { seoWriteStaticSitemap(); }
         } else {
             $pdo->prepare('INSERT INTO {articles} (title, slug, category, excerpt, content, visible, published_at) VALUES (:title, :slug, :category, :excerpt, :content, :visible, :published_at)')->execute($data);
             $id = (int) $pdo->lastInsertId();
             $msg = 'Artikel angelegt.';
+            // v7.4.1: Statische Sitemap neu erzeugen (nginx) — darf nie fehlschlagen.
+            if (function_exists('seoWriteStaticSitemap')) { seoWriteStaticSitemap(); }
         }
     }
     $row = array_merge($row, ['title' => $data[':title'], 'slug' => $data[':slug'] ?? (string) $row['slug'], 'category' => $data[':category'], 'excerpt' => $data[':excerpt'], 'content' => $data[':content'], 'visible' => $data[':visible'], 'published_at' => $data[':published_at']]);

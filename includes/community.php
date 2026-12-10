@@ -538,7 +538,13 @@ function getFeedbackPosts(int $viewerId, string $statusFilter = '', int $limit =
         $where[] = 'f.status = :st';
         $params[':st'] = $statusFilter;
     }
-    $stmt = $pdo->prepare('SELECT f.*, m.username, m.display_name, m.group_id, m.role, m.status,'
+    // v7.4.1-Bugfix (Live-Audit 2026-12-10): SELECT f.* lieferte f.status,
+    // danach überschrieb m.status ('active') denselben Array-Schlüssel —
+    // jede Karte zeigte deshalb „Offen", obwohl der Zähler in feedback.php
+    // (eigene Abfrage mit f.status) korrekt „In Arbeit: 1" zählte.
+    // Darum: f.status als feedback_status aliasen, m.status als
+    // member_status — feedback.php nutzt jetzt $r['feedback_status'].
+    $stmt = $pdo->prepare('SELECT f.*, f.status AS feedback_status, m.username, m.display_name, m.group_id, m.role, m.status AS member_status,'
         . ' (SELECT COUNT(*) FROM {feedback_likes} l WHERE l.feedback_id = f.id) AS like_count,'
         . ' EXISTS (SELECT 1 FROM {feedback_likes} l2 WHERE l2.feedback_id = f.id AND l2.member_id = :me) AS liked_by_me'
         . ' FROM {feedback_posts} f JOIN {members} m ON m.id = f.member_id'

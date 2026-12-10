@@ -7,6 +7,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/forum.php';
 require_once __DIR__ . '/../includes/admin_layout.php';
+require_once __DIR__ . '/../includes/seo.php'; // v7.4.1: seoWriteStaticSitemap()
 requireLogin();
 $pdo = getPDO();
 $msg = '';
@@ -31,11 +32,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare('UPDATE {forum_categories} SET name = :n, description = :d, sort_order = :s, public_read = :p, visible = :v, icon = :ic WHERE id = :id')
                 ->execute([':n' => $name, ':d' => $description, ':s' => $sortOrder, ':p' => $publicRead, ':v' => $visible, ':ic' => $icon, ':id' => $id]);
             $msg = 'Kategorie gespeichert.';
+            // v7.4.1: Statische Sitemap neu erzeugen (nginx) — darf nie fehlschlagen.
+            if (function_exists('seoWriteStaticSitemap')) { seoWriteStaticSitemap(); }
             auditLog('forum_kategorie_bearbeitet', 'Forum-Kategorie #' . $id . ' („' . $name . '") bearbeitet.');
         } else {
             $pdo->prepare('INSERT INTO {forum_categories} (name, description, sort_order, public_read, visible, icon) VALUES (:n, :d, :s, :p, :v, :ic)')
                 ->execute([':n' => $name, ':d' => $description, ':s' => $sortOrder, ':p' => $publicRead, ':v' => $visible, ':ic' => $icon]);
             $msg = 'Kategorie angelegt.';
+            // v7.4.1: Statische Sitemap neu erzeugen (nginx) — darf nie fehlschlagen.
+            if (function_exists('seoWriteStaticSitemap')) { seoWriteStaticSitemap(); }
             auditLog('forum_kategorie_angelegt', 'Forum-Kategorie „' . $name . '" angelegt.');
         }
     } elseif ($action === 'loeschen') {
@@ -53,6 +58,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $pdo->prepare('DELETE FROM {forum_categories} WHERE id = :id')->execute([':id' => $id]);
             $msg = 'Kategorie gelöscht.';
+            // v7.4.1: Statische Sitemap neu erzeugen (nginx) — darf nie fehlschlagen.
+            if (function_exists('seoWriteStaticSitemap')) { seoWriteStaticSitemap(); }
             auditLog('forum_kategorie_geloescht', 'Forum-Kategorie #' . $id . ' gelöscht.');
         }
     }

@@ -4,6 +4,7 @@
 // gegenseitig nicht mehr (Profile, Freundesliste).
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
+require_once __DIR__ . '/includes/gamification.php'; // v7.4.1: v70CheckBadges() nach Freundschafts-Annahme
 requireMemberLogin('Bitte einloggen, um Freunde zu verwalten.');
 $me = currentMember();
 if ($me === null) {
@@ -48,6 +49,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, ['annehmen', 'abl
             $msg = 'Freundschaft mit ' . $target['display_name'] . ' angenommen.';
             // v6.3: Benachrichtigung an den Anfragenden.
             notifyMember($tid, 'friend_accepted', $myId, null, $me['display_name'] . ' hat deine Freundschaftsanfrage angenommen.', 'freunde.php');
+            // v7.4.1: Badge-Prüfung für beide (Badge „Freundschaftsanfang" +25).
+            if (function_exists('v70CheckBadges')) {
+                v70CheckBadges($myId);
+                v70CheckBadges($tid);
+            }
             }
         } elseif ($action === 'ablehnen') {
             $pdo->prepare("DELETE FROM {friends} WHERE requester_id = :t AND addressee_id = :me AND status = 'pending'")->execute([':t' => $tid, ':me' => $myId]);

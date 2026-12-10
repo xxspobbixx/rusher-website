@@ -4,6 +4,7 @@
 // Mitglieder mit forum_post (Flood-Schutz 1/10 s, Link-Sicherheit).
 declare(strict_types=1);
 require_once __DIR__ . '/includes/forum.php';
+require_once __DIR__ . '/includes/gamification.php'; // v7.4.1: v70CheckBadges() nach neuem Thema (header.php lädt Gamification erst nach dem POST-Handling)
 $me = currentMember();
 $catId = (int) ($_GET['id'] ?? 0);
 $category = $catId > 0 ? getForumCategory($catId) : null;
@@ -66,6 +67,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'neues
                     markForumTopicRead((int) $me['id'], $topicId);
                     // v7.3: Plugins — neues Forum-Thema an Discord/Telegram melden.
                     pluginNotifyNewContent('forum', $title, url('forum-thema.php?id=' . $topicId));
+                    // v7.4.1: Badge-Prüfung direkt nach dem neuen Thema
+                    // (s. forum-thema.php — „Diskutant" +25 wurde vorher erst
+                    // beim nächsten badges.php-Besuch vergeben).
+                    if (!$hideTopic && function_exists('v70CheckBadges')) {
+                        v70CheckBadges((int) $me['id']);
+                    }
                     if ($hideTopic) {
                         $msg = 'Dein Thema enthält ein gesperrtes Wort und wurde automatisch ausgeblendet — ein Moderator prüft es (Moderation).';
                     } elseif ($attachErrors !== []) {

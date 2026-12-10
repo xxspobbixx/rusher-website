@@ -198,16 +198,29 @@ try {
 $seoIndex = (string) (is_file(__DIR__ . '/../index.php') ? file_get_contents(__DIR__ . '/../index.php') : '');
 $seoHeader = (string) (is_file(__DIR__ . '/../includes/header.php') ? file_get_contents(__DIR__ . '/../includes/header.php') : '');
 $seoPhp = (string) (is_file(__DIR__ . '/../includes/seo.php') ? file_get_contents(__DIR__ . '/../includes/seo.php') : '');
-$addCheck('SEO', 'SEO-Modul includes/seo.php vorhanden', $seoPhp !== '' && str_contains($seoPhp, 'function seoHeadTags'), 'fehlt — v7.4-Dateien vollständig hochladen');
-$addCheck('SEO', 'Header nutzt seoHeadTags() (alle Themes)', str_contains($seoHeader, 'seoHeadTags'), 'includes/header.php prüfen');
-$addCheck('SEO', 'Meta-Description in den SEO-Einstellungen', trim(setting('seo_meta_description', '')) !== '', 'System → SEO: Standard-Meta-Description eintragen');
-$addCheck('SEO', 'Kanonical-Host (site_url) gesetzt', trim(setting('site_url', '')) !== '', 'System → SEO: Seiten-URL eintragen');
-$addCheck('SEO', 'Favicon assets/img/favicon.svg vorhanden', is_file(__DIR__ . '/../assets/img/favicon.svg'), 'fehlt — v7.4-Dateien vollständig hochladen');
-$addCheck('SEO', 'Open-Graph-Bild assets/img/og-image.svg vorhanden', is_file(__DIR__ . '/../assets/img/og-image.svg'), 'fehlt — v7.4-Dateien vollständig hochladen');
+$seoPhpOk = $seoPhp !== '' && str_contains($seoPhp, 'function seoHeadTags');
+$addCheck('SEO', 'SEO-Modul includes/seo.php vorhanden', $seoPhpOk, $seoPhpOk ? '' : 'fehlt — v7.4-Dateien vollständig hochladen');
+$seoHeaderOk = str_contains($seoHeader, 'seoHeadTags');
+$addCheck('SEO', 'Header nutzt seoHeadTags() (alle Themes)', $seoHeaderOk, $seoHeaderOk ? '' : 'includes/header.php prüfen');
+$seoDescOk = trim(setting('seo_meta_description', '')) !== '';
+$addCheck('SEO', 'Meta-Description in den SEO-Einstellungen', $seoDescOk, $seoDescOk ? '' : 'System → SEO: Standard-Meta-Description eintragen');
+$seoUrlOk = trim(setting('site_url', '')) !== '';
+$addCheck('SEO', 'Kanonical-Host (site_url) gesetzt', $seoUrlOk, $seoUrlOk ? '' : 'System → SEO: Seiten-URL eintragen');
+$seoFavOk = is_file(__DIR__ . '/../assets/img/favicon.svg');
+$addCheck('SEO', 'Favicon assets/img/favicon.svg vorhanden', $seoFavOk, $seoFavOk ? '' : 'fehlt — v7.4-Dateien vollständig hochladen');
+$seoOgOk = is_file(__DIR__ . '/../assets/img/og-image.svg');
+$addCheck('SEO', 'Open-Graph-Bild assets/img/og-image.svg vorhanden', $seoOgOk, $seoOgOk ? '' : 'fehlt — v7.4-Dateien vollständig hochladen');
 $robotsTxt = is_file(__DIR__ . '/../robots.txt') ? (string) file_get_contents(__DIR__ . '/../robots.txt') : '';
-$addCheck('SEO', 'robots.txt vorhanden und mit Sitemap-Zeile', $robotsTxt !== '' && str_contains($robotsTxt, 'Sitemap:'), 'robots.txt fehlt oder ohne Sitemap-Zeile — System → SEO speichern');
-$addCheck('SEO', 'Sitemap-Generator sitemap.php vorhanden', is_file(__DIR__ . '/../sitemap.php') && str_contains((string) file_get_contents(__DIR__ . '/../sitemap.php'), 'seoSitemapUrls'), 'fehlt — v7.4-Dateien vollständig hochladen');
-$addCheck('SEO', 'SEO-Text „Über die Community" auf der Startseite', str_contains($seoIndex, 'Über die Community'), 'fehlt in index.php');
+$seoRobotsOk = $robotsTxt !== '' && str_contains($robotsTxt, 'Sitemap:');
+$addCheck('SEO', 'robots.txt vorhanden und mit Sitemap-Zeile', $seoRobotsOk, $seoRobotsOk ? '' : 'robots.txt fehlt oder ohne Sitemap-Zeile — System → SEO speichern');
+$seoSitemapOk = is_file(__DIR__ . '/../sitemap.php') && (str_contains((string) file_get_contents(__DIR__ . '/../sitemap.php'), 'seoSitemapXml') || str_contains((string) file_get_contents(__DIR__ . '/../sitemap.php'), 'seoSitemapUrls'));
+$addCheck('SEO', 'Sitemap-Generator sitemap.php vorhanden', $seoSitemapOk, $seoSitemapOk ? '' : 'fehlt — v7.4-Dateien vollständig hochladen');
+$seoTextOk = str_contains($seoIndex, 'Über die Community');
+$addCheck('SEO', 'SEO-Text „Über die Community" auf der Startseite', $seoTextOk, $seoTextOk ? '' : 'fehlt in index.php');
+// v7.4.1: Statische Sitemap (nginx kann .htaccess-Rewrites nicht —
+// /sitemap.xml muss als echte Datei existieren, s. includes/seo.php).
+$seoStaticOk = is_file(__DIR__ . '/../sitemap.xml') && str_contains((string) file_get_contents(__DIR__ . '/../sitemap.xml'), '<urlset');
+$addCheck('SEO', 'Statische Sitemap sitemap.xml vorhanden (gültiges XML)', $seoStaticOk, $seoStaticOk ? '' : 'fehlt — System → SEO: „Sitemap neu erzeugen" oder Repair-Modus');
 $seoHomeHtml = '';
 try {
     $seoBase = rtrim(setting('site_url', ''), '/');
@@ -221,11 +234,19 @@ try {
 } catch (Throwable $ex) {
 }
 if ($seoHomeHtml !== '') {
-    $addCheck('SEO', 'Startseite (live): Meta-Description vorhanden', (bool) preg_match('/<meta name="description" content="[^"]+"/', $seoHomeHtml), 'live geprüft');
-    $addCheck('SEO', 'Startseite (live): Canonical vorhanden', str_contains($seoHomeHtml, 'rel="canonical"'), 'live geprüft');
-    $addCheck('SEO', 'Startseite (live): Favicon verlinkt', str_contains($seoHomeHtml, 'rel="icon"'), 'live geprüft');
-    $addCheck('SEO', 'Startseite (live): genau ein H1', substr_count(strtolower($seoHomeHtml), '<h1') === 1, 'live geprüft: ' . substr_count(strtolower($seoHomeHtml), '<h1') . ' × <h1>');
-    $addCheck('SEO', 'Startseite (live): JSON-LD vorhanden', str_contains($seoHomeHtml, 'application/ld+json'), 'live geprüft');
+    // v7.4.1: Detail nur bei Fehler — sonst stand „live geprüft" auch
+    // bei fehlgeschlagenen Checks in der Liste (gleicher Fehler wie bei
+    // den Datei-Checks oben: Detail wurde immer angezeigt).
+    $seoLiveDesc = (bool) preg_match('/<meta name="description" content="[^"]+"/', $seoHomeHtml);
+    $addCheck('SEO', 'Startseite (live): Meta-Description vorhanden', $seoLiveDesc, $seoLiveDesc ? '' : 'live geprüft: keine Meta-Description im HTML');
+    $seoLiveCanon = str_contains($seoHomeHtml, 'rel="canonical"');
+    $addCheck('SEO', 'Startseite (live): Canonical vorhanden', $seoLiveCanon, $seoLiveCanon ? '' : 'live geprüft: kein Canonical-Link im HTML');
+    $seoLiveFav = str_contains($seoHomeHtml, 'rel="icon"');
+    $addCheck('SEO', 'Startseite (live): Favicon verlinkt', $seoLiveFav, $seoLiveFav ? '' : 'live geprüft: kein Favicon-Link im HTML');
+    $seoLiveH1 = substr_count(strtolower($seoHomeHtml), '<h1');
+    $addCheck('SEO', 'Startseite (live): genau ein H1', $seoLiveH1 === 1, $seoLiveH1 === 1 ? '' : 'live geprüft: ' . $seoLiveH1 . ' × <h1>');
+    $seoLiveJson = str_contains($seoHomeHtml, 'application/ld+json');
+    $addCheck('SEO', 'Startseite (live): JSON-LD vorhanden', $seoLiveJson, $seoLiveJson ? '' : 'live geprüft: kein JSON-LD im HTML');
 } else {
     $addCheck('SEO', 'Startseite (live): per HTTP erreichbar (Meta/Canonical/H1-Prüfung)', true, 'nicht live prüfbar (site_url nicht erreichbar) — Datei-Prüfungen oben greifen');
 }

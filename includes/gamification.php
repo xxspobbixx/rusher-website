@@ -176,6 +176,10 @@ function v70ShopItem(int $id): ?array
 /** Item kaufen (optional als Geschenk an ein anderes Mitglied). */
 function v70ShopBuy(int $buyerId, int $itemId, ?string $giftToUsername = null): array
 {
+    // v7.4.1: Nach jedem erfolgreichen Kauf läuft v70CheckBadges() —
+    // vorher wurde das Badge „Shopping-Queen/King" (+25) erst beim
+    // nächsten Login/badges.php-Besuch vergeben (gleiche Ursache wie
+    // beim Forum-Badge, s. forum-thema.php).
     $item = v70ShopItem($itemId);
     if ($item === null) {
         return ['ok' => false, 'error' => 'Dieses Item gibt es nicht.'];
@@ -199,6 +203,7 @@ function v70ShopBuy(int $buyerId, int $itemId, ?string $giftToUsername = null): 
         }
         $pdo->prepare('UPDATE {members} SET streak_freezer = streak_freezer + 1 WHERE id = :m')->execute([':m' => $ownerId]);
         $pdo->prepare('INSERT INTO {member_inventory} (member_id, shop_item_id, gifted_by, is_active) VALUES (:m, :i, :g, 0)')->execute([':m' => $ownerId, ':i' => $itemId, ':g' => $giftedBy]);
+        v70CheckBadges($ownerId);
         return ['ok' => true, 'msg' => 'Streak-Freezer gekauft' . ($giftedBy !== null ? ' und verschenkt' : '') . ' — er schützt deinen Streak bei einem verpassten Tag.'];
     }
     if ($type === 'booster') {
@@ -210,6 +215,7 @@ function v70ShopBuy(int $buyerId, int $itemId, ?string $giftToUsername = null): 
             $pdo->prepare('UPDATE {members} SET booster_until = CASE WHEN booster_until IS NOT NULL AND booster_until > NOW() THEN booster_until + INTERVAL 24 HOUR ELSE NOW() + INTERVAL 24 HOUR END WHERE id = :m')->execute([':m' => $ownerId]);
         }
         $pdo->prepare('INSERT INTO {member_inventory} (member_id, shop_item_id, gifted_by, is_active) VALUES (:m, :i, :g, 0)')->execute([':m' => $ownerId, ':i' => $itemId, ':g' => $giftedBy]);
+        v70CheckBadges($ownerId);
         return ['ok' => true, 'msg' => 'Punkte-Booster gekauft' . ($giftedBy !== null ? ' und verschenkt' : '') . ' — 24 Stunden lang doppelte Punkte!'];
     }
     if ($type === 'badge') {
@@ -233,6 +239,7 @@ function v70ShopBuy(int $buyerId, int $itemId, ?string $giftToUsername = null): 
         }
         $pdo->prepare('INSERT INTO {member_badges} (member_id, badge_id) VALUES (:m, :b)')->execute([':m' => $ownerId, ':b' => (int) $badge['id']]);
         $pdo->prepare('INSERT INTO {member_inventory} (member_id, shop_item_id, gifted_by, is_active) VALUES (:m, :i, :g, 0)')->execute([':m' => $ownerId, ':i' => $itemId, ':g' => $giftedBy]);
+        v70CheckBadges($ownerId);
         return ['ok' => true, 'msg' => 'Badge „' . (string) $badge['name'] . '" freigeschaltet' . ($giftedBy !== null ? ' und verschenkt' : '') . ' — zu sehen unter Badges.'];
     }
     // v7.3-Fix: Bereits gekaufte (nicht verbrauchbare) Items nicht erneut
@@ -249,7 +256,8 @@ function v70ShopBuy(int $buyerId, int $itemId, ?string $giftToUsername = null): 
     }
     $pdo->prepare('INSERT INTO {member_inventory} (member_id, shop_item_id, gifted_by, is_active) VALUES (:m, :i, :g, 0)')->execute([':m' => $ownerId, ':i' => $itemId, ':g' => $giftedBy]);
     v70MarkQuestDone($ownerId, 'shop');
-    return ['ok' => true, 'msg' => '„' . $item['name'] . '“ gekauft' . ($giftedBy !== null ? ' und verschenkt' : '') . ' — du findest es in deinem Inventar.'];
+    v70CheckBadges($ownerId);
+        return ['ok' => true, 'msg' => '„' . $item['name'] . '“ gekauft' . ($giftedBy !== null ? ' und verschenkt' : '') . ' — du findest es in deinem Inventar.'];
 }
 
 function v70Inventory(int $memberId): array
