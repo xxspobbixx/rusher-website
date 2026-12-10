@@ -16,7 +16,7 @@ require_once __DIR__ . '/functions.php';
 define('UPDATE_GITHUB_REPO', 'xxspobbixx/rusher-website');
 define('UPDATE_CHECK_TTL', 3600); // 1 Stunde Cache für die Release-Prüfung
 define('UPDATE_MAX_ZIP_BYTES', 50 * 1024 * 1024); // 50 MB
-define('UPDATE_DOWNLOAD_TIMEOUT', 30); // Sekunden je Download-Schritt
+define('UPDATE_DOWNLOAD_TIMEOUT', 120); // Sekunden je Download-Schritt (v6.9-Fix: 30 s war auf langsamen Servern zu knapp)
 
 /** API-Basis (Test-Override nur per Konstante in config.php). */
 function updateApiBase(): string
@@ -300,10 +300,12 @@ function updateGenerateSqlDump(PDO $pdo): string
     return $out;
 }
 
-/** Basisname für ein Backup, z. B. backup-v6.5-2026-12-10-0030. */
+/** Basisname für ein Backup, z. B. backup-v6.5-2026-12-10-003015.
+ * v6.9-Fix: sekundengenau (vorher nur minutengenau) — sonst hätte ein
+ * zweites Backup in derselben Minute das erste still überschrieben. */
 function updateBackupBaseName(string $version): string
 {
-    return 'backup-v' . updateReleaseVersion($version) . '-' . date('Y-m-d-Hi');
+    return 'backup-v' . updateReleaseVersion($version) . '-' . date('Y-m-d-His');
 }
 
 /** Datenbank-Backup als .sql-Datei in storage/backups/ anlegen. */
@@ -748,6 +750,28 @@ function updateRunSqlFile(string $sqlPath, PDO $pdo): array
         return ['ok' => false, 'error' => count($failed) . ' SQL-Anweisung(en) schlugen fehl — erste: ' . $failed[0]['statement'] . ' (' . $failed[0]['error'] . ')', 'executed' => $executed, 'failed' => $failed];
     }
     return ['ok' => true, 'error' => '', 'executed' => $executed, 'failed' => []];
+}
+
+/** OPcache für ersetzte PHP-Dateien invalidieren (v6.9-Fix).
+ * Nach Schritt 4 (Dateien kopieren) würden sonst auf Servern mit
+ * OPcache (validate_timestamps=0 oder lange revalidate_freq) die
+ * Schritte 5+6 noch mit den ALTEN PHP-Dateien laufen. */
+function updateInvalidateOpcache(array $files): void
+{
+    if (!function_exists('opcache_invalidate')) {
+        return;
+    }
+    foreach ($files as $file) {
+        $file = str_replace('\\', '/', (string) $file);
+        if ($file === '' || str_starts_with($file, '/')) {
+            $path = $file;
+        } else {
+            $path = updateRootDir() . '/' . $file;
+        }
+        if (str_ends_with($path, '.php') && is_file($path)) {
+            @opcache_invalidate($path, true);
+        }
+    }
 }
 
 /** Wartungsmodus an/aus (settings) — Admins bleiben erreichbar. */

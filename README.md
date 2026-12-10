@@ -1,34 +1,48 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v6.7)
+# rusher2510 — Persönliche Website mit Admin-Panel (v6.9)
 
 Gaming · Coding · Streaming. Dunkles Gaming-Design, inspiriert von
 https://forum.rusher2510.de/ (nur als Idee, kein 1:1-Klon, keine fremden Assets).
-**Update von v6.7 auf v6.8:** Dateien drüberkopieren (eigene
+**Update von v6.8 auf v6.9:** Dateien drüberkopieren (eigene
 `includes/config.php` NICHT überschreiben), dann `install/?repair=1`
-aufrufen — der Installer legt die neuen Spalten (`members.chat_banned`,
-`members.verified`, `members.shadow_banned`, `members.referred_by`),
-die neue Tabelle `visitor_stats`, die neuen Meldungs-Typen
-(`gruppe`, `nachricht`), die neuen Berechtigungen und die
-Feature-/Plugin-Einstellungen selbst an und setzt `site_version` =
-`6.8` (alte Daten bleiben, kein manueller Import nötig). Alternativ nur
-`migrate-v6.7-to-v6.8.sql` importieren. Danach im Browser einmal hart
-neu laden (Strg+F5) — alle CSS/JS-Links tragen jetzt `?v=6.8`.
-**WICHTIG — Update-Manager von v6.6/v6.7 auf v6.8:** Der Update-Manager
-in v6.6 und v6.7 bricht in Schritt 2 (Download) ab, weil GitHubs
-`browser_download_url` auf `release-assets.githubusercontent.com`
-weiterleitet und dieser Host in der alten Download-Whitelist fehlt
-(BUGFIX in v6.8: `includes/update.php`, Host ergänzt). Wer per
-Update-Manager (System → Update) auf v6.8 will, muss VORHER die
-gepatchte `includes/update.php` aus dem v6.8-Paket auf den Server
-kopieren (nur diese eine Datei, sie macht den Download) — danach
-findet der Update-Manager v6.8 ganz normal. Sonst manuell per
-ZIP/Repair auf v6.8 (siehe oben). **Ab v6.6 geht es einfacher:**
-Admin-Panel → System → Update prüft GitHub-Releases und installiert
-Updates per Button (mit Backup vorher) — siehe Abschnitt
-„Update-Manager". Das geht hier aber noch manuell per ZIP/Repair, weil
-v6.8 noch nicht auf GitHub ist.
-**v6.8 ist ein normales Release (kein Pre-Release):** Das GitHub-Release
-v6.8 bitte als **„Latest"** veröffentlichen, NICHT als „Pre-release".
-Der Update-Manager findet es dann als normales Update.
+aufrufen — der Installer setzt `site_version` = `6.9` (alte Daten
+bleiben, kein manueller Import nötig). Alternativ nur
+`migrate-v6.8-to-v6.9.sql` importieren. Danach im Browser einmal hart
+neu laden (Strg+F5) — alle CSS/JS-Links tragen jetzt `?v=6.9`.
+**Neu in v6.9: Ein-Klick-Update** — Im Admin-Panel unter System →
+Update genügt jetzt ein Klick auf „Update installieren (ein Klick)":
+Alle 6 Schritte (Backup, Download, Entpacken, Dateien kopieren,
+DB-Migration, Prüfung) laufen danach automatisch nacheinander durch,
+mit Fortschrittsbalken und Schritt-Status live auf der Seite. Ohne
+JavaScript oder bei einem abgebrochenen fetch bleibt der manuelle
+„Weiter"-Button als Fallback. CSRF, POST-only, Backup vorher,
+Wartungsmodus und Audit-Log bleiben wie bisher.
+**v6.9 ist ein normales Release (kein Pre-Release):** Das GitHub-Release
+v6.9 bitte als **„Latest"** veröffentlichen, NICHT als „Pre-release".
+Der Update-Manager findet es dann als normales Update. Ab v6.8 geht
+das Update auch über System → Update — das geht hier aber noch manuell
+per ZIP/Repair, weil v6.9 noch nicht auf GitHub ist.
+
+## Neu in v6.9
+
+### Ein-Klick-Update
+- **Ein Button statt sechs Klicks** (Admin → System → Update): „Update
+  installieren (ein Klick)" startet Backup, Download, Entpacken,
+  Dateien kopieren, DB-Migration und Prüfung automatisch nacheinander.
+- **Fortschrittsanzeige live:** Fortschrittsbalken (0–100 %), aktueller
+  Schritt mit Text („Backup wird erstellt…", „Download läuft…",
+  „Dateien werden kopiert…", „Datenbank wird aktualisiert…",
+  „Prüfung…") und Häkchen je abgeschlossenem Schritt; Button ist
+  währenddessen deaktiviert.
+- **Sicher wie bisher:** CSRF-Token je Schritt, nur POST (kein Update
+  per GET), Backup automatisch vor dem Update, Wartungsmodus während
+  des Updates an und danach aus, Abbruch bei Fehler mit Fehlermeldung
+  und Wiederherstellung aus dem Backup, Audit-Log.
+- **Fallback:** Ohne JavaScript oder wenn ein Schritt per fetch
+  fehlschlägt, bleibt der manuelle „Weiter"-Button (Schritt für
+  Schritt) sichtbar. Das JS versteht auch die HTML-Antwort des
+  Update-Managers aus v6.8 (die ersten Schritte laufen noch mit der
+  alten Server-Version, erst Schritt 4 ersetzt die Update-Dateien).
+- Keine neuen Tabellen/Spalten — nur `site_version` 6.9.
 
 ## Neu in v6.8
 

@@ -9,6 +9,12 @@
 // v6.7: Das Repo ist ÖFFENTLICH — Prüfung und Download laufen IMMER
 // ohne GitHub-Token. Es gibt kein Token-Feld mehr auf dieser Seite
 // (und auch nicht unter System → Einstellungen).
+// v6.9: EIN-KLICK-UPDATE — ein Button startet alle 6 Schritte
+// automatisch nacheinander (assets/js/admin.js ruft die Schritte per
+// fetch auf, mit Fortschrittsbalken und Schritt-Status). Die Seite
+// antwortet dafür auf POST mit ajax=1 im JSON-Format (ok/step/done/
+// error). Die Schritt-für-Schritt-Logik mit dem Weiter-Button bleibt
+// als Fallback, falls JavaScript aus ist oder ein fetch fehlschlägt.
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/update.php';
@@ -23,6 +29,13 @@ $run = $_SESSION['update_run'] ?? null;
 if (!is_array($run)) {
     $run = null;
 }
+// v6.9-Fix (B1): Nur Schritt 6 setzt dieses Flag — damit meldet die
+// AJAX-Antwort NICHT fälschlich „fertig", wenn install_step ohne
+// aktiven Lauf aufgerufen wurde (vorher: run===null => done:true).
+$installStepCompleted = false;
+// v6.9-Fix (B8): install_start, obwohl schon aktuell — kein Update,
+// aber auch kein „Erfolg" (das JS zeigt sonst „Update erfolgreich!").
+$installStartNoUpdate = false;
 
 /** Update-Lauf abbrechen: Wartungsmodus aus, Lauf verwerfen. */
 function updateAbortRun(string $reason = ''): void
@@ -42,6 +55,14 @@ $steps = [
     5 => 'Datenbank-Migration ausführen',
     6 => 'Prüfen, Cache leeren, Wartungsmodus aus',
 ];
+
+// v6.9: AJAX-Antwort für das Ein-Klick-Update — das JS ruft die
+// Schritte per fetch mit ajax=1 auf und bekommt JSON statt einer
+// kompletten HTML-Seite zurück (ok / nächster Schritt / fertig /
+// Fehler). CSRF-Prüfung und POST-only gelten unverändert, weil der
+// normale POST-Block oben schon durchlaufen wurde.
+$isAjax = ($_SERVER['REQUEST_METHOD'] === 'POST') && (($_POST['ajax'] ?? '') === '1');
+$ajaxAction = $isAjax ? (string) ($_POST['action'] ?? '') : '';
 
 // ---------- GET: Backup herunterladen (nur Admin, Dateiname geprüft) ----------
 if (isset($_GET['download'])) {
@@ -114,13 +135,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'install_start') {
-        $release = $_SESSION['update_latest_release'] ?? null;
+        // v6.9-Fix (B2): Ein bereits laufendes Update NICHT zurücksetzen —
+        // ein zweiter Klick / Neuladen würde sonst den Lauf auf Schritt 1
+        // zurückwerfen und das erste Backup überschreiben.
+        if ($run !== null) {
+            $msg = 'Das Update auf ' . e((string) ($run['tag'] ?? '')) . ' läuft bereits (Schritt ' . (int) ($run['step'] ?? 1) . ' von 6) — es wird fortgesetzt.';
+            $msgKind = 'info';
+        } else {
+            $release = $_SESSION['update_latest_release'] ?? null;
         if (!is_array($release) || empty($release['tag_name'])) {
             $msg = 'Kein Release bekannt — bitte zuerst „Nach Updates suchen".';
             $msgKind = 'error';
         } elseif (!updateVersionNewer((string) $release['tag_name'], SITE_VERSION)) {
             $msg = 'Kein Update nötig — du bist schon auf dem neuesten Stand (v' . SITE_VERSION . ').';
             $msgKind = 'ok';
+            $installStartNoUpdate = true; // v6.9-Fix (B8): kein „Erfolg" melden.
         } else {
             $asset = updateFindReleaseAsset($release);
             if ($asset === null) {
@@ -130,6 +159,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['update_run'] = [
                     'tag' => (string) $release['tag_name'],
                     'version' => updateReleaseVersion((string) $release['tag_name']),
+                    // v6.9-Fix (B3): Von-Version merken — nach Schritt 4 ist
+                    // SITE_VERSION schon die Ziel-Version, die Migration
+                    // muss aber von der ALTEN Version aus gesucht werden.
+                    'from_version' => SITE_VERSION,
                     'release' => $release,
                     'asset_url' => (string) ($asset['url'] ?? $asset['browser_download_url'] ?? ''),
                     'asset_name' => (string) ($asset['name'] ?? ''),
@@ -144,6 +177,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $run = $_SESSION['update_run'];
                 auditLog('update_gestartet', 'Update auf ' . $run['tag'] . ' gestartet.');
             }
+        }
         }
     } elseif ($action === 'install_step' && $run !== null) {
         $step = (int) ($_POST['step'] ?? 0);
@@ -219,6 +253,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // Wiederherstellung auch Dateien löschen kann, die
                     // erst durch das Update neu hinzugekommen sind.
                     @file_put_contents(updateUpdatesDir() . '/last-update-files.json', json_encode($copy['files'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+                    // v6.9-Fix (B5): OPcache für die ersetzten PHP-Dateien
+                    // invalidieren, sonst laufen Schritt 5+6 evtl. noch mit
+                    // den alten Dateien (validate_timestamps=0).
+                    // function_exists-Guard: Beim Update VON v6.8 aus (nur
+                    // admin/update.php + admin.js aus v6.9 kopiert) gibt es
+                    // die Funktion in includes/update.php noch nicht — dann
+                    // einfach überspringen (OPcache prüft dort per Timestamp).
+                    if (function_exists('updateInvalidateOpcache')) {
+                        updateInvalidateOpcache(array_merge($copy['files'], ['admin/update.php', 'includes/update.php', 'includes/functions.php', 'includes/config.php']));
+                    }
                     $patch = updatePatchConfigVersion($target);
                     if (!$patch['ok']) {
                         $fail($patch['error']);
@@ -232,9 +276,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             } elseif ($step === 5) {
                 $migration = null;
+                // v6.9-Fix (B3): Von-Version aus dem Lauf nehmen — nach
+                // Schritt 4 ist SITE_VERSION schon die Ziel-Version, die
+                // Kandidaten wären sonst migrate-vZIEL-to-vZIEL.sql.
+                $fromVersion = (string) ($run['from_version'] ?? SITE_VERSION);
                 $candidates = [
-                    $run['package_root'] . '/migrate-v' . updateReleaseVersion(SITE_VERSION) . '-to-v' . $target . '.sql',
-                    $run['package_root'] . '/migrate-v' . SITE_VERSION . '-to-v' . $target . '.sql',
+                    $run['package_root'] . '/migrate-v' . updateReleaseVersion($fromVersion) . '-to-v' . $target . '.sql',
+                    $run['package_root'] . '/migrate-v' . $fromVersion . '-to-v' . $target . '.sql',
                 ];
                 foreach ($candidates as $cand) {
                     if (is_file($cand)) {
@@ -282,6 +330,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $finishedLog = $run['log'];
                 unset($_SESSION['update_run']);
                 $run = null;
+                $installStepCompleted = true; // v6.9-Fix (B1): nur hier ist der Lauf wirklich fertig.
                 auditLog('update_erfolgreich', 'Update auf ' . $finishedTag . ' erfolgreich.' . $note);
                 $msg = 'Update auf ' . e($finishedTag) . ' erfolgreich!' . $note . ' Cache geleert (' . $cleared . ' Datei(en)), Wartungsmodus aus. ' . implode(' · ', array_map('e', $finishedLog)) . '.';
                 $msgKind = 'ok';
@@ -372,11 +421,86 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+// ---------- v6.9: JSON-Antwort für das Ein-Klick-Update ----------
+if ($isAjax) {
+    header('Content-Type: application/json; charset=UTF-8');
+    // $msg enthält HTML-escapten Text (e()) — für JSON zurück in
+    // Klartext wandeln, damit das JS ihn direkt anzeigen kann.
+    $plainMsg = html_entity_decode(strip_tags($msg), ENT_QUOTES, 'UTF-8');
+    if ($msgKind === 'error') {
+        // Bei einem Fehler hat der POST-Block den Lauf schon abgebrochen
+        // (Wartungsmodus aus, Session-Lauf gelöscht) — das JS zeigt den
+        // Fehler und bietet die Wiederherstellung aus dem Backup an.
+        echo json_encode([
+            'ok' => false,
+            'error' => $plainMsg !== '' ? $plainMsg : 'Unbekannter Fehler.',
+            'step' => (int) ($_POST['step'] ?? 0),
+            'done' => false,
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+    if ($ajaxAction === 'install_step' && $run === null) {
+        if ($installStepCompleted) {
+            // Schritt 6 war erfolgreich: Lauf ist fertig und gelöscht.
+            echo json_encode([
+                'ok' => true,
+                'done' => true,
+                'step' => 0,
+                'message' => $plainMsg,
+                'log' => [],
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            exit;
+        }
+        // v6.9-Fix (B1): install_step ohne aktiven Lauf (z. B. Sitzung
+        // weg, Lauf abgebrochen, falscher Schritt) darf NICHT als
+        // „fertig" gemeldet werden — vorher stand hier done:true.
+        echo json_encode([
+            'ok' => false,
+            'error' => 'Kein Update-Lauf aktiv — bitte das Update neu starten (System → Update → Nach Updates suchen).',
+            'step' => (int) ($_POST['step'] ?? 0),
+            'done' => false,
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+    if ($ajaxAction === 'install_start' && $run === null) {
+        // Kein Update nötig (schon aktuell) — nichts zu tun.
+        echo json_encode([
+            'ok' => true,
+            'done' => true,
+            'step' => 0,
+            // v6.9-Fix (B8): Das JS darf das nicht als „Update
+            // erfolgreich!" anzeigen — es wurde gar nichts installiert.
+            'no_update' => $installStartNoUpdate,
+            'message' => $plainMsg,
+            'log' => [],
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+    echo json_encode([
+        'ok' => true,
+        'done' => false,
+        'step' => is_array($run) ? (int) ($run['step'] ?? 0) : 0,
+        'tag' => is_array($run) ? (string) ($run['tag'] ?? '') : '',
+        'message' => $plainMsg,
+        'log' => is_array($run) ? array_values((array) ($run['log'] ?? [])) : [],
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
 // ---------- Aktueller Prüfstand (automatisch beim Öffnen, max. 1×/Stunde API) ----------
-$check = updateCheckLatest(false);
-$release = $check['release'];
-if ($check['ok'] && is_array($release)) {
-    $_SESSION['update_latest_release'] = $release;
+// v6.9-Fix (B4): Die automatische Prüfung läuft nur bei GET — bei POST
+// (Schritt-Antwort) würde eine fehlschlagende Prüfung sonst als
+// .alert-error auf der Seite stehen und vom JS (HTML-Modus) als
+// Schritt-Fehler gelesen. Bei POST kommt die Version aus der Session.
+if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    $check = updateCheckLatest(false);
+    $release = $check['release'];
+    if ($check['ok'] && is_array($release)) {
+        $_SESSION['update_latest_release'] = $release;
+    }
+} else {
+    $release = $_SESSION['update_latest_release'] ?? null;
+    $check = ['ok' => true, 'error' => '', 'code' => '', 'release' => $release, 'cached' => true, 'checked_at' => (int) setting('update_last_check', '0')];
 }
 $zipOk = class_exists('ZipArchive');
 $curlOk = function_exists('curl_init');
@@ -396,7 +520,9 @@ admin_page_start('Update', 'update', [
 ]);
 if ($msg !== '') {
     $cls = $msgKind === 'ok' ? 'alert' : ($msgKind === 'error' ? 'alert alert-error' : 'alert alert-warn');
-    echo '<p class="' . $cls . '">' . $msg . '</p>';
+    // v6.9-Fix (B4): id für das JS — die Schritt-Meldung ist damit eindeutig
+    // von anderen .alert-error-Elementen (z. B. Prüfungs-Fehler) zu unterscheiden.
+    echo '<p class="' . $cls . '" id="update-step-message">' . $msg . '</p>';
 }
 if (!$zipOk || !$curlOk) {
     echo '<p class="alert alert-error"><strong>Fehlende PHP-Erweiterung:</strong> ';
@@ -409,6 +535,39 @@ if (!$zipOk || !$curlOk) {
     echo 'Bitte in der php.ini aktivieren bzw. das Paket installieren (z. B. php-zip / php-curl) und den Webserver neu starten.</p>';
 }
 ?>
+<style>
+/* v6.9: Ein-Klick-Update — Fortschrittsbalken + Schritt-Status. */
+.update-progress-bar { height: 14px; background: var(--card-border, #ddd); border-radius: 7px; overflow: hidden; margin: 8px 0; }
+#update-progress-fill { height: 100%; width: 0; background: #22c55e; border-radius: 7px; transition: width .4s ease; }
+.update-steps { list-style: none; padding: 0; margin: 12px 0; }
+.update-steps li { padding: 4px 0; }
+.update-steps li.step-done { color: #16a34a; }
+.update-steps li.step-done::before { content: "✓ "; }
+.update-steps li.step-current { font-weight: bold; }
+.update-steps li.step-current::before { content: "→ "; }
+.update-steps li.step-pending { opacity: .6; }
+.update-steps li.step-pending::before { content: "· "; }
+.update-steps li.step-error { color: #dc2626; font-weight: bold; }
+.update-steps li.step-error::before { content: "✗ "; }
+</style>
+
+<?php if ($updateAvailable || $run !== null): ?>
+<div class="card" id="update-progress" hidden>
+  <h2>Update läuft…</h2>
+  <div class="update-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="update-progress-bar"><div id="update-progress-fill"></div></div>
+  <p id="update-progress-status" class="muted" aria-live="polite">Wird gestartet…</p>
+  <ol class="update-steps" id="update-progress-steps">
+    <?php foreach ($steps as $n => $label): ?>
+      <li data-step="<?php echo $n; ?>" class="step-pending">Schritt <?php echo $n; ?>: <?php echo e($label); ?></li>
+    <?php endforeach; ?>
+  </ol>
+  <ul class="muted small" id="update-progress-log"></ul>
+  <p class="alert alert-error" id="update-progress-error" hidden></p>
+  <p id="update-progress-done" hidden><strong>Update erfolgreich!</strong> Bitte einmal hart neu laden (Strg+F5), damit die neue Version überall sichtbar ist. <a href="index.php">Zum Dashboard →</a></p>
+  <p id="update-progress-restore-hint" hidden>Das Backup vom Anfang des Updates liegt in <code>storage/backups/</code> — es kann unten auf dieser Seite wiederhergestellt werden.</p>
+</div>
+<?php endif; ?>
+
 <div class="card">
   <h2>Version</h2>
   <ul class="kv-list">
@@ -443,19 +602,20 @@ if (!$zipOk || !$curlOk) {
     <div class="release-notes"><?php echo nl2br(e((string) $release['body'])); ?></div>
   <?php endif; ?>
   <?php if ($run === null): ?>
-    <p class="muted">Der Ablauf legt <strong>zuerst automatisch ein Backup</strong> (Datenbank + Dateien) an, lädt dann das Release-ZIP von GitHub, kopiert die Dateien (ohne <code>includes/config.php</code>, <code>uploads/</code> und die Backup-Ordner) und führt die Datenbank-Migration aus. Währenddessen ist der Wartungsmodus an — nur Admins kommen rein.</p>
-    <form method="post" action="update.php">
+    <p class="muted"><strong>Ein Klick genügt:</strong> Der Ablauf legt <strong>zuerst automatisch ein Backup</strong> (Datenbank + Dateien) an, lädt dann das Release-ZIP von GitHub, kopiert die Dateien (ohne <code>includes/config.php</code>, <code>uploads/</code> und die Backup-Ordner) und führt die Datenbank-Migration aus — alle Schritte laufen nacheinander automatisch durch, mit Fortschrittsbalken oben auf dieser Seite. Währenddessen ist der Wartungsmodus an — nur Admins kommen rein. <noscript>Ohne JavaScript läuft das Update Schritt für Schritt: Nach dem Start erscheint ein „Weiter"-Button für jeden Schritt.</noscript></p>
+    <form method="post" action="update.php" id="one-click-install-form">
       <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
       <input type="hidden" name="action" value="install_start">
-      <button class="btn" type="submit"<?php echo (!$zipOk || !$curlOk) ? ' disabled' : ''; ?>>Update auf <?php echo e($latestTag); ?> herunterladen &amp; installieren</button>
+      <button class="btn" type="submit" id="one-click-update-btn"<?php echo (!$zipOk || !$curlOk) ? ' disabled' : ''; ?>>Update auf <?php echo e($latestTag); ?> installieren (ein Klick)</button>
     </form>
   <?php endif; ?>
 </div>
 <?php endif; ?>
 
 <?php if ($run !== null): ?>
-<div class="card">
+<div class="card" id="update-run-card" data-step="<?php echo (int) $run['step']; ?>" data-tag="<?php echo e($run['tag']); ?>" data-csrf="<?php echo e(csrf_token()); ?>">
   <h2>Update läuft: <?php echo e($run['tag']); ?></h2>
+  <p class="muted" id="update-auto-note">Mit JavaScript läuft das Update hier automatisch weiter — bitte diese Seite nicht schließen, bis alle 6 Schritte fertig sind. Ohne JavaScript: bitte unten mit dem „Weiter"-Button Schritt für Schritt fortfahren.</p>
   <ol class="update-steps">
     <?php foreach ($steps as $n => $label): ?>
       <li class="<?php echo $n < (int) $run['step'] ? 'step-done' : ($n === (int) $run['step'] ? 'step-current' : 'step-pending'); ?>">
@@ -468,11 +628,11 @@ if (!$zipOk || !$curlOk) {
       <?php foreach ($run['log'] as $line): ?><li><?php echo e($line); ?></li><?php endforeach; ?>
     </ul>
   <?php endif; ?>
-  <form method="post" action="update.php" class="inline-form">
+  <form method="post" action="update.php" class="inline-form" id="update-manual-step-form">
     <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
     <input type="hidden" name="action" value="install_step">
     <input type="hidden" name="step" value="<?php echo (int) $run['step']; ?>">
-    <button class="btn" type="submit">Weiter mit Schritt <?php echo (int) $run['step']; ?>: <?php echo e($steps[(int) $run['step']]); ?></button>
+    <button class="btn" type="submit" id="update-manual-step-btn">Weiter mit Schritt <?php echo (int) $run['step']; ?>: <?php echo e($steps[(int) $run['step']]); ?></button>
   </form>
   <form method="post" action="update.php" class="inline-form" onsubmit="return confirm('Update wirklich abbrechen? Der Wartungsmodus wird ausgeschaltet. Bereits kopierte Dateien bleiben wie sie sind — bei Bedarf unten das Backup wiederherstellen.');">
     <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
@@ -540,6 +700,7 @@ if (!$zipOk || !$curlOk) {
     <li><strong>Bleibt erhalten:</strong> <code>includes/config.php</code> (Zugangsdaten — nur die Versionsnummer wird angepasst), <code>storage/installed.lock</code>, <code>storage/backups/</code>, <code>storage/updates/</code>, <code>uploads/</code> (Nutzer-Uploads).</li>
     <li><strong>Wird übernommen:</strong> alle anderen Dateien aus dem Release-ZIP, inkl. <code>.htaccess</code> aus dem Paket.</li>
     <li><strong>Datenbank:</strong> Die Migrations-Datei aus dem Paket (<code>migrate-vA-to-vB.sql</code>) wird ausgeführt. Alle alten Daten bleiben erhalten.</li>
+    <li><strong>Ein Klick genügt (v6.9):</strong> „Update installieren (ein Klick)" lässt alle 6 Schritte automatisch nacheinander durchlaufen, mit Fortschrittsbalken. Ohne JavaScript oder bei einem abgebrochenen Schritt bleibt der manuelle „Weiter"-Button als Fallback.</li>
     <li><strong>Bei einem Fehler</strong> bricht das Update ab, der Wartungsmodus wird ausgeschaltet und das Backup vom Anfang des Updates kann hier wiederhergestellt werden.</li>
     <li><strong>Audit-Log:</strong> Prüfung, Backup, Update-Start/Erfolg/Fehler und Wiederherstellung stehen im <a href="audit-log.php">Audit-Log</a>.</li>
   </ul>

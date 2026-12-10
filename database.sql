@@ -1038,7 +1038,7 @@ ON DUPLICATE KEY UPDATE title = VALUES(title);
 -- als Settings (feature_*, Standard siehe unten, INSERT IGNORE damit
 -- ein Repair-Lauf bestehende Einstellungen NICHT zurücksetzt);
 -- Wortfilter-Wörter + Custom-CSS als Settings; aktive Plugins als
--- Setting 'active_plugins' (JSON, Standard leer); site_version 6.8.
+-- Setting 'active_plugins' (JSON, Standard leer); site_version 6.9.
 -- BUGFIX: Update-Manager — 'release-assets.githubusercontent.com'
 -- zur Download-Whitelist in includes/update.php hinzugefügt (GitHubs
 -- browser_download_url leitet dorthin weiter; v6.6/v6.7 brachen in
@@ -1100,5 +1100,5 @@ INSERT IGNORE INTO settings (`key`, `value`) VALUES
 ('custom_css', ''),
 ('active_plugins', '[]');
 
-INSERT INTO settings (`key`, `value`) VALUES ('site_version', '6.8')
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '6.9')
 ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);

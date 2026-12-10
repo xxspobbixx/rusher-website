@@ -1,5 +1,5 @@
 <?php
-// rusher-website v6.8 — zentrale Konfiguration
+// rusher-website v6.9 — zentrale Konfiguration
 // VORLAGE für die manuelle Installation (ohne Installer):
 // 1. Diese Datei als includes/config.php kopieren.
 // 2. DB_HOST / DB_NAME / DB_USER / DB_PASS unten eintragen.
@@ -51,8 +51,8 @@ if (!defined('ASSET_URL')) {
 }
 // Versionsnummer für Cache-Busting: style.css?v=6 usw. — Handy-Chrome
 // nimmt so keine alte, kaputte CSS aus dem Cache.
-define('ASSET_VERSION', '6.8');
-define('SITE_VERSION', '6.8');
+define('ASSET_VERSION', '6.9');
+define('SITE_VERSION', '6.9');
 
 // Fehleranzeige: im Produktivbetrieb auf 0 setzen (der Installer tut das).
 error_reporting(E_ALL);
