@@ -2,6 +2,7 @@
 // Artikel-Detailseite per Slug.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/seo.php'; // v7.4: Article-JSON-LD + Description aus Inhalt.
 $slug = is_string($_GET['slug'] ?? '') ? (string) $_GET['slug'] : '';
 $article = $slug !== '' ? getArticleBySlug($slug) : null;
 if ($article === null) {
@@ -14,7 +15,9 @@ if ($article === null) {
     exit;
 }
 $pageTitle = $article['title'];
-$pageDescription = $article['excerpt'] !== '' ? $article['excerpt'] : null;
+$pageDescription = $article['excerpt'] !== '' ? $article['excerpt'] : seoCleanText((string) $article['content']);
+$seoOgType = 'article';
+$seoJsonLd = seoArticleJsonLd($article);
 $active = 'articles';
 include __DIR__ . '/includes/header.php';
 ?>

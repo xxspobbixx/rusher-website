@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /install/
+Disallow: /storage/
+Disallow: /cache/
+Disallow: /login.php
+Disallow: /registrieren.php
+Disallow: /passwort-vergessen.php
+Disallow: /wall.php
+Disallow: /mitglieder.php
+Disallow: /profil.php
+Disallow: /nachrichten.php
+Disallow: /shoutbox.php
+Disallow: /squads.php
+Disallow: /apk.php
+Sitemap: https://forum.rusher2510.de/sitemap.xml

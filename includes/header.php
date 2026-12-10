@@ -9,12 +9,15 @@
 // wenn der Panel-Admin eingeloggt ist — normale Mitglieder sehen ihn nicht.
 declare(strict_types=1);
 require_once __DIR__ . '/member_auth.php';
+require_once __DIR__ . '/seo.php'; // v7.4: zentrales SEO-Modul (Core).
 touchMemberActivity();
 // v6.8: Besucher-Statistik (einmal je Sitzung und Tag).
 recordVisit();
 $siteTitle = setting('site_title', 'rusher2510');
-$title = ($pageTitle ?? '') !== '' ? ($pageTitle . ' | ' . $siteTitle) : $siteTitle;
-$description = $pageDescription ?? setting('site_description', 'Gaming · Coding · Streaming — Persönliche Seite von rusher2510.');
+// v7.4: SEO — langer, keyword-reicher Titel (Ziel 50–60 Zeichen) und
+// seiten-spezifische Meta-Description (max. ~155 Zeichen).
+$title = seoFullTitle((string) ($pageTitle ?? ''));
+$description = seoCleanText((string) ($pageDescription ?? seoDefaultDescription()));
 $active = $active ?? '';
 $headerMember = currentMember();
 // v7.0: Regel-Bestätigung — hat der Admin die Regeln aktualisiert, muss
@@ -59,10 +62,7 @@ $navGroup = match ($navScript) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?php echo e($title); ?></title>
-<meta name="description" content="<?php echo e($description); ?>">
-<meta property="og:title" content="<?php echo e($title); ?>">
-<meta property="og:description" content="<?php echo e($description); ?>">
-<meta property="og:type" content="website">
+<?php echo seoHeadTags($title, $description, $seoOgType ?? 'website', $seoJsonLd ?? ''); ?>
 <link rel="stylesheet" href="<?php echo e(themeCssUrl('frontend')); ?>">
 <?php if ($headerLoggedIn): ?><link rel="stylesheet" href="<?php echo e(asset('assets/css/chatbar.css')); ?>"><?php endif; ?>
 <?php
@@ -76,10 +76,11 @@ if ($headerMember !== null) {
     } catch (Throwable $ex) {
     }
 }
-// v7.3: SEO-Plugin — zusätzliche Meta/Open-Graph/Canonical, nur wenn aktiv.
-if (function_exists('seoMetaTags')) {
-    echo seoMetaTags();
-}
+// v7.4: Das SEO-Plugin (v7.3) liefert keine Meta-Tags mehr — die Core-
+// Funktion seoHeadTags() oben deckt Description, Canonical, Robots,
+// Open Graph und Twitter Cards ab (keine doppelten Tags). Das Plugin
+// bleibt als Extra bestehen, seine Sitemap-/Robots-Helfer sind in
+// includes/seo.php übernommen.
 ?>
 <?php echo customCssHtml(); ?>
 </head>

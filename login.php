@@ -14,7 +14,8 @@
 // ob Name oder Passwort falsch war.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
-$pageTitle = 'Login';
+$pageTitle = 'Anmelden';
+$pageDescription = 'Melde dich bei der rusher2510-Community an: Wall, Forum, Squads, Shoutbox und Events warten auf dich.';
 $active = 'members';
 $error = '';
 $notice = (string) ($_SESSION['login_notice'] ?? '');

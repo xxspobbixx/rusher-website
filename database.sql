@@ -1491,8 +1491,15 @@ INSERT IGNORE INTO settings (`key`, `value`) VALUES
 ('rules_version', '1'),
 ('rules_text', 'Sei respektvoll zu anderen Mitgliedern. Kein Spam, keine Beleidigungen, keine unerlaubten Inhalte. Wer gegen die Regeln verstößt, kann verwarnt oder gesperrt werden.');
 
-INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.3.1')
-ON DUPLICATE KEY UPDATE `value` = '7.3.1';
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.4')
+ON DUPLICATE KEY UPDATE `value` = '7.4';
+
+-- v7.4: SEO-Einstellungen (Core, System → SEO).
+INSERT INTO settings (`key`, `value`) VALUES
+('seo_meta_description', 'Rusher-Website – Gaming, Coding & Streaming Community: Mitglieder, Wall, Squads, Forum, Events und mehr. Jetzt Mitglied werden.'),
+('seo_title_suffix', 'rusher2510 – Gaming, Coding & Streaming'),
+('site_url', 'https://forum.rusher2510.de')
+ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);
 
 -- ============================================================
 -- v7.0 Paket C: Private Chats & Chat-Leiste
@@ -1677,6 +1684,9 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '7.3');
 INSERT INTO changelog (title, `text`, version, `public`, created_at)
 SELECT 'v7.3.1 — Hotfix: fehlgeschlagenes Update repariert', 'Hotfix für das abgebrochene Update v7.2 → v7.3: Die Benachrichtigungs-Typen poll, competition, badge, wheel, streak und group_message aus v7.2 wurden in der v7.3-Migration versehentlich gestrichen — mit vorhandenen Badge-/Streak-/Glücksrad-Benachrichtigungen brach die Migration mit Warning 1265 ab und die Datenbank blieb halb aktualisiert. v7.3.1 stellt alle Typen wieder her, vervollständigt halb aktualisierte Datenbanken und zeigt nach einer fehlgeschlagenen Migration nicht mehr fälschlich die neue Version an.', '7.3.1', 1, NOW()
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '7.3.1');
+INSERT INTO changelog (title, `text`, version, `public`, created_at)
+SELECT 'v7.4 — SEO-Update', 'SEO-Update nach dem Seobility-Check (On-page 73 %): zentrales SEO-Modul (Meta-Description, lange Titel, Canonical, Robots, Open Graph, Twitter Cards, Favicon, JSON-LD), echte robots.txt und Sitemap nur mit öffentlichen URLs, SEO-Text „Über die Community" auf der Startseite, weniger fette Tags, Admin-Seite System → SEO und SEO-Gruppe in der Diagnose.', '7.4', 1, NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '7.4');
 
 -- ============================================================
 -- v7.3: Shop-Ausbau — neue Typen + 20 neue Artikel (insgesamt 39).

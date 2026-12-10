@@ -8,9 +8,17 @@
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/events.php';
+require_once __DIR__ . '/includes/seo.php'; // v7.4: Event-JSON-LD.
 $eventsMember = currentMember();
 $pageTitle = 'Events';
+$pageDescription = 'Events und Gewinnspiele der rusher2510-Community: Termine, Anmeldung und Teilnahme — Gaming, Coding und Streaming live erleben.';
 $active = 'events';
+// v7.4: Event-JSON-LD für die kommenden Events (max. 3).
+try {
+    $seoJsonLd = seoEventsJsonLd(array_slice(getEvents(true), 0, 3));
+} catch (Throwable $ex) {
+    $seoJsonLd = '';
+}
 $msg = '';
 $error = '';
 $pdo = getPDO();

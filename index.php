@@ -58,7 +58,7 @@ include __DIR__ . '/includes/header.php';
       <?php foreach ($stories as $s): ?>
         <a class="story-chip" href="<?php echo e($s['link'] !== '' ? $s['link'] : 'artikel.php'); ?>">
           <span class="story-dot">●</span>
-          <strong><?php echo e($s['title']); ?></strong>
+          <span style="font-weight:700"><?php echo e($s['title']); ?></span>
           <span class="muted small"><?php echo e($s['text']); ?></span>
         </a>
       <?php endforeach; ?>
@@ -195,17 +195,17 @@ include __DIR__ . '/includes/header.php';
     <p class="eyebrow">Community</p>
     <h2>Community in Zahlen</h2>
     <ul class="facts">
-      <li><span>Mitglieder gesamt</span><strong><?php echo (int) $communityStats['members_total']; ?></strong></li>
-      <li><span>Beiträge heute</span><strong><?php echo (int) $communityStats['posts_today']; ?></strong></li>
-      <?php if (featureEnabled('online_zaehler')): ?><li><span>Jetzt online</span><strong><?php echo (int) $communityStats['online']; ?></strong></li><?php endif; ?>
-      <li><span>Top-Punkte</span><strong><?php echo (int) $communityStats['top_points']; ?></strong></li>
+      <li><span>Mitglieder gesamt</span><span style="font-weight:700"><?php echo (int) $communityStats['members_total']; ?></span></li>
+      <li><span>Beiträge heute</span><span style="font-weight:700"><?php echo (int) $communityStats['posts_today']; ?></span></li>
+      <?php if (featureEnabled('online_zaehler')): ?><li><span>Jetzt online</span><span style="font-weight:700"><?php echo (int) $communityStats['online']; ?></span></li><?php endif; ?>
+      <li><span>Top-Punkte</span><span style="font-weight:700"><?php echo (int) $communityStats['top_points']; ?></span></li>
     </ul>
     <?php if (featureEnabled('wochen_statistik')): $weekStats = weeklyStats(); ?>
     <h3>Diese Woche</h3>
     <ul class="facts">
-      <li><span>Neue Mitglieder</span><strong><?php echo (int) $weekStats['members_new']; ?></strong></li>
-      <li><span>Wall-Beiträge</span><strong><?php echo (int) $weekStats['wall_posts']; ?></strong></li>
-      <li><span>Gästebuch-Einträge</span><strong><?php echo (int) $weekStats['guestbook']; ?></strong></li>
+      <li><span>Neue Mitglieder</span><span style="font-weight:700"><?php echo (int) $weekStats['members_new']; ?></span></li>
+      <li><span>Wall-Beiträge</span><span style="font-weight:700"><?php echo (int) $weekStats['wall_posts']; ?></span></li>
+      <li><span>Gästebuch-Einträge</span><span style="font-weight:700"><?php echo (int) $weekStats['guestbook']; ?></span></li>
     </ul>
     <?php endif; ?>
     <p class="muted small">Nur Zahlen — keine Namen für Gäste. Wer die Top-Punkte-Liste sehen will, muss eingeloggt sein.</p>
@@ -240,7 +240,7 @@ include __DIR__ . '/includes/header.php';
                   <span class="avatar avatar-lg" aria-hidden="true"><?php echo e(memberInitials($m)); ?></span>
                 <?php endif; ?>
                 <span>
-                  <strong><?php echo e($m['display_name']); ?></strong>
+                  <span style="font-weight:700"><?php echo e($m['display_name']); ?></span>
                   <span class="muted small">@<?php echo e($m['username']); ?></span>
                 </span>
               </a>
@@ -269,7 +269,7 @@ include __DIR__ . '/includes/header.php';
       <ul class="news-list">
         <?php foreach ($newsPosts as $n): ?>
           <li>
-            <strong><?php echo e($n['title']); ?></strong>
+            <span style="font-weight:700"><?php echo e($n['title']); ?></span>
             <span class="muted small"><?php echo e(formatDate($n['published_at'])); ?></span>
             <p><?php echo e($n['excerpt']); ?></p>
           </li>
@@ -277,6 +277,21 @@ include __DIR__ . '/includes/header.php';
       </ul>
     <?php endif; ?>
     <p><a class="btn" href="news.php">News entdecken ↗</a></p>
+  </div>
+</section>
+
+<section class="section section-alt seo-about">
+  <div class="container narrow">
+    <p class="eyebrow">Über die Community</p>
+    <h2>Über die Community</h2>
+    <p>Die rusher2510-Community ist der Treffpunkt rund um Gaming, Coding und Streaming. Was als persönliche Seite mit ein paar Projekten und Stream-Terminen begann, ist heute ein kleiner, aber aktiver Ort für alle, die gerne spielen, programmieren und sich über Technik austauschen. Hier geht es nicht um Reichweite um jeden Preis, sondern um Leute, die wirklich dabei sind: Sie zocken zusammen, helfen sich bei Code-Problemen, schauen Streams und bringen die Seite mit ihren Ideen weiter voran. Wer neu ist, findet schnell Anschluss, und wer schon länger dabei ist, kennt die Gesichter, die Namen und die laufenden Themen.</p>
+    <h3>Gaming und gemeinsame Runden</h3>
+    <p>Gaming ist der Kern der Community. In den Squads verabreden sich Mitglieder zu festen Runden, suchen Mitspieler über die Squad-Suche oder stellen sich im Forum neue Spiele und Strategien vor. Dazu kommen Mini-Spiele direkt auf der Seite, ein Quiz rund um Gaming und Programmierung, Punkte, Level und Badges für alle, die regelmäßig mitmachen, sowie das Glücksrad und die Tagesquests für alle, die zwischendurch kurz vorbeischauen. Wer lieber zuschaut, findet auf der Streams-Seite die aktuellen Live-Termine und Clips aus der Community. So bleibt immer etwas zu tun, auch wenn gerade keine große Runde ansteht.</p>
+    <h3>Coding, Projekte und Wissen teilen</h3>
+    <p>Der zweite Schwerpunkt ist das Programmieren. Auf der Projekte-Seite stehen Webseiten, Tools und Bots, die hier entstanden sind — gebaut mit PHP, CSS und JavaScript, von der ersten Idee bis zum laufenden System. In den Artikeln und Tutorials geht es um das, was beim Bauen wirklich passiert: kleine Lösungen für konkrete Probleme, Erfahrungen aus eigenen Projekten und Tipps, die man so in keinem Lehrbuch findet. Im Forum und auf der Wall können Mitglieder Fragen stellen, Code-Schnipsel diskutieren oder eigene Projekte vorstellen. Gerade für alle, die selbst anfangen zu programmieren, ist das ein guter Ort, um Feedback zu bekommen und dranzubleiben.</p>
+    <h3>Streaming, Forum, Wall und Events</h3>
+    <p>Streaming verbindet beides: Beim Streamen wird gespielt, gebaut und gequatscht, und die Community ist live dabei. Zwischen den Streams läuft der Austausch auf der Wall weiter — kurze Beiträge, Hashtags, Reposts und Kommentare — und im Forum gibt es Platz für längere Diskussionen, Fragen und Ankündigungen. Regelmäßige Events und Gewinnspiele sorgen für Abwechslung, und die Shoutbox ist der schnelle Kanal für zwischendurch. Wer Mitglied wird, kann außerdem private Nachrichten schreiben, Freunde hinzufügen, eigene Squads gründen und sein Profil ganz nach seinem Stil gestalten. Das meiste davon bleibt bewusst hinter dem Login: Die Community soll ein geschützter Raum sein, in dem man sich kennt und in dem nicht jeder Gast alles lesen kann.</p>
+    <p>Wer dazugehören will, kann sich kostenlos registrieren und direkt mitmachen: ein Profil anlegen, im Forum vorbeischauen, die Wall entdecken und beim nächsten Event dabei sein. Wer zuerst nur schauen will, findet auf dieser Seite Projekte, Artikel und News — und kann jederzeit Mitglied werden, wenn es passt.</p>
   </div>
 </section>
 <?php include __DIR__ . '/includes/footer.php'; ?>

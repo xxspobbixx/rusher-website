@@ -8,6 +8,11 @@ declare(strict_types=1);
 /** Zusätzliche Meta-Tags für den <head> (aus header.php aufgerufen). */
 function seoMetaTags(): string
 {
+    // v7.4: DEAKTIVIERT — die Core-Funktion seoHeadTags() in
+    // includes/seo.php liefert seit v7.4 alle Meta-/OG-/Canonical-/
+    // Robots-Tags. Würde das Plugin hier weiter Tags ausgeben, stünden
+    // Canonical, Robots und Twitter-Card doppelt im <head>.
+    return '';
     if (!isPluginActive('seo-paket')) {
         return '';
     }

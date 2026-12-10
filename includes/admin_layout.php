@@ -53,6 +53,8 @@ function adminNavGroups(): array
         ],
         'System' => [
             'einstellungen' => ['einstellungen.php', 'Einstellungen', '⚙'],
+            // v7.4: SEO-Einstellungen (Meta-Description, Titel-Suffix, robots.txt, Sitemap).
+            'seo'            => ['seo.php', 'SEO', '⌕'],
             // v6.6: Update-Manager (GitHub-Releases, Backup, Installation).
             'update'         => ['update.php', 'Update', '⇧'],
             // v6.7: Theme-Manager (nur ein Theme aktiv, Upload per ZIP).

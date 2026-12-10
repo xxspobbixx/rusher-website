@@ -1,9 +1,13 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v7.3.1)
+# rusher2510 — Persönliche Website mit Admin-Panel (v7.4)
 
 Gaming · Coding · Streaming. Helles Primetime-Design (Lavendel-Weiß,
 Verlauf Violett → Blau → Türkis), nach dem Look von
 https://test.srv-src.de/ (nur als Vorbild, kein 1:1-Klon, keine fremden
 Assets, alles frisch geschrieben).
+**Neu in v7.4: SEO-Update (Seobility-Check 2026-12-10: On-page 73 %)** — siehe Abschnitt „Neu in v7.4" unten. Kurz: Meta-Descriptions auf jeder öffentlichen Seite, längere Titel, Canonical-URLs, Robots-Meta, Open Graph + Twitter Cards, Favicon, JSON-LD, echte robots.txt und Sitemap, SEO-Text auf der Startseite und eine neue Admin-Seite System → SEO.
+
+**Update auf v7.4 (von v7.3.1):** Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1` aufrufen — oder nur `migrate-v7.3.1-to-v7.4.sql` importieren. Danach im Browser einmal hart neu laden (Strg+F5) — alle CSS/JS-Links tragen jetzt `?v=7.4`. Demo-Inhalte beim Update NICHT anhaken.
+
 **Neu in v7.3.1: Hotfix für das fehlgeschlagene Live-Update v7.2 → v7.3**
 — siehe Abschnitt „Neu in v7.3.1" unten. Kurz: Benachrichtigungs-Typen
 repariert, halb aktualisierte Datenbanken werden vervollständigt, und
@@ -53,6 +57,19 @@ Der Update-Manager findet es dann als normales Update.
 einmalig beim nächsten Login bestätigen (`regeln.php`). Wenn der Admin
 später Text oder Version der Regeln ändert (Admin → Einstellungen),
 müssen alle Mitglieder sie erneut bestätigen.
+
+## Neu in v7.4
+
+### SEO-Update nach dem Seobility-Check (On-page 73 % am 2026-12-10)
+
+Der kostenlose Seobility-Check der Startseite ergab: Meta 87 %, Page quality 50 %, Page structure 100 %, Link structure 78 %, Server config 100 %, External factors 3 % (Backlinks und Social-Reichweite — die lassen sich nicht im Code beheben und werden hier auch nicht geschönt). Alles, was im Code behebbar war, ist in v7.4 drin:
+
+- **Zentrales SEO-Modul `includes/seo.php` (Core, kein Plugin nötig):** Meta-Description auf jeder öffentlichen Seite (Startseite: „Rusher-Website – Gaming, Coding & Streaming Community: Mitglieder, Wall, Squads, Forum, Events und mehr. Jetzt Mitglied werden."; Artikel/Projekte/News/Events/Forum aus dem Inhalt, Login/Registrieren kurz und eigene), längere keyword-reiche Titel („<Seitentitel> | rusher2510 – Gaming, Coding & Streaming", Startseite: „rusher2510 – Gaming, Coding & Streaming Community"), Canonical-URLs ohne Tracking-Parameter und ohne `?seite=1` auf Seite 1, Robots-Meta (`index,follow` öffentlich; `noindex,follow` Login/Registrieren; `noindex,nofollow` Mitglieder-Seiten für Gäste), Open Graph + Twitter Cards (`summary_large_image`) auf allen öffentlichen Seiten, Favicon + Apple-Touch-Icon (`assets/img/favicon.svg`, SVG mit Verlauf und „</>"), JSON-LD (Organization + WebSite auf der Startseite, Article auf Artikel-Seiten, Event auf der Events-Seite).
+- **robots.txt + Sitemap (Core, kein Plugin nötig):** echte `robots.txt` im Paket-Root (Allow all, Mitglieder- und Admin-Pfade gesperrt, `Sitemap: https://forum.rusher2510.de/sitemap.xml`) und `sitemap.php` — erreichbar als `/sitemap.xml` (Rewrite in `.htaccess`) — mit öffentlichen Seiten, Artikeln, News, Events und öffentlich lesbaren Forum-Kategorien (mit `lastmod` aus der DB). Mitglieder-URLs stehen NICHT in der Sitemap.
+- **Startseite:** neuer SEO-Text „Über die Community" (~430 Wörter, sichtbar für Gäste, unter den bestehenden Bereichen) über Gaming, Coding, Streaming, Forum, Wall, Squads und Events — echter Inhalt, kein Keyword-Stuffing. Fette Tags auf der Startseite reduziert (Gäste: 0 `<strong>`/`<b>`; vorher bis zu 16 durch Stories-, Fakten- und News-Titel). Genau ein H1 pro Seite, keine übersprungenen oder leeren Überschriften.
+- **Admin: System → SEO (`admin/seo.php`):** Standard-Meta-Description, Titel-Suffix und Seiten-URL (kanonischer Host) bearbeiten, robots.txt direkt bearbeiten (mit Schreibbarkeits-Prüfung), Sitemap-Link. Änderungen stehen im Audit-Log.
+- **Diagnose (`admin/diagnose.php`):** neue Gruppe „SEO" — Modul/Header/Favicon/OG-Bild/robots.txt/Sitemap/SEO-Text als Datei-Prüfungen plus Live-Prüfung der Startseite (Meta, Canonical, Favicon, genau ein H1, JSON-LD), wenn die Seite per HTTP erreichbar ist.
+- **Login-Seiten-Hinweis (Seobility-Diskrepanz):** Seobility meldete die geprüfte Seite als Login-Seite („Rusher's Forum - Anmelden", Logo `/wp-content/themes/rusher/images/rusher-logo-black.png`). Das ist NICHT unsere Seite: Im Code gibt es kein WordPress, keinen `/wp-content`-Pfad und keine Weiterleitung von `/` auf `login.php` — die Startseite liefert Gästen und Crawlern direkt HTTP 200 mit Hero, Projekten und Artikeln. Einzig der Wartungsmodus leitet (auf `wartung.php`, nicht auf Login) und Mitglieder-Seiten leiten Gäste auf `login.php` — beides korrekt so. Vermutlich hat Seobility eine alte/zwischengespeicherte WordPress-Version der Domain oder eine andere URL geprüft. Zur Sicherheit: Die Login-Seite heißt jetzt „Anmelden | rusher2510 – Gaming, Coding & Streaming" (kein Hauptseiten-Titel mehr) und trägt `noindex,follow`, damit sie nie als Startseite gewertet wird.
 
 ## Neu in v7.3.1
 

@@ -1,22 +1,14 @@
 <?php
-// robots.txt (Plugin SEO-Paket, v7.3) — nur wenn das Plugin aktiv ist.
+// robots.txt (v7.4: CORE — kein Plugin nötig, wird von robots.txt im
+// Paket-Root ergänzt; diese Datei dient als Fallback, falls die
+// statische robots.txt beim Update nicht mitkopiert wurde).
 declare(strict_types=1);
 require_once __DIR__ . '/includes/functions.php';
-require_once __DIR__ . '/plugins/seo-paket/plugin.php'; // v7.3: Plugin-Funktionen auch bei inaktivem Plugin verfügbar (nur Funktions-Definitionen).
-require_once __DIR__ . '/includes/plugins.php';
+require_once __DIR__ . '/includes/seo.php';
 header('Content-Type: text/plain; charset=utf-8');
-if (!isPluginActive('seo-paket')) {
-    echo "User-agent: *\nDisallow:\n";
+$static = __DIR__ . '/robots.txt';
+if (is_file($static)) {
+    echo file_get_contents($static);
     exit;
 }
-$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-$host = (string) ($_SERVER['HTTP_HOST'] ?? '');
-$base = $host !== '' ? $scheme . '://' . $host . '/' : '/';
-echo "User-agent: *\n";
-echo "Allow: /\n";
-echo "Disallow: /admin/\n";
-echo "Disallow: /install/\n";
-echo "Disallow: /storage/\n";
-echo "Disallow: /login.php\n";
-echo "Disallow: /registrieren.php\n";
-echo "Sitemap: " . $base . "sitemap.php\n";
+echo seoDefaultRobotsTxt(seoSiteUrl());

@@ -22,6 +22,8 @@ Options -Indexes
   RewriteRule ^cache/ - [F,L]
   # storage-Verzeichnis (Installer-Sperrdatei installed.lock) nicht direkt aufrufbar
   RewriteRule ^storage/ - [F,L]
+  # v7.4: /sitemap.xml -> sitemap.php (robots.txt liegt als echte Datei im Root und wird direkt ausgeliefert)
+  RewriteRule ^sitemap\.xml$ sitemap.php [L]
 </IfModule>
 
 # Versionierte Assets (?v=6) dürfen lange gecacht werden — bei der

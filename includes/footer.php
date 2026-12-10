@@ -22,7 +22,7 @@ try {
 <footer class="site-footer">
   <div class="container footer-inner">
     <div>
-      <strong>rusher<span class="accent">2510</span></strong>
+      <span style="font-weight:700">rusher<span class="accent">2510</span></span>
       <p class="muted">Gaming · Coding · Streaming<br>BUILD · PLAY · REPEAT</p>
       <form class="footer-search" action="suche.php" method="get" role="search">
         <input type="search" name="q" placeholder="Suchen …" aria-label="Suche" required>
@@ -56,7 +56,7 @@ try {
           <a href="squad.php">Squad</a>
           <a href="squads.php">Squads</a>
           <a href="nachrichten.php">Nachrichten</a>
-          <a href="neu.php">Was ist neu?</a>
+          <a href="neu.php">Alle Neuigkeiten im Überblick</a>
           <a href="punkte.php">Top-Punkte</a>
           <a href="gaestebuch.php">Gästebuch</a>
           <a href="feedback.php">Feedback</a>

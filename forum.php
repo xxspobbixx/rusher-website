@@ -22,7 +22,7 @@ include __DIR__ . '/includes/header.php';
   <div class="container">
     <p class="forum-crumbs">Forum</p>
     <h1>Forum</h1>
-    <p class="muted">Diskussionen abseits der Wall — Themen, Fragen und Austausch. <?php if ($me !== null && $unreadTotal > 0): ?>Du hast <strong><?php echo $unreadTotal; ?> ungelesene <?php echo $unreadTotal === 1 ? 'Thema' : 'Themen'; ?></strong> (● markiert).<?php endif; ?></p>
+    <p class="muted">Diskussionen abseits der Wall — Themen, Fragen und Austausch. <?php if ($me !== null && $unreadTotal > 0): ?>Du hast <span style="font-weight:700"><?php echo $unreadTotal; ?> ungelesene <?php echo $unreadTotal === 1 ? 'Thema' : 'Themen'; ?></span> (● markiert).<?php endif; ?></p>
     <form method="get" action="forum-suche.php" class="filter-bar">
       <label>Forum durchsuchen
         <input type="search" name="q" maxlength="100" placeholder="Thema oder Beitrag suchen …">
