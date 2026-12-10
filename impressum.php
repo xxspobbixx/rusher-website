@@ -1,9 +1,12 @@
 <?php
-// Impressum (v7.4.1) — öffentliche Seite, für Gäste sichtbar.
+// Impressum (v7.4.2) — öffentliche Seite, für Gäste sichtbar.
 // Inhalt: System → Einstellungen (Name, Adresse, E-Mail, freier Text).
 // Platzhalter („[Name hier eintragen]" usw.) müssen vom Seitenbetreiber
 // ausgefüllt werden — solange sie stehen, zeigt das Admin-Dashboard
-// einen Hinweis. Keine persönlichen Daten erfunden.
+// einen Hinweis. Keine persönlichen Daten erfunden. Seit v7.4.2 enthält
+// der freie Text standardmäßig die Rechtstexte aus dem Impressum von
+// test.srv-src.de (Haftungsausschluss, Links, Urheberrechte,
+// Rechtsverstöße + Generator-Hinweis), angepasst auf rusher2510.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/functions.php';
 $pageTitle = 'Impressum';

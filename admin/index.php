@@ -133,8 +133,12 @@ foreach (adminSecurityWarnings() as $secWarn) {
 $failedLogins24h = 0;
 try { $failedLogins24h = (int) $pdo->query("SELECT COUNT(*) FROM {login_history} WHERE success = 0 AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)")->fetchColumn(); } catch (Throwable $ex) {}
 // v7.4.1: Impressum/Datenschutz noch Platzhalter? Dann warnen.
+// v7.4.2: Der Platzhalter [Datenschutz-Kontakt / E-Mail-Adresse] in der
+// Datenschutzerklärung zählt NICHT mit, sobald die Impressum-E-Mail
+// eingetragen ist — datenschutz.php ersetzt ihn dann zur Anzeige.
 try {
-    $impMissing = str_contains((string) setting('impressum_name', ''), '[') || str_contains((string) setting('impressum_email', ''), '[') || str_contains((string) setting('datenschutz_text', ''), '[');
+    $dsCheckText = str_replace('[Datenschutz-Kontakt / E-Mail-Adresse]', '', (string) setting('datenschutz_text', ''));
+    $impMissing = str_contains((string) setting('impressum_name', ''), '[') || str_contains((string) setting('impressum_email', ''), '[') || str_contains($dsCheckText, '[');
 } catch (Throwable $ex) {
     $impMissing = false;
 }

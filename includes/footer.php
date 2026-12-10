@@ -1,11 +1,19 @@
 <?php
 // Gemeinsamer Fußbereich (Frontend).
-// v6.3: gleiche Gruppen wie im Hauptmenü, kurz gehalten. Gäste sehen keine
-// Mitglieder-Links (serverseitig in PHP); der Admin-Link erscheint nur,
-// wenn der Panel-Admin eingeloggt ist.
+// v7.4.2: Gruppen wie bei Primetime (test.srv-src.de) — „Seiten",
+// „Rechtliches" und „Folgen" für alle (auch Gäste), dazu „Community" und
+// „Mein Bereich" nur für eingeloggte Mitglieder (serverseitig in PHP).
+// „Feedback & Ideen" bleibt in „Community" (braucht Member-Login —
+// Gäste bekommen keinen toten Link). „Frage des Tages" ist bewusst NICHT
+// verlinkt: frage.php braucht Member-Login UND das Plugin
+// 'frage-des-tages' ist standardmäßig inaktiv. Der Admin-Link erscheint
+// nur, wenn der Panel-Admin eingeloggt ist.
 declare(strict_types=1);
 require_once __DIR__ . '/member_auth.php';
-$github = setting('github_url', 'https://github.com/rusher2510');
+$github = setting('github_url', 'https://github.com/xxspobbixx');
+$twitch = setting('twitch_url', 'https://twitch.tv/rusher2510_');
+$youtube = setting('youtube_url', 'https://m.youtube.com/channel/UCbnfWCsOZWsyabSiM5sQOsw');
+$discord = setting('discord_url', 'https://discord.gg/fq32Umpqvn');
 $footerLoggedIn = isMemberLoggedIn();
 $footerIsPanelAdmin = isPanelAdmin();
 $footerOnline = 0;
@@ -31,9 +39,10 @@ try {
     </div>
     <div class="footer-groups">
       <div class="footer-group">
-        <h3>Inhalte</h3>
+        <h3>Seiten</h3>
         <nav class="footer-nav">
           <a href="index.php">Start</a>
+          <a href="ueber-mich.php">Über mich</a>
           <a href="projekte.php">Projekte</a>
           <a href="artikel.php">Artikel</a>
           <a href="news.php">News</a>
@@ -41,7 +50,6 @@ try {
           <a href="quiz.php">Quiz</a>
           <a href="events.php">Events</a>
           <a href="faq.php">FAQ</a>
-          <?php if (isPluginActive('gaeste-hilfe')): ?><a href="hilfe.php">Hilfe</a><?php endif; ?>
         </nav>
       </div>
       <?php if ($footerLoggedIn): ?>
@@ -73,22 +81,40 @@ try {
       </div>
       <?php endif; ?>
       <div class="footer-group">
+        <h3>Rechtliches</h3>
+        <nav class="footer-nav">
+          <a href="impressum.php">Impressum</a>
+          <a href="datenschutz.php">Datenschutz</a>
+          <a href="kontakt.php">Kontakt</a>
+          <a href="faq.php">FAQ &amp; Hilfe</a>
+          <a href="newsletter.php">Newsletter</a>
+          <a href="quiz.php">Quiz</a>
+          <a href="regeln.php">Regeln</a>
+          <a href="einspruch.php">Einspruch gegen Sperre</a>
+          <?php if ($footerIsPanelAdmin): ?><a href="admin/">Admin</a><?php endif; ?>
+        </nav>
+      </div>
+      <div class="footer-group">
+        <h3>Folgen</h3>
+        <nav class="footer-nav">
+          <a href="<?php echo e($github); ?>" target="_blank" rel="noopener">GitHub ↗</a>
+          <a href="<?php echo e($twitch); ?>" target="_blank" rel="noopener">Twitch ↗</a>
+          <a href="<?php echo e($youtube); ?>" target="_blank" rel="noopener">YouTube ↗</a>
+          <a href="<?php echo e($discord); ?>" target="_blank" rel="noopener">Discord ↗</a>
+        </nav>
+      </div>
+      <div class="footer-group">
         <h3>Service</h3>
         <nav class="footer-nav">
           <a href="suche.php">Suche</a>
-          <a href="newsletter.php">Newsletter</a>
           <?php if (!$footerLoggedIn): ?>
             <a href="login.php">Login</a>
             <a href="registrieren.php">Registrieren</a>
           <?php endif; ?>
-          <?php if ($footerIsPanelAdmin): ?><a href="admin/">Admin</a><?php endif; ?>
-          <a href="impressum.php">Impressum</a>
-          <a href="datenschutz.php">Datenschutz</a>
         </nav>
       </div>
     </div>
     <div>
-      <a class="btn btn-small" href="<?php echo e($github); ?>" target="_blank" rel="noopener">GitHub ↗</a>
       <p class="muted small">© <?php echo date('Y'); ?> rusher2510 · Alle Inhalte aus der Datenbank</p>
       <p class="muted small">🟢 <?php echo $footerOnline; ?> Mitglieder online</p>
     </div>

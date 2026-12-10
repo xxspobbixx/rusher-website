@@ -23,9 +23,13 @@ function adminNavGroups(): array
             'stories'    => ['stories.php', 'Stories', '◐'],
             'feeds'      => ['feeds.php', 'Feeds', '↻'],
             'links'      => ['links.php', 'Links', '↗'],
+            // v7.4.2: Kontaktanfragen aus dem öffentlichen Kontaktformular.
+            'kontakt'    => ['kontakt.php', 'Kontaktanfragen', '✉'],
         ],
         'Community' => [
             'mitglieder' => ['mitglieder.php', 'Mitglieder', '◉'],
+            // v7.4.2: Einsprüche gegen Sperren (öffentliches Formular).
+            'einsprueche' => ['einsprueche.php', 'Einsprüche', '⚖'],
             'wall'       => ['wall.php', 'Wall', '▦'],
             'forum'      => ['forum.php', 'Forum', '☰'],
             'feedback'   => ['feedback.php', 'Feedback', '♥'],
@@ -81,14 +85,17 @@ function adminNavBadges(): array
     if ($badges !== null) {
         return $badges;
     }
-    $badges = ['gaestebuch' => 0, 'meldungen' => 0, 'feedback' => 0, 'moderation' => 0];
+    $badges = ['gaestebuch' => 0, 'meldungen' => 0, 'feedback' => 0, 'moderation' => 0, 'kontakt' => 0, 'einsprueche' => 0];
     try {
         $pdo = getPDO();
         $badges['gaestebuch'] = (int) $pdo->query('SELECT COUNT(*) FROM {guestbook} WHERE approved = 0')->fetchColumn();
         $badges['meldungen'] = (int) $pdo->query("SELECT COUNT(*) FROM {reports} WHERE status = 'open'")->fetchColumn();
         $badges['feedback'] = (int) $pdo->query("SELECT COUNT(*) FROM {feedback_posts} WHERE status = 'open'")->fetchColumn();
+        // v7.4.2: neue Kontaktanfragen + offene Einsprüche.
+        $badges['kontakt'] = (int) $pdo->query("SELECT COUNT(*) FROM {contact_messages} WHERE status = 'neu'")->fetchColumn();
+        $badges['einsprueche'] = (int) $pdo->query("SELECT COUNT(*) FROM {ban_appeals} WHERE status = 'offen'")->fetchColumn();
         // v6.5: Zentrale Moderations-Queue — Summe der offenen Einträge.
-        $badges['moderation'] = $badges['gaestebuch'] + $badges['meldungen'] + $badges['feedback'];
+        $badges['moderation'] = $badges['gaestebuch'] + $badges['meldungen'] + $badges['feedback'] + $badges['kontakt'] + $badges['einsprueche'];
     } catch (Throwable $ex) {
         // Badges sind nur Komfort — bei fehlender Tabelle einfach ohne Badge.
     }

@@ -185,8 +185,8 @@ if (!function_exists('seoJsonLdHomepage')) {
     function seoJsonLdHomepage(): string
     {
         $base = seoSiteUrl();
-        $github = setting('github_url', 'https://github.com/rusher2510');
-        $twitch = setting('twitch_url', 'https://www.twitch.tv/Rusher2510_');
+        $github = setting('github_url', 'https://github.com/xxspobbixx');
+        $twitch = setting('twitch_url', 'https://twitch.tv/rusher2510_');
         $data = [
             '@context' => 'https://schema.org',
             '@graph' => [
@@ -338,6 +338,9 @@ if (!function_exists('seoSitemapUrls')) {
             'suche.php' => $today,
             'newsletter.php' => $today,
             'regeln.php' => $today,
+            // v7.4.2: neue öffentliche Seiten (Kontakt + Einspruch).
+            'kontakt.php' => $today,
+            'einspruch.php' => $today,
             'impressum.php' => $today,
             'datenschutz.php' => $today,
         ];
