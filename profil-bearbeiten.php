@@ -4,6 +4,8 @@
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/email_blocklist.php';
+require_once __DIR__ . '/includes/gamification.php'; // v7.0: Cover-Bild, Profilfarbe, Song, Signatur
+require_once __DIR__ . '/includes/community.php'; // v7.0: handleWallImageUpload() für Cover-Bild
 requireMemberLogin();
 $member = currentMember();
 if ($member === null) {
@@ -38,6 +40,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $visibility = 'members';
         }
         $isPublic = $visibility === 'private' ? 0 : 1;
+        // v7.0: Profil-Tiefe — Cover-Bild (Upload), Profilfarbe, Profil-Song, Signatur.
+        $profileColor = trim($_POST['profile_color'] ?? '');
+        $profileSong = trim($_POST['profile_song'] ?? '');
+        $signature = trim($_POST['signature'] ?? '');
+        $coverImage = (string) ($member['cover_image'] ?? '');
+        if (!empty($_FILES['cover_bild']['name'] ?? '')) {
+            $up = handleWallImageUpload($_FILES['cover_bild'], (int) $member['id']);
+            if (!$up['ok']) { $errors[] = $up['error']; } else { $coverImage = $up['path']; }
+        }
+        if ($profileColor !== '' && !preg_match('/^#[0-9a-fA-F]{6}$/', $profileColor)) {
+            $errors[] = 'Profilfarbe: bitte eine Farbe im Format #rrggbb angeben (oder leer lassen).';
+        }
+        if ($profileSong !== '' && filter_var($profileSong, FILTER_VALIDATE_URL) === false) {
+            $errors[] = 'Profil-Song: bitte eine gültige http(s)-URL angeben (YouTube/Spotify).';
+        }
+        if (mb_strlen($signature) > 200) {
+            $errors[] = 'Die Signatur darf höchstens 200 Zeichen lang sein.';
+        }
         $coverColor = trim($_POST['cover_color'] ?? '');
         $profileTitle = trim($_POST['profile_title'] ?? '');
         $frameStyle = (string) ($_POST['frame_style'] ?? 'none');
@@ -69,12 +89,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         if ($errors === []) {
-            $pdo->prepare('UPDATE {members} SET display_name = :d, bio = :b, favorite_game = :g, avatar_url = :a, twitch_url = :t, youtube_url = :y, discord_url = :dc, github_url = :gh, is_public = :p, profile_visibility = :v, cover_color = :c, profile_title = :ti, frame_style = :f, invisible_mode = :inv WHERE id = :id')->execute([
+            $extra = '';
+            $extraParams = [];
+            if (v70ColumnExists('members', 'cover_image')) { $extra .= ', cover_image = :ci, profile_color = :pc, profile_song = :ps, signature = :sg'; $extraParams = [':ci' => $coverImage, ':pc' => $profileColor, ':ps' => $profileSong, ':sg' => $signature]; }
+            $pdo->prepare('UPDATE {members} SET display_name = :d, bio = :b, favorite_game = :g, avatar_url = :a, twitch_url = :t, youtube_url = :y, discord_url = :dc, github_url = :gh, is_public = :p, profile_visibility = :v, cover_color = :c, profile_title = :ti, frame_style = :f, invisible_mode = :inv' . $extra . ' WHERE id = :id')->execute(array_merge([
                 ':d' => $displayName, ':b' => $bio, ':g' => $game, ':a' => $avatarUrl,
                 ':t' => $twitch, ':y' => $youtube, ':dc' => $discord, ':gh' => $github,
                 ':p' => $isPublic, ':v' => $visibility, ':c' => $coverColor, ':ti' => $profileTitle,
                 ':f' => $frameStyle, ':inv' => $invisible, ':id' => (int) $member['id'],
-            ]);
+            ], $extraParams));
             $msg = 'Profil gespeichert.';
             $member = currentMember();
         }
@@ -127,7 +150,7 @@ include __DIR__ . '/includes/header.php';
     <?php foreach ($errors as $err): ?><p class="alert alert-error"><?php echo e($err); ?></p><?php endforeach; ?>
 
     <h2>Profil</h2>
-    <form method="post" action="profil-bearbeiten.php" class="form-block">
+    <form method="post" action="profil-bearbeiten.php" enctype="multipart/form-data" class="form-block">
       <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
       <input type="hidden" name="section" value="profil">
       <label>Benutzername <span class="muted small">(kann nicht geändert werden)</span>
@@ -158,6 +181,19 @@ include __DIR__ . '/includes/header.php';
       </label>
       <label>Titel <span class="muted small">optional, max. 50 Zeichen — steht unter deinem Namen</span>
         <input type="text" name="profile_title" maxlength="50" value="<?php echo e((string) ($member['profile_title'] ?? '')); ?>" placeholder="z. B. Nachtzocker">
+      </label>
+      <label>Cover-Bild <span class="muted small">optional, 1600x500 empfohlen, JPG/PNG/GIF/WebP, max. 2 MB</span>
+        <input type="file" name="cover_bild" accept="image/jpeg,image/png,image/gif,image/webp">
+        <?php if (!empty($member['cover_image'])): ?><br><img src="<?php echo e($member['cover_image']); ?>" alt="Aktuelles Cover-Bild" class="profile-cover-preview"><?php endif; ?>
+      </label>
+      <label>Profilfarbe <span class="muted small">optional, z. B. #5865f2 — färbt deinen Namen im Profil</span>
+        <input type="color" name="profile_color" value="<?php echo e(((string) ($member['profile_color'] ?? '') !== '') ? (string) $member['profile_color'] : '#5865f2'); ?>">
+      </label>
+      <label>Profil-Song <span class="muted small">optional, YouTube- oder Spotify-Link (kein Autoplay)</span>
+        <input type="url" name="profile_song" maxlength="500" value="<?php echo e((string) ($member['profile_song'] ?? '')); ?>" placeholder="https://www.youtube.com/watch?v=… oder https://open.spotify.com/track/…">
+      </label>
+      <label>Signatur <span class="muted small">optional, max. 200 Zeichen — sichtbar im Forum</span>
+        <input type="text" name="signature" maxlength="200" value="<?php echo e((string) ($member['signature'] ?? '')); ?>" placeholder="z. B. BUILD · PLAY · REPEAT">
       </label>
       <label>Cover-Farbe <span class="muted small">optional, z. B. #22c55e</span>
         <input type="color" name="cover_color" value="<?php echo e(((string) ($member['cover_color'] ?? '') !== '') ? (string) $member['cover_color'] : '#22c55e'); ?>">

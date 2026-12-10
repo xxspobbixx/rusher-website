@@ -15,11 +15,13 @@ $active = 'members';
 $msg = '';
 $error = '';
 $type = (string) ($_GET['typ'] ?? $_POST['typ'] ?? 'profil');
-if (!in_array($type, ['profil', 'gaestebuch', 'wall', 'feedback', 'frage', 'forum_thema', 'forum_antwort', 'gruppe', 'nachricht'], true)) {
+if (!in_array($type, ['profil', 'gaestebuch', 'wall', 'feedback', 'frage', 'forum_thema', 'forum_antwort', 'gruppe', 'nachricht', 'chat_nachricht'], true)) {
     $type = 'profil';
 }
 // v6.8: Meldungen auch für Gruppen/Squads und Private Nachrichten.
-$typeLabels = ['profil' => 'Profil', 'gaestebuch' => 'Gästebuch-Eintrag', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', 'forum_thema' => 'Forum-Thema', 'forum_antwort' => 'Forum-Antwort', 'gruppe' => 'Gruppe/Squad', 'nachricht' => 'Private Nachricht'];
+$typeLabels = ['profil' => 'Profil', 'gaestebuch' => 'Gästebuch-Eintrag', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', 'forum_thema' => 'Forum-Thema', 'forum_antwort' => 'Forum-Antwort', 'gruppe' => 'Gruppe/Squad', 'nachricht' => 'Private Nachricht', 'chat_nachricht' => 'Chat-Nachricht'];
+// v7.0: Bei Chat-Nachrichten: 'art' = private (1-zu-1) oder group (Gruppen-Chat).
+$chatKind = in_array((string) ($_GET['art'] ?? $_POST['art'] ?? ''), ['private', 'group'], true) ? (string) ($_GET['art'] ?? $_POST['art'] ?? '') : 'private';
 $targetId = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
@@ -29,9 +31,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
         $error = 'Bitte einen Grund angeben (5–500 Zeichen).';
     } else {
-        getPDO()->prepare('INSERT INTO {reports} (reporter_id, target_type, target_id, reason, status) VALUES (:r, :t, :id, :reason, \'open\')')->execute([
-            ':r' => (int) $me['id'], ':t' => $type, ':id' => $targetId, ':reason' => $reason,
-        ]);
+        // v7.0: Chat-Meldungen speichern die Art (private/group) in target_kind.
+        try {
+            getPDO()->prepare('INSERT INTO {reports} (reporter_id, target_type, target_kind, target_id, reason, status) VALUES (:r, :t, :k, :id, :reason, \'open\')')->execute([
+                ':r' => (int) $me['id'], ':t' => $type, ':k' => $type === 'chat_nachricht' ? $chatKind : '', ':id' => $targetId, ':reason' => $reason,
+            ]);
+        } catch (Throwable $ex) {
+            getPDO()->prepare('INSERT INTO {reports} (reporter_id, target_type, target_id, reason, status) VALUES (:r, :t, :id, :reason, \'open\')')->execute([
+                ':r' => (int) $me['id'], ':t' => $type, ':id' => $targetId, ':reason' => $reason,
+            ]);
+        }
         $msg = 'Danke! Deine Meldung wurde an den Admin geschickt und wird geprüft.';
     }
 }
@@ -48,6 +57,7 @@ include __DIR__ . '/includes/header.php';
     <form method="post" action="melden.php" class="form-block">
       <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
       <input type="hidden" name="typ" value="<?php echo e($type); ?>">
+      <?php if ($type === 'chat_nachricht'): ?><input type="hidden" name="art" value="<?php echo e($chatKind); ?>"><?php endif; ?>
       <input type="hidden" name="id" value="<?php echo $targetId; ?>">
       <label>Grund *
         <textarea name="grund" rows="4" maxlength="500" required placeholder="z. B. Beleidigung, Spam, falscher Inhalt …"></textarea>

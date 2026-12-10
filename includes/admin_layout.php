@@ -36,6 +36,11 @@ function adminNavGroups(): array
             'meldungen'  => ['meldungen.php', 'Meldungen', '⚐'],
             'ankuendigungen' => ['ankuendigungen.php', 'Ankündigungen', '📣'],
             'punkte'     => ['punkte.php', 'Punkte & Level', '★'],
+            // v7.0: Shop, Umfragen, Wettbewerbe, Changelog.
+            'shop'       => ['shop.php', 'Punkte-Shop', '🛍'],
+            'umfragen'   => ['umfragen.php', 'Umfragen', '📊'],
+            'wettbewerbe' => ['wettbewerbe.php', 'Wettbewerbe', '🏆'],
+            'changelog'  => ['changelog.php', 'Changelog', '📰'],
             'export'     => ['export.php', 'Export & Backup', '⇩'],
             'shoutbox'   => ['shoutbox.php', 'Shoutbox', '»'],
             'newsletter' => ['newsletter.php', 'Newsletter', '✉︎'],

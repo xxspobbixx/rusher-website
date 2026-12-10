@@ -430,7 +430,7 @@ function updateBackupPair(string $base): array
  * jede Ziel-Adresse geprüft. Max. 50 MB, danach ZIP-Integrität prüfen.
  * $allowedHosts nur für lokale Tests überschreibbar.
  */
-function updateDownloadAsset(string $url, string $dest, ?array $allowedHosts = null): array
+function updateDownloadOnce(string $url, string $dest, ?array $allowedHosts = null): array
 {
     $hosts = $allowedHosts ?? updateAllowedHosts();
     if (!function_exists('curl_init')) {
@@ -460,7 +460,7 @@ function updateDownloadAsset(string $url, string $dest, ?array $allowedHosts = n
             CURLOPT_FILE => $fp,
             CURLOPT_HTTPHEADER => $dlHeaders,
             CURLOPT_TIMEOUT => UPDATE_DOWNLOAD_TIMEOUT,
-            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_CONNECTTIMEOUT => 30,
             CURLOPT_HEADER => false,
             CURLOPT_NOPROGRESS => false,
             CURLOPT_PROGRESSFUNCTION => static function ($ch2, int $dlTotal, int $dlNow) use (&$downloaded): int {
@@ -478,7 +478,7 @@ function updateDownloadAsset(string $url, string $dest, ?array $allowedHosts = n
             if ($downloaded > UPDATE_MAX_ZIP_BYTES) {
                 return ['ok' => false, 'error' => 'Download abgebrochen: Die Datei ist größer als 50 MB.', 'bytes' => 0];
             }
-            return ['ok' => false, 'error' => 'Download fehlgeschlagen (Netzwerkfehler). Bitte später erneut versuchen.', 'bytes' => 0];
+            return ['ok' => false, 'error' => 'Download fehlgeschlagen (Netzwerkfehler). Bitte später erneut versuchen.', 'bytes' => 0, 'network_error' => true];
         }
         if ($httpCode >= 300 && $httpCode < 400 && $location !== '') {
             @unlink($dest . '.part');
@@ -523,6 +523,44 @@ function updateDownloadAsset(string $url, string $dest, ?array $allowedHosts = n
     return ['ok' => false, 'error' => 'Download abgebrochen: Zu viele Weiterleitungen.', 'bytes' => 0];
 }
 
+/**
+ * Release-ZIP herunterladen, mit Fallback (v7.0 — aus dem v6.8-Hotfix übernommen).
+ * Auf manchen Servern ist release-assets.githubusercontent.com nicht erreichbar
+ * (cURL-Fehler 28, Verbindung läuft ins Leere), obwohl der Host in der
+ * Whitelist steht. Dann versucht der Updater als Fallback den Quellcode-ZIP
+ * über codeload.github.com (https://codeload.github.com/xxspobbixx/rusher-website/zip/refs/tags/vX.Y).
+ * Nur bei Netzwerkfehlern wird der Fallback versucht, nicht bei HTTP 404/401/403
+ * oder ungültigem ZIP. Die v6.9-Fixes bleiben: OPcache-Invalidierung nach
+ * Schritt 4, sekundengenaue Backup-Namen, Download-Timeout 120 s.
+ */
+function updateDownloadAsset(string $url, string $dest, ?array $allowedHosts = null): array
+{
+    $first = updateDownloadOnce($url, $dest, $allowedHosts);
+    if ($first['ok']) {
+        return $first;
+    }
+    if (empty($first['network_error'])) {
+        return $first;
+    }
+    $tag = '';
+    $latest = updateCheckLatest();
+    if (!empty($latest['ok']) && is_array($latest['release'] ?? null)) {
+        $tag = (string) ($latest['release']['tag_name'] ?? '');
+    }
+    if ($tag === '') {
+        $tag = setting('update_latest_version', '');
+    }
+    if ($tag === '') {
+        return $first;
+    }
+    $fallback = 'https://codeload.github.com/' . UPDATE_GITHUB_REPO . '/zip/refs/tags/' . $tag;
+    $second = updateDownloadOnce($fallback, $dest, $allowedHosts);
+    if ($second['ok']) {
+        $second['fallback'] = true;
+        return $second;
+    }
+    return ['ok' => false, 'error' => 'Download fehlgeschlagen: ' . $first['error'] . ' Auch der Fallback über codeload.github.com ist fehlgeschlagen (' . $second['error'] . ').', 'bytes' => 0];
+}
 /** ZIP sicher entpacken (Pfad-Traversal-Schutz: keine ../, keine
  * absoluten Pfade, nur Dateien unterhalb des Zielordners). */
 function updateExtractZip(string $zipPath, string $dest): array

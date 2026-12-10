@@ -37,11 +37,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // v6.5: Wartungsmodus (Schalter + Nachricht).
     $stmt->execute([':k' => 'maintenance_mode', ':v' => isset($_POST['maintenance_mode']) && $_POST['maintenance_mode'] === '1' ? '1' : '0']);
     $stmt->execute([':k' => 'maintenance_message', ':v' => trim((string) ($_POST['maintenance_message'] ?? ''))]);
+    // v7.0: Regeln (rules_version + rules_text) — eine Änderung von
+    // rules_version oder rules_text zwingt alle Mitglieder, die Regeln
+    // beim nächsten Login erneut zu bestätigen (regeln.php).
+    $oldRulesVersion = (int) setting('rules_version', '1');
+    $rulesVersion = max(1, (int) ($_POST['rules_version'] ?? 1));
+    $stmt->execute([':k' => 'rules_version', ':v' => (string) $rulesVersion]);
+    $stmt->execute([':k' => 'rules_text', ':v' => trim((string) ($_POST['rules_text'] ?? ''))]);
     // v6.7: Kein GitHub-Token mehr — das Repo ist öffentlich, die
     // Update-Prüfung läuft immer ohne Token (siehe admin/update.php).
     // Ein alter Token wird beim Update auf v6.7 aus den Einstellungen
     // gelöscht (migrate-v6.6-to-v6.7.sql).
-    $msg = 'Einstellungen gespeichert. Die Privatsphäre-Schalter greifen sofort.';
+    $msg = 'Einstellungen gespeichert. Die Privatsphäre-Schalter greifen sofort.' . ($rulesVersion !== $oldRulesVersion ? ' Die Regeln-Version wurde geändert — Mitglieder müssen die neuen Regeln beim nächsten Login bestätigen.' : '');
     // v6.4: Einstellungen-Änderung im Audit-Log.
     auditLog('einstellungen_geaendert', 'Seiten- und Privatsphäre-Einstellungen gespeichert.');
 }
@@ -69,6 +76,14 @@ foreach ($pdo->query('SELECT `key`, `value` FROM {settings}')->fetchAll() as $ro
   <?php foreach ($privacyKeys as $k => $label): ?>
     <label class="check"><input type="checkbox" name="<?php echo e($k); ?>" value="1"<?php echo ((string) ($values[$k] ?? '0')) === '1' ? ' checked' : ''; ?>> <?php echo $label; ?></label>
   <?php endforeach; ?>
+  <h2>Regeln — Bestätigungspflicht für Mitglieder</h2>
+  <p class="muted">Wenn du den Text oder die Version der Regeln änderst, müssen alle Mitglieder beim nächsten Login die Regeln erneut bestätigen (regeln.php), sonst kein Zugang zur Community.</p>
+  <label>Regeln-Version (Zahl, bei jeder Regel-Änderung erhöhen)
+    <input type="number" name="rules_version" min="1" value="<?php echo (int) ($values['rules_version'] ?? 1); ?>">
+  </label>
+  <label>Regeln-Text
+    <textarea name="rules_text" rows="8"><?php echo e((string) ($values['rules_text'] ?? '')); ?></textarea>
+  </label>
   <h2>Wartungsmodus</h2>
   <p class="muted">Wenn der Wartungsmodus an ist, sehen Mitglieder und Gäste nur die Wartungsseite (wartung.php). Panel-Admins kommen trotzdem rein, und der Admin-Login bleibt erreichbar.</p>
   <label class="check"><input type="checkbox" name="maintenance_mode" value="1"<?php echo ((string) ($values['maintenance_mode'] ?? '0')) === '1' ? ' checked' : ''; ?>> Wartungsmodus einschalten</label>

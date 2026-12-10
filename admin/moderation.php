@@ -8,6 +8,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/community.php';
 require_once __DIR__ . '/../includes/forum.php'; // v6.7: Forum-Moderation
+require_once __DIR__ . '/../includes/chat.php'; // v7.0: gemeldete Chat-Nachrichten
 require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
@@ -47,6 +48,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare('DELETE FROM {reports} WHERE id = :id')->execute([':id' => $id]);
             $msg = 'Meldung gelöscht.';
             auditLog('moderation', 'Meldung #' . $id . ' gelöscht.');
+        }
+    } elseif ($kind === 'chat_nachricht') {
+        // v7.0: Gemeldete Chat-Nachricht — Löschen entfernt die Nachricht
+        // (privat oder Gruppe, je nach target_kind) und schließt die
+        // Meldung als geprüft; Freigeben hebt die Sperre auf (Nachricht
+        // bleibt) und schließt die Meldung als geprüft.
+        $stmt = $pdo->prepare("SELECT target_kind, target_id FROM {reports} WHERE id = :id AND target_type = 'chat_nachricht' LIMIT 1");
+        $stmt->execute([':id' => $id]);
+        $rep = $stmt->fetch();
+        if ($rep === false) {
+            $msg = 'Meldung nicht gefunden.';
+        } elseif ($action === 'loeschen') {
+            $kind2 = (string) ($rep['target_kind'] ?? '');
+            if ($kind2 === 'group') {
+                $pdo->prepare('DELETE FROM {chat_group_messages} WHERE id = :tid')->execute([':tid' => (int) $rep['target_id']]);
+            } else {
+                $pdo->prepare('DELETE FROM {private_messages} WHERE id = :tid')->execute([':tid' => (int) $rep['target_id']]);
+                try { $pdo->prepare('DELETE FROM {message_reactions} WHERE message_id = :tid')->execute([':tid' => (int) $rep['target_id']]); } catch (Throwable $ex) {}
+            }
+            $pdo->prepare("UPDATE {reports} SET status = 'reviewed' WHERE id = :id")->execute([':id' => $id]);
+            $msg = 'Gemeldete Chat-Nachricht gelöscht, Meldung als geprüft markiert.';
+            auditLog('moderation', 'Gemeldete Chat-Nachricht #' . (int) $rep['target_id'] . ' (' . $kind2 . ') gelöscht, Meldung #' . $id . ' geprüft.');
+        } elseif ($action === 'freigeben') {
+            $pdo->prepare("UPDATE {reports} SET status = 'reviewed' WHERE id = :id")->execute([':id' => $id]);
+            $msg = 'Meldung als geprüft markiert — die Nachricht bleibt sichtbar, die Sperre ist aufgehoben.';
+            auditLog('moderation', 'Gemeldete Chat-Nachricht #' . (int) $rep['target_id'] . ' freigegeben, Meldung #' . $id . ' geprüft.');
         }
     } elseif ($kind === 'wall') {
         if ($action === 'verstecken') {
@@ -144,7 +171,7 @@ $openCount = moderationOpenCount($pdo);
 // Feedback, AMA-Frage, Forum-Thema/-Antwort; Gruppen = gruppe;
 // Private Nachrichten = nachricht; Bearbeitet = Status reviewed/dismissed.
 $tab = (string) ($_GET['tab'] ?? 'alle');
-if (!in_array($tab, ['alle', 'mitglieder', 'beitraege', 'gruppen', 'nachrichten', 'bearbeitet'], true)) {
+if (!in_array($tab, ['alle', 'mitglieder', 'beitraege', 'gruppen', 'nachrichten', 'chat', 'bearbeitet'], true)) {
     $tab = 'alle';
 }
 $tabTypes = [
@@ -152,6 +179,7 @@ $tabTypes = [
     'beitraege' => ['wall', 'gaestebuch', 'feedback', 'frage', 'forum_thema', 'forum_antwort'],
     'gruppen' => ['gruppe'],
     'nachrichten' => ['nachricht'],
+    'chat' => ['chat_nachricht'], // v7.0: gemeldete Chat-Nachrichten
 ];
 $tabCounts = [];
 try {
@@ -162,7 +190,7 @@ try {
     }
     $tabCounts['bearbeitet'] = (int) $pdo->query("SELECT COUNT(*) FROM {reports} WHERE status <> 'open'")->fetchColumn();
 } catch (Throwable $ex) {
-    $tabCounts = ['alle' => 0, 'mitglieder' => 0, 'beitraege' => 0, 'gruppen' => 0, 'nachrichten' => 0, 'bearbeitet' => 0];
+    $tabCounts = ['alle' => 0, 'mitglieder' => 0, 'beitraege' => 0, 'gruppen' => 0, 'nachrichten' => 0, 'chat' => 0, 'bearbeitet' => 0];
 }
 
 // --- Daten je Typ (neueste zuerst, je max. 30) ---
@@ -224,7 +252,7 @@ admin_page_start('Moderation (' . $openCount . ' offen)', 'moderation', [
 ?>
 <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
 <p>
-  <?php foreach (['alle' => 'Alle Meldungen', 'mitglieder' => 'Mitglieder', 'beitraege' => 'Beiträge', 'gruppen' => 'Gruppen', 'nachrichten' => 'Private Nachrichten', 'bearbeitet' => 'Bearbeitet'] as $tKey => $tLabel): ?>
+  <?php foreach (['alle' => 'Alle Meldungen', 'mitglieder' => 'Mitglieder', 'beitraege' => 'Beiträge', 'gruppen' => 'Gruppen', 'nachrichten' => 'Private Nachrichten', 'chat' => 'Chat-Nachrichten', 'bearbeitet' => 'Bearbeitet'] as $tKey => $tLabel): ?>
     <a class="btn btn-small<?php echo $tab === $tKey ? '' : ' btn-ghost'; ?>" href="moderation.php?typ=meldung&amp;tab=<?php echo $tKey; ?>&amp;status=<?php echo e($status); ?>"><?php echo e($tLabel); ?> (<?php echo (int) ($tabCounts[$tKey] ?? 0); ?>)</a>
   <?php endforeach; ?>
   <a class="btn btn-small btn-ghost" href="modlog.php">Mod-Log →</a>
@@ -258,11 +286,23 @@ admin_page_start('Moderation (' . $openCount . ' offen)', 'moderation', [
 <tr>
   <td><?php echo e(formatDate($r['created_at'])); ?></td>
   <td><?php echo e((string) ($r['reporter_display'] ?? '—')); ?></td>
-  <td><?php echo e(match ((string) $r['target_type']) { 'profil' => 'Profil', 'gaestebuch' => 'Gästebuch', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', 'forum_thema' => 'Forum-Thema', 'forum_antwort' => 'Forum-Antwort', 'gruppe' => 'Gruppe/Squad', 'nachricht' => 'Private Nachricht', default => (string) $r['target_type'] }); ?> #<?php echo (int) $r['target_id']; ?></td>
+  <td><?php echo e(match ((string) $r['target_type']) { 'profil' => 'Profil', 'gaestebuch' => 'Gästebuch', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', 'forum_thema' => 'Forum-Thema', 'forum_antwort' => 'Forum-Antwort', 'gruppe' => 'Gruppe/Squad', 'nachricht' => 'Private Nachricht', 'chat_nachricht' => 'Chat-Nachricht (' . ((string) ($r['target_kind'] ?? '') === 'group' ? 'Gruppe' : 'privat') . ')', default => (string) $r['target_type'] }); ?> #<?php echo (int) $r['target_id']; ?><?php if ((string) $r['target_type'] === 'chat_nachricht'): $chatMsg = chatReportedMessageText((string) ($r['target_kind'] ?? 'private'), (int) $r['target_id']); if ($chatMsg !== []): ?><br><span class="muted small">„<?php echo e(mb_strlen((string) $chatMsg['message']) > 120 ? mb_substr((string) $chatMsg['message'], 0, 117) . '…' : (string) $chatMsg['message']); ?>“ — von <?php echo e((string) ($chatMsg['sender_display'] ?? '')); ?></span><?php endif; endif; ?></td>
   <td><?php echo e($r['reason']); ?></td>
   <td><?php echo $r['status'] === 'open' ? admin_badge('Offen', 'warn') : ($r['status'] === 'reviewed' ? admin_badge('Geprüft', 'ok') : admin_badge('Abgelehnt', 'muted')); ?></td>
   <td>
     <?php if ($r['status'] === 'open'): ?>
+    <?php if ((string) $r['target_type'] === 'chat_nachricht'): ?>
+    <form method="post" action="moderation.php?typ=meldung&amp;status=<?php echo e($status); ?>" class="inline-form" data-confirm="Gemeldete Chat-Nachricht wirklich löschen?">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="kind" value="chat_nachricht"><input type="hidden" name="action" value="loeschen"><input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">
+      <button class="btn btn-small btn-danger" type="submit">Nachricht löschen</button>
+    </form>
+    <form method="post" action="moderation.php?typ=meldung&amp;status=<?php echo e($status); ?>" class="inline-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="kind" value="chat_nachricht"><input type="hidden" name="action" value="freigeben"><input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">
+      <button class="btn btn-small" type="submit">Freigeben (Sperre aufheben)</button>
+    </form>
+    <?php endif; ?>
     <form method="post" action="moderation.php?typ=meldung&amp;status=<?php echo e($status); ?>" class="inline-form">
       <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
       <input type="hidden" name="kind" value="meldung"><input type="hidden" name="action" value="geprueft"><input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">

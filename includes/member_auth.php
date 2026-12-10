@@ -198,6 +198,18 @@ function memberLogin(array $member): void
     createSessionRecord('member', (int) $member['id']);
     $stmt = getPDO()->prepare('UPDATE {members} SET last_login = NOW(), last_activity = NOW() WHERE id = :id');
     $stmt->execute([':id' => (int) $member['id']]);
+    // v7.0: Tagesbonus + Login-Streak + Badges — nur wenn die v7.0-Spalten
+    // da sind (alte DB ohne Migration). Darf den Login nie brechen.
+    try {
+        if (function_exists('memberColumnExists') && memberColumnExists('login_streak')) {
+            require_once __DIR__ . '/gamification.php';
+            $streakInfo = v70ProcessDailyLogin($member);
+            if (!empty($streakInfo['bonus'])) {
+                $_SESSION['r2510_daily_bonus'] = $streakInfo;
+            }
+        }
+    } catch (Throwable $ex) {
+    }
 }
 
 /** Mitglieder-Logout: nur die Member-Session entfernen (Admin-Session bleibt). */

@@ -24,6 +24,12 @@ function wallExtractTags(string $text): array
 function wallFormatContent(string $text): string
 {
     $html = nl2br(e($text));
+    // v7.0: Spoiler-Syntax ||text|| — Text erst nach Klick sichtbar.
+    $html = preg_replace_callback(
+        '/\|\|(.+?)\|\|/s',
+        static fn(array $m): string => '<span class="spoiler" onclick="this.classList.toggle(&quot;spoiler-open&quot;)" title="Spoiler — klicken zum Anzeigen">' . $m[1] . '</span>',
+        $html
+    ) ?? $html;
     return preg_replace_callback(
         '/#([\p{L}\p{N}_-]{2,50})/u',
         static fn(array $m): string => '<a class="hashtag" href="wall.php?tag=' . urlencode(mb_strtolower($m[1], 'UTF-8')) . '">#' . e($m[1]) . '</a>',
@@ -377,6 +383,12 @@ function deleteWallPostCompletely(int $postId): void
     $pdo->prepare('DELETE FROM {wall_comment_likes} WHERE comment_id IN (SELECT id FROM {wall_comments} WHERE post_id = :id)')->execute([':id' => $postId]);
     $pdo->prepare('DELETE FROM {wall_comments} WHERE post_id = :id')->execute([':id' => $postId]);
     $pdo->prepare('DELETE FROM {wall_likes} WHERE post_id = :id')->execute([':id' => $postId]);
+    // v7.0: Reaktionen + gemerkte Beiträge zum Beitrag mitlöschen.
+    try {
+        $pdo->prepare('DELETE FROM {wall_reactions} WHERE post_id = :id')->execute([':id' => $postId]);
+        $pdo->prepare('DELETE FROM {wall_saved} WHERE post_id = :id')->execute([':id' => $postId]);
+    } catch (Throwable $ex) {
+    }
     $pdo->prepare('DELETE FROM {wall_reposts} WHERE post_id = :id')->execute([':id' => $postId]);
     $pdo->prepare('DELETE FROM {wall_posts} WHERE id = :id')->execute([':id' => $postId]);
 }

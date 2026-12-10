@@ -32,6 +32,7 @@ function permissionList(): array
         'clips_hide_other' => ['Clips', 'Fremde ausblenden'],
         'friends_request' => ['Freunde', 'Anfragen senden'],
         'nachrichten' => ['Nachrichten', 'Private Nachrichten schreiben'],
+        'chat_gruppen' => ['Community', 'Gruppen-Chats erstellen'], // v7.0
         'friends_accept' => ['Freunde', 'Anfragen annehmen'],
         'squad_create' => ['Squad', 'Squad erstellen'],
         'squad_join' => ['Squad', 'Squad beitreten'],
@@ -61,6 +62,13 @@ function permissionList(): array
         'forum_post' => ['Forum', 'Themen & Antworten schreiben'],
         'forum_moderate' => ['Forum', 'Forum moderieren (anpinnen/schließen/ausblenden)'],
         'events_participate' => ['Sonstiges', 'Events/Gewinnspiel teilnehmen'],
+        // v7.0: Gamification + Community (Shop, Clips-Upload, Spiele, Umfragen, Wettbewerbe, LFG).
+        'shop_kaufen' => ['Gamification', 'Im Punkte-Shop kaufen'],
+        'clips_upload' => ['Clips', 'Videos hochladen'],
+        'games_play' => ['Gamification', 'Mini-Spiele spielen'],
+        'polls_vote' => ['Community', 'Bei Umfragen abstimmen'],
+        'competitions_join' => ['Community', 'An Wettbewerben teilnehmen'],
+        'lfg_post' => ['Squad', 'LFG-Einträge posten'],
         'quiz_play' => ['Sonstiges', 'Quiz spielen'],
         'newsletter' => ['Sonstiges', 'Newsletter'],
     ];

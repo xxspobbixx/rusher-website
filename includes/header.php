@@ -17,6 +17,21 @@ $title = ($pageTitle ?? '') !== '' ? ($pageTitle . ' | ' . $siteTitle) : $siteTi
 $description = $pageDescription ?? setting('site_description', 'Gaming · Coding · Streaming — Persönliche Seite von rusher2510.');
 $active = $active ?? '';
 $headerMember = currentMember();
+// v7.0: Regel-Bestätigung — hat der Admin die Regeln aktualisiert, muss
+// ein Mitglied sie vor dem Community-Zugang erneut bestätigen (regeln.php).
+// Gilt nicht für regeln.php selbst, Logout und Daten-Export.
+if ($headerMember !== null && !in_array(basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')), ['regeln.php', 'logout.php', 'daten-export.php'], true)) {
+    try {
+        if (function_exists('memberColumnExists') && memberColumnExists('rules_accepted_version')) {
+            require_once __DIR__ . '/gamification.php';
+            if (v70MemberNeedsRules($headerMember)) {
+                header('Location: ' . (str_contains((string) ($_SERVER['SCRIPT_NAME'] ?? ''), '/admin/') ? '../regeln.php' : 'regeln.php'));
+                exit;
+            }
+        }
+    } catch (Throwable $ex) {
+    }
+}
 $headerLoggedIn = $headerMember !== null;
 $headerIsPanelAdmin = isPanelAdmin();
 // Aktive Gruppe aus der aktuellen Datei ableiten (robust gegen $active-Werte
@@ -31,7 +46,8 @@ $navGroup = match ($navScript) {
     'wall.php', 'forum.php', 'forum-kategorie.php', 'forum-thema.php', 'forum-suche.php', 'mitglieder.php', 'profil.php', 'freunde.php', 'shoutbox.php',
     'punkte.php', 'squad.php', 'squad-suche.php', 'squads.php', 'squad-detail.php',
     'gaestebuch.php', 'feedback.php', 'nachrichten.php', 'neuigkeiten.php',
-    'clips.php', 'melden.php' => 'community',
+    'clips.php', 'melden.php', 'shop.php', 'pets.php', 'rad.php', 'games.php', 'badges.php',
+    'umfragen.php', 'wettbewerbe.php', 'neu.php', 'regeln.php' => 'community',
     'mein-profil.php', 'profil-bearbeiten.php', 'login.php', 'registrieren.php',
     'passwort-vergessen.php', 'passwort-zuruecksetzen.php', 'notifications.php' => 'account',
     default => '',
@@ -48,6 +64,7 @@ $navGroup = match ($navScript) {
 <meta property="og:description" content="<?php echo e($description); ?>">
 <meta property="og:type" content="website">
 <link rel="stylesheet" href="<?php echo e(themeCssUrl('frontend')); ?>">
+<?php if ($headerLoggedIn): ?><link rel="stylesheet" href="<?php echo e(asset('assets/css/chatbar.css')); ?>"><?php endif; ?>
 <?php echo customCssHtml(); ?>
 </head>
 <body>
@@ -90,6 +107,14 @@ $navGroup = match ($navScript) {
             <li><a href="gaestebuch.php"<?php echo $navScript === 'gaestebuch.php' ? ' class="active"' : ''; ?>>Gästebuch</a></li>
             <li><a href="feedback.php"<?php echo $navScript === 'feedback.php' ? ' class="active"' : ''; ?>>Feedback</a></li>
             <li><a href="clips.php"<?php echo $navScript === 'clips.php' ? ' class="active"' : ''; ?>>Clips</a></li>
+            <li><a href="shop.php"<?php echo $navScript === 'shop.php' ? ' class="active"' : ''; ?>>Punkte-Shop</a></li>
+            <li><a href="pets.php"<?php echo $navScript === 'pets.php' ? ' class="active"' : ''; ?>>Haustiere</a></li>
+            <li><a href="rad.php"<?php echo $navScript === 'rad.php' ? ' class="active"' : ''; ?>>Glücksrad</a></li>
+            <li><a href="games.php"<?php echo $navScript === 'games.php' ? ' class="active"' : ''; ?>>Mini-Spiele</a></li>
+            <li><a href="badges.php"<?php echo $navScript === 'badges.php' ? ' class="active"' : ''; ?>>Badges</a></li>
+            <li><a href="umfragen.php"<?php echo $navScript === 'umfragen.php' ? ' class="active"' : ''; ?>>Umfragen</a></li>
+            <li><a href="wettbewerbe.php"<?php echo $navScript === 'wettbewerbe.php' ? ' class="active"' : ''; ?>>Wettbewerbe</a></li>
+            <li><a href="neu.php"<?php echo $navScript === 'neu.php' ? ' class="active"' : ''; ?>>Was ist neu?</a></li>
           </ul>
         </li>
         <?php endif; ?>
@@ -108,6 +133,9 @@ $navGroup = match ($navScript) {
             <li><a href="nachrichten.php"<?php echo $navScript === 'nachrichten.php' ? ' class="active"' : ''; ?>>Nachrichten</a></li>
             <li><a href="neuigkeiten.php"<?php echo $navScript === 'neuigkeiten.php' ? ' class="active"' : ''; ?>>Was ist neu</a></li>
             <li><a href="mein-profil.php#merkliste">Favoriten</a></li>
+            <li><a href="wall.php?gemerkt=1">Gemerkte Beiträge</a></li>
+            <li><a href="regeln.php">Regeln</a></li>
+            <li><a href="daten-export.php">Meine Daten exportieren (JSON)</a></li>
             <li><a href="profil-bearbeiten.php"<?php echo $navScript === 'profil-bearbeiten.php' ? ' class="active"' : ''; ?>>Profil bearbeiten</a></li>
             <li><a href="logout.php">Logout (<?php echo e($headerMember['username']); ?>)</a></li>
           </ul>

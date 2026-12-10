@@ -5,6 +5,7 @@
 // Thema meldet sich beim Autor (Benachrichtigung forum_reply).
 declare(strict_types=1);
 require_once __DIR__ . '/includes/forum.php';
+require_once __DIR__ . '/includes/gamification.php'; // v7.0: Voting/Beste Antwort/Abos
 $me = currentMember();
 $topicId = (int) ($_GET['id'] ?? 0);
 $topic = $topicId > 0 ? getForumTopic($topicId) : null;
@@ -70,6 +71,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             if ((int) $topic['member_id'] !== (int) $me['id']) {
                                 notifyMember((int) $topic['member_id'], 'forum_reply', (int) $me['id'], $topicId, (string) $me['display_name'] . ' hat auf dein Thema „' . (string) $topic['title'] . '" geantwortet.', 'forum-thema.php?id=' . $topicId);
                             }
+                            // v7.0: Abonnenten benachrichtigen.
+                            v70NotifyForumSubscribers($topicId, (int) $me['id'], (int) $pdo->lastInsertId(), (string) $topic['title']);
                             header('Location: forum-thema.php?id=' . $topicId);
                             exit;
                         }
@@ -115,6 +118,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $msg = 'Antwort gelöscht.';
             }
         }
+    } elseif ($action === 'voten' && $me !== null) { // v7.0: Up-/Down-Voting
+        $res = v70VoteForumPost((int) $me['id'], (int) ($_POST['post_id'] ?? 0), (int) ($_POST['stimme'] ?? 0));
+        if ($res['ok']) { $msg = $res['msg']; } else { $error = $res['error']; }
+    } elseif ($action === 'beste_antwort' && $me !== null) { // v7.0: Beste Antwort
+        $isCreator = (int) $topic['member_id'] === (int) $me['id'];
+        $res = v70SetBestAnswer((int) $me['id'], $topicId, (int) ($_POST['post_id'] ?? 0), $isCreator, $isMod);
+        if ($res['ok']) { $msg = $res['msg']; $topic = getForumTopic($topicId) ?? $topic; } else { $error = $res['error']; }
+    } elseif ($action === 'abo' && $me !== null) { // v7.0: Thema abonnieren
+        $res = v70ToggleForumSubscription((int) $me['id'], $topicId);
+        if ($res['ok']) { $msg = $res['msg']; } else { $error = $res['error']; }
     } elseif ($isMod && in_array($action, ['anpinnen', 'losloesen', 'schliessen', 'oeffnen', 'thema_loeschen', 'beitrag_verstecken', 'beitrag_einblenden'], true)) {
         if ($action === 'anpinnen') {
             $pdo->prepare('UPDATE {forum_topics} SET is_pinned = 1 WHERE id = :id')->execute([':id' => $topicId]);
@@ -154,6 +167,20 @@ if ($me !== null) {
     markForumTopicRead((int) $me['id'], $topicId);
 }
 $posts = getForumPosts($topicId, $isMod, $me !== null ? (int) $me['id'] : 0);
+// v7.0: Signaturen der Autoren (max. 200 Zeichen, aus members.signature).
+$signatures = [];
+if ($posts !== []) {
+    try {
+        $sigIds = array_values(array_unique(array_map(static fn(array $p): int => (int) $p['member_id'], $posts)));
+        $in = implode(',', array_fill(0, count($sigIds), '?'));
+        $sigStmt = getPDO()->prepare('SELECT id, signature FROM {members} WHERE id IN (' . $in . ')');
+        $sigStmt->execute($sigIds);
+        foreach ($sigStmt->fetchAll() as $sigRow) {
+            $signatures[(int) $sigRow['id']] = (string) ($sigRow['signature'] ?? '');
+        }
+    } catch (Throwable $ex) {
+    }
+}
 $firstPostId = !empty($posts) ? (int) $posts[0]['id'] : 0;
 include __DIR__ . '/includes/header.php';
 ?>
@@ -168,6 +195,15 @@ include __DIR__ . '/includes/header.php';
     </p>
     <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
     <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
+    <?php if ($me !== null): ?>
+      <div class="filter-bar">
+        <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="inline-form">
+          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+          <input type="hidden" name="action" value="abo">
+          <button class="btn btn-small<?php echo v70IsForumSubscribed((int) $me['id'], $topicId) ? '' : ' btn-ghost'; ?>" type="submit"><?php echo v70IsForumSubscribed((int) $me['id'], $topicId) ? '🔔 Abo aktiv (klicken zum Beenden)' : '🔔 Thema abonnieren'; ?></button>
+        </form>
+      </div>
+    <?php endif; ?>
     <?php if ($isMod): ?>
       <div class="filter-bar">
         <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="inline-form">
@@ -195,6 +231,7 @@ include __DIR__ . '/includes/header.php';
           <?php echo verifiedBadgeHtml($p); ?> <?php echo groupBadgeHtml($p); ?>
           <span class="forum-meta"><?php echo e(formatDate((string) $p['created_at'])); ?><?php echo !empty($p['edited_at']) ? ' · bearbeitet' : ''; ?><?php echo $isFirst ? ' · Startbeitrag' : ''; ?></span>
           <?php if ((string) $p['status'] === 'hidden'): ?><span class="forum-badge forum-badge-hidden">AUSGEBLENDET</span><?php endif; ?>
+          <?php if (!empty($topic['best_post_id']) && (int) $topic['best_post_id'] === (int) $p['id']): ?><span class="forum-badge forum-badge-pinned">✓ BESTE ANTWORT</span><?php endif; ?>
         </div>
         <?php if ($editPostId === (int) $p['id'] && ($isOwn || $isMod)): ?>
           <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="form-block">
@@ -208,8 +245,34 @@ include __DIR__ . '/includes/header.php';
           </form>
         <?php else: ?>
           <div class="forum-post-body"><?php echo nl2br(e((string) $p['content'])); ?></div>
+          <?php if (!empty($signatures[(int) $p['member_id']] ?? '')): ?><p class="forum-signature">— <?php echo e((string) $signatures[(int) $p['member_id']]); ?></p><?php endif; ?>
         <?php endif; ?>
         <div class="forum-post-actions">
+          <?php if ($me !== null && !$isFirst): $myVote = v70MyForumVote((int) $me['id'], (int) $p['id']); $voteScore = v70ForumVoteScore((int) $p['id']); ?>
+            <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="inline-form">
+              <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+              <input type="hidden" name="action" value="voten">
+              <input type="hidden" name="post_id" value="<?php echo (int) $p['id']; ?>">
+              <input type="hidden" name="stimme" value="1">
+              <button class="wall-btn<?php echo $myVote === 1 ? ' wall-btn-active' : ''; ?>" type="submit" title="Hochvoten">▲</button>
+            </form>
+            <span class="muted small"><strong><?php echo $voteScore; ?></strong></span>
+            <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="inline-form">
+              <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+              <input type="hidden" name="action" value="voten">
+              <input type="hidden" name="post_id" value="<?php echo (int) $p['id']; ?>">
+              <input type="hidden" name="stimme" value="-1">
+              <button class="wall-btn<?php echo $myVote === -1 ? ' wall-btn-active' : ''; ?>" type="submit" title="Runtervoten">▼</button>
+            </form>
+            <?php if (((int) $topic['member_id'] === (int) $me['id'] || $isMod) && (empty($topic['best_post_id']) || (int) $topic['best_post_id'] !== (int) $p['id'])): ?>
+              <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="inline-form">
+                <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                <input type="hidden" name="action" value="beste_antwort">
+                <input type="hidden" name="post_id" value="<?php echo (int) $p['id']; ?>">
+                <button class="btn btn-small btn-ghost" type="submit">✓ Als beste Antwort markieren</button>
+              </form>
+            <?php endif; ?>
+          <?php endif; ?>
           <?php if ($isOwn || $isMod): ?>
             <?php if (!$isFirst || $isMod): ?>
               <a href="forum-thema.php?id=<?php echo $topicId; ?>&amp;bearbeiten=<?php echo (int) $p['id']; ?>#post-<?php echo (int) $p['id']; ?>">Bearbeiten</a>

@@ -6,6 +6,7 @@
 // Hashtag-Filter: wall.php?tag=..., Profil-Wall: wall.php?user=...
 declare(strict_types=1);
 require_once __DIR__ . '/includes/community.php';
+require_once __DIR__ . '/includes/gamification.php'; // v7.0
 requireMemberLogin('Bitte einloggen, um die Wall zu sehen.');
 $me = currentMember();
 if ($me === null) {
@@ -96,8 +97,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error = 'Bitte warte 10 Sekunden, bevor du den nächsten Beitrag schreibst.';
             } else {
                 $hidePost = $wfAction === 'hide';
-                $stmt = $pdo->prepare('INSERT INTO {wall_posts} (member_id, content, image_url, video_url, image_path, status) VALUES (:m, :c, :img, :vid, :ip, :s)');
-                $stmt->execute([':m' => (int) $me['id'], ':c' => $content, ':img' => $imageUrl, ':vid' => $videoUrl, ':ip' => $imagePath, ':s' => $hidePost ? 'hidden' : 'visible']);
+                // v7.0: anonymes Posten (Autor nur für Admins/Mods sichtbar).
+                $anonymous = isset($_POST['anonym']) && $_POST['anonym'] === '1' ? 1 : 0;
+                if ($anonymous === 1 && v70ColumnExists('wall_posts', 'anonymous')) {
+                    $stmt = $pdo->prepare('INSERT INTO {wall_posts} (member_id, content, image_url, video_url, image_path, anonymous, status) VALUES (:m, :c, :img, :vid, :ip, :a, :s)');
+                    $stmt->execute([':m' => (int) $me['id'], ':c' => $content, ':img' => $imageUrl, ':vid' => $videoUrl, ':ip' => $imagePath, ':a' => $anonymous, ':s' => $hidePost ? 'hidden' : 'visible']);
+                } else {
+                    $stmt = $pdo->prepare('INSERT INTO {wall_posts} (member_id, content, image_url, video_url, image_path, status) VALUES (:m, :c, :img, :vid, :ip, :s)');
+                    $stmt->execute([':m' => (int) $me['id'], ':c' => $content, ':img' => $imageUrl, ':vid' => $videoUrl, ':ip' => $imagePath, ':s' => $hidePost ? 'hidden' : 'visible']);
+                }
+                // v7.0: Tagesaufgabe „Wall-Beitrag" + Entwurf löschen + Badges.
+                v70MarkQuestDone((int) $me['id'], 'wall');
+                try { $pdo->prepare('DELETE FROM {wall_drafts} WHERE member_id = :m')->execute([':m' => (int) $me['id']]); } catch (Throwable $ex) {}
+                v70CheckBadges((int) $me['id']);
                 if ($hidePost) {
                     $msg = 'Dein Beitrag enthält ein gesperrtes Wort und wurde automatisch ausgeblendet — ein Moderator prüft ihn (Moderation).';
                 } else {
@@ -177,6 +189,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ->execute([':p' => $id, ':m' => (int) $me['id'], ':c' => $text]);
                     // v6.5: Kommentar +2 Punkte.
                     awardPoints((int) $me['id'], 'wall_kommentar', 2, 'wallcomment-' . (string) $pdo->lastInsertId());
+                    v70MarkQuestDone((int) $me['id'], 'kommentar'); // v7.0
                     $msg = 'Kommentar gepostet! (+2 Punkte)';
                     notifyMember((int) $post['member_id'], 'wall_comment', (int) $me['id'], $id, $me['display_name'] . ' hat deinen Wall-Beitrag kommentiert.', 'wall.php?id=' . $id);
                 }
@@ -213,6 +226,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare('DELETE FROM {wall_comments} WHERE id = :id')->execute([':id' => $cid]);
             $msg = 'Kommentar gelöscht.';
         }
+    } elseif ($action === 'reaktion') { // v7.0: 6 Reaktionen
+        $res = v70SetWallReaction((int) $me['id'], (int) ($_POST['id'] ?? 0), (string) ($_POST['reaktion'] ?? ''));
+        if ($res['ok']) { $msg = $res['msg']; } else { $error = $res['error']; }
+    } elseif ($action === 'merken') { // v7.0: Beitrag merken
+        $res = v70ToggleWallSaved((int) $me['id'], (int) ($_POST['id'] ?? 0));
+        if ($res['ok']) { $msg = $res['msg']; } else { $error = $res['error']; }
+    } elseif ($action === 'entwurf') { // v7.0: Entwurf speichern
+        v70SaveWallDraft((int) $me['id'], trim((string) ($_POST['content'] ?? '')), trim((string) ($_POST['image_url'] ?? '')), trim((string) ($_POST['video_url'] ?? '')));
+        $msg = 'Entwurf gespeichert — er liegt beim nächsten Besuch wieder im Composer.';
+    } elseif ($action === 'story') { // v7.0: Story (24h)
+        $storyText = trim((string) ($_POST['story_text'] ?? ''));
+        $storyImage = '';
+        if (!empty($_FILES['story_image']['name'] ?? '')) {
+            $up = handleWallImageUpload($_FILES['story_image'], (int) $me['id']);
+            if (!$up['ok']) { $error = $up['error']; } else { $storyImage = $up['path']; }
+        }
+        if ($error === '') {
+            $res = v70CreateWallStory((int) $me['id'], $storyText, $storyImage);
+            if ($res['ok']) { $msg = $res['msg']; } else { $error = $res['error']; }
+        }
+    } elseif ($action === 'onboarding_ausblenden') { // v7.0: Onboarding 3 Tage ausblenden
+        try { $pdo->prepare('UPDATE {members} SET onboarding_hidden_until = DATE_ADD(CURDATE(), INTERVAL 3 DAY) WHERE id = :m')->execute([':m' => (int) $me['id']]); } catch (Throwable $ex) {}
+        $msg = 'Onboarding-Checkliste für 3 Tage ausgeblendet.';
     } elseif ($action === 'loeschen') {
         $id = (int) ($_POST['id'] ?? 0);
         $stmt = $pdo->prepare('SELECT * FROM {wall_posts} WHERE id = :id LIMIT 1');
@@ -226,6 +262,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+// v7.0: Gemerkte Beiträge (eigene Seite über ?gemerkt=1).
+$showSaved = (string) ($_GET['gemerkt'] ?? '') === '1';
+$savedPosts = $showSaved ? v70MySavedPosts((int) $me['id']) : [];
+$stories = v70ActiveWallStories(20); // v7.0: Stories (24h)
+$onboarding = v70OnboardingSteps($me); // v7.0
+$onboardingDone = count(array_filter($onboarding, static fn(array $st): bool => $st['done']));
+$onboardingHidden = !empty($me['onboarding_hidden_until']) && strtotime((string) $me['onboarding_hidden_until']) >= strtotime(date('Y-m-d'));
+$quests = v70TodaysQuests((int) $me['id']); // v7.0: Tagesaufgaben
+$top5 = v70WeeklyTop5(); // v7.0: Wöchentliche Top 5
+$draft = v70LoadWallDraft((int) $me['id']); // v7.0: Entwurf
 $total = countWallPosts((int) $me['id'], ['tag' => $tag, 'member_id' => $filterMember !== null ? (int) $filterMember['id'] : 0]);
 $pages = max(1, (int) ceil($total / $perPage));
 if ($page > $pages) {
@@ -237,6 +283,19 @@ $posts = getWallPosts((int) $me['id'], [
     'limit' => $perPage,
     'offset' => ($page - 1) * $perPage,
 ]);
+if ($showSaved) {
+    // Gemerkte Beiträge haben kein like_count/repost_count aus getWallPosts —
+    // für die Anzeige reichen die Felder aus v70MySavedPosts (mit Defaults).
+    $posts = array_map(static function (array $sp): array {
+        $sp['liked_by_me'] = false;
+        $sp['reposted_by_me'] = false;
+        $sp['like_count'] = 0;
+        $sp['repost_count'] = 0;
+        $sp['comment_count'] = 0;
+        $sp['original'] = null;
+        return $sp;
+    }, $savedPosts);
+}
 // v6.3: Einzelansicht für Benachrichtigungs-Links (wall.php?id=...).
 $singleId = (int) ($_GET['id'] ?? 0);
 if ($singleId > 0) {
@@ -268,13 +327,94 @@ include __DIR__ . '/includes/header.php';
     <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
     <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
 
+    <?php if ($showSaved): ?><p class="alert">Gemerkte Beiträge · <a href="wall.php">Alle Beiträge ansehen →</a></p><?php endif; ?>
+
+    <!-- v7.0: Stories (24h) -->
+    <div class="stories-row">
+      <form method="post" action="wall.php" enctype="multipart/form-data" class="story-add">
+        <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+        <input type="hidden" name="action" value="story">
+        <input type="text" name="story_text" maxlength="200" placeholder="+ Story (max. 200 Zeichen, 24h)" required>
+        <input type="file" name="story_image" accept="image/jpeg,image/png,image/gif,image/webp">
+        <button class="btn btn-small" type="submit">Story posten</button>
+      </form>
+      <?php foreach ($stories as $st): ?>
+        <div class="story">
+          <a href="profil.php?user=<?php echo urlencode((string) $st['username']); ?>"><strong><?php echo e($st['display_name']); ?></strong></a>
+          <span class="muted small"><?php echo e(mb_strlen((string) $st['text']) > 60 ? mb_substr((string) $st['text'], 0, 57) . '…' : (string) $st['text']); ?> · 👁 <?php echo (int) $st['views']; ?> · läuft <?php echo e(date('H:i', strtotime((string) $st['expires_at']))); ?> Uhr ab</span>
+          <?php if (!empty($st['image_path'])): ?><br><a href="<?php echo e($st['image_path']); ?>" target="_blank" rel="noopener"><img src="<?php echo e($st['image_path']); ?>" alt="Story-Bild" class="story-img"></a><?php endif; ?>
+        </div>
+      <?php endforeach; ?>
+      <?php if ($stories === []): ?><p class="muted small">Noch keine Stories — poste die erste (oben), sie ist 24 Stunden sichtbar.</p><?php endif; ?>
+    </div>
+
+    <!-- v7.0: Onboarding-Checkliste -->
+    <?php if (!$onboardingHidden && $onboardingDone < count($onboarding)): ?>
+      <div class="card">
+        <h2>Dein Start: <?php echo $onboardingDone; ?> von <?php echo count($onboarding); ?> erledigt</h2>
+        <div class="progress"><div class="progress-bar" style="width:<?php echo (int) round($onboardingDone / count($onboarding) * 100); ?>%"></div></div>
+        <ul class="news-list">
+          <?php foreach ($onboarding as $step): ?>
+            <li><?php echo $step['done'] ? '✅' : '⬜'; ?> <?php echo e($step['label']); ?><?php if (!$step['done']): ?> · <a href="<?php echo e($step['link']); ?>">Weiter →</a><?php endif; ?></li>
+          <?php endforeach; ?>
+        </ul>
+        <form method="post" action="wall.php" class="inline-form">
+          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+          <input type="hidden" name="action" value="onboarding_ausblenden">
+          <button class="btn btn-small btn-ghost" type="submit">Für 3 Tage ausblenden</button>
+        </form>
+      </div>
+    <?php endif; ?>
+
+    <!-- v7.0: Tägliche Aufgaben + Wöchentliche Top 5 -->
+    <div class="cards">
+      <article class="card">
+        <h2>Tägliche Aufgaben</h2>
+        <ul class="news-list">
+          <?php foreach ($quests as $q): ?>
+            <li><?php echo $q['done'] ? '✅' : '⬜'; ?> <?php echo e($q['label']); ?> (+<?php echo (int) $q['points']; ?> Punkte)</li>
+          <?php endforeach; ?>
+        </ul>
+        <p class="muted small">Reset jeden Tag um 0 Uhr.</p>
+      </article>
+      <article class="card">
+        <h2>Wöchentliche Top 5</h2>
+        <?php if ($top5 === []): ?><p class="muted small">Noch keine Punkte diese Woche.</p>
+        <?php else: ?><ol class="news-list"><?php foreach ($top5 as $i => $t): ?>
+          <li><strong>#<?php echo $i + 1; ?></strong> <?php echo e((string) $t['display_name']); ?> — <?php echo (int) $t['wpoints']; ?> Punkte diese Woche</li>
+        <?php endforeach; ?></ol><?php endif; ?>
+      </article>
+    </div>
+
     <?php if (memberCan($me, 'wall_post')): ?>
     <form method="post" action="wall.php" enctype="multipart/form-data" class="form-block wall-form">
       <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
       <input type="hidden" name="action" value="posten">
       <label>Was gibt's Neues? (max. 500 Zeichen)
-        <textarea name="content" rows="3" maxlength="500" placeholder="Schreib etwas … #squad"></textarea>
+        <textarea name="content" id="wallComposer" rows="3" maxlength="500" placeholder="Schreib etwas … #squad"><?php echo e((string) ($draft['content'] ?? '')); ?></textarea>
       </label>
+      <p class="muted small">
+        <button class="wall-btn" type="button" onclick="wrapComposer('**','**')">Fett</button>
+        <button class="wall-btn" type="button" onclick="wrapComposer('*','*')">Kursiv</button>
+        <button class="wall-btn" type="button" onclick="wrapComposer('||','||')">Spoiler</button>
+        <?php foreach (['😀','😂','🔥','❤️','🎮','👍'] as $em): ?><button class="wall-btn" type="button" onclick="insertComposer('<?php echo $em; ?>')"><?php echo $em; ?></button><?php endforeach; ?>
+        <span class="muted">Format: **fett**, *kursiv*, ||Spoiler||, Link einfach einfügen.</span>
+      </p>
+      <script>
+      function wrapComposer(a, b) {
+        var t = document.getElementById('wallComposer');
+        var s = t.selectionStart, e = t.selectionEnd;
+        t.value = t.value.slice(0, s) + a + t.value.slice(s, e) + b + t.value.slice(e);
+        t.focus();
+      }
+      function insertComposer(txt) {
+        var t = document.getElementById('wallComposer');
+        var s = t.selectionStart;
+        t.value = t.value.slice(0, s) + txt + t.value.slice(s);
+        t.focus();
+      }
+      </script>
+      <label class="check"><input type="checkbox" name="anonym" value="1"> Anonym posten (Autor nur für Admins/Mods sichtbar)</label>
       <label>Bild hochladen (optional, JPG/PNG/GIF/WebP, max. 2 MB)
         <input type="file" name="wall_image" accept="image/jpeg,image/png,image/gif,image/webp">
       </label>
@@ -286,6 +426,8 @@ include __DIR__ . '/includes/header.php';
       </label>
       <p class="muted small">Erlaubt: YouTube, Twitch-Clips und Vimeo als https-Link. Das Video wird als Player im Beitrag angezeigt. Fremde URLs werden abgelehnt. Mindestens Text, Bild oder Video nötig.</p>
       <button class="btn" type="submit">Posten</button>
+      <button class="btn btn-ghost" type="submit" onclick="this.form.querySelector('input[name=action]').value='entwurf';">Als Entwurf speichern</button>
+      <?php if (trim((string) ($draft['content'] ?? '')) !== ''): ?><span class="muted small">Entwurf vom letzten Besuch geladen.</span><?php endif; ?>
     </form>
     <?php else: ?>
     <p class="alert"><?php echo e(memberCanError($me, 'wall_post')); ?></p>
@@ -298,6 +440,10 @@ include __DIR__ . '/includes/header.php';
         <?php foreach ($posts as $p): ?>
           <li class="wall-post">
             <div class="wall-head">
+              <?php $isAnon = !empty($p['anonymous']) && (int) $p['member_id'] !== (int) $me['id'] && !isCommunityModerator(); ?>
+              <?php if ($isAnon): ?>
+                <span class="member-head"><span class="avatar" aria-hidden="true">?</span><span><strong>Anonym</strong> <span class="muted small">· <?php echo e(formatDate($p['created_at'])); ?></span></span></span>
+              <?php else: ?>
               <a class="member-head" href="profil.php?user=<?php echo urlencode((string) $p['username']); ?>">
                 <?php if (!empty($p['avatar_url'])): ?>
                   <img class="avatar" src="<?php echo e($p['avatar_url']); ?>" alt="Avatar von <?php echo e($p['display_name']); ?>" width="36" height="36">
@@ -309,6 +455,8 @@ include __DIR__ . '/includes/header.php';
                   <span class="muted small">@<?php echo e($p['username']); ?> · <?php echo e(formatDate($p['created_at'])); ?></span>
                 </span>
               </a>
+              <?php if (!empty($p['anonymous'])): ?><span class="badge-repost">ANONYM (nur Mods sehen den Autor)</span><?php endif; ?>
+              <?php endif; ?>
               <?php if (!empty($p['repost_of'])): ?><span class="badge-repost">↻ Repost</span><?php endif; ?>
             </div>
             <?php if (!empty($p['repost_of'])): ?>
@@ -331,14 +479,25 @@ include __DIR__ . '/includes/header.php';
             <?php endif; ?>
             <div class="wall-actions">
               <?php if (empty($p['repost_of'])): ?>
-              <?php if (memberCan($me, 'wall_like')): ?>
+              <?php $rCounts = v70WallReactionCounts((int) $p['id']); $myReaction = v70MyWallReaction((int) $me['id'], (int) $p['id']); ?>
+              <span class="wall-reactions">
+                <?php foreach (v70Reactions() as $rKey => $rLabel): ?>
+                  <form method="post" action="<?php echo e($base); ?>" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                    <input type="hidden" name="action" value="reaktion">
+                    <input type="hidden" name="id" value="<?php echo (int) $p['id']; ?>">
+                    <input type="hidden" name="reaktion" value="<?php echo $rKey; ?>">
+                    <button class="wall-btn<?php echo $myReaction === $rKey ? ' wall-btn-active' : ''; ?>" type="submit" title="<?php echo e($rLabel); ?>"><?php echo e(explode(' ', $rLabel)[0]); ?> <?php echo (int) $rCounts[$rKey]; ?></button>
+                  </form>
+                <?php endforeach; ?>
+              </span>
               <form method="post" action="<?php echo e($base); ?>" class="inline-form">
                 <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-                <input type="hidden" name="action" value="liken">
+                <input type="hidden" name="action" value="merken">
                 <input type="hidden" name="id" value="<?php echo (int) $p['id']; ?>">
-                <button class="wall-btn<?php echo $p['liked_by_me'] ? ' wall-btn-active' : ''; ?>" type="submit">♥ <?php echo (int) $p['like_count']; ?> <?php echo $p['liked_by_me'] ? 'Geliked' : 'Liken'; ?></button>
+                <button class="wall-btn<?php echo v70IsWallSaved((int) $me['id'], (int) $p['id']) ? ' wall-btn-active' : ''; ?>" type="submit">🔖 <?php echo v70IsWallSaved((int) $me['id'], (int) $p['id']) ? 'Gemerkt' : 'Merken'; ?></button>
               </form>
-              <?php endif; ?>
+              <button class="wall-btn" type="button" onclick="navigator.clipboard && navigator.clipboard.writeText(window.location.origin + window.location.pathname + '?id=<?php echo (int) $p['id']; ?>'); this.textContent='Link kopiert ✓';">🔗 Teilen</button>
               <?php if (memberCan($me, 'wall_repost')): ?>
               <form method="post" action="wall.php" class="inline-form">
                 <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">

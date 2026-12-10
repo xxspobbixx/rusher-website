@@ -2,6 +2,7 @@
 // Mein Profil (v3): Übersicht für eingeloggte Mitglieder.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
+require_once __DIR__ . '/includes/gamification.php'; // v7.0: Streak, Haustier, Badges, Export, Regeln
 require_once __DIR__ . '/includes/community.php'; // getProfileGallery() (v6.3)
 requireMemberLogin();
 $member = currentMember();
@@ -58,7 +59,10 @@ include __DIR__ . '/includes/header.php';
         <li><strong>„Zuletzt online" / Online-Status:</strong> <?php echo (bool) ($member['invisible_mode'] ?? 0) ? 'aus — du bist unsichtbar (kein Online-Zähler, keine „Zuletzt online"-Zeit).' : 'an — eingeloggte Mitglieder sehen, ob du online bist.'; ?></li>
         <li><strong>Profilbesucher:</strong> nur du siehst deinen Zähler (<?php echo (int) $member['profile_views']; ?>) und die Besucherliste — andere Mitglieder sehen sie nicht. Unsichtbare Mitglieder werden gar nicht erfasst.</li>
         <li><strong>Wall, Feedback, AMA, Clips:</strong> nur für eingeloggte Mitglieder sichtbar — Gäste sehen weder Namen noch Inhalte.</li>
-        <li><strong>Punkte:</strong> <?php echo (int) ($member['points'] ?? 0); ?> Punkte (Registrierung +10, Gästebuch-Eintrag +5, Wall-Beitrag +2, Feedback +2, AMA-Antwort +2, Quiz: +2 je richtiger Antwort, Shoutbox +1). Die Top-Liste sehen nur Mitglieder.</li>
+        <li><strong>Punkte:</strong> <?php echo (int) ($member['points'] ?? 0); ?> Punkte (Registrierung +10, Gästebuch-Eintrag +5, Wall-Beitrag +5, Kommentar +2, Like erhalten +1, Feedback +2, AMA-Antwort +2, Quiz: +2 je richtiger Antwort, Shoutbox +1, Login +5/Tag). Die Top-Liste sehen nur Mitglieder.</li>
+        <li><strong>Login-Streak:</strong> <?php echo (int) ($member['login_streak'] ?? 0); ?> Tage in Folge · Streak-Freezer: <?php echo (int) ($member['streak_freezer'] ?? 0); ?> · Tagesbonus +5 Punkte (jede 7. Streak-Woche +20 extra).</li>
+        <li><strong>Gamification:</strong> <a href="shop.php">Punkte-Shop</a> · <a href="pets.php">Haustiere</a> · <a href="rad.php">Glücksrad</a> · <a href="games.php">Mini-Spiele</a> · <a href="badges.php">Badges</a> · <a href="umfragen.php">Umfragen</a> · <a href="wettbewerbe.php">Wettbewerbe</a></li>
+        <li><strong>Deine Daten:</strong> <a href="daten-export.php">Als JSON exportieren</a> (ohne Passwort-Hashes/TOTP) · <a href="regeln.php">Regeln (Version <?php echo v70RulesVersion(); ?>)</a><?php echo v70MemberNeedsRules($member) ? ' — <strong>bitte bestätigen!</strong>' : ' — bestätigt ✓'; ?></li>
       </ul>
       <p><a href="profil-bearbeiten.php">Sichtbarkeit &amp; Unsichtbar-Modus ändern →</a> · <a href="freunde.php">Freunde verwalten →</a></p>
     <?php $refLink = referralLink($member); if ($refLink !== ''): ?>
@@ -66,6 +70,7 @@ include __DIR__ . '/includes/header.php';
     <p>Dein Referral-Link: <code><?php echo e($refLink); ?></code><br><span class="muted small">Wer sich über deinen Link anmeldet, bringt dir +25 Punkte.</span></p>
     <?php endif; ?>
     </div>
+    <?php if (!empty($_SESSION['r2510_daily_bonus'])): $db = $_SESSION['r2510_daily_bonus']; unset($_SESSION['r2510_daily_bonus']); ?><p class="alert">☀️ Tagesbonus: +<?php echo (int) $db['bonus']; ?> Punkte — Login-Streak: <?php echo (int) $db['streak']; ?> Tage<?php echo !empty($db['frozen']) ? ' (ein Streak-Freezer hat deinen Streak gerettet ❄️)' : ''; ?>!</p><?php endif; ?>
     <p><a class="btn" href="profil-bearbeiten.php">Profil bearbeiten</a>
     <a class="btn btn-ghost" href="profil.php?user=<?php echo urlencode((string) $member['username']); ?>">Öffentliches Profil ansehen</a>
     <a class="btn btn-ghost" href="wall.php">Zur Wall</a>

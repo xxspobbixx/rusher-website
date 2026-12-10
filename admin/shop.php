@@ -1,0 +1,116 @@
+<?php
+// v7.0: Admin — Punkte-Shop verwalten (Items anlegen, aktivieren/
+// deaktivieren, löschen). Items sind in shop.php kauf- und verschenkbar.
+declare(strict_types=1);
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/admin_layout.php';
+require_once __DIR__ . '/../includes/gamification.php';
+requireLogin();
+$pdo = getPDO();
+$msg = '';
+$error = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+    $action = (string) ($_POST['action'] ?? '');
+    if ($action === 'anlegen') {
+        $name = trim((string) ($_POST['name'] ?? ''));
+        $type = (string) ($_POST['type'] ?? 'name_color');
+        $price = max(0, (int) ($_POST['price'] ?? 0));
+        $value = trim((string) ($_POST['value'] ?? ''));
+        $desc = trim((string) ($_POST['description'] ?? ''));
+        $season = trim((string) ($_POST['season'] ?? ''));
+        if (!in_array($type, ['name_color', 'title', 'frame', 'glow', 'freezer'], true)) {
+            $error = 'Ungültiger Item-Typ.';
+        } elseif ($name === '' || mb_strlen($name) > 100) {
+            $error = 'Bitte einen Item-Namen angeben (max. 100 Zeichen).';
+        } elseif ($value === '') {
+            $error = 'Bitte einen Wert angeben (Farbe #rrggbb, Titel-Text, Rahmen-CSS-Klasse oder „freezer").';
+        } else {
+            $slug = strtolower((string) preg_replace('/[^a-z0-9]+/', '-', mb_strtolower($name)));
+            $slug = trim($slug, '-') . '-' . (string) time();
+            $stmt = $pdo->prepare('INSERT INTO {shop_items} (slug, name, `type`, price, `value`, description, season) VALUES (:s, :n, :t, :p, :v, :d, :se)');
+            $stmt->execute([':s' => $slug, ':n' => $name, ':t' => $type, ':p' => $price, ':v' => $value, ':d' => $desc, ':se' => $season]);
+            $msg = 'Shop-Item angelegt.';
+            auditLog('shop_item_angelegt', 'Shop-Item "' . $name . '" (' . $type . ', ' . $price . ' Punkte) angelegt.');
+        }
+    } elseif ($action === 'umschalten') {
+        $pdo->prepare('UPDATE {shop_items} SET active = 1 - active WHERE id = :id')->execute([':id' => (int) ($_POST['id'] ?? 0)]);
+        $msg = 'Shop-Item umgeschaltet.';
+        auditLog('shop_item_umgeschaltet', 'Shop-Item #' . (int) ($_POST['id'] ?? 0) . ' aktiviert/deaktiviert.');
+    } elseif ($action === 'loeschen') {
+        $pdo->prepare('DELETE FROM {shop_items} WHERE id = :id')->execute([':id' => (int) ($_POST['id'] ?? 0)]);
+        $msg = 'Shop-Item gelöscht (bereits gekaufte Exemplare im Inventar bleiben erhalten).';
+        auditLog('shop_item_geloescht', 'Shop-Item #' . (int) ($_POST['id'] ?? 0) . ' gelöscht.');
+    }
+}
+$items = v70ShopItems(false);
+$typeLabels = ['name_color' => 'Namensfarbe', 'title' => 'Titel', 'frame' => 'Profilrahmen', 'glow' => 'Glow-Effekt', 'freezer' => 'Streak-Freezer'];
+?>
+<?php admin_page_start('Punkte-Shop', 'shop'); ?>
+<?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
+<?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
+<div class="card">
+<form method="post" action="shop.php">
+  <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+  <input type="hidden" name="action" value="anlegen">
+  <label>Item-Name
+    <input type="text" name="name" maxlength="100" required placeholder="z. B. Goldene Namensfarbe">
+  </label>
+  <label>Typ
+    <select name="type">
+      <option value="name_color">Namensfarbe (Wert: #rrggbb)</option>
+      <option value="title">Titel (Wert: Titel-Text)</option>
+      <option value="frame">Profilrahmen (Wert: CSS-Klasse, z. B. gold/neon/minimal)</option>
+      <option value="glow">Glow-Effekt (Wert: z. B. glow-gold)</option>
+      <option value="freezer">Streak-Freezer (Wert: freezer)</option>
+    </select>
+  </label>
+  <label>Preis (Punkte)
+    <input type="number" name="price" min="0" value="100" required>
+  </label>
+  <label>Wert
+    <input type="text" name="value" maxlength="255" required placeholder="#ffd700 oder Titel-Text">
+  </label>
+  <label>Beschreibung
+    <input type="text" name="description" maxlength="255" placeholder="Kurzbeschreibung für den Shop">
+  </label>
+  <label>Saison (optional, z. B. Winter 2026 — leer = immer verfügbar)
+    <input type="text" name="season" maxlength="50">
+  </label>
+  <button class="btn" type="submit">Shop-Item anlegen</button>
+</form>
+</div>
+
+<h2>Alle Shop-Items (<?php echo count($items); ?>)</h2>
+<?php if ($items === []): ?>
+  <p class="muted">Noch keine Shop-Items — die Standard-Items werden bei der Migration angelegt.</p>
+<?php else: ?>
+<div class="card"><div class="table-wrap"><table class="admin-table">
+<thead><tr><th>Name</th><th>Typ</th><th>Preis</th><th>Wert</th><th>Saison</th><th>Status</th><th>Aktionen</th></tr></thead>
+<tbody>
+<?php foreach ($items as $it): ?>
+<tr>
+  <td><?php echo e($it['name']); ?><?php if (!empty($it['description'])): ?><br><span class="muted small"><?php echo e($it['description']); ?></span><?php endif; ?></td>
+  <td><?php echo e($typeLabels[(string) $it['type']] ?? (string) $it['type']); ?></td>
+  <td><?php echo (int) $it['price']; ?> Punkte</td>
+  <td><code><?php echo e($it['value']); ?></code></td>
+  <td><?php echo e((string) $it['season']) !== '' ? e((string) $it['season']) : '—'; ?></td>
+  <td><?php echo (int) $it['active'] === 1 ? admin_badge('Aktiv', 'ok') : admin_badge('Deaktiviert', 'muted'); ?></td>
+  <td>
+    <form method="post" action="shop.php" class="inline-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="action" value="umschalten"><input type="hidden" name="id" value="<?php echo (int) $it['id']; ?>">
+      <button class="btn btn-small" type="submit"><?php echo (int) $it['active'] === 1 ? 'Deaktivieren' : 'Aktivieren'; ?></button>
+    </form>
+    <form method="post" action="shop.php" class="inline-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="action" value="loeschen"><input type="hidden" name="id" value="<?php echo (int) $it['id']; ?>">
+      <button class="btn btn-small btn-danger" type="submit">Löschen</button>
+    </form>
+  </td>
+</tr>
+<?php endforeach; ?>
+</tbody></table></div></div>
+<?php endif; ?>
+<p class="muted">Mitglieder kaufen Items in <a href="../shop.php">shop.php</a> und können sie verschenken; gekauftes bleibt im Inventar, auch wenn das Item hier gelöscht wird.</p>
+<?php admin_page_end(); ?>

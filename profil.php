@@ -6,6 +6,7 @@
 // Profilbesucher-Zähler nur für Inhaber (und Admin im Panel) sichtbar.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
+require_once __DIR__ . '/includes/gamification.php'; // v7.0: Shop-Style, Haustier, Streak, Badges
 require_once __DIR__ . '/includes/community.php';
 $username = trim((string) ($_GET['user'] ?? ''));
 $viewer = currentMember();
@@ -150,8 +151,15 @@ include __DIR__ . '/includes/header.php';
         <?php if (memberIsOnline($member['last_activity'], (bool) ($member['invisible_mode'] ?? 0))): ?><span class="online-dot">● online</span><?php endif; ?></p>
       </div>
     </div>
-    <?php if (!empty($member['cover_color'])): ?><div class="profile-cover" style="background: <?php echo e($member['cover_color']); ?>">&nbsp;</div><?php endif; ?>
+    <?php if (!empty($member['cover_image'])): ?><img class="profile-cover-img" src="<?php echo e($member['cover_image']); ?>" alt="Cover-Bild von <?php echo e($member['display_name']); ?>"><?php elseif (!empty($member['cover_color'])): ?><div class="profile-cover" style="background: <?php echo e($member['cover_color']); ?>">&nbsp;</div><?php endif; ?>
     <?php if (!empty($member['profile_title'])): ?><p class="profile-title frame-<?php echo e((string) ($member['frame_style'] ?? 'none')); ?>"><?php echo e($member['profile_title']); ?></p><?php endif; ?>
+    <?php $shopStyle = v70ShopDisplay((int) $member['id']); $activePet = v70ActivePet((int) $member['id']); $memberBadges = v70MyBadges((int) $member['id']); ?>
+    <?php if ($shopStyle['title'] !== ''): ?><p class="muted">🏷️ Shop-Titel: <strong><?php echo e($shopStyle['title']); ?></strong></p><?php endif; ?>
+    <?php if ($activePet !== null): ?><p class="muted">🐾 Haustier: <strong><?php echo e((string) $activePet['emoji'] . ' ' . $activePet['name']); ?></strong> (Level <?php echo (int) $activePet['level']; ?>, +<?php echo (int) $activePet['bonus_percent']; ?>% Punkte-Bonus)</p><?php endif; ?>
+    <?php if ((int) ($member['login_streak'] ?? 0) > 0): ?><p class="muted">🔥 Login-Streak: <strong><?php echo (int) $member['login_streak']; ?> Tage</strong><?php echo (int) ($member['streak_freezer'] ?? 0) > 0 ? ' · ❄️ ' . (int) $member['streak_freezer'] . ' Streak-Freezer' : ''; ?></p><?php endif; ?>
+    <?php if ($memberBadges !== []): ?><p class="muted">🏅 Badges (<?php echo count($memberBadges); ?>): <?php foreach (array_slice($memberBadges, 0, 8) as $b): ?><span title="<?php echo e((string) $b['name']); ?>"><?php echo e((string) $b['icon']); ?></span> <?php endforeach; ?><a href="badges.php">Alle Badges →</a></p><?php endif; ?>
+    <?php if (!empty($member['profile_song'])): ?><p class="muted">🎵 Profil-Song: <a href="<?php echo e($member['profile_song']); ?>" target="_blank" rel="noopener">Anhören ↗</a> (kein Autoplay)</p><?php endif; ?>
+    <?php if (!empty($member['signature'])): ?><p class="muted">✒️ Signatur: <em><?php echo e($member['signature']); ?></em></p><?php endif; ?>
     <?php if ($ownHidden): ?><p class="alert">Dein Profil ist versteckt — nur du siehst diese Seite. Ändern unter <a href="profil-bearbeiten.php">Profil bearbeiten</a>.</p><?php endif; ?>
     <?php if (!empty($member['bio'])): ?><p><?php echo nl2br(e($member['bio'])); ?></p><?php endif; ?>
     <ul class="facts">
@@ -161,6 +169,7 @@ include __DIR__ . '/includes/header.php';
       <li><span>Gästebuch-Einträge</span><strong><?php echo $guestbookCount; ?></strong></li>
       <?php if ($isOwner): ?><li><span>Profilbesucher</span><strong><?php echo (int) $member['profile_views']; ?></strong></li><?php endif; ?>
       <li><span>Punkte</span><strong><?php echo (int) ($member['points'] ?? 0); ?> · Level <?php echo memberLevel((int) ($member['points'] ?? 0)); ?> (<?php echo e(levelName(memberLevel((int) ($member['points'] ?? 0)))); ?>)</strong></li>
+      <li><span>Login-Streak</span><strong><?php echo (int) ($member['login_streak'] ?? 0); ?> Tage · Tagesbonus +5 Punkte</strong></li>
       <?php if (!empty($member['profile_title'])): ?><li><span>Titel</span><strong><?php echo e($member['profile_title']); ?></strong></li><?php endif; ?>
     </ul>
     <?php $shownLinks = array_filter($links, static fn($u) => trim((string) $u) !== ''); ?>

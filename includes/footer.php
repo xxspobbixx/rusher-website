@@ -110,6 +110,86 @@ if (!empty($_SESSION['r2510_level_up'])):
 })();
 </script>
 <?php endif; ?>
+<?php
+// v7.0 Paket C: Chat-Leiste unten auf jeder Seite — NUR für eingeloggte
+// Mitglieder (serverseitig, Gäste sehen sie nicht). Chats mit ungelesenen
+// Zählern, Channels (Shoutbox-Kanäle), Online-Liste, Sound-Schalter,
+// Alle-als-gelesen. Fenster: assets/js/chatbar.js (Polling alle 5 s).
+if ($footerLoggedIn):
+    $chatbarMember = currentMember();
+    if ($chatbarMember !== null):
+        require_once __DIR__ . '/chatbar.php';
+        $chatbar = chatbarData((int) $chatbarMember['id']);
+?>
+<div id="chatbar" data-csrf="<?php echo e(csrf_token()); ?>" data-me="<?php echo (int) $chatbarMember['id']; ?>" data-unread="<?php echo (int) $chatbar['unread_total']; ?>" data-channel="allgemein">
+  <button type="button" id="chatbarChatsBtn">💬 Chats<span class="chatbar-badge" id="chatbarChatsBadge"<?php echo (int) $chatbar['unread_private'] === 0 ? ' hidden' : ''; ?>><?php echo (int) $chatbar['unread_private'] > 0 ? (int) $chatbar['unread_private'] : ''; ?></span></button>
+  <button type="button" id="chatbarChannelsBtn">📢 Channels<span class="chatbar-badge"<?php echo array_sum($chatbar['unread_channels']) === 0 ? ' hidden' : ''; ?>><?php echo array_sum($chatbar['unread_channels']) > 0 ? (int) array_sum($chatbar['unread_channels']) : ''; ?></span></button>
+  <button type="button" id="chatbarOnlineBtn">🟢 Online (<?php echo count($chatbar['online']); ?>)</button>
+  <button type="button" id="chatbarNewBtn">✉️ Neuer Chat</button>
+  <span class="chatbar-spacer"></span>
+  <button type="button" id="chatbarSoundBtn">🔔 Sound an</button>
+  <button type="button" id="chatbarReadAllBtn">✓ Alle gelesen</button>
+  <span class="chatbar-badge" id="chatbarTotalBadge"<?php echo (int) $chatbar['unread_total'] === 0 ? ' hidden' : ''; ?>><?php echo (int) $chatbar['unread_total'] > 0 ? (int) $chatbar['unread_total'] : ''; ?></span>
+</div>
+<button type="button" id="chatbarFab" aria-label="Chat öffnen">💬</button>
+<div class="chatbar-panel" id="chatbarChatsPanel" hidden>
+  <h3>Chats</h3>
+  <?php if ($chatbar['chats'] === [] && $chatbar['groups'] === []): ?>
+    <p class="muted small">Noch keine Chats — starte unten einen neuen Chat oder schau, wer online ist.</p>
+  <?php else: ?>
+    <ul>
+      <?php foreach ($chatbar['chats'] as $c): ?>
+        <li><a href="#" data-chat-open data-chat-kind="u" data-chat-id="<?php echo (int) $c['partner_id']; ?>" data-chat-title="<?php echo e((string) $c['display_name']); ?>"><?php echo e((string) $c['display_name']); ?></a>
+          <?php if ((int) $c['unread'] > 0): ?><span class="chatbar-badge"><?php echo (int) $c['unread']; ?></span><?php endif; ?>
+          <br><span class="muted small"><?php echo e(chatbarPreview((string) $c['last']['message'])); ?></span></li>
+      <?php endforeach; ?>
+      <?php foreach ($chatbar['groups'] as $g): ?>
+        <li>👥 <a href="#" data-chat-open data-chat-kind="g" data-chat-id="<?php echo (int) $g['id']; ?>" data-chat-title="<?php echo e((string) $g['name']); ?>"><?php echo e((string) $g['name']); ?></a>
+          <?php if (!empty($chatbar['unread_groups'][(int) $g['id']])): ?><span class="chatbar-badge"><?php echo (int) $chatbar['unread_groups'][(int) $g['id']]; ?></span><?php endif; ?>
+          <br><span class="muted small"><?php echo (int) $g['member_count']; ?> Mitglieder</span></li>
+      <?php endforeach; ?>
+    </ul>
+  <?php endif; ?>
+  <p><a href="nachrichten.php">Alle Nachrichten →</a></p>
+</div>
+<div class="chatbar-panel" id="chatbarChannelsPanel" hidden>
+  <h3>Channels</h3>
+  <div class="chatbar-channel-tabs">
+    <?php foreach ($chatbar['channels'] as $ch): ?>
+      <button type="button" data-channel-tab="<?php echo e($ch['key']); ?>"<?php echo $ch['key'] === 'allgemein' ? ' class="active"' : ''; ?>><?php echo e($ch['label']); ?><?php echo (int) $ch['unread'] > 0 ? ' (' . (int) $ch['unread'] . ')' : ''; ?></button>
+    <?php endforeach; ?>
+  </div>
+  <ul id="chatbarChannelList"></ul>
+  <form id="chatbarChannelForm" class="form-block">
+    <input type="text" name="text" maxlength="200" placeholder="In den Kanal schreiben … (max. 200 Zeichen)" required>
+    <button class="btn btn-small" type="submit">Senden</button>
+  </form>
+  <p class="muted small"><a href="shoutbox.php">Zur Shoutbox →</a></p>
+</div>
+<div class="chatbar-panel" id="chatbarOnlinePanel" hidden>
+  <h3>Gerade online</h3>
+  <ul id="chatbarOnlineList">
+    <?php if ($chatbar['online'] === []): ?><li class="muted small">Gerade niemand online.</li>
+    <?php else: foreach ($chatbar['online'] as $o): ?>
+      <li><a href="#" data-chat-open data-chat-kind="u" data-chat-id="<?php echo (int) $o['id']; ?>" data-chat-title="<?php echo e((string) $o['display_name']); ?>"><span class="online-dot"></span> <?php echo e((string) $o['display_name']); ?></a></li>
+    <?php endforeach; endif; ?>
+  </ul>
+</div>
+<div class="chatbar-panel" id="chatbarNewPanel" hidden>
+  <h3>Neuer Chat</h3>
+  <form id="chatbarNewForm" class="form-block">
+    <label>Mitglied suchen (Benutzername)
+      <input type="text" name="username" maxlength="20" required placeholder="z. B. codekatze">
+    </label>
+    <button class="btn btn-small" type="submit">Chat starten →</button>
+  </form>
+</div>
+<div id="chatbarWindows"></div>
+<script src="<?php echo e(asset('assets/js/chatbar.js')); ?>"></script>
+<?php
+    endif;
+endif;
+?>
 <script src="<?php echo e(asset('assets/js/app.js')); ?>"></script>
 </body>
 </html>

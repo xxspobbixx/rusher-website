@@ -1,26 +1,62 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v6.9)
+# rusher2510 — Persönliche Website mit Admin-Panel (v7.0)
 
 Gaming · Coding · Streaming. Dunkles Gaming-Design, inspiriert von
 https://forum.rusher2510.de/ (nur als Idee, kein 1:1-Klon, keine fremden Assets).
-**Update von v6.8 auf v6.9:** Dateien drüberkopieren (eigene
+**Update von v6.9 auf v7.0:** Dateien drüberkopieren (eigene
 `includes/config.php` NICHT überschreiben), dann `install/?repair=1`
-aufrufen — der Installer setzt `site_version` = `6.9` (alte Daten
+aufrufen — der Installer setzt `site_version` = `7.0` (alte Daten
 bleiben, kein manueller Import nötig). Alternativ nur
-`migrate-v6.8-to-v6.9.sql` importieren. Danach im Browser einmal hart
-neu laden (Strg+F5) — alle CSS/JS-Links tragen jetzt `?v=6.9`.
-**Neu in v6.9: Ein-Klick-Update** — Im Admin-Panel unter System →
-Update genügt jetzt ein Klick auf „Update installieren (ein Klick)":
-Alle 6 Schritte (Backup, Download, Entpacken, Dateien kopieren,
-DB-Migration, Prüfung) laufen danach automatisch nacheinander durch,
-mit Fortschrittsbalken und Schritt-Status live auf der Seite. Ohne
-JavaScript oder bei einem abgebrochenen fetch bleibt der manuelle
-„Weiter"-Button als Fallback. CSRF, POST-only, Backup vorher,
-Wartungsmodus und Audit-Log bleiben wie bisher.
-**v6.9 ist ein normales Release (kein Pre-Release):** Das GitHub-Release
-v6.9 bitte als **„Latest"** veröffentlichen, NICHT als „Pre-release".
-Der Update-Manager findet es dann als normales Update. Ab v6.8 geht
-das Update auch über System → Update — das geht hier aber noch manuell
-per ZIP/Repair, weil v6.9 noch nicht auf GitHub ist.
+`migrate-v6.9-to-v7.0.sql` importieren. Danach im Browser einmal hart
+neu laden (Strg+F5) — alle CSS/JS-Links tragen jetzt `?v=7.0`.
+**Hinweis nach dem Update:** Die Regeln sind neu in v7.0 (Version 1) —
+jedes Mitglied bestätigt sie einmalig beim nächsten Login
+(`regeln.php`), erst danach ist die Community wieder nutzbar. Wenn der
+Admin später Text oder Version der Regeln ändert (Admin →
+Einstellungen), müssen alle Mitglieder sie erneut bestätigen.
+**Neu in v7.0: Das große Super-Update** — Gamification (Punkte-Shop,
+Haustiere, Glücksrad, 12 Mini-Spiele, 24 Badges, Login-Streak),
+Wall & Community (Stories 24h, Onboarding, Tagesaufgaben, wöchentliche
+Top 5, 6 Reaktionen, anonymes Posten, Entwürfe, Merken, Forum-Voting,
+Beste Antwort, Abos, LFG-Board, Clips als Kurzvideo-Feed, Cover-Bild,
+Profilfarbe, Profil-Song, Signatur, Umfragen, Wettbewerbe, Changelog,
+Regel-Bestätigung) und Private Chats + Chat-Leiste (Lesebestätigung,
+Tipp-Anzeige, Online-Status, Reaktionen, Antworten, Bearbeiten,
+Bild-Anhang, Suche, Archivieren/Stummschalten, Gruppen-Chats ohne
+Limit, Melden mit Moderations-Queue, Chat-Leiste unten auf jeder Seite
+mit Fenstern, Shoutbox-Kanälen und Online-Liste).
+**v7.0 ist ein normales Release (kein Pre-Release):** Das GitHub-Release
+v7.0 bitte als **„Latest"** veröffentlichen, NICHT als „Pre-release".
+Der Update-Manager findet es dann als normales Update. Das Update von
+v6.9 auf v7.0 geht per ZIP/Repair — nach dem Release auch über
+System → Update (Ein-Klick-Update).
+
+## Neu in v7.0
+
+### Paket A — Gamification
+- **Punkte-Shop** (`shop.php`, nur Mitglieder): Namensfarben (100–400 Pkt), Titel (400–2500 Pkt), Profilrahmen (500–4000 Pkt, inkl. Saison-Rahmen), Glow-Effekt (1500 Pkt), Streak-Freezer (150 Pkt). Jedes Item verschenkbar, Inventar mit Aktivieren/Deaktivieren. Verdienst-Übersicht (Login +5, Beitrag +10, Kommentar +5, Like +1, Spiel +10). Admin: `admin/shop.php`.
+- **Haustiere** (`pets.php`): 8 Haustiere (Hund, Katze, Hase, Fuchs, Panda, Einhorn, Drache, Eule), Seltenheit Gewöhnlich/Selten/Episch/Legendär, aktives Haustier neben dem Avatar mit Punkte-Bonus (+2/+5/+10%), füttern und leveln (Futter kostet Punkte).
+- **Glücksrad** (`rad.php`): 8 Segmente (2, 5, 10, 15, 25, 50, 100 Punkte + JACKPOT 250), 1× pro Tag, animiertes Rad (CSS/JS).
+- **Mini-Spiele** (`games.php`): 12 Spiele gegen die KI in reinem JS/PHP ohne externe Libs (Tic-Tac-Toe, Snake, Memory, 2048, Minesweeper, Flappy Bird, Schere Stein Papier, Reaktionszeit, Mathe-Rennen, Worträtsel, Tower Defense, Tetris), je eigene Bestenliste, max. 10 Punkte/Spiel/Tag.
+- **Badges** (`badges.php`): 24 Badges mit Punkte-Belohnung, Status Abgeschlossen/Offen, Fortschritt, automatische Vergabe (Login, Punkte, Beiträge).
+- **Login-Streak + Tagesbonus**: täglicher Login +5 Punkte, Streak-Zähler, Streak-Freezer schützt einen verpassten Tag (+20 Extra jede 7. Streak-Woche). Anzeige im Profil + auf der Wall.
+
+### Paket B — Wall & Community
+- **Stories (24h)** auf der Wall: Bild oder Text, max. 24h, danach automatisch weg (Prüfung beim Laden), Story-Reihe oben auf der Wall mit „+ Story", Betrachter-Zähler.
+- **Onboarding + Tagesaufgaben + wöchentliche Top 5** auf der Wall: „Dein Start: X von 6 erledigt" (Profilbild, Über-mich, erster Wall-Beitrag, erster Freund, Squad beitreten, Forum-Beitrag) mit Weiter-Link und 3-Tage-Ausblenden. Tagesaufgaben mit Tages-Reset. Wöchentliche Top 5 nach Punkten der Woche.
+- **Wall-Verbesserungen**: 6 Reaktionen (Like, Liebe, Haha, Wow, Traurig, Wütend) mit Zählern, anonymes Posten (Autor nur für Admins sichtbar), Spoiler-Syntax `||text||`, Entwürfe speichern, Beiträge merken (eigene Seite), Teilen (Link kopieren), Zitieren/Repost wie bisher. Composer mit Fett/Kursiv, Link, Emoji-Auswahl.
+- **Forum**: Up-/Down-Voting pro Antwort, Beste Antwort markieren (Themen-Ersteller + Mod), Themen abonnieren (Benachrichtigung bei neuer Antwort), Signatur unter jedem Beitrag.
+- **Squad-LFG-Board** (`squad.php`): Spiel (Fortnite, Valorant, Minecraft, CS2, Rocket League), Modus (Ranked/Casual/Turnier), Größe 1–4, Skill, Mikro, Region, 30-Minuten-Ablauf, „Suche als Owner starten". Feste Squads bleiben wie bisher.
+- **Clips als Kurzvideo-Feed** (`clips.php`): Kurzvideos (MP4/WebM, max. 50 MB, Upload nur mit Berechtigung `clips_upload`, Härtung wie Wall-Bilder) plus Links wie bisher, Tabs Featured/Meine, Likes/Kommentare/Aufrufe.
+- **Profil-Tiefe**: Cover-Bild (1600×500), Profilfarbe, Profil-Song (YouTube/Spotify-Link, kein Autoplay), Signatur (max. 200 Zeichen, im Forum sichtbar), Empfehlungs-Link (`registrieren.php?ref=username`, +25 Punkte), Daten-Export als JSON (`daten-export.php`, ohne Passwort-Hashes/TOTP).
+- **Umfragen + Wettbewerbe + „Was ist neu?"**: `umfragen.php`, `wettbewerbe.php` (Admin legt an, Mitglieder nehmen teil, Gewinner per Admin mit Benachrichtigung), `neu.php` (Changelog, Admin pflegt Einträge, Gäste sehen nur öffentliche). Admin: `admin/umfragen.php`, `admin/wettbewerbe.php`, `admin/changelog.php`.
+- **Regel-Bestätigung**: Wenn der Admin die Regeln aktualisiert (`rules_version` + `rules_text` in Admin → Einstellungen), müssen Mitglieder beim nächsten Login die Regeln erneut bestätigen (`regeln.php`), sonst kein Zugang zur Community.
+
+### Paket C — Private Chats & Chat-Leiste (viel besser als test.srv-src.de)
+- **Private Chats** (`nachrichten.php`): echte Unterhaltungen mit Verlauf, Nachrichten max. 2000 Zeichen, Link-Sicherheit + Flood 1/10s wie bisher. NEU: Lesebestätigung (gelesen/Uhrzeit), Tipp-Anzeige („X schreibt…", Polling alle 3s), Online-Status des Partners (grüner Punkt, „zuletzt online"), Nachrichten-Reaktionen (6 Emojis wie Wall), Antworten/Zitieren, eigene Nachricht bearbeiten (max. 5 Min, „bearbeitet"-Markierung), Bild-Anhang (JPG/PNG/GIF/WebP max. 2 MB, `uploads/chat/`), Suche in Unterhaltungen, Nachricht als ungelesen markieren, Chat archivieren/stummschalten (keine Glocke für diesen Chat).
+- **Lösch- & Melde-Regeln (bindend)**: Einzelne eigene Nachrichten können in privaten Chats NICHT gelöscht werden — nur der ganze Chat-Tab (eigene Ansicht, Partner sieht die Unterhaltung weiter). In Gruppen-Chats dürfen Nutzer eigene Nachrichten NICHT löschen, nur Mod/Admin (`moderate.delete`). Jede Nachricht (privat + Gruppe) kann gemeldet werden → landet in `admin/moderation.php` mit Typ `chat_nachricht` und eigenem Zähler-Tab. Gemeldete Nachrichten sind gesperrt: kein Löschen/Bearbeiten durch den Nutzer, kein Chat-Tab-Löschen bei offener Meldung („Diese Unterhaltung enthält eine gemeldete Nachricht und kann erst nach der Moderation gelöscht werden."). Mod/Admin können gemeldete Nachrichten in der Queue löschen/freigeben (Freigabe hebt die Sperre auf). Bearbeiten: privat erlaubt (max. 5 Min), in Gruppen nur Mod/Admin.
+- **Gruppen-Chats**: ohne Limit bei den Mitgliedern, Name + Bild, Mitglieder hinzufügen/entfernen (Ersteller/Admin), verlassen.
+- **Chat-Leiste** unten auf jeder Seite (nur eingeloggte Mitglieder, Gäste sehen sie nicht): links „Chats" mit ungelesenen Zählern, Mitte „Channels" (Shoutbox-Kanäle Allgemein/Gaming/Off-Topic/Technik), rechts Sound an/aus + Alle als gelesen. Klick öffnet ein schwebendes Fenster unten rechts (minimieren/maximieren/schließen, max. 3 nebeneinander), Nachrichten per Polling alle 5s ohne Neuladen, Tipp-Anzeige + Lesebestätigung im Fenster, Emoji-Auswahl, Bild-Anhang, neue Nachricht direkt aus der Leiste (Mitglieder-Suche). Online-Liste: wer gerade online ist (letzte Aktivität < 5 Min), Klick startet den Chat. Benachrichtigungs-Sound nur bei neuer Nachricht + Sound an + Tab sichtbar, visuelles Blinken des Chat-Tabs. Mobil: Leiste wird zum runden Chat-Button unten rechts, Fenster im Vollbild.
+- **Besser als test.srv-src.de**: dort gibt es nur eine einfache 2-Spalten-Inbox mit 500-Zeichen-Limit und keine Details bei 0 Chats sowie eine einfache Leiste (Chats/Channels/Sound). v7.0 hat dagegen: 2000 statt 500 Zeichen, Lesebestätigungen mit Uhrzeit, Tipp-Anzeige, Online-Status, Reaktionen, Antworten/Zitieren, Bearbeiten, Bild-Anhänge, Suche, Archivieren/Stummschalten, Gruppen-Chats ohne Limit, Melden mit Moderations-Queue, ungelesene Zähler pro Chat und pro Kanal, Online-Liste mit Direkt-Chat, mehrere Fenster nebeneinander, Sound mit Tab-Sichtbarkeits-Check und Blinken, mobile Vollbild-Fenster.
 
 ## Neu in v6.9
 
