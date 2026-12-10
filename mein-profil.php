@@ -48,8 +48,11 @@ include __DIR__ . '/includes/header.php';
   <div class="container narrow">
     <p class="eyebrow">Mitglieder</p>
     <div class="profile-hero">
+      <?php $shopBgMe = v70ShopDisplay((int) $member['id']); ?>
       <?php if (!empty($member['cover_image'] ?? '')): ?>
         <div class="profile-hero-cover"><img src="<?php echo e($member['cover_image']); ?>" alt="Dein Cover-Bild"></div>
+      <?php elseif (!empty($shopBgMe['background'])): ?>
+        <div class="profile-hero-cover" style="background: <?php echo e($shopBgMe['background']); ?>"></div>
       <?php elseif (!empty($member['cover_color'] ?? '')): ?>
         <div class="profile-hero-cover" style="background: <?php echo e($member['cover_color']); ?>"></div>
       <?php else: ?>
@@ -106,7 +109,7 @@ include __DIR__ . '/includes/header.php';
         <li><strong>Gamification:</strong> <a href="shop.php">Punkte-Shop</a> · <a href="pets.php">Haustiere</a> · <a href="rad.php">Glücksrad</a> · <a href="games.php">Mini-Spiele</a> · <a href="badges.php">Badges</a> · <a href="umfragen.php">Umfragen</a> · <a href="wettbewerbe.php">Wettbewerbe</a></li>
         <li><strong>Deine Daten:</strong> <a href="daten-export.php">Als JSON exportieren</a> (ohne Passwort-Hashes/TOTP) · <a href="regeln.php">Regeln (Version <?php echo v70RulesVersion(); ?>)</a><?php echo v70MemberNeedsRules($member) ? ' — <strong>bitte bestätigen!</strong>' : ' — bestätigt ✓'; ?></li>
       </ul>
-      <p><a href="profil-bearbeiten.php">Sichtbarkeit &amp; Unsichtbar-Modus ändern →</a> · <a href="freunde.php">Freunde verwalten →</a></p>
+      <p><a href="profil-bearbeiten.php">Sichtbarkeit &amp; Unsichtbar-Modus ändern →</a> · <a href="freunde.php">Freunde verwalten →</a><?php if (isPluginActive('benachrichtigungs-einstellungen')): ?> · <a href="notifications.php">🔔 Benachrichtigungen ein/aus →</a><?php endif; ?></p>
     <?php $refLink = referralLink($member); if ($refLink !== ''): ?>
     <h2>Empfehlungsprogramm</h2>
     <p>Dein Referral-Link: <code><?php echo e($refLink); ?></code><br><span class="muted small">Wer sich über deinen Link anmeldet, bringt dir +25 Punkte.</span></p>

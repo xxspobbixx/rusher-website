@@ -11,6 +11,12 @@
     '😇', '🤣', '😜', '🙌', '👋', '👀', '💻', '⌨️', '🖥️', '📱', '🎧', '☕'];
   var EXTRA_WIN = ['😀', '😄', '😉', '😊', '😍', '😎', '🤔', '😅', '😢', '👏', '🙏', '💪',
     '🔥', '❤️', '💯', '🎉', '🏆', '🚀', '🌟', '✨', '🎵', '🥳', '🤣', '😜'];
+  // v7.3: Emoji-Pack aus dem Punkte-Shop — 12 extra Emojis, wenn gekauft.
+  var EXTRA_PACK = ['🦄', '🐉', '👑', '💎', '🌈', '🎃', '🎄', '⛄', '🔮', '⚡', '🍀', '🎲'];
+  if (window.R2510_EMOJI_PACK) {
+    EMOJIS = EMOJIS.concat(EXTRA_PACK);
+    EXTRA_WIN = EXTRA_WIN.concat(EXTRA_PACK.slice(0, 6));
+  }
 
   function insertAtCursor(field, text) {
     field.focus();

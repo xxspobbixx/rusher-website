@@ -1,33 +1,123 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v7.2)
+# rusher2510 — Persönliche Website mit Admin-Panel (v7.3)
 
 Gaming · Coding · Streaming. Helles Primetime-Design (Lavendel-Weiß,
 Verlauf Violett → Blau → Türkis), nach dem Look von
 https://test.srv-src.de/ (nur als Vorbild, kein 1:1-Klon, keine fremden
 Assets, alles frisch geschrieben).
-**Update von v7.1 auf v7.2:** Dateien drüberkopieren (eigene
+**Update von v7.2 auf v7.3:** Dateien drüberkopieren (eigene
 `includes/config.php` NICHT überschreiben), dann `install/?repair=1`
-aufrufen — der Installer setzt `site_version` = `7.2` (alte Daten
-bleiben, kein manueller Import nötig) und stellt das Standard-Theme
-von `discord-night` auf `primetime` (hell) um, falls kein anderes
-Theme bewusst gewählt wurde. Alternativ nur
-`migrate-v7.1-to-v7.2.sql` importieren. Danach im Browser einmal hart
-neu laden (Strg+F5) — alle CSS/JS-Links tragen jetzt `?v=7.2`.
-**Neu in v7.2: Reines Design-Update (Primetime-Look) + Live-Bugfixes**
-— siehe Abschnitt „Neu in v7.2" unten. Keine neuen Features, keine
-Funktionsänderungen (außer den unten genannten Bugfixes), alle URLs,
-Menüs und Berechtigungen bleiben wie in v7.1. Der Updater
-(`includes/update.php`) ist unverändert, inkl. codeload-Fallback über
-`codeload.github.com`, falls der Download von
+aufrufen — der Installer legt die neuen Tabellen an (`integrations`,
+`apks`, `apk_versions`, `apk_downloads`, `forum_attachments`,
+`permission_meta`, `advent_opens`, `daily_questions`, `daily_answers`,
+`support_tickets`, `ticket_replies`, `member_quizzes`,
+`member_quiz_questions`, `member_notify_prefs`, `content_revisions`,
+`error_log`) und setzt `site_version` = `7.3` (alte Daten bleiben, kein
+manueller Import nötig). Alternativ nur `migrate-v7.2-to-v7.3.sql`
+importieren. Danach im Browser einmal hart neu laden (Strg+F5) — alle
+CSS/JS-Links tragen jetzt `?v=7.3`. Das Update geht nach dem
+GitHub-Release auch über System → Update (Ein-Klick-Update).
+**Neu in v7.3: Plugin Manager + Diagnose-Ausbau + Shop, APK, Forum,
+Berechtigungs-Manager, 20 Plugins + Bugfixes** — siehe Abschnitt
+„Neu in v7.3" unten. Alle URLs, Menüs und Berechtigungen bleiben wie in
+v7.2. Der Updater (`includes/update.php`) ist unverändert, inkl.
+codeload-Fallback über `codeload.github.com`, falls der Download von
 `release-assets.githubusercontent.com` fehlschlägt.
-**v7.2 ist ein normales Release (kein Pre-Release):** Das GitHub-Release
-v7.2 bitte als **„Latest"** veröffentlichen, NICHT als „Pre-release".
-Der Update-Manager findet es dann als normales Update. Das Update von
-v7.1 auf v7.2 geht per ZIP/Repair — nach dem Release auch über
-System → Update (Ein-Klick-Update).
+**v7.3 ist ein normales Release (kein Pre-Release):** Das GitHub-Release
+v7.3 bitte als **„Latest"** veröffentlichen, NICHT als „Pre-release".
+Der Update-Manager findet es dann als normales Update.
 **Hinweis:** Die Regeln (Version 1, aus v7.0) muss jedes Mitglied
 einmalig beim nächsten Login bestätigen (`regeln.php`). Wenn der Admin
 später Text oder Version der Regeln ändert (Admin → Einstellungen),
 müssen alle Mitglieder sie erneut bestätigen.
+
+## Neu in v7.3
+
+### Plugin Manager (System → Plugin Manager)
+- **Eine Oberfläche für alles** (`admin/plugins.php`): Kern-Funktionen (Feature-Schalter + Kern-Systeme) und hochgeladene Plugins — wie bei WordPress, Vorbild test.srv-src.de (dort heißen sie „Integrationen"), frischer Code, nichts von dort kopiert. Die alte Seite `admin/integrationen.php` ist nur noch eine Weiterleitung auf `admin/plugins.php`. Intern heißen die Technik-Dateien weiterhin `includes/integrationen.php` / Tabelle `integrations` — sichtbar ist überall „Plugin Manager" / „Plugins".
+- **Kern-Plugins** (Tabelle `integrations`, 31 Einträge): alle Feature-Schalter aus v6.8 (Wartungsmodus, Ankündigungs-Leiste, Countdown, Online-Zähler, Wochen-Statistik, Wortfilter, Flood-Schutz, Auto-Mod, Empfehlungsprogramm, Besucher-Statistik, Konfetti, Custom CSS, Darkmode-Umschalter + Push als „In Vorbereitung") plus Kern-Systeme (Theme-Manager, Update-Manager, Sicherheit & 2FA, Forum, Events, Shop, Haustiere, Mini-Spiele, Badges, Chat, Wall, Squads, Umfragen, Wettbewerbe, Clips, Newsletter, Export & Backup). Ein Feature-Schalter schaltet hier wirklich den Schalter (gleiche `feature_*`-Einstellung); Kern-Systeme sind nicht abschaltbar („Kernfunktion").
+- **ZIP-Upload (max. 5 MB), Hauptformat plugin.json**: Plugin-Paket (`plugin.json` mit `name`, `slug`, `version`, `description` + `plugin.php` als Einstieg, `plugins/<slug>/`, altes Plugin-System aus v6.8, funktioniert weiter). Alternativ wird auch ein Paket mit `integration.json` akzeptiert (mit `id`, `name`, `version`, `description`; optional `category`, `autoload`, `admin_nav`, `deploy`). Nach dem Upload werden Dateien installiert und das Plugin aktiviert (plugin.json-Format: nach dem Upload bitte unten aktivieren).
+- **Deploy**: `deploy` kopiert Dateien aus dem Paket an ihre Ziele im Seiten-Root (Stammverzeichnis, `includes/`, `admin/`, `assets/`, `themes/`, `integrations/`, `plugins/`). Ohne `deploy` landen alle Dateien unter `integrations/<id>/`. `autoload`-Dateien werden bei jedem Seitenaufruf geladen, `admin_nav`-Einträge öffnen eigene Admin-Seiten (`admin/integration.php?integration=<id>`). `includes/config.php` kann nicht überschrieben werden, kein Pfad-Traversal (`../`), keine versteckten Dateien, SVG wird auf `<script>`/`javascript:` geprüft. **Warnung: Plugins führen PHP-Code aus — nur aus vertrauenswürdigen Quellen installieren.**
+- **Suche + Filter** (Verbesserung gegenüber dem Vorbild): Suche nach Name/ID/Beschreibung, Status-Filter (Alle/Aktiv/Inaktiv/In Vorbereitung), Kategorie-Filter (Externe Dienste, Sicherheit, Moderation, Community, Inhalt & Design, System). Button „Alle aktivieren & deployen" oben über der Liste. Paket-Format mit JSON-Beispiel (Tickets) unten auf der Seite.
+- **Löschen**: nur hochgeladene Plugins, nach Bestätigung. Eigener Ordner + DB-Zeile + Aktivierung werden entfernt; Dateien, die per `deploy` nach `includes/` oder `admin/` kopiert wurden, bleiben aus Sicherheitsgründen erhalten (Hinweis auf der Seite).
+- **Beispiel-Plugin** (`plugins/beispiel-plugin/`, deaktiviert): `plugin.json` + `plugin.php` + `admin.php` mit Info-Seite.
+- **Audit-Log**: `plugin_aktiviert`, `plugin_deaktiviert`, `plugin_alle_aktiviert`, `plugin_hochgeladen`, `plugin_geloescht`.
+
+### Diagnose-Selbsttest ausgebaut (System → Diagnose)
+- **Alle 107 Tabellen** (91 aus v7.2 + 16 neue aus v7.3: `integrations`, `apks`, `apk_versions`, `apk_downloads`, `forum_attachments`, `permission_meta`, `advent_opens`, `daily_questions`, `daily_answers`, `support_tickets`, `ticket_replies`, `member_quizzes`, `member_quiz_questions`, `member_notify_prefs`, `content_revisions`, `error_log`) als Tabellen-Checks, dazu neue Spalten-Checks nur für Spalten, die es wirklich gibt: `members.points`, `members.login_streak`, `members.streak_last_date`, `members.verified`, `members.shadow_banned`, `members.referred_by`, `members.totp_enabled`, `members.invisible_mode`, `members.last_activity`, `members.status`, `wall_posts.image_path`, `wall_posts.anonymous`, `wall_posts.status`, `shoutbox.channel`, `chat_group_messages.reply_to`, `chat_group_messages.image_path`, `member_badges.awarded_at`, `integrations.status`. (Hinweis: `members.streak` heißt in echt `login_streak`, `members.is_verified` heißt `verified`, `members.show_online` heißt `invisible_mode`, `wall_posts.hidden` gibt es nicht — Ausblenden läuft über `status='hidden'` —, `wall_posts.image` heißt `image_path`, `chat_messages.reported` gibt es nicht — Meldungen laufen über die `reports`-Tabelle, Typ `chat_nachricht`.)
+- **Neue Query-Checks**: Wall-Posts mit hidden, Top-Punkte (Mitglied mit den meisten Punkten), Gesamt-Punkte, vergebene Badges (`member_badges`), Shadow-Ban-Liste, gemeldete Chat-Nachrichten.
+- **Neue Funktions-Checks**: `memberCan`, `awardPoints`, `formatDateTime`, `integrationList`, `isIntegrationActive`, `getWhatsNew` — und dass `includes/integrationen.php` + `includes/plugins.php` laden.
+- **Gruppe „Plugins"**: Tabelle PLUGIN / STATUS (DB) / AKTIV? / IM MENÜ? für forum, events, shop, pets, spiele, chat, wall.
+- **System-Info am Ende**: PHP-Version, DB-Name, Site-URL, aktives Theme, installierte Version, Fehleranzeige-Status. Die alten System-Checks (PHP/DB-Version, beschreibbare Upload-Ordner, php-zip/php-curl) bleiben als Gruppe „System & Umgebung".
+- **Darstellung wie beim Vorbild**: Ergebnis-Pille „X/Y OK", grüner Kasten bei Erfolg, roter Kasten mit klickbarem Link zu `install/?repair=1` bei Fehlern, zweispaltige Checkliste mit ✅/❌. Der Test läuft beim Laden automatisch, keine Reparatur-Schaltfläche (nur der Repair-Link).
+
+### „Was ist neu" repariert (neuigkeiten.php)
+- **Bug aus dem Live-Audit 2026-12-10**: Die Seite zeigte 0 überall, obwohl es neue Artikel, Mitglieder, Events, Changelog-Einträge und Forum-Themen gab. Ursache: `getWhatsNew()` zählte nur persönliche Inhalte (eigene Nachrichten, Wall-Beiträge von Freunden, eigene Squads, eigenes Feedback) — ein Mitglied ohne Freunde/Squads sah immer 0.
+- **Fix**: Fünf neue Abschnitte mit echten Zählern seit dem letzten Login — neue Artikel, neue Mitglieder, neue Events, neue Changelog-Einträge, neue Forum-Themen. Auch der Startseiten-Block „Was ist neu" zählt sie jetzt mit. Beim ersten Login gilt die Registrierung als „seit" (vorher: `last_login` war noch leer → 0).
+- **Footer-Link**: „Was ist neu" im Footer führt jetzt auf den echten Changelog (`neu.php`) statt auf die persönliche Übersicht (`neuigkeiten.php`). Die Übersicht verlinkt ebenfalls auf den Changelog.
+
+### Weitere Bugfixes aus dem Live-Audit
+- **Feedback-Zähler**: Der Filter zählte „In Arbeit: 1", aber keine Karte zeigte „In Arbeit". Ursache: Die Zählung lief ohne den Mitglieder-Filter der Liste — Feedback von gesperrten/inaktiven Mitgliedern wurde gezählt, aber nicht angezeigt. Die Zählung nutzt jetzt denselben Filter (`members.status = 'active'`) wie die Liste.
+- **Doppelter GitHub-Link**: Der Seed-Eintrag „Bots & Automatisierung" → `github.com/rusher2510` (doppelt zu „GitHub") wurde aus `database.sql` für Neuinstallationen entfernt. Auf der Live-Seite wird nichts gelöscht — der doppelte Eintrag bleibt dort stehen, bis Florian ihn im Admin (Inhalte → Links) selbst löscht.
+- **Golem-RSS-Feed**: Die Seed-URL (`https://rss.golem.de/rss.php?feed=ATOM1.0`) konnte vom Builder aus nicht geprüft werden (Proxy blockt den Abruf); die URL entspricht Golems dokumentiertem ATOM-Feed und wurde nicht geändert. Falls der Feed auf dem Live-Server weiterhin „nicht erreichbar" meldet, liegt es am Abruf vom Server (z. B. `allow_url_fopen`/Firewall), nicht an der URL — Admin kann den Feed unter Inhalte → Feeds ändern oder deaktivieren.
+- **Social-Links**: Discord-Einladung und YouTube-Kanal sind im Admin unter System → Einstellungen bereits als Textfelder editierbar (`discord_url`, `youtube_url`) — es fehlte nichts. **Die echten URLs stehen noch aus: Florian muss seine Discord-Einladung und seinen YouTube-Kanal-Link schicken, damit sie eingetragen werden können. Es wurden keine URLs geraten.**
+
+### Punkte-Shop ausgebaut (shop.php, admin/shop.php)
+- **39 Artikel statt 19**: neue günstige Artikel, damit der Shop erreichbar wird — Namensfarbe Türkis/Orange je 25 Punkte, Titel „Frisch dabei" 50 Punkte, Profilrahmen Einfach 75 Punkte, Emoji-Pack Starter 50 Punkte (12 extra Emojis im Emoji-Picker). Streak-Freezer (150) bleibt.
+- **Neue Kategorien**: Profilhintergründe (200–800, Lavendel/Sonnenuntergang/Ozean/Wald/Mitternacht), animierte Namensfarben (Feuer 500, Ozean 800, Gold 1500), Chat-Effekte (Blau/Lila/Gold je 300 — färben den Absendernamen in Chats), Punkte-Booster (400, doppelte Punkte für 24h), eigener Titel (1000, frei wählbar in „Profil bearbeiten" nach Kauf), exklusive Badges (Shop-VIP 500, Shop-Legende 2000 — nur über den Shop, keine Auto-Vergabe).
+- **Neue Punkte-Awards**: Tagesbonus fürs Spielen eines Mini-Spiels +5 (max. 1×/Tag, `spiel_tagesbonus`) und erste Forum-Antwort +10 (einmalig pro Mitglied, `forum_antwort_erste`, ref_key-Schutz). Wall-Beitrag +5 und Tageslogin +5 bleiben wie bisher.
+- **Shop-Seite im Primetime-Design**: Kategorien als Filter-Tabs mit Preisspannen, Artikel als Karten mit Preis und Besitz-Status („Gekauft"/„Aktiv"), Kauf-Button deaktiviert bei zu wenigen Punkten, Booster-Restzeit im Inventar. Admin-Seite: Artikel anlegen/bearbeiten/löschen wie bisher, plus alle neuen Kategorien im Typ-Menü.
+
+### APK-Downloads neu (apk.php, admin/apk.php)
+- **Frontend** (`apk.php`, nur Mitglieder): Liste freigegebener APKs als Karten mit Icon/Bild, Name, Version, Beschreibung, Größe, Download-Zähler, Hochlader, Datum, Download-Button. Detailseite `apk-detail.php?id=…` mit voller Beschreibung, Bild und Versionsverlauf (ältere Versionen mit Download) sowie Melden-Button.
+- **Upload** (`apk-hochladen.php`, Berechtigung `apk_upload`): Name, Version (z. B. 1.2.0), Beschreibung (max. 2000 Zeichen), APK-Datei (nur `.apk`, max. 100 MB, Prüfung: ZIP-Struktur mit `AndroidManifest.xml`, MIME `application/vnd.android.package-archive` oder `application/zip`), Bild/Icon (JPG/PNG/WebP, max. 2 MB, wie Wall-Bilder geprüft). Speicherung unter `uploads/apk/` mit Zufallsname, `.htaccess` ohne Script-Ausführung. **Upload landet nicht sofort live, sondern in der Moderations-Queue** (Typ `apk`, `admin/moderation.php`) — erst nach Freigabe sichtbar. Hinweis auf der Seite: nur eigene APKs bzw. APKs mit Vertriebsrecht hochladen.
+- **Admin** (`admin/apk.php`): Liste aller APKs (freigegeben/wartend/abgelehnt), freigeben/ablehnen/löschen (löscht auch die Datei), Statistiken (Downloads gesamt). Download-Zähler pro APK (Tabelle `apk_downloads`, eigene Downloads des Hochladers werden nicht gezählt). Audit-Log: `apk_freigegeben`, `apk_abgelehnt`, `apk_geloescht`, `apk_hochgeladen`.
+- **Menü**: „APK-Downloads" unter Community (nur Mitglieder), Admin-Menü unter Inhalte. Link-Safety für die Beschreibung wie bei der Wall.
+
+### Forum: Datei-Upload + Design neu (forum.php, forum-kategorie.php, forum-thema.php)
+- **Datei-Upload** beim Erstellen eines Themas und bei Antworten: optional, max. 10 MB pro Datei, max. 3 Dateien pro Beitrag. Erlaubt: Bilder (JPG, PNG, GIF, WebP), PDF, ZIP, TXT, APK (gleiche Prüfung wie APK-Downloads). Verboten: PHP/HTML/JS/SVG/Scripts. Prüfung wie bei Wall-Bildern (`getimagesize` für Bilder, MIME-Check, Zufallsname, `uploads/forum/`, `.htaccess` ohne Script-Ausführung). Neue Tabelle `forum_attachments`.
+- **Anzeige**: Anhänge unter dem Beitrag als Liste (Dateiname, Größe, Download-Link `forum-anhang.php`); Bilder direkt als Vorschaubild mit Lightbox. Eigene Anhänge beim Bearbeiten löschbar, Mod/Admin kann fremde Anhänge löschen. Gelöschte Beiträge/Themen löschen auch ihre Dateien.
+- **Design neu im Primetime-System**: Kategorien als Karten mit Icon (neues Feld, Admin kann es ändern), Name, Beschreibung, Themen-/Beiträge-Zähler und „Letzter Beitrag" (Titel, Autor, Zeit) rechts. Themenliste als Zeilen-Karten mit Avatar, Titel, Badge (Angepinnt/Geschlossen), Antworten-Zähler, Aufrufe (neue Spalte `views`, einmal pro Sitzung gezählt), letzter Beitrag mit Avatar + Zeit, Seitenzahlen. Themenansicht: Beiträge als Karten mit Avatar + Name + Badge + Punkte links, Inhalt rechts, Antworten/Reaktionen darunter, Anhänge als Liste/Vorschau, Antwort-Formular als moderne Karte mit Datei-Upload-Feld und Zeichen-Zähler. Breadcrumbs (Forum / Kategorie / Thema), Suchfeld oben, „Neues Thema" als blauer Primär-Button. Mobil einspaltig, keine Überläufe. URLs, Berechtigungen und Moderation bleiben wie in v7.1/v7.2.
+
+### Berechtigungs-Manager ausgebaut (admin/berechtigungen.php, admin/gruppen.php)
+- **Übersicht**: Gruppen als Karten oben (Name, Farbe, Badge, Mitgliederzahl, „Standardgruppe"-Markierung), darunter die Matrix der gewählten Gruppe.
+- **Matrix besser**: Berechtigungen nach Kategorien gruppiert (Admin, Moderation, Inhalte, Community, Shop & Spiele, System) mit Kategorie-Überschriften, je Berechtigung deutscher Name + einzeilige Beschreibung (was sie erlaubt), Suchfeld (filtert live per JS), Filter Alle/Nur gesetzte/Nur fehlende, pro Kategorie „Alle an"/„Alle aus", Sticky-Kopfzeile beim Scrollen, Speichern-Button oben und unten.
+- **Gruppen verwalten**: eigene Gruppe anlegen (Name, Farbe, Badge-Text, Beschreibung), Gruppe duplizieren („Kopieren" — Kopie mit allen Berechtigungen der Quelle), Gruppe bearbeiten, Gruppe löschen (nur wenn 0 Mitglieder und nicht Systemgruppe; mit Bestätigung). Systemgruppen Admin/Mod/VIP/Member/Gast/Gesperrt nicht löschbar, Admin nicht umbenennbar.
+- **Vorschau „Wirkt sich aus auf"**: je Gruppe die ersten 10 Mitglieder mit Link zur Mitgliederliste; Funktion „Berechtigungen testen": Admin wählt ein Mitglied und sieht dessen effektive Berechtigungen (Gruppe + Admin-Sonderfall) als Liste mit ✅/❌ — nur Anzeige, keine Änderung.
+- **Deutsche Namen/Beschreibungen in der DB**: neue Tabelle `permission_meta` (58 Schlüssel, idempotent befüllt) — die Matrix liest sie von dort, Fallback auf den Schlüssel selbst. Sicherheit wie bisher: nur Panel-Admins, CSRF, `admin.*`-Schlüssel nur für die Admin-Gruppe setzbar, Admin-Gruppe immer alle Rechte (Checkboxen deaktiviert mit Hinweis). Audit-Log: `permission_change`, `group_created`, `group_deleted`, `group_copied`.
+
+### 20 Plugins (alle deaktiviert, im Plugin Manager aktivieren)
+Alle Plugins liegen unter `plugins/<slug>/` mit `plugin.json` (Version 1.0.0) + `plugin.php` + `admin.php`, sind standardmäßig **deaktiviert** und prüfen in ihrem Code, ob sie aktiv sind. Einstellungen in der `settings`-Tabelle mit Prefix `plugin_<slug>_`. Alle Texte deutsch, alle Seiten im Primetime-Design.
+- **Discord-Webhook** (Externe Dienste): Sendet neue Wall-Beiträge, Forum-Themen und Events an einen Discord-Webhook. Admin-Seite mit Webhook-URL (nur „gesetzt"/„nicht gesetzt"), Event-Auswahl (Wall/Forum/Event) und Test-Button. Kein Senden ohne URL oder wenn inaktiv.
+- **Telegram-Bridge** (Externe Dienste): Wie Discord-Webhook, aber an einen Telegram-Chat (Bot-Token + Chat-ID, nur „gesetzt"/„nicht gesetzt", Test-Button, gleiche Event-Auswahl).
+- **Twitch-Status** (Externe Dienste): Live-Status (🔴 LIVE / Offline) des Twitch-Kanals (Standard: Rusher2510_) auf Startseite und streams.php. Ohne Client-ID nur Hinweis „Live-Status nicht eingerichtet" — kein Fehler.
+- **Adventskalender** (Community): Im Dezember 24 Türchen auf `advent.php` (nur Mitglieder), eins pro Tag, 5–50 Punkte, Streak-Bonus an Tag 7/14/24, Badge an Tag 24. Außerhalb Dezember Hinweis „Der Adventskalender startet am 1. Dezember."
+- **Frage des Tages** (Community): Jeden Tag eine Frage auf `frage.php` (nur Mitglieder), Antworten anderer erst nach der eigenen Antwort sichtbar, +5 Punkte (1×/Tag). Admin-Seite zum Anlegen von Fragen; 30 Fragen als Seed.
+- **Willkommens-Paket** (Community): Onboarding-Checkliste für neue Mitglieder (Profilbild, Bio, erster Wall-Beitrag, erster Freund) mit +25 Punkten bei Abschluss — Fortschritt auf der Wall für neue Mitglieder (erste 7 Tage), danach ausgeblendet.
+- **Link-Vorschau** (Inhalt & Design): Vorschaukarte (Titel + Domain) unter Wall-Beiträgen für den ersten externen Link (serverseitig, Timeout 3 s; bei Fehler keine Karte, kein Absturz).
+- **SEO-Paket** (Inhalt & Design): Meta-Tags + Open Graph + Canonical auf allen öffentlichen Seiten, `robots.php` (robots.txt) und `sitemap.php` (XML-Sitemap mit öffentlichen Seiten, Artikeln, Events). Nur aktiv, wenn das Plugin aktiv ist.
+- **Countdown** (Inhalt & Design): Countdown bis zum nächsten Event auf der Startseite (Tage/Stunden/Minuten/Sekunden, JS), in den Plugin-Einstellungen an/aus; ohne kommendes Event kein Countdown.
+- **Saison-Effekte** (Inhalt & Design): Schneeflocken im Winter (Dezember–Februar) und Konfetti bei Erfolgen (Badge-Freischaltung, Level-Up) — reines JS/CSS, abschaltbar.
+- **Tickets** (Community): Support-Tickets für Mitglieder (`tickets.php`): erstellen (Betreff, Kategorie, Nachricht), eigene Tickets einsehen, Antworten vom Team, Status Offen/In Arbeit/Geschlossen. Admin-Seite: alle Tickets, antworten, Status setzen, schließen.
+- **Quiz-Editor** (Community): Mitglieder erstellen eigene Quizze (`quiz-erstellen.php`, 3–10 Fragen, je 4 Antworten, 1 richtige), andere spielen sie; neue Quizze erst nach Freigabe durch Mod/Admin sichtbar (Moderations-Queue, Typ `quiz`). +2 Punkte je richtiger Antwort.
+- **Gäste-Hilfe** (Community): Hilfe-Chat nur für Gäste auf `hilfe.php` (eingeloggte Mitglieder werden aufs Forum geleitet): FAQ-Antworten auf Stichwörter, admin-konfigurierbare Begrüßung + Standardantwort. Footer-Link „Hilfe" für Gäste.
+- **Freunde-Vorschläge** (Community): „Kennst du …?" auf `freunde.php` — Mitglieder mit gemeinsamen Freunden oder gleicher Squad, max. 5, nur wenn aktiv.
+- **Events-Plus** (Community): Kalender-Export (.ics) für einzelne Events (`event-ics.php`, Button auf events.php) und Erinnerung per Benachrichtigung 1 Tag vor einem Event, an dem man teilnimmt.
+- **Event-Warteliste** (Community): Teilnehmerlimit mit Warteliste und automatischem Nachrücken bei Absage (Status `registered`/`waitlist` in `event_registrations`, Limit in Admin → Events). Nur wirksam, wenn aktiv — sonst wie bisher „ausgebucht".
+- **Wochen-Statistik** (System): Wöchentliche Auswertung auf `wochenstatistik.php` (nur Mitglieder): Top 5 der Woche (Punkte, Wall-Beiträge, Forum-Antworten), neue Mitglieder der Woche, aktivste Themen — aus echten Daten der letzten 7 Tage.
+- **Benachrichtigungs-Einstellungen** (System): Mitglieder schalten Benachrichtigungen pro Typ ein/aus (in Benachrichtigungen, aufklappbare Einstellungen) — die Glocke schickt dann nur die eingeschalteten Typen. Link auch in „Mein Profil".
+- **Versionsverlauf** (System): Sichert vor jedem Speichern den alten Stand von Artikeln und News (letzte 10 pro Eintrag, Tabelle `content_revisions`) und stellt ihn über die Plugin-Admin-Seite wieder her (der aktuelle Stand wird vorher als neue Revision gesichert).
+- **Fehler-Alarm** (System): Protokolliert fatale PHP-Fehler (E_ERROR/E_PARSE, ohne Passwörter/Geheimnisse, nur Datei/Zeile/Meldung gekürzt) in der Tabelle `error_log` und zeigt die letzten 50 in der Plugin-Admin-Seite. Kein Mail-Versand.
+
+### Behobene Fehler (E2E-Tests am 2026-12-10, alle mit Test nachgewiesen)
+- **Countdown-Plugin brach die Startseite ab**: `countdownHtml()` hing `' 00:00:00'` an ein volles DATETIME (`event_date` ist z. B. `2026-12-19 19:00:00`) — `strtotime()` lieferte `false`, `date()` warf in PHP 8 einen TypeError, die Startseite brach mitten im Hero ab (Twitch-Badge und Saison-Effekte kamen nie zur Ausgabe). Fix: `strtotime($date)` mit False-Prüfung.
+- **Wall-Punkte gingen verloren (`wall-0`)**: `awardPoints()` wurde erst nach Tagesaufgabe/Badge-Checks aufgerufen — `lastInsertId()` lieferte dann 0 bzw. eine fremde ID, der ref_key `wall-0` blockierte per Dedup alle weiteren Wall-Awards. Fix: Post-ID sofort nach dem INSERT sichern; Award läuft jetzt über `v70Award()` (dadurch greifen auch Punkte-Booster ×2 und Haustier-Bonus).
+- **Advent/Frage/Quiz vergaben keine Punkte**: Die Seiten luden `includes/gamification.php` nicht — `v70Award()` existierte im Request nicht und wurde still übersprungen (Türchen/Antwort waren in der DB, Punkte 0). Fix: `gamification.php` in `advent.php`, `frage.php`, `quiz-erstellen.php` nachgeladen.
+- **Shop verkaufte bereits gekaufte Artikel erneut**: `v70ShopBuy()` prüfte nicht, ob das Mitglied das Item schon besitzt — Punkte wurden jedes Mal abgezogen. Fix: Bereits gekaufte (nicht verbrauchbare) Items werden abgelehnt („Dieses Item hast du schon gekauft").
+- **Forum-Benachrichtigung mit falscher Antwort-ID**: `v70NotifyForumSubscribers()` bekam `lastInsertId()` nach den Anhang-INSERTs (letzte Anhang-ID bzw. 0). Fix: die gesicherte `$replyPostId` verwenden.
+- **Quiz-Freigabe fehlte in der zentralen Moderations-Queue**: Freigabe lief nur über die Plugin-Admin-Seite. Neu: Abschnitt „Mitglieder-Quizze" in `admin/moderation.php` (Typ `quiz`, freigeben/ablehnen, Zähler in `moderationOpenCount()`).
+- **Berechtigungs-Vorschau 500**: `username = :u OR display_name = :u` — PDO (native Prepares) verbietet denselben benannten Platzhalter zweimal. Fix: `:u1`/`:u2`. Gleiches Muster systematisch gesucht und behoben: Benachrichtigungs-Einstellungen (`ON DUPLICATE KEY UPDATE enabled = :e` → `VALUES(enabled)` — Speichern war vorher unmöglich), Freunde-Vorschläge (Parameterzahl + `:m`-Doppelungen — Vorschläge waren immer leer), Willkommens-Paket (Freunde-Zähler), Bereinigung (`admin/bereinigung.php`, 4 DELETEs — Vorfehler aus v6.8).
+- **Tickets-Adminseite 500**: `getMemberByUsername()` (aus `includes/member_auth.php`) war im Admin-Plugin-Kontext nicht geladen. Fix: `admin/plugin.php` lädt `member_auth.php` mit.
+- **Plugin-Upload**: Hinweis — das `plugin.json`-Format nutzt das Feld `slug` (nicht `id`); `id` gilt nur für das `integration.json`-Format.
 
 ## Neu in v7.2
 

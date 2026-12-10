@@ -4,6 +4,12 @@
 // Upload-Verzeichnisse und PHP-Erweiterungen. Nur Anzeige, KEINE
 // automatische Reparatur — bei Fehlern führt der Link auf
 // install/?repair=1. Nur Panel-Admins.
+// v7.3: alle 91 Tabellen aus v7.2 + 16 neue Tabellen, weitere Spalten- und
+// Query-Checks (Top-Punkte, Gesamt-Punkte, member_badges, Shadow-Ban,
+// gemeldete Chat-Nachrichten), Funktions-Checks für die neuen
+// Plugins, Gruppe „Plugins" (Status/Aktiv/Menü) und
+// System-Info am Ende. Darstellung wie beim Vorbild: Ergebnis-Pille,
+// grüner Kasten bei Erfolg, zweispaltige Checkliste.
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/member_auth.php'; // u. a. memberCan() (permissions.php)
@@ -11,10 +17,10 @@ require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
 
-/** Alle Tabellen, die v6.8 erwartet (aus database.sql). */
+/** Alle Tabellen, die v7.3 erwartet (91 Tabellen aus v7.2 + 16 neue). */
 function diagnoseExpectedTables(): array
 {
-    return ['admin_audit_log', 'announcements', 'articles', 'banned_ips', 'blocks', 'clips', 'email_blocklist', 'email_blocks_log', 'event_registrations', 'events', 'faq', 'feedback_likes', 'feedback_posts', 'flood_log', 'forum_categories', 'forum_posts', 'forum_topic_reads', 'forum_topics', 'friends', 'giveaway_entries', 'group_permissions', 'guestbook', 'ip_ban_hits', 'link_blocks', 'link_domains', 'links', 'login_attempts', 'login_history', 'member_favorites', 'member_groups', 'members', 'news_posts', 'newsletter_subscribers', 'notifications', 'password_resets', 'points_log', 'private_messages', 'profile_questions', 'profile_visitors', 'projects', 'quiz_questions', 'reports', 'rss_feeds', 'settings', 'shoutbox', 'squad_members', 'squad_memberships', 'squad_posts', 'squad_search', 'squads', 'stories', 'user_sessions', 'users', 'visitor_stats', 'wall_comment_likes', 'wall_comments', 'wall_likes', 'wall_posts', 'wall_reposts'];
+    return ['admin_audit_log', 'advent_opens', 'announcements', 'apk_downloads', 'apk_versions', 'apks', 'articles', 'badges', 'banned_ips', 'blocks', 'changelog', 'chat_channel_reads', 'chat_group_members', 'chat_group_messages', 'chat_group_reads', 'chat_groups', 'chat_hidden_conversations', 'chat_mutes', 'chat_typing', 'clip_comments', 'clip_likes', 'clips', 'competition_entries', 'competitions', 'content_revisions', 'daily_answers', 'daily_questions', 'email_blocklist', 'email_blocks_log', 'error_log', 'event_registrations', 'events', 'faq', 'feedback_likes', 'feedback_posts', 'flood_log', 'forum_attachments', 'forum_categories', 'forum_post_votes', 'forum_posts', 'forum_subscriptions', 'forum_topic_reads', 'forum_topics', 'friends', 'game_scores', 'giveaway_entries', 'group_permissions', 'guestbook', 'integrations', 'ip_ban_hits', 'lfg_posts', 'link_blocks', 'link_domains', 'links', 'login_attempts', 'login_history', 'member_badges', 'member_daily_quests', 'member_favorites', 'member_groups', 'member_inventory', 'member_pets', 'member_notify_prefs', 'member_quiz_questions', 'member_quizzes', 'members', 'message_reactions', 'news_posts', 'newsletter_subscribers', 'notifications', 'password_resets', 'permission_meta', 'pets', 'points_log', 'poll_votes', 'polls', 'private_messages', 'profile_questions', 'profile_visitors', 'projects', 'quiz_questions', 'reports', 'rss_feeds', 'settings', 'shop_items', 'shoutbox', 'squad_members', 'squad_memberships', 'squad_posts', 'squad_search', 'squads', 'stories', 'support_tickets', 'ticket_replies', 'user_sessions', 'users', 'visitor_stats', 'wall_comment_likes', 'wall_comments', 'wall_drafts', 'wall_likes', 'wall_posts', 'wall_reactions', 'wall_reposts', 'wall_saved', 'wall_stories', 'wheel_spins'];
 }
 
 $checks = []; // ['gruppe', 'label', ok(bool), 'detail']
@@ -50,6 +56,18 @@ foreach ([
     ['members', 'group_id'], ['members', 'totp_secret'], ['users', 'totp_enabled'],
     ['events', 'max_participants'], ['events', 'is_giveaway'], ['events', 'winner_member_id'],
     ['forum_topics', 'is_pinned'], ['giveaway_entries', 'member_id'],
+    // v7.3: weitere wichtige Spalten — nur Spalten, die es in v7.2 wirklich
+    // gibt (geprüft im Code): members.streak heißt login_streak,
+    // members.is_verified heißt verified, members.show_online heißt
+    // invisible_mode (umgekehrt), wall_posts.hidden gibt es nicht
+    // (status='hidden'), wall_posts.image heißt image_path,
+    // chat_messages.reported gibt es nicht (Meldungen laufen über
+    // die reports-Tabelle, Typ chat_nachricht).
+    ['members', 'points'], ['members', 'login_streak'], ['members', 'streak_last_date'],
+    ['members', 'totp_enabled'], ['members', 'invisible_mode'], ['members', 'last_activity'], ['members', 'status'],
+    ['wall_posts', 'image_path'], ['wall_posts', 'anonymous'], ['wall_posts', 'status'],
+    ['shoutbox', 'channel'], ['chat_group_messages', 'reply_to'], ['chat_group_messages', 'image_path'],
+    ['member_badges', 'awarded_at'], ['integrations', 'status'],
 ] as [$t, $c]) {
     $ok = $colExists($t, $c);
     $addCheck('Spalten', 'Spalte ' . $t . '.' . $c, $ok, $ok ? '' : 'fehlt — Repair-Modus ausführen');
@@ -75,6 +93,13 @@ foreach ([
     ['Meldungen zählen', 'SELECT COUNT(*) FROM {reports}'],
     ['Einstellungen lesen', 'SELECT COUNT(*) FROM {settings}'],
     ['Gruppen + Berechtigungen lesen', 'SELECT COUNT(*) FROM {member_groups} g JOIN {group_permissions} p ON p.group_id = g.id'],
+    // v7.3: kritische Abfragen (fehlerfrei laufend).
+    ['Wall-Posts mit hidden (ausgeblendete)', "SELECT COUNT(*) FROM {wall_posts} WHERE status = 'hidden'"],
+    ['Top-Punkte (Mitglied mit den meisten Punkten)', 'SELECT COUNT(*) FROM (SELECT id FROM {members} ORDER BY points DESC LIMIT 1) AS t'],
+    ['Gesamt-Punkte aller Mitglieder', 'SELECT COALESCE(SUM(points), 0) FROM {members}'],
+    ['Badges vergeben (member_badges)', 'SELECT COUNT(*) FROM {member_badges}'],
+    ['Shadow-Ban-Liste (gesperrte Sichtbarkeit)', 'SELECT COUNT(*) FROM {members} WHERE shadow_banned = 1'],
+    ['Gemeldete Chat-Nachrichten (reports, Typ chat_nachricht)', "SELECT COUNT(*) FROM {reports} WHERE target_type = 'chat_nachricht'"],
 ] as [$label, $sql]) {
     try {
         $n = (int) $pdo->query($sql)->fetchColumn();
@@ -91,37 +116,43 @@ foreach ([
     ['includes/theme.php', 'includes/theme.php'],
     ['includes/features.php (v6.8)', 'includes/features.php'],
     ['includes/plugins.php (v6.8)', 'includes/plugins.php'],
+    ['includes/integrationen.php (v7.3)', 'includes/integrationen.php'],
+    ['includes/neuigkeiten.php', 'includes/neuigkeiten.php'],
     ['includes/permissions.php', 'includes/permissions.php'],
     ['includes/community.php', 'includes/community.php'],
     ['includes/forum.php', 'includes/forum.php'],
+    ['includes/gamification.php', 'includes/gamification.php'],
     ['admin/features.php (v6.8)', 'admin/features.php'],
-    ['admin/plugins.php (v6.8)', 'admin/plugins.php'],
+    ['admin/plugins.php (Plugin Manager, v7.3)', 'admin/plugins.php'],
+    ['admin/integration.php (v7.3)', 'admin/integration.php'],
     ['admin/bereinigung.php (v6.8)', 'admin/bereinigung.php'],
     ['admin/modlog.php (v6.8)', 'admin/modlog.php'],
     ['admin/diagnose.php (v6.8)', 'admin/diagnose.php'],
+    ['themes/primetime/style.css (v7.2)', 'themes/primetime/style.css'],
     ['themes/discord-night/style.css', 'themes/discord-night/style.css'],
     ['plugins/beispiel-plugin/plugin.php', 'plugins/beispiel-plugin/plugin.php'],
+    ['plugins/beispiel-plugin/plugin.json (v7.3)', 'plugins/beispiel-plugin/plugin.json'],
     ['database.sql', 'database.sql'],
-    ['migrate-v6.7-to-v6.8.sql (v6.8)', 'migrate-v6.7-to-v6.8.sql'],
+    ['migrate-v7.2-to-v7.3.sql (v7.3)', 'migrate-v7.2-to-v7.3.sql'],
 ] as [$label, $rel]) {
     $ok = is_file(__DIR__ . '/../' . $rel);
     $addCheck('Dateien', 'Datei „' . $label . '"', $ok, $ok ? '' : 'fehlt — Paket unvollständig hochgeladen?');
 }
-foreach (['setting', 'featureEnabled', 'wordfilterCheck', 'memberCan', 'auditLog', 'activeThemeSlug', 'installedPlugins', 'recordVisit'] as $fn) {
+foreach (['setting', 'featureEnabled', 'wordfilterCheck', 'memberCan', 'auditLog', 'activeThemeSlug', 'installedPlugins', 'recordVisit', 'awardPoints', 'formatDateTime', 'integrationList', 'isIntegrationActive', 'getWhatsNew'] as $fn) {
     $addCheck('Dateien', 'Funktion ' . $fn . '()', function_exists($fn));
 }
 
 // --- PHP / DB / System ---
-$addCheck('System', 'PHP-Version ≥ 8.0', version_compare(PHP_VERSION, '8.0.0', '>='), 'PHP ' . PHP_VERSION);
+$addCheck('System & Umgebung', 'PHP-Version ≥ 8.0', version_compare(PHP_VERSION, '8.0.0', '>='), 'PHP ' . PHP_VERSION);
 try {
     $dbVersion = (string) $pdo->query('SELECT VERSION()')->fetchColumn();
-    $addCheck('System', 'Datenbank erreichbar', true, $dbVersion);
+    $addCheck('System & Umgebung', 'Datenbank erreichbar', true, $dbVersion);
 } catch (Throwable $ex) {
-    $addCheck('System', 'Datenbank erreichbar', false, $ex->getMessage());
+    $addCheck('System & Umgebung', 'Datenbank erreichbar', false, $ex->getMessage());
 }
-$addCheck('System', 'PHP-Erweiterung „zip" (Update-Manager, Plugin-/Theme-Upload)', extension_loaded('zip'), extension_loaded('zip') ? 'vorhanden' : 'fehlt — Update-Manager und ZIP-Uploads funktionieren nicht');
-$addCheck('System', 'PHP-Erweiterung „curl" (Update-Prüfung)', extension_loaded('curl'), extension_loaded('curl') ? 'vorhanden' : 'fehlt — Update-Prüfung funktioniert nicht');
-$addCheck('System', 'PDO MySQL-Treiber', extension_loaded('pdo_mysql'), extension_loaded('pdo_mysql') ? 'vorhanden' : 'fehlt');
+$addCheck('System & Umgebung', 'PHP-Erweiterung „zip" (Update-Manager, Plugin-/Theme-Upload)', extension_loaded('zip'), extension_loaded('zip') ? 'vorhanden' : 'fehlt — Update-Manager und ZIP-Uploads funktionieren nicht');
+$addCheck('System & Umgebung', 'PHP-Erweiterung „curl" (Update-Prüfung)', extension_loaded('curl'), extension_loaded('curl') ? 'vorhanden' : 'fehlt — Update-Prüfung funktioniert nicht');
+$addCheck('System & Umgebung', 'PDO MySQL-Treiber', extension_loaded('pdo_mysql'), extension_loaded('pdo_mysql') ? 'vorhanden' : 'fehlt');
 foreach ([
     ['uploads/', 'uploads'],
     ['uploads/wall/', 'uploads/wall'],
@@ -133,7 +164,31 @@ foreach ([
 ] as [$label, $rel]) {
     $dir = __DIR__ . '/../' . $rel;
     $ok = is_dir($dir) && is_writable($dir);
-    $addCheck('System', 'Verzeichnis „' . $label . '" schreibbar', $ok, $ok ? '' : (is_dir($dir) ? 'nicht schreibbar (Dateirechte prüfen)' : 'fehlt'));
+    $addCheck('System & Umgebung', 'Verzeichnis „' . $label . '" schreibbar', $ok, $ok ? '' : (is_dir($dir) ? 'nicht schreibbar (Dateirechte prüfen)' : 'fehlt'));
+}
+
+// --- v7.3: Plugins (Kern-Plugins: Status in der DB, aktiv?, Menüeintrag?) ---
+$integrationRows = [];
+try {
+    $integrationListAll = integrationList();
+    $headerSrc = is_file(__DIR__ . '/../includes/header.php') ? (string) file_get_contents(__DIR__ . '/../includes/header.php') : '';
+    foreach ([
+        'forum' => ['Forum', 'forum.php'],
+        'events' => ['Events & Giveaways', 'events.php'],
+        'shop' => ['Punkte-Shop', 'shop.php'],
+        'pets' => ['Haustiere', 'pets.php'],
+        'spiele' => ['Mini-Spiele', 'games.php'],
+        'chat' => ['Private Chats & Chat-Leiste', 'nachrichten.php'],
+        'wall' => ['Wall', 'wall.php'],
+    ] as $intId => [$intName, $href]) {
+        $entry = $integrationListAll[$intId] ?? null;
+        $dbStatus = $entry !== null ? (string) $entry['status'] : 'fehlt';
+        $active = $entry !== null && $entry['status'] === 'aktiv';
+        $inMenu = $active && $headerSrc !== '' && str_contains($headerSrc, 'href="' . $href . '"');
+        $integrationRows[] = ['name' => $intName, 'id' => $intId, 'db' => $dbStatus, 'active' => $active, 'menu' => $inMenu];
+    }
+} catch (Throwable $ex) {
+    $integrationRows = [];
 }
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
@@ -152,34 +207,71 @@ try {
 $backupCount = count(glob(__DIR__ . '/../storage/backups/*.{zip,sql}', GLOB_BRACE) ?: []);
 
 admin_page_start('Diagnose', 'diagnose', [
-    'subtitle' => 'Selbsttest: Tabellen, Spalten, Abfragen, Dateien und System — nur Anzeige, keine automatische Reparatur.',
+    'subtitle' => 'Selbsttest: Tabellen, Spalten, Abfragen, Dateien, Plugins und System — nur Anzeige, keine automatische Reparatur. Läuft beim Laden automatisch.',
 ]);
 ?>
-<p class="alert<?php echo $failed === 0 ? '' : ' alert-error'; ?>"><strong><?php echo $passed; ?>/<?php echo $total; ?> Prüfungen bestanden.</strong>
-<?php if ($failed === 0): ?> Alles in Ordnung — die Seite ist vollständig eingerichtet.
-<?php else: ?> <?php echo $failed; ?> Prüfung(en) fehlgeschlagen. Bitte zuerst die Dateien vollständig hochladen und dann den <a href="../install/?repair=1">Repair-Modus (install/?repair=1)</a> aufrufen — er legt fehlende Tabellen/Spalten an und setzt die Version. Die eigene <code>includes/config.php</code> dabei <strong>nicht</strong> überschreiben.<?php endif; ?></p>
-
-<div class="card">
-  <h2>Systemdaten</h2>
-  <ul>
-    <li><strong>Version:</strong> <?php echo e($siteVersion); ?> (Code: v<?php echo e(SITE_VERSION); ?>)</li>
-    <li><strong>PHP:</strong> <?php echo e(PHP_VERSION); ?></li>
-    <li><strong>Datenbank:</strong> <?php echo e($dbVersionShow); ?> (Datenbank „<?php echo e((string) DB_NAME); ?>")</li>
-    <li><strong>Speicher-Limit:</strong> <?php echo e((string) ini_get('memory_limit')); ?> · <strong>Upload-Limit:</strong> <?php echo e((string) ini_get('upload_max_filesize')); ?> (POST max. <?php echo e((string) ini_get('post_max_size')); ?>)</li>
-    <li><strong>Aktives Theme:</strong> <?php echo e(activeThemeSlug()); ?> · <strong>Backups in storage/backups/:</strong> <?php echo $backupCount; ?></li>
-  </ul>
-</div>
+<style>
+.diag-pill{display:inline-block;padding:4px 14px;border-radius:999px;font-weight:700;font-size:15px}
+.diag-pill.ok{background:#dcfce7;color:#166534}
+.diag-pill.bad{background:#fee2e2;color:#991b1b}
+.diag-box{border-radius:12px;padding:12px 16px;margin:12px 0}
+.diag-box.ok{background:#dcfce7;color:#166534}
+.diag-box.bad{background:#fee2e2;color:#991b1b}
+.diag-checks{columns:2;column-gap:24px;list-style:none;padding-left:0}
+.diag-checks li{break-inside:avoid;margin-bottom:4px}
+@media (max-width: 768px){.diag-checks{columns:1}}
+</style>
+<p><span class="diag-pill <?php echo $failed === 0 ? 'ok' : 'bad'; ?>"><?php echo $passed; ?>/<?php echo $total; ?> OK</span></p>
+<?php if ($failed === 0): ?>
+<div class="diag-box ok"><strong>✅ Alles in Ordnung</strong> — alle Tabellen und Spalten vorhanden, alle Abfragen und Funktionen laufen.</div>
+<?php else: ?>
+<div class="diag-box bad"><strong>❌ <?php echo $failed; ?> Prüfung(en) fehlgeschlagen.</strong> Bitte zuerst die Dateien vollständig hochladen und dann den <a href="../install/?repair=1">Repair-Modus (install/?repair=1)</a> aufrufen — er legt fehlende Tabellen/Spalten an und setzt die Version. Die eigene <code>includes/config.php</code> dabei <strong>nicht</strong> überschreiben.</div>
+<?php endif; ?>
 
 <?php foreach ($groups as $groupName => $items): ?>
 <div class="card">
   <h2><?php echo e($groupName); ?> (<?php echo count(array_filter($items, static fn(array $c): bool => $c['ok'])); ?>/<?php echo count($items); ?> bestanden)</h2>
-  <ul>
+  <ul class="diag-checks">
     <?php foreach ($items as $c): ?>
     <li><?php echo $c['ok'] ? '✅' : '❌'; ?> <?php echo e($c['label']); ?><?php if ($c['detail'] !== ''): ?> — <span class="muted small"><?php echo e($c['detail']); ?></span><?php endif; ?></li>
     <?php endforeach; ?>
   </ul>
 </div>
 <?php endforeach; ?>
+
+<?php if ($integrationRows !== []): ?>
+<div class="card">
+  <h2>🧩 Plugins (Kern-Funktionen)</h2>
+  <p class="muted">Status aus der Plugins-Liste, „Aktiv?" = Plugin ist aktiv, „Im Menü?" = der Menüeintrag erscheint für eingeloggte Mitglieder im Hauptmenü.</p>
+  <div class="table-wrap"><table class="admin-table">
+    <thead><tr><th>Plugin</th><th>Status (DB)</th><th>Aktiv?</th><th>Im Menü?</th></tr></thead>
+    <tbody>
+    <?php foreach ($integrationRows as $row): ?>
+      <tr>
+        <td><strong><?php echo e($row['name']); ?></strong><br><span class="muted small">ID: <code><?php echo e($row['id']); ?></code></span></td>
+        <td><?php echo e($row['db']); ?></td>
+        <td><?php echo $row['active'] ? '✅ Ja' : '❌ Nein'; ?></td>
+        <td><?php echo $row['menu'] ? '✅ Ja' : '❌ Nein'; ?></td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table></div>
+</div>
+<?php endif; ?>
+
+<div class="card">
+  <h2>System</h2>
+  <ul>
+    <li><strong>PHP-Version:</strong> <?php echo e(PHP_VERSION); ?></li>
+    <li><strong>Datenbank:</strong> <?php echo e($dbVersionShow); ?> (Datenbank „<?php echo e((string) DB_NAME); ?>")</li>
+    <li><strong>Site-URL:</strong> <?php echo e((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? 'localhost') . (defined('BASE_URL') ? BASE_URL : '')); ?></li>
+    <li><strong>Aktives Theme:</strong> <?php echo e(activeThemeSlug()); ?></li>
+    <li><strong>Installierte Version:</strong> <?php echo e($siteVersion); ?> (Code: v<?php echo e(SITE_VERSION); ?>)</li>
+    <li><strong>Fehleranzeige:</strong> display_errors = <?php echo e((string) ini_get('display_errors')); ?> (im Produktivbetrieb 0; Debug per <code>?debug=1</code> ist nicht vorgesehen)</li>
+    <li><strong>Speicher-Limit:</strong> <?php echo e((string) ini_get('memory_limit')); ?> · <strong>Upload-Limit:</strong> <?php echo e((string) ini_get('upload_max_filesize')); ?> (POST max. <?php echo e((string) ini_get('post_max_size')); ?>)</li>
+    <li><strong>Backups in storage/backups/:</strong> <?php echo $backupCount; ?></li>
+  </ul>
+</div>
 
 <?php if ($failed > 0): ?>
 <p><a class="btn" href="../install/?repair=1">Repair-Modus öffnen (install/?repair=1) →</a></p>

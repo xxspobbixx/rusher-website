@@ -17,6 +17,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'speichern') {
         $id = (int) ($_POST['id'] ?? 0);
         $name = trim($_POST['name'] ?? '');
+        $icon = trim((string) ($_POST['icon'] ?? '💬'));
+        if (mb_strlen($icon) > 10) { $icon = '💬'; }
         $description = trim($_POST['description'] ?? '');
         $sortOrder = (int) ($_POST['sort_order'] ?? 0);
         $publicRead = isset($_POST['public_read']) ? 1 : 0;
@@ -26,13 +28,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (mb_strlen($description) > 500) {
             $error = 'Die Beschreibung darf max. 500 Zeichen haben.';
         } elseif ($id > 0) {
-            $pdo->prepare('UPDATE {forum_categories} SET name = :n, description = :d, sort_order = :s, public_read = :p, visible = :v WHERE id = :id')
-                ->execute([':n' => $name, ':d' => $description, ':s' => $sortOrder, ':p' => $publicRead, ':v' => $visible, ':id' => $id]);
+            $pdo->prepare('UPDATE {forum_categories} SET name = :n, description = :d, sort_order = :s, public_read = :p, visible = :v, icon = :ic WHERE id = :id')
+                ->execute([':n' => $name, ':d' => $description, ':s' => $sortOrder, ':p' => $publicRead, ':v' => $visible, ':ic' => $icon, ':id' => $id]);
             $msg = 'Kategorie gespeichert.';
             auditLog('forum_kategorie_bearbeitet', 'Forum-Kategorie #' . $id . ' („' . $name . '") bearbeitet.');
         } else {
-            $pdo->prepare('INSERT INTO {forum_categories} (name, description, sort_order, public_read, visible) VALUES (:n, :d, :s, :p, :v)')
-                ->execute([':n' => $name, ':d' => $description, ':s' => $sortOrder, ':p' => $publicRead, ':v' => $visible]);
+            $pdo->prepare('INSERT INTO {forum_categories} (name, description, sort_order, public_read, visible, icon) VALUES (:n, :d, :s, :p, :v, :ic)')
+                ->execute([':n' => $name, ':d' => $description, ':s' => $sortOrder, ':p' => $publicRead, ':v' => $visible, ':ic' => $icon]);
             $msg = 'Kategorie angelegt.';
             auditLog('forum_kategorie_angelegt', 'Forum-Kategorie „' . $name . '" angelegt.');
         }
@@ -75,6 +77,9 @@ $rows = $pdo->query('SELECT c.*, (SELECT COUNT(*) FROM {forum_topics} t WHERE t.
   </label>
   <label>Beschreibung (max. 500 Zeichen)
     <textarea name="description" rows="2" maxlength="500"><?php echo e((string) ($edit['description'] ?? '')); ?></textarea>
+  </label>
+  <label>Icon (Emoji, z. B. 💬 🎮 💡)
+    <input type="text" name="icon" maxlength="10" value="<?php echo e((string) ($edit['icon'] ?? '💬')); ?>">
   </label>
   <label>Reihenfolge
     <input type="number" name="sort_order" value="<?php echo (int) ($edit['sort_order'] ?? 0); ?>">

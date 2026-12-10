@@ -1,6 +1,6 @@
 <?php
 // v6.5: Zentrale Moderations-Queue — alle offenen Meldungen, Wall-Beiträge,
-// Gästebuch-Einträge und Feedback an einer Stelle. Aktionen: Freigeben /
+// Gästebuch-Einträge und Feedback an einer Stelle. v7.3: + APKs und Mitglieder-Quizze. Aktionen: Freigeben /
 // Ausblenden / Löschen / Status setzen; Mitglied sperren ist verlinkt
 // (Mitglieder-Verwaltung). Filter nach Typ und Status, Zähler im Dashboard
 // (admin/index.php) und als Sidebar-Badge.
@@ -9,6 +9,8 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/community.php';
 require_once __DIR__ . '/../includes/forum.php'; // v6.7: Forum-Moderation
 require_once __DIR__ . '/../includes/chat.php'; // v7.0: gemeldete Chat-Nachrichten
+require_once __DIR__ . '/../includes/apk.php'; // v7.3: APK-Freigabe
+require_once __DIR__ . '/../plugins/quiz-editor/plugin.php'; // v7.3: Quiz-Freigabe (Moderations-Queue, Typ quiz)
 require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
@@ -25,6 +27,10 @@ function moderationOpenCount(PDO $pdo): int
         // v6.7: Ausgeblendete Forum-Beiträge/-Themen zählen auch als offen.
         $n += (int) $pdo->query("SELECT COUNT(*) FROM {forum_posts} WHERE status = 'hidden'")->fetchColumn();
         $n += (int) $pdo->query("SELECT COUNT(*) FROM {forum_topics} WHERE status = 'hidden'")->fetchColumn();
+        // v7.3: Wartende APKs zählen auch als offen.
+        try { $n += (int) $pdo->query("SELECT COUNT(*) FROM {apks} WHERE status = 'waiting'")->fetchColumn(); } catch (Throwable $ex) {}
+        // v7.3: Wartende Mitglieder-Quizze zählen auch als offen.
+        try { $n += (int) $pdo->query("SELECT COUNT(*) FROM {member_quizzes} WHERE status = 'wartet'")->fetchColumn(); } catch (Throwable $ex) {}
     } catch (Throwable $ex) {
     }
     return $n;
@@ -141,6 +147,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = 'Forum-Thema gelöscht.';
             auditLog('forum_thema_geloescht', 'Forum-Thema #' . $id . ' gelöscht (Moderations-Queue).');
         }
+    } elseif ($kind === 'quiz') {
+        // v7.3: Mitglieder-Quiz freigeben/ablehnen (Plugin quiz-editor).
+        if ($action === 'freigeben' && function_exists('memberQuizSetStatus')) {
+            if (memberQuizSetStatus($id, 'freigegeben')) {
+                $msg = 'Quiz #' . $id . ' freigegeben.';
+                auditLog('moderation', 'Mitglieder-Quiz #' . $id . ' freigegeben (Moderations-Queue).');
+            } else {
+                $msg = 'Quiz konnte nicht freigegeben werden.';
+            }
+        } elseif ($action === 'ablehnen' && function_exists('memberQuizSetStatus')) {
+            if (memberQuizSetStatus($id, 'abgelehnt')) {
+                $msg = 'Quiz #' . $id . ' abgelehnt.';
+                auditLog('moderation', 'Mitglieder-Quiz #' . $id . ' abgelehnt (Moderations-Queue).');
+            } else {
+                $msg = 'Quiz konnte nicht abgelehnt werden.';
+            }
+        }
+    } elseif ($kind === 'apk') {
+        // v7.3: APK freigeben/ablehnen/löschen (Moderations-Queue, Typ apk).
+        $apk = apkGet($id);
+        if ($apk === null) {
+            $msg = 'APK nicht gefunden.';
+        } elseif ($action === 'freigeben') {
+            apkSetStatus($id, 'approved');
+            $msg = 'APK „' . (string) $apk['name'] . '" freigegeben.';
+            auditLog('apk_freigegeben', 'APK „' . (string) $apk['name'] . '" (ID ' . $id . ') freigegeben (Moderations-Queue).');
+        } elseif ($action === 'ablehnen') {
+            apkSetStatus($id, 'rejected');
+            $msg = 'APK „' . (string) $apk['name'] . '" abgelehnt.';
+            auditLog('apk_abgelehnt', 'APK „' . (string) $apk['name'] . '" (ID ' . $id . ') abgelehnt (Moderations-Queue).');
+        } elseif ($action === 'loeschen') {
+            apkDelete($id);
+            $msg = 'APK „' . (string) $apk['name'] . '" gelöscht.';
+            auditLog('apk_geloescht', 'APK „' . (string) $apk['name'] . '" (ID ' . $id . ') gelöscht (Moderations-Queue).');
+        }
     } elseif ($kind === 'feedback') {
         if (in_array($action, ['open', 'in_progress', 'done', 'declined'], true)) {
             $pdo->prepare('UPDATE {feedback_posts} SET status = :st WHERE id = :id')->execute([':st' => $action, ':id' => $id]);
@@ -156,7 +197,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $typ = (string) ($_GET['typ'] ?? 'alle');
-if (!in_array($typ, ['alle', 'meldung', 'wall', 'gaestebuch', 'feedback', 'forum'], true)) {
+if (!in_array($typ, ['alle', 'meldung', 'wall', 'gaestebuch', 'feedback', 'forum', 'apk', 'quiz'], true)) {
     $typ = 'alle';
 }
 $status = (string) ($_GET['status'] ?? 'offen');
@@ -233,6 +274,28 @@ if ($typ === 'alle' || $typ === 'feedback') {
     $feedback = $pdo->query($sql)->fetchAll();
 }
 
+// v7.3: Wartende Mitglieder-Quizze (Moderations-Queue, Typ quiz).
+$quizzesWaiting = [];
+if ($typ === 'alle' || $typ === 'quiz') {
+    try {
+        $quizzesWaiting = $pdo->query("SELECT q.*, m.username, m.display_name FROM {member_quizzes} q JOIN {members} m ON m.id = q.member_id WHERE q.status = 'wartet' ORDER BY q.created_at ASC, q.id ASC LIMIT 30")->fetchAll();
+    } catch (Throwable $ex) {
+        $quizzesWaiting = [];
+    }
+}
+
+$apksWaiting = [];
+if ($typ === 'alle' || $typ === 'apk') {
+    try {
+        $apksWaiting = apkListWaiting();
+        if ($status !== 'offen') {
+            $apksWaiting = apkListAll();
+        }
+    } catch (Throwable $ex) {
+        $apksWaiting = [];
+    }
+}
+
 $forumPosts = [];
 $forumTopics = [];
 if ($typ === 'alle' || $typ === 'forum') {
@@ -266,6 +329,8 @@ admin_page_start('Moderation (' . $openCount . ' offen)', 'moderation', [
     <option value="gaestebuch"<?php echo $typ === 'gaestebuch' ? ' selected' : ''; ?>>Gästebuch</option>
     <option value="feedback"<?php echo $typ === 'feedback' ? ' selected' : ''; ?>>Feedback</option>
     <option value="forum"<?php echo $typ === 'forum' ? ' selected' : ''; ?>>Forum</option>
+    <option value="apk"<?php echo $typ === 'apk' ? ' selected' : ''; ?>>APK-Downloads</option>
+      <option value="quiz"<?php echo $typ === 'quiz' ? ' selected' : ''; ?>>Mitglieder-Quizze</option>
   </select>
   <select name="status" aria-label="Nach Status filtern">
     <option value="offen"<?php echo $status === 'offen' ? ' selected' : ''; ?>>Nur offene</option>
@@ -505,6 +570,78 @@ admin_page_start('Moderation (' . $openCount . ' offen)', 'moderation', [
     <form method="post" action="moderation.php?typ=forum&amp;status=<?php echo e($status); ?>" class="inline-form">
       <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
       <input type="hidden" name="kind" value="forum_thema"><input type="hidden" name="action" value="loeschen"><input type="hidden" name="id" value="<?php echo (int) $ft['id']; ?>">
+      <button class="btn btn-small btn-danger" type="submit">Löschen</button>
+    </form>
+  </td>
+</tr>
+<?php endforeach; ?>
+</tbody></table></div></div>
+<?php endif; ?>
+<?php endif; ?>
+
+<?php if ($typ === 'alle' || $typ === 'quiz'): ?>
+<h2>Mitglieder-Quizze — wartet auf Freigabe (<?php echo count($quizzesWaiting); ?>)</h2>
+<?php if ($quizzesWaiting === []): ?><p class="muted">Keine Quizze in dieser Auswahl.</p>
+<?php else: ?>
+<div class="card"><div class="table-wrap"><table class="admin-table">
+<thead><tr><th>Datum</th><th>Mitglied</th><th>Quiz</th><th>Fragen</th><th>Aktionen</th></tr></thead>
+<tbody>
+<?php foreach ($quizzesWaiting as $q): ?>
+<tr>
+  <td><?php echo e(formatDate((string) $q['created_at'])); ?></td>
+  <td><?php echo e((string) $q['display_name']); ?> <span class="muted small">@<?php echo e((string) $q['username']); ?></span></td>
+  <td><strong><?php echo e((string) $q['title']); ?></strong></td>
+  <td><?php echo function_exists('memberQuizQuestions') ? count(memberQuizQuestions((int) $q['id'])) : '–'; ?></td>
+  <td>
+    <form method="post" action="moderation.php?typ=quiz&amp;status=<?php echo e($status); ?>" class="inline-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="kind" value="quiz"><input type="hidden" name="action" value="freigeben"><input type="hidden" name="id" value="<?php echo (int) $q['id']; ?>">
+      <button class="btn btn-small" type="submit">Freigeben</button>
+    </form>
+    <form method="post" action="moderation.php?typ=quiz&amp;status=<?php echo e($status); ?>" class="inline-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="kind" value="quiz"><input type="hidden" name="action" value="ablehnen"><input type="hidden" name="id" value="<?php echo (int) $q['id']; ?>">
+      <button class="btn btn-small btn-danger" type="submit">Ablehnen</button>
+    </form>
+  </td>
+</tr>
+<?php endforeach; ?>
+</tbody></table></div></div>
+<?php endif; ?>
+<?php endif; ?>
+
+<?php if ($typ === 'alle' || $typ === 'apk'): ?>
+<h2>APK-Downloads — wartet auf Freigabe (<?php echo count($apksWaiting); ?>)</h2>
+<?php if ($apksWaiting === []): ?><p class="muted">Keine APKs in dieser Auswahl.</p>
+<?php else: ?>
+<div class="card"><div class="table-wrap"><table class="admin-table">
+<thead><tr><th>Datum</th><th>Mitglied</th><th>APK</th><th>Größe</th><th>Status</th><th>Aktionen</th></tr></thead>
+<tbody>
+<?php foreach ($apksWaiting as $a): ?>
+<tr>
+  <td><?php echo e(formatDate($a['created_at'])); ?></td>
+  <td><?php echo e((string) $a['display_name']); ?> <span class="muted small">@<?php echo e((string) $a['username']); ?></span></td>
+  <td><strong><?php echo e((string) $a['name']); ?></strong> v<?php echo e((string) $a['version']); ?><br><span class="muted small"><?php echo e(mb_strlen((string) $a['description']) > 100 ? mb_substr((string) $a['description'], 0, 97) . '…' : (string) $a['description']); ?></span></td>
+  <td><?php echo apkFormatSize((int) $a['file_size']); ?></td>
+  <td><?php echo (string) $a['status'] === 'approved' ? admin_badge('Freigegeben', 'ok') : ((string) $a['status'] === 'waiting' ? admin_badge('Wartet', 'warn') : admin_badge('Abgelehnt', 'muted')); ?></td>
+  <td>
+    <?php if ((string) $a['status'] !== 'approved'): ?>
+    <form method="post" action="moderation.php?typ=apk&amp;status=<?php echo e($status); ?>" class="inline-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="kind" value="apk"><input type="hidden" name="action" value="freigeben"><input type="hidden" name="id" value="<?php echo (int) $a['id']; ?>">
+      <button class="btn btn-small" type="submit">Freigeben</button>
+    </form>
+    <?php endif; ?>
+    <?php if ((string) $a['status'] === 'waiting'): ?>
+    <form method="post" action="moderation.php?typ=apk&amp;status=<?php echo e($status); ?>" class="inline-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="kind" value="apk"><input type="hidden" name="action" value="ablehnen"><input type="hidden" name="id" value="<?php echo (int) $a['id']; ?>">
+      <button class="btn btn-small btn-ghost" type="submit">Ablehnen</button>
+    </form>
+    <?php endif; ?>
+    <form method="post" action="moderation.php?typ=apk&amp;status=<?php echo e($status); ?>" class="inline-form" data-confirm="APK wirklich löschen?">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="kind" value="apk"><input type="hidden" name="action" value="loeschen"><input type="hidden" name="id" value="<?php echo (int) $a['id']; ?>">
       <button class="btn btn-small btn-danger" type="submit">Löschen</button>
     </form>
   </td>

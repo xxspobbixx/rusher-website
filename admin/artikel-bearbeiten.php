@@ -55,6 +55,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $data[':slug'] = $slug;
         if ($id > 0) {
             $data[':id'] = $id;
+            // v7.3: Plugin Versionsverlauf — alten Stand vor dem Speichern sichern.
+            if (function_exists('revisionSave')) {
+                $old = $pdo->prepare('SELECT title, content FROM {articles} WHERE id = :id');
+                $old->execute([':id' => $id]);
+                $oldRow = $old->fetch();
+                if ($oldRow !== false) {
+                    revisionSave('artikel', $id, (string) $oldRow['title'], (string) $oldRow['content']);
+                }
+            }
             $pdo->prepare('UPDATE {articles} SET title=:title, slug=:slug, category=:category, excerpt=:excerpt, content=:content, visible=:visible, published_at=:published_at WHERE id=:id')->execute($data);
             $msg = 'Artikel gespeichert.';
         } else {

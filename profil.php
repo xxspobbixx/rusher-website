@@ -140,8 +140,11 @@ include __DIR__ . '/includes/header.php';
   <div class="container narrow">
     <p class="eyebrow"><a href="mitglieder.php">← Mitglieder</a></p>
     <div class="profile-hero">
+      <?php $shopBgOther = v70ShopDisplay((int) $member['id']); ?>
       <?php if (!empty($member['cover_image'])): ?>
         <div class="profile-hero-cover"><img src="<?php echo e($member['cover_image']); ?>" alt="Cover-Bild von <?php echo e($member['display_name']); ?>"></div>
+      <?php elseif (!empty($shopBgOther['background'])): ?>
+        <div class="profile-hero-cover" style="background: <?php echo e($shopBgOther['background']); ?>"></div>
       <?php elseif (!empty($member['cover_color'])): ?>
         <div class="profile-hero-cover" style="background: <?php echo e($member['cover_color']); ?>"></div>
       <?php else: ?>

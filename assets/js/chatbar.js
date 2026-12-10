@@ -140,7 +140,7 @@
       var ini = (m.sender || '?').trim().split(/[\s\-_]+/).map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase() || '?';
       av = '<span class="chatmsg-avatar" aria-hidden="true">' + esc(ini) + '</span>';
     }
-    var html = '<div class="chatmsg-bubble"><div class="chatmsg-head"><strong>' + esc(m.sender) + '</strong> <span class="muted small">' + esc(m.at) + '</span></div>';
+    var html = '<div class="chatmsg-bubble"><div class="chatmsg-head"><strong' + (m.chat_color ? ' style="color:' + esc(m.chat_color) + '"' : '') + '>' + esc(m.sender) + '</strong> <span class="muted small">' + esc(m.at) + '</span></div>';
     if (m.reply_to) { html += '<div class="chatmsg-reply">↩ Antwort auf Nachricht #' + m.reply_to + '</div>'; }
     html += '<p>' + esc(m.text) + (m.edited ? ' <span class="muted small">(bearbeitet)</span>' : '') + '</p>';
     if (m.image) { html += '<p><a href="' + esc(m.image) + '" target="_blank" rel="noopener"><img src="' + esc(m.image) + '" alt="Bild-Anhang" class="chatmsg-img"></a></p>'; }

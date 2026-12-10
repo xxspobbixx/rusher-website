@@ -106,6 +106,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmt = $pdo->prepare('INSERT INTO {wall_posts} (member_id, content, image_url, video_url, image_path, status) VALUES (:m, :c, :img, :vid, :ip, :s)');
                     $stmt->execute([':m' => (int) $me['id'], ':c' => $content, ':img' => $imageUrl, ':vid' => $videoUrl, ':ip' => $imagePath, ':s' => $hidePost ? 'hidden' : 'visible']);
                 }
+                // v7.3-Fix: Post-ID SOFORT nach dem INSERT sichern — die
+                // Quest-/Badge-Aufrufe unten führen eigene INSERTs aus, danach
+                // liefert lastInsertId() 0 bzw. eine fremde ID (ref_key 'wall-0'
+                // hat alle weiteren Wall-Awards per Dedup blockiert).
+                $newPostId = (int) $pdo->lastInsertId();
                 // v7.0: Tagesaufgabe „Wall-Beitrag" + Entwurf löschen + Badges.
                 v70MarkQuestDone((int) $me['id'], 'wall');
                 try { $pdo->prepare('DELETE FROM {wall_drafts} WHERE member_id = :m')->execute([':m' => (int) $me['id']]); } catch (Throwable $ex) {}
@@ -113,7 +118,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($hidePost) {
                     $msg = 'Dein Beitrag enthält ein gesperrtes Wort und wurde automatisch ausgeblendet — ein Moderator prüft ihn (Moderation).';
                 } else {
-                    awardPoints((int) $me['id'], 'wall', 5, 'wall-' . (string) $pdo->lastInsertId()); // v6.5: Wall-Beitrag +5 (vorher +2)
+                    // v7.3-Fix: v70Award statt awardPoints — so greifen
+                    // Punkte-Booster (x2) und Haustier-Bonus; ref_key nutzt die
+                    // direkt nach dem INSERT gesicherte Post-ID.
+                    if (function_exists('v70Award')) {
+                        v70Award((int) $me['id'], 'wall', 5, 'wall-' . $newPostId);
+                    } else {
+                        awardPoints((int) $me['id'], 'wall', 5, 'wall-' . $newPostId); // v6.5: Wall-Beitrag +5 (vorher +2)
+                    }
+                    // v7.3: Plugins — neue Inhalte an Discord/Telegram melden.
+                    pluginNotifyNewContent('wall', mb_substr($content, 0, 100), url('wall.php'));
+                    if (function_exists('welcomeCheckComplete')) {
+                        welcomeCheckComplete($me);
+                    }
                     $msg = 'Beitrag gepostet! (+5 Punkte)';
                 }
             }
@@ -328,6 +345,9 @@ include __DIR__ . '/includes/header.php';
     <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
     <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
 
+    <?php // v7.3: Plugin Willkommens-Paket — Fortschritt für neue Mitglieder. ?>
+    <?php if (function_exists('welcomeProgressHtml')): echo welcomeProgressHtml($me); endif; ?>
+
     <?php if (memberCan($me, 'wall_post')): ?>
     <form method="post" action="wall.php" enctype="multipart/form-data" class="form-block wall-form">
       <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
@@ -484,6 +504,8 @@ include __DIR__ . '/includes/header.php';
               <?php if (!empty($p['image_url'])): ?><p><img class="wall-image" src="<?php echo e($p['image_url']); ?>" alt="Bild zum Wall-Beitrag" loading="lazy"></p><?php endif; ?>
               <?php if (!empty($p['image_path'])): ?><p><a class="wall-lightbox-link" href="<?php echo e($p['image_path']); ?>"><img class="wall-image wall-upload-image" src="<?php echo e($p['image_path']); ?>" alt="Hochgeladenes Bild zum Wall-Beitrag" loading="lazy"></a></p><?php endif; ?>
               <?php echo wallVideoHtml((string) ($p['video_url'] ?? '')); ?>
+              <?php // v7.3: Plugin Link-Vorschau — Vorschaukarte für den ersten externen Link. ?>
+              <?php if (function_exists('linkPreviewHtml')): echo linkPreviewHtml((string) $p['content']); endif; ?>
             <?php endif; ?>
             <div class="wall-actions">
               <?php if (empty($p['repost_of'])): ?>

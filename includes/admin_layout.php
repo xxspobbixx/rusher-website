@@ -30,6 +30,7 @@ function adminNavGroups(): array
             'forum'      => ['forum.php', 'Forum', '☰'],
             'feedback'   => ['feedback.php', 'Feedback', '♥'],
             'clips'      => ['clips.php', 'Clips', '▶'],
+            'apk'        => ['apk.php', 'APK-Downloads', '⬇'],
             'squad'      => ['squad.php', 'Squad', '⬢'],
             'gaestebuch' => ['gaestebuch.php', 'Gästebuch', '✉'],
             'moderation' => ['moderation.php', 'Moderation', '⚑'],
@@ -63,7 +64,8 @@ function adminNavGroups(): array
             // v6.8: Diagnose, Feature-Schalter, Plugins, Bereinigung, Mod-Log.
             'diagnose'       => ['diagnose.php', 'Diagnose', '✓'],
             'features'       => ['features.php', 'Features', '▣'],
-            'plugins'        => ['plugins.php', 'Plugins', '▧'],
+            // v7.3: Plugin Manager (ersetzt die alte Plugins-Seite).
+            'plugins'        => ['plugins.php', 'Plugin Manager', '🧩'],
             'bereinigung'    => ['bereinigung.php', 'Bereinigung', '✂'],
             'modlog'         => ['modlog.php', 'Mod-Log', '≣'],
         ],

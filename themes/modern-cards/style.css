@@ -704,3 +704,57 @@ input[type="file"]::file-selector-button, input[type="file"]::-webkit-file-uploa
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* v7.3: Punkte-Shop (animierte Namensfarben, Rahmen, Tabs), Forum-Neubau, APK-Downloads */
+.shop-rainbow { background: linear-gradient(90deg,#f43f5e,#f59e0b,#22c55e,#3b82f6,#8b5cf6); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 700; }
+.shop-anim-fire { background: linear-gradient(90deg,#ef4444,#f97316,#facc15); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 700; animation: shop-shimmer 2s linear infinite; }
+.shop-anim-ocean { background: linear-gradient(90deg,#06b6d4,#3b82f6,#7c3aed); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 700; animation: shop-shimmer 2s linear infinite; }
+.shop-anim-gold { background: linear-gradient(90deg,#b45309,#facc15,#fef08a,#b45309); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 700; animation: shop-shimmer 2s linear infinite; }
+@keyframes shop-shimmer { from { background-position: 0% 0; } to { background-position: 200% 0; } }
+.frame-simple { box-shadow: 0 0 0 2px var(--accent); }
+.frame-winter { box-shadow: 0 0 0 3px #7dd3fc, 0 0 12px rgba(125,211,252,.6); }
+.frame-halloween { box-shadow: 0 0 0 3px #f97316, 0 0 12px rgba(249,115,22,.6); }
+.frame-dragon { box-shadow: 0 0 0 3px #ef4444, 0 0 14px rgba(239,68,68,.6); }
+.shop-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.shop-tab { display: inline-block; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--text); text-decoration: none; font-size: 14px; background: var(--card); }
+.shop-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 700; }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.shop-card h3 { margin-top: 0; }
+/* Forum-Neubau (Primetime): Kategorien als Karten, Themen als Zeilen-Karten, Beiträge als Karten */
+.forum-cat-card { display: flex; gap: 16px; align-items: flex-start; padding: 18px 20px; }
+.forum-cat-icon { font-size: 32px; line-height: 1; flex: 0 0 auto; }
+.forum-cat-main { flex: 1 1 auto; min-width: 0; }
+.forum-cat-main h2 { margin: 0 0 4px; font-size: 20px; }
+.forum-cat-meta { color: var(--muted); font-size: 13px; }
+.forum-cat-last { flex: 0 0 220px; text-align: right; font-size: 13px; color: var(--muted); }
+.forum-topic-row { display: flex; gap: 12px; align-items: center; padding: 14px 16px; }
+.forum-topic-row .avatar { flex: 0 0 auto; }
+.forum-topic-main { flex: 1 1 auto; min-width: 0; }
+.forum-topic-main h3 { margin: 0; font-size: 16px; }
+.forum-topic-main h3 a { color: var(--text); text-decoration: none; }
+.forum-topic-main h3 a:hover { color: var(--accent); }
+.forum-topic-meta { color: var(--muted); font-size: 13px; }
+.forum-topic-counts { flex: 0 0 auto; text-align: right; font-size: 13px; color: var(--muted); }
+.forum-post-card { display: flex; gap: 16px; padding: 18px 20px; }
+.forum-post-side { flex: 0 0 160px; text-align: center; }
+.forum-post-side .avatar { margin: 0 auto 8px; }
+.forum-post-body { flex: 1 1 auto; min-width: 0; }
+.forum-post-content { overflow-wrap: anywhere; }
+.forum-attach-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
+.forum-attach-list li { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+.forum-thumb { max-width: 100%; border-radius: 12px; margin-top: 8px; }
+.forum-crumbs { color: var(--muted); font-size: 14px; margin-bottom: 8px; }
+.forum-crumbs a { color: var(--accent); }
+/* APK-Downloads */
+.apk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.apk-card h3 { margin-top: 0; }
+.apk-icon { width: 56px; height: 56px; object-fit: cover; border-radius: 12px; }
+.apk-meta { color: var(--muted); font-size: 13px; }
+@media (max-width: 767px) {
+  .forum-cat-card { flex-direction: column; }
+  .forum-cat-last { flex-basis: auto; text-align: left; }
+  .forum-post-card { flex-direction: column; }
+  .forum-post-side { flex-basis: auto; text-align: left; display: flex; gap: 10px; align-items: center; }
+  .forum-post-side .avatar { margin: 0; }
+  .forum-topic-counts { display: none; }
+}

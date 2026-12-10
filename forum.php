@@ -20,9 +20,15 @@ include __DIR__ . '/includes/header.php';
 ?>
 <section class="section">
   <div class="container">
-    <p class="eyebrow">Community · Forum</p>
+    <p class="forum-crumbs">Forum</p>
     <h1>Forum</h1>
     <p class="muted">Diskussionen abseits der Wall — Themen, Fragen und Austausch. <?php if ($me !== null && $unreadTotal > 0): ?>Du hast <strong><?php echo $unreadTotal; ?> ungelesene <?php echo $unreadTotal === 1 ? 'Thema' : 'Themen'; ?></strong> (● markiert).<?php endif; ?></p>
+    <form method="get" action="forum-suche.php" class="filter-bar">
+      <label>Forum durchsuchen
+        <input type="search" name="q" maxlength="100" placeholder="Thema oder Beitrag suchen …">
+      </label>
+      <button class="btn btn-small" type="submit">Suchen</button>
+    </form>
     <?php if ($me === null): ?>
       <p class="alert">Einige Kategorien sind nur für Mitglieder sichtbar — <a href="login.php">einloggen</a> oder <a href="registrieren.php">registrieren</a>, um das ganze Forum zu sehen.</p>
     <?php endif; ?>
@@ -35,22 +41,27 @@ include __DIR__ . '/includes/header.php';
         <?php endif; ?>
       </div>
     <?php else: ?>
-      <div class="table-scroll"><table class="forum-table">
-        <thead><tr><th>Kategorie</th><th>Themen</th><th>Beiträge</th><th>Lesbar für</th></tr></thead>
-        <tbody>
+      <div class="cards">
         <?php foreach ($visible as $c): ?>
-          <tr>
-            <td>
-              <a class="forum-topic-title" href="forum-kategorie.php?id=<?php echo (int) $c['id']; ?>"><?php echo e($c['name']); ?></a>
-              <?php if (trim((string) $c['description']) !== ''): ?><br><span class="forum-meta"><?php echo e((string) $c['description']); ?></span><?php endif; ?>
-            </td>
-            <td><?php echo (int) $c['topics']; ?></td>
-            <td><?php echo (int) $c['posts']; ?></td>
-            <td class="forum-meta"><?php echo !empty($c['public_read']) ? 'Alle (öffentlich)' : 'Nur Mitglieder'; ?></td>
-          </tr>
+          <article class="card forum-cat-card">
+            <span class="forum-cat-icon" aria-hidden="true"><?php echo e((string) ($c['icon'] ?? '💬') !== '' ? (string) ($c['icon'] ?? '💬') : '💬'); ?></span>
+            <div class="forum-cat-main">
+              <h2><a href="forum-kategorie.php?id=<?php echo (int) $c['id']; ?>"><?php echo e((string) $c['name']); ?></a></h2>
+              <?php if (trim((string) $c['description']) !== ''): ?><p class="muted"><?php echo e((string) $c['description']); ?></p><?php endif; ?>
+              <p class="forum-cat-meta"><?php echo (int) $c['topics']; ?> <?php echo (int) $c['topics'] === 1 ? 'Thema' : 'Themen'; ?> · <?php echo (int) $c['posts']; ?> Beiträge · <?php echo !empty($c['public_read']) ? 'Öffentlich lesbar' : 'Nur für Mitglieder'; ?></p>
+            </div>
+            <div class="forum-cat-last">
+              <?php if (!empty($c['last_title'])): ?>
+                <strong>Letzter Beitrag</strong><br>
+                <a href="forum-thema.php?id=<?php echo (int) ($c['last_topic_id'] ?? 0); ?>"><?php echo e((string) $c['last_title']); ?></a><br>
+                <?php echo e((string) ($c['last_author'] ?? '')); ?> · <?php echo !empty($c['last_at']) ? e(formatDate((string) $c['last_at'])) : ''; ?>
+              <?php else: ?>
+                <span class="muted">Noch keine Beiträge.</span>
+              <?php endif; ?>
+            </div>
+          </article>
         <?php endforeach; ?>
-        </tbody>
-      </table></div>
+      </div>
       <p class="muted small" style="margin-top:12px"><a href="forum-suche.php">Forum durchsuchen →</a></p>
     <?php endif; ?>
   </div>

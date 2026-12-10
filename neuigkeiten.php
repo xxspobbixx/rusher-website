@@ -61,8 +61,7 @@ include __DIR__ . '/includes/header.php';
       </ul>
     <?php endif; ?>
 
-    <h2>Feedback-Antworten (<?php echo count($news['feedback_answers']); ?>)</h2>
-    <?php if ($news['feedback_answers'] === []): ?>
+    <h2>Feedback-Antworten (<?php echo count($news['feedback_answers']); ?>)</h2>    <?php if ($news['feedback_answers'] === []): ?>
       <p class="muted">Keine neuen Antworten auf deine Fragen oder dein Feedback.</p>
     <?php else: ?>
       <ul class="news-list">
@@ -74,7 +73,68 @@ include __DIR__ . '/includes/header.php';
         <?php endforeach; ?>
       </ul>
     <?php endif; ?>
-    <p><a class="btn btn-ghost" href="index.php">Zur Startseite →</a></p>
+
+    <h2>Neue Artikel (<?php echo count($news['articles']); ?>)</h2>
+    <?php if ($news['articles'] === []): ?>
+      <p class="muted">Keine neuen Artikel.</p>
+    <?php else: ?>
+      <ul class="news-list">
+        <?php foreach ($news['articles'] as $a): ?>
+          <li><strong><a href="artikel-detail.php?slug=<?php echo urlencode((string) $a['slug']); ?>"><?php echo e((string) $a['title']); ?></a></strong>
+          <br><span class="muted small"><?php echo e((string) $a['category']); ?> · <?php echo e(formatDate((string) $a['published_at'])); ?></span></li>
+        <?php endforeach; ?>
+      </ul>
+    <?php endif; ?>
+
+    <h2>Neue Mitglieder (<?php echo count($news['members']); ?>)</h2>
+    <?php if ($news['members'] === []): ?>
+      <p class="muted">Keine neuen Mitglieder.</p>
+    <?php else: ?>
+      <ul class="news-list">
+        <?php foreach ($news['members'] as $m): ?>
+          <li><strong><a href="profil.php?user=<?php echo urlencode((string) $m['username']); ?>"><?php echo e((string) $m['display_name']); ?></a></strong>
+          <br><span class="muted small">@<?php echo e((string) $m['username']); ?> · dabei seit <?php echo e(formatDate((string) $m['created_at'])); ?></span></li>
+        <?php endforeach; ?>
+      </ul>
+    <?php endif; ?>
+
+    <h2>Neue Events (<?php echo count($news['events']); ?>)</h2>
+    <?php if ($news['events'] === []): ?>
+      <p class="muted">Keine neuen Events.</p>
+    <?php else: ?>
+      <ul class="news-list">
+        <?php foreach ($news['events'] as $ev): ?>
+          <li><strong><a href="events.php"><?php echo e((string) $ev['title']); ?></a></strong>
+          <br><span class="muted small"><?php echo e(formatDate((string) $ev['event_date'])); ?></span></li>
+        <?php endforeach; ?>
+      </ul>
+    <?php endif; ?>
+
+    <h2>Neue Changelog-Einträge (<?php echo count($news['changelog']); ?>)</h2>
+    <?php if ($news['changelog'] === []): ?>
+      <p class="muted">Keine neuen Changelog-Einträge.</p>
+    <?php else: ?>
+      <ul class="news-list">
+        <?php foreach ($news['changelog'] as $cl): ?>
+          <li><strong><a href="neu.php"><?php echo e((string) $cl['title']); ?></a></strong>
+          <?php if (!empty($cl['version'])): ?><span class="muted small">· v<?php echo e((string) $cl['version']); ?></span><?php endif; ?>
+          <br><span class="muted small"><?php echo e(formatDate((string) $cl['created_at'])); ?></span></li>
+        <?php endforeach; ?>
+      </ul>
+    <?php endif; ?>
+
+    <h2>Neue Forum-Themen (<?php echo count($news['forum_topics']); ?>)</h2>
+    <?php if ($news['forum_topics'] === []): ?>
+      <p class="muted">Keine neuen Forum-Themen.</p>
+    <?php else: ?>
+      <ul class="news-list">
+        <?php foreach ($news['forum_topics'] as $ft): ?>
+          <li><strong><a href="forum-thema.php?id=<?php echo (int) $ft['id']; ?>"><?php echo e((string) $ft['title']); ?></a></strong>
+          <br><span class="muted small"><?php echo e((string) $ft['category_name']); ?> · <?php echo e(formatDate((string) $ft['created_at'])); ?></span></li>
+        <?php endforeach; ?>
+      </ul>
+    <?php endif; ?>
+    <p><a class="btn btn-ghost" href="neu.php">Zum Changelog („Was ist neu?") →</a> <a class="btn btn-ghost" href="index.php">Zur Startseite →</a></p>
   </div>
 </section>
 <?php include __DIR__ . '/includes/footer.php'; ?>

@@ -15,11 +15,11 @@ $active = 'members';
 $msg = '';
 $error = '';
 $type = (string) ($_GET['typ'] ?? $_POST['typ'] ?? 'profil');
-if (!in_array($type, ['profil', 'gaestebuch', 'wall', 'feedback', 'frage', 'forum_thema', 'forum_antwort', 'gruppe', 'nachricht', 'chat_nachricht'], true)) {
+if (!in_array($type, ['profil', 'gaestebuch', 'wall', 'feedback', 'frage', 'forum_thema', 'forum_antwort', 'gruppe', 'nachricht', 'chat_nachricht', 'apk'], true)) {
     $type = 'profil';
 }
 // v6.8: Meldungen auch für Gruppen/Squads und Private Nachrichten.
-$typeLabels = ['profil' => 'Profil', 'gaestebuch' => 'Gästebuch-Eintrag', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', 'forum_thema' => 'Forum-Thema', 'forum_antwort' => 'Forum-Antwort', 'gruppe' => 'Gruppe/Squad', 'nachricht' => 'Private Nachricht', 'chat_nachricht' => 'Chat-Nachricht'];
+$typeLabels = ['profil' => 'Profil', 'gaestebuch' => 'Gästebuch-Eintrag', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', 'forum_thema' => 'Forum-Thema', 'forum_antwort' => 'Forum-Antwort', 'gruppe' => 'Gruppe/Squad', 'nachricht' => 'Private Nachricht', 'chat_nachricht' => 'Chat-Nachricht', 'apk' => 'APK'];
 // v7.0: Bei Chat-Nachrichten: 'art' = private (1-zu-1) oder group (Gruppen-Chat).
 $chatKind = in_array((string) ($_GET['art'] ?? $_POST['art'] ?? ''), ['private', 'group'], true) ? (string) ($_GET['art'] ?? $_POST['art'] ?? '') : 'private';
 $targetId = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);

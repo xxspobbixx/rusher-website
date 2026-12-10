@@ -34,6 +34,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'loeschen') {
         deleteNotification((int) ($_POST['id'] ?? 0), (int) $me['id']);
         $msg = 'Benachrichtigung gelöscht.';
+    } elseif ($action === 'prefs' && function_exists('notifyTypeSet')) {
+        // v7.3: Plugin Benachrichtigungs-Einstellungen — Typen ein/aus.
+        foreach (notifyTypes() as $type => $label) {
+            notifyTypeSet((int) $me['id'], $type, isset($_POST['typ'][$type]));
+        }
+        $msg = 'Benachrichtigungs-Einstellungen gespeichert.';
     }
 }
 $notes = getNotifications((int) $me['id'], 50);
@@ -45,6 +51,20 @@ include __DIR__ . '/includes/header.php';
     <p class="eyebrow">Mein Bereich · Nur für Mitglieder</p>
     <h1>Benachrichtigungen</h1>
     <p class="muted"><?php echo $unread; ?> ungelesen · Benachrichtigungen gibt es bei Freundschaftsanfragen, Likes, Reposts, Kommentaren, AMA-Antworten und Feedback-Statusänderungen. Keine E-Mails — nur hier auf der Seite.</p>
+    <?php // v7.3: Plugin Benachrichtigungs-Einstellungen — Typen ein/aus. ?>
+    <?php if (isPluginActive('benachrichtigungs-einstellungen') && function_exists('notifyPrefsOf')): $prefs = notifyPrefsOf((int) $me['id']); ?>
+    <details class="card">
+      <summary><strong>🔔 Benachrichtigungs-Einstellungen</strong> <span class="muted small">(pro Typ ein/aus)</span></summary>
+      <form method="post" action="notifications.php" class="form-block">
+        <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+        <input type="hidden" name="action" value="prefs">
+        <?php foreach (notifyTypes() as $type => $label): ?>
+          <label class="check-line"><input type="checkbox" name="typ[<?php echo e($type); ?>]" value="1"<?php echo !empty($prefs[$type]) ? ' checked' : ''; ?>> <?php echo e($label); ?></label>
+        <?php endforeach; ?>
+        <button class="btn btn-small" type="submit">Einstellungen speichern</button>
+      </form>
+    </details>
+    <?php endif; ?>
     <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
     <?php if ($unread > 0): ?>
     <form method="post" action="notifications.php" class="inline-form">

@@ -25,6 +25,10 @@ function notifyMember(int $recipientId, string $type, ?int $actorId, ?int $relat
         if ($row === false || ($row['status'] ?? '') !== 'active') {
             return;
         }
+        // v7.3: Plugin Benachrichtigungs-Einstellungen — Typ stummgeschaltet?
+        if (function_exists('notifyTypeEnabled') && !notifyTypeEnabled($recipientId, $type)) {
+            return;
+        }
         $pdo->prepare('INSERT INTO {notifications} (member_id, type, actor_member_id, related_id, message, link) VALUES (:m, :t, :a, :r, :msg, :l)')
             ->execute([':m' => $recipientId, ':t' => $type, ':a' => $actorId, ':r' => $relatedId, ':msg' => $message, ':l' => $link]);
     } catch (Throwable $ex) {

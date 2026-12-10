@@ -51,12 +51,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 if ($id > 0) {
                     // Slug/Standardstatus von Systemgruppen bleibt unverändert.
-                    $row = $pdo->prepare('SELECT slug, is_system FROM {member_groups} WHERE id = :id');
+                    $row = $pdo->prepare('SELECT slug, is_system, name FROM {member_groups} WHERE id = :id');
                     $row->execute([':id' => $id]);
                     $old = $row->fetch();
                     if ($old === false) {
                         $err = 'Gruppe nicht gefunden.';
                     } else {
+                        // v7.3: Die Admin-Gruppe ist nicht umbenennbar.
+                        if ((string) $old['slug'] === 'admin') {
+                            $name = (string) $old['name'];
+                        }
                         $pdo->prepare('UPDATE {member_groups} SET name = :n, color = :c, badge_text = :b, badge_color = :bc, description = :d, is_default = :def, sort_order = :s WHERE id = :id')
                             ->execute([':n' => $name, ':c' => $color, ':b' => $badgeText, ':bc' => $badgeColor, ':d' => $desc, ':def' => $isDefault, ':s' => $sort, ':id' => $id]);
                         $msg = 'Gruppe „' . $name . '" gespeichert.';
@@ -70,6 +74,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     auditLog('gruppe_angelegt', 'Gruppe „' . $name . '" angelegt.');
                 }
             }
+        } elseif ($action === 'kopieren') {
+            // v7.3: Gruppe duplizieren — Kopie mit allen Berechtigungen der Quelle.
+            $id = (int) ($_POST['id'] ?? 0);
+            $row = $pdo->prepare('SELECT * FROM {member_groups} WHERE id = :id');
+            $row->execute([':id' => $id]);
+            $g = $row->fetch();
+            if ($g === false) {
+                $err = 'Gruppe nicht gefunden.';
+            } else {
+                $base = 'Kopie von ' . (string) $g['name'];
+                $copyName = mb_substr($base, 0, 50);
+                $slug = groupSlug($copyName);
+                $n = 2;
+                while (true) {
+                    $chk = $pdo->prepare('SELECT COUNT(*) FROM {member_groups} WHERE slug = :s');
+                    $chk->execute([':s' => $slug]);
+                    if ((int) $chk->fetchColumn() === 0) {
+                        break;
+                    }
+                    $slug = groupSlug($copyName) . '-' . $n;
+                    $n++;
+                }
+                $pdo->prepare('INSERT INTO {member_groups} (name, slug, color, badge_text, badge_color, description, is_default, is_system, sort_order) VALUES (:n, :s, :c, :b, :bc, :d, 0, 0, :so)')
+                    ->execute([':n' => $copyName, ':s' => $slug, ':c' => (string) $g['color'], ':b' => (string) $g['badge_text'], ':bc' => (string) $g['badge_color'], ':d' => (string) ($g['description'] ?? ''), ':so' => (int) $g['sort_order'] + 1]);
+                $newId = (int) $pdo->lastInsertId();
+                $perms = $pdo->prepare('SELECT permission_key, allowed FROM {group_permissions} WHERE group_id = :g');
+                $perms->execute([':g' => $id]);
+                foreach ($perms->fetchAll() as $pr) {
+                    $pdo->prepare('INSERT INTO {group_permissions} (group_id, permission_key, allowed) VALUES (:g, :k, :a)')
+                        ->execute([':g' => $newId, ':k' => (string) $pr['permission_key'], ':a' => (int) $pr['allowed']]);
+                }
+                $msg = 'Gruppe „' . (string) $g['name'] . '" kopiert als „' . $copyName . '" (mit allen Berechtigungen).';
+                auditLog('group_copied', 'Gruppe „' . (string) $g['name'] . '" kopiert als „' . $copyName . '" (ID ' . $newId . ').');
+            }
         } elseif ($action === 'loeschen') {
             $id = (int) ($_POST['id'] ?? 0);
             $row = $pdo->prepare('SELECT * FROM {member_groups} WHERE id = :id');
@@ -82,13 +120,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif ((int) $g['is_default'] === 1) {
                 $err = 'Die Standardgruppe für neue Mitglieder kann nicht gelöscht werden — bitte zuerst eine andere Gruppe als Standard setzen.';
             } else {
-                // Mitglieder der Gruppe fallen auf "keine Gruppe" zurück
-                // (Fallback: role → Member-Gruppe).
-                $pdo->prepare('UPDATE {members} SET group_id = NULL WHERE group_id = :g')->execute([':g' => $id]);
-                $pdo->prepare('DELETE FROM {group_permissions} WHERE group_id = :g')->execute([':g' => $id]);
-                $pdo->prepare('DELETE FROM {member_groups} WHERE id = :id')->execute([':id' => $id]);
-                $msg = 'Gruppe „' . $g['name'] . '" gelöscht. Ihre Mitglieder fallen auf die Standardgruppe zurück.';
-                auditLog('gruppe_geloescht', 'Gruppe „' . $g['name'] . '" gelöscht.');
+                // v7.3: Löschen nur, wenn 0 Mitglieder. Mitglieder fallen sonst
+                // auf die Standardgruppe (Member) zurück — hier aber ablehnen,
+                // damit nichts unbemerkt umgruppiert wird.
+                $cnt = $pdo->prepare('SELECT COUNT(*) FROM {members} WHERE group_id = :g');
+                $cnt->execute([':g' => $id]);
+                $memberCount = (int) $cnt->fetchColumn();
+                if ($memberCount > 0) {
+                    $err = 'Die Gruppe „' . $g['name'] . '" hat noch ' . $memberCount . ' Mitglied(er) und kann nicht gelöscht werden. Bitte zuerst die Mitglieder in eine andere Gruppe verschieben.';
+                } else {
+                    $pdo->prepare('DELETE FROM {group_permissions} WHERE group_id = :g')->execute([':g' => $id]);
+                    $pdo->prepare('DELETE FROM {member_groups} WHERE id = :id')->execute([':id' => $id]);
+                    $msg = 'Gruppe „' . $g['name'] . '" gelöscht (sie hatte keine Mitglieder).';
+                    auditLog('gruppe_geloescht', 'Gruppe „' . $g['name'] . '" gelöscht.');
+                }
             }
         }
     } catch (Throwable $ex) {
@@ -136,7 +181,13 @@ admin_page_start('Gruppen', 'gruppen', [
         <td><?php echo (int) ($g['is_default'] ?? 0) === 1 ? admin_badge('Standard', 'ok') : '—'; ?></td>
         <td>
           <a class="btn btn-small" href="gruppen.php?bearbeiten=<?php echo (int) $g['id']; ?>">Bearbeiten →</a>
-          <?php if (!in_array((string) $g['slug'], ['admin', 'member'], true) && (int) ($g['is_system'] ?? 0) !== 1 && (int) ($g['is_default'] ?? 0) !== 1): ?>
+          <form method="post" action="gruppen.php" class="inline-form">
+            <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+            <input type="hidden" name="action" value="kopieren">
+            <input type="hidden" name="id" value="<?php echo (int) $g['id']; ?>">
+            <button class="btn btn-small btn-ghost" type="submit">Kopieren</button>
+          </form>
+          <?php if (!in_array((string) $g['slug'], ['admin', 'member'], true) && (int) ($g['is_system'] ?? 0) !== 1 && (int) ($g['is_default'] ?? 0) !== 1 && (($counts[(int) $g['id']] ?? 0) === 0)): ?>
           <form method="post" action="gruppen.php" class="inline-form" onsubmit="return confirm('Gruppe „<?php echo e(addslashes((string) $g['name'])); ?>“ wirklich löschen?');">
             <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
             <input type="hidden" name="action" value="loeschen">
@@ -150,6 +201,21 @@ admin_page_start('Gruppen', 'gruppen', [
     </tbody>
   </table></div>
   <p class="muted">Rechte pro Gruppe werden unter <a href="berechtigungen.php">Berechtigungen</a> vergeben. Die Gruppe „Admin“ hat immer alle Rechte, „Gesperrt“ keine.</p>
+  <h3>Wirkt sich aus auf</h3>
+  <?php foreach ($groups as $g): ?>
+    <?php
+    $gm = [];
+    try {
+        $gs = $pdo->prepare('SELECT id, username, display_name FROM {members} WHERE group_id = :g ORDER BY display_name ASC LIMIT 10');
+        $gs->execute([':g' => (int) $g['id']]);
+        $gm = $gs->fetchAll();
+    } catch (Throwable $ex) {}
+    ?>
+    <p><strong><?php echo e((string) $g['name']); ?></strong> (<?php echo $counts[(int) $g['id']] ?? 0; ?> Mitglieder):
+    <?php if ($gm === []): ?><span class="muted">keine Mitglieder</span>
+    <?php else: ?><?php foreach ($gm as $m): ?><a href="mitglied-bearbeiten.php?id=<?php echo (int) $m['id']; ?>"><?php echo e((string) $m['display_name']); ?></a> · <?php endforeach; ?><a href="mitglieder.php">Alle Mitglieder →</a>
+    <?php endif; ?></p>
+  <?php endforeach; ?>
 </div>
 <div class="card">
   <h2><?php echo $edit !== null ? 'Gruppe bearbeiten: ' . e((string) $edit['name']) : 'Neue Gruppe anlegen'; ?></h2>
@@ -157,8 +223,8 @@ admin_page_start('Gruppen', 'gruppen', [
     <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
     <input type="hidden" name="action" value="speichern">
     <input type="hidden" name="id" value="<?php echo $edit !== null ? (int) $edit['id'] : 0; ?>">
-    <label>Name
-      <input type="text" name="name" required maxlength="50" value="<?php echo $edit !== null ? e((string) $edit['name']) : ''; ?>" placeholder="z.B. VIP">
+    <label>Name<?php if ($edit !== null && (string) $edit['slug'] === 'admin'): ?> <span class="muted small">(Die Admin-Gruppe ist nicht umbenennbar.)</span><?php endif; ?>
+      <input type="text" name="name" required maxlength="50" value="<?php echo $edit !== null ? e((string) $edit['name']) : ''; ?>" placeholder="z.B. VIP"<?php echo $edit !== null && (string) $edit['slug'] === 'admin' ? ' disabled' : ''; ?>>
     </label>
     <label>Farbe (Gruppe)
       <input type="color" name="color" value="<?php echo $edit !== null ? e((string) $edit['color']) : '#16a34a'; ?>">

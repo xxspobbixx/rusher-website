@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $value = trim((string) ($_POST['value'] ?? ''));
         $desc = trim((string) ($_POST['description'] ?? ''));
         $season = trim((string) ($_POST['season'] ?? ''));
-        if (!in_array($type, ['name_color', 'title', 'frame', 'glow', 'freezer'], true)) {
+        if (!in_array($type, ['name_color', 'title', 'frame', 'glow', 'freezer', 'background', 'animated_color', 'chat_effect', 'booster', 'custom_title', 'badge', 'emoji_pack'], true)) {
             $error = 'Ungültiger Item-Typ.';
         } elseif ($name === '' || mb_strlen($name) > 100) {
             $error = 'Bitte einen Item-Namen angeben (max. 100 Zeichen).';
@@ -44,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 $items = v70ShopItems(false);
-$typeLabels = ['name_color' => 'Namensfarbe', 'title' => 'Titel', 'frame' => 'Profilrahmen', 'glow' => 'Glow-Effekt', 'freezer' => 'Streak-Freezer'];
+$typeLabels = ['name_color' => 'Namensfarbe', 'title' => 'Titel', 'frame' => 'Profilrahmen', 'glow' => 'Glow-Effekt', 'freezer' => 'Streak-Freezer', 'background' => 'Profilhintergrund', 'animated_color' => 'Animierte Namensfarbe', 'chat_effect' => 'Chat-Effekt', 'booster' => 'Punkte-Booster', 'custom_title' => 'Eigener Titel', 'badge' => 'Exklusives Badge', 'emoji_pack' => 'Emoji-Pack'];
 ?>
 <?php admin_page_start('Punkte-Shop', 'shop'); ?>
 <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
@@ -63,6 +63,13 @@ $typeLabels = ['name_color' => 'Namensfarbe', 'title' => 'Titel', 'frame' => 'Pr
       <option value="frame">Profilrahmen (Wert: CSS-Klasse, z. B. gold/neon/minimal)</option>
       <option value="glow">Glow-Effekt (Wert: z. B. glow-gold)</option>
       <option value="freezer">Streak-Freezer (Wert: freezer)</option>
+      <option value="background">Profilhintergrund (Wert: CSS-Farbverlauf, z. B. linear-gradient(...))</option>
+      <option value="animated_color">Animierte Namensfarbe (Wert: fire/ocean/gold)</option>
+      <option value="chat_effect">Chat-Effekt (Wert: #rrggbb für eigene Chat-Nachrichten)</option>
+      <option value="booster">Punkte-Booster (Wert: booster, +24 h doppelte Punkte)</option>
+      <option value="custom_title">Eigener Titel (Wert: custom_title, schaltet freie Titel-Eingabe frei)</option>
+      <option value="badge">Exklusives Badge (Wert: Badge-Slug, z. B. shop-legende)</option>
+      <option value="emoji_pack">Emoji-Pack (Wert: emoji_pack, schaltet extra Emojis frei)</option>
     </select>
   </label>
   <label>Preis (Punkte)

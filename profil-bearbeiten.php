@@ -60,6 +60,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $coverColor = trim($_POST['cover_color'] ?? '');
         $profileTitle = trim($_POST['profile_title'] ?? '');
+        // v7.3: Freie Titel-Eingabe nur mit gekauftem „Eigener Titel"-Item aus
+        // dem Shop — sonst bleibt der bisherige Titel unverändert.
+        $shopStyleNow = v70ShopDisplay((int) $member['id']);
+        if (!$shopStyleNow['custom_title'] && $profileTitle !== (string) ($member['profile_title'] ?? '')) {
+            $profileTitle = (string) ($member['profile_title'] ?? '');
+        }
         $frameStyle = (string) ($_POST['frame_style'] ?? 'none');
         $invisible = (int) ($_POST['invisible_mode'] ?? 0) === 1 ? 1 : 0;
         if (!isValidCoverColor($coverColor)) {
@@ -179,8 +185,8 @@ include __DIR__ . '/includes/header.php';
           <option value="private"<?php echo (($member['profile_visibility'] ?? '') === 'private') ? ' selected' : ''; ?>>Nur für mich (versteckt)</option>
         </select>
       </label>
-      <label>Titel <span class="muted small">optional, max. 50 Zeichen — steht unter deinem Namen</span>
-        <input type="text" name="profile_title" maxlength="50" value="<?php echo e((string) ($member['profile_title'] ?? '')); ?>" placeholder="z. B. Nachtzocker">
+      <label>Titel <span class="muted small">optional, max. 50 Zeichen — steht unter deinem Namen<?php $shopStyleForm = v70ShopDisplay((int) $member['id']); if (!$shopStyleForm['custom_title']): ?> · freie Titel gibt es im <a href="shop.php?kat=custom_title">Punkte-Shop („Eigener Titel", 1000 Punkte)</a><?php endif; ?></span>
+        <input type="text" name="profile_title" maxlength="50" value="<?php echo e((string) ($member['profile_title'] ?? '')); ?>" placeholder="z. B. Nachtzocker"<?php echo $shopStyleForm['custom_title'] ? '' : ' disabled'; ?>>
       </label>
       <label>Cover-Bild <span class="muted small">optional, 1600x500 empfohlen, JPG/PNG/GIF/WebP, max. 2 MB</span>
         <input type="file" name="cover_bild" accept="image/jpeg,image/png,image/gif,image/webp">

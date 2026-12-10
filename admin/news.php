@@ -28,6 +28,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($data[':title'] !== '') {
             if ($id > 0) {
                 $data[':id'] = $id;
+                // v7.3: Plugin Versionsverlauf — alten Stand vor dem Speichern sichern.
+                if (function_exists('revisionSave')) {
+                    $old = $pdo->prepare('SELECT title, content FROM {news_posts} WHERE id = :id');
+                    $old->execute([':id' => $id]);
+                    $oldRow = $old->fetch();
+                    if ($oldRow !== false) {
+                        revisionSave('news', $id, (string) $oldRow['title'], (string) $oldRow['content']);
+                    }
+                }
                 $pdo->prepare('UPDATE {news_posts} SET title=:title, excerpt=:excerpt, content=:content, published_at=:published_at, visible=:visible WHERE id=:id')->execute($data);
             } else {
                 $pdo->prepare('INSERT INTO {news_posts} (title, excerpt, content, published_at, visible) VALUES (:title, :excerpt, :content, :published_at, :visible)')->execute($data);

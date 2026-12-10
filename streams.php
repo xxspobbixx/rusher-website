@@ -13,6 +13,8 @@ include __DIR__ . '/includes/header.php';
     <p class="eyebrow">Gaming &amp; Streams</p>
     <h1>Live &amp; Community.</h1>
     <p class="muted">Gaming, Livestreams und die Plattformen, auf denen du mich findest.</p>
+    <?php // v7.3: Plugin Twitch-Status — Live-Badge. ?>
+    <?php if (function_exists('twitchStatusBadge')): echo twitchStatusBadge(); endif; ?>
     <?php if ($streams === [] && $socials === []): ?>
       <p class="muted">Noch keine Stream-Links eingetragen.</p>
     <?php endif; ?>

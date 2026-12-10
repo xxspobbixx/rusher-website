@@ -98,6 +98,30 @@ include __DIR__ . '/includes/header.php';
     <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
     <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
 
+    <?php // v7.3: Plugin Freunde-Vorschläge — „Kennst du …?" (max. 5). ?>
+    <?php if (function_exists('friendSuggestions')): $sugg = friendSuggestions((int) $me['id']); ?>
+      <?php if ($sugg !== []): ?>
+      <div class="card">
+        <h2>Kennst du …?</h2>
+        <p class="muted small">Mitglieder mit gemeinsamen Freunden oder aus deinen Squads.</p>
+        <ul class="news-list">
+          <?php foreach ($sugg as $sg): ?>
+            <li>
+              <?php if (!empty($sg['avatar_url'])): ?><img class="avatar" src="<?php echo e((string) $sg['avatar_url']); ?>" alt="" width="28" height="28"><?php endif; ?>
+              <a href="profil.php?user=<?php echo urlencode((string) $sg['username']); ?>"><?php echo e((string) $sg['display_name']); ?></a>
+              <form method="post" action="freunde.php" class="inline-form">
+                <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                <input type="hidden" name="aktion" value="anfrage-post">
+                <input type="hidden" name="username" value="<?php echo e((string) $sg['username']); ?>">
+                <button class="btn btn-small" type="submit">Anfrage senden</button>
+              </form>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+      </div>
+      <?php endif; ?>
+    <?php endif; ?>
+
     <h2>Anfrage senden</h2>
     <form method="post" action="freunde.php" class="form-block">
       <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">

@@ -114,14 +114,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bestaetigen'])) {
                 }
                 // Gästebuch bleibt als Gast-Eintrag mit altem Namen erhalten.
                 $pdo->prepare('UPDATE {guestbook} SET member_id = NULL WHERE member_id = :m')->execute([':m' => $mid]);
-                $pdo->prepare('DELETE FROM {private_messages} WHERE sender_id = :m OR recipient_id = :m')->execute([':m' => $mid]);
+                $pdo->prepare('DELETE FROM {private_messages} WHERE sender_id = :m1 OR recipient_id = :m2')->execute([':m1' => $mid, ':m2' => $mid]);
                 $pdo->prepare('DELETE FROM {shoutbox} WHERE member_id = :m')->execute([':m' => $mid]);
-                $pdo->prepare('DELETE FROM {notifications} WHERE member_id = :m OR actor_member_id = :m')->execute([':m' => $mid]);
+                $pdo->prepare('DELETE FROM {notifications} WHERE member_id = :m1 OR actor_member_id = :m2')->execute([':m1' => $mid, ':m2' => $mid]);
                 $pdo->prepare('DELETE FROM {member_favorites} WHERE member_id = :m')->execute([':m' => $mid]);
                 $pdo->prepare('DELETE FROM {points_log} WHERE member_id = :m')->execute([':m' => $mid]);
                 $pdo->prepare('DELETE FROM {password_resets} WHERE member_id = :m')->execute([':m' => $mid]);
-                $pdo->prepare('DELETE FROM {friends} WHERE requester_id = :m OR addressee_id = :m')->execute([':m' => $mid]);
-                $pdo->prepare('DELETE FROM {blocks} WHERE blocker_id = :m OR blocked_id = :m')->execute([':m' => $mid]);
+                $pdo->prepare('DELETE FROM {friends} WHERE requester_id = :m1 OR addressee_id = :m2')->execute([':m1' => $mid, ':m2' => $mid]);
+                $pdo->prepare('DELETE FROM {blocks} WHERE blocker_id = :m1 OR blocked_id = :m2')->execute([':m1' => $mid, ':m2' => $mid]);
                 $pdo->prepare('DELETE FROM {squad_memberships} WHERE member_id = :m')->execute([':m' => $mid]);
                 $pdo->prepare('DELETE FROM {wall_likes} WHERE member_id = :m')->execute([':m' => $mid]);
                 $pdo->prepare('DELETE FROM {wall_comment_likes} WHERE member_id = :m')->execute([':m' => $mid]);

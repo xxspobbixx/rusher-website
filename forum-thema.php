@@ -5,6 +5,7 @@
 // Thema meldet sich beim Autor (Benachrichtigung forum_reply).
 declare(strict_types=1);
 require_once __DIR__ . '/includes/forum.php';
+require_once __DIR__ . '/includes/apk.php'; // v7.3: apkFormatSize() für Anhänge
 require_once __DIR__ . '/includes/gamification.php'; // v7.0: Voting/Beste Antwort/Abos
 $me = currentMember();
 $topicId = (int) ($_GET['id'] ?? 0);
@@ -62,17 +63,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $pdo->prepare('INSERT INTO {forum_posts} (topic_id, member_id, content, status) VALUES (:t, :m, :c, :s)')->execute([
                             ':t' => $topicId, ':m' => (int) $me['id'], ':c' => $text, ':s' => $hideReply ? 'hidden' : 'visible',
                         ]);
+                        $replyPostId = (int) $pdo->lastInsertId();
+                        // v7.3: Datei-Anhänge an der Antwort (max. 3, je 10 MB).
+                        $replyAttachErrors = [];
+                        if (isset($_FILES['anhang'])) {
+                            $replyAttachErrors = forumStoreAttachments($_FILES['anhang'], $replyPostId, $topicId, (int) $me['id']);
+                        }
                         refreshForumTopicStats($topicId);
                         markForumTopicRead((int) $me['id'], $topicId);
+                        if (!$hideReply) {
+                            // v7.3: Erste Forum-Antwort überhaupt — +10 Punkte, einmalig
+                            // je Mitglied (Einmal-Schutz über ref_key).
+                            v70Award((int) $me['id'], 'forum_antwort_erste', 10, 'forum-erste-antwort-' . (int) $me['id']);
+                        }
                         if ($hideReply) {
                             $msg = 'Deine Antwort enthält ein gesperrtes Wort und wurde automatisch ausgeblendet — ein Moderator prüft sie (Moderation).';
+                        } elseif ($replyAttachErrors !== []) {
+                            $error = 'Antwort gespeichert, aber Anhänge fehlerhaft: ' . implode(' ', $replyAttachErrors);
                         } else {
                             // Autor des Themas benachrichtigen (nicht sich selbst).
                             if ((int) $topic['member_id'] !== (int) $me['id']) {
                                 notifyMember((int) $topic['member_id'], 'forum_reply', (int) $me['id'], $topicId, (string) $me['display_name'] . ' hat auf dein Thema „' . (string) $topic['title'] . '" geantwortet.', 'forum-thema.php?id=' . $topicId);
                             }
                             // v7.0: Abonnenten benachrichtigen.
-                            v70NotifyForumSubscribers($topicId, (int) $me['id'], (int) $pdo->lastInsertId(), (string) $topic['title']);
+                            v70NotifyForumSubscribers($topicId, (int) $me['id'], $replyPostId, (string) $topic['title']); // v7.3-Fix: Antwort-ID aus \$replyPostId (lastInsertId() wäre hier die letzte Anhang-ID bzw. 0).
                             header('Location: forum-thema.php?id=' . $topicId);
                             exit;
                         }
@@ -117,6 +131,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 deleteForumPostCompletely($postId);
                 $msg = 'Antwort gelöscht.';
             }
+        }
+    } elseif ($action === 'anhang_loeschen' && $me !== null) {
+        // v7.3: Eigene Anhänge löschen (Mod/Admin auch fremde).
+        $attId = (int) ($_POST['anhang_id'] ?? 0);
+        if (forumAttachmentDelete($attId, $me, $isMod)) {
+            $msg = 'Anhang gelöscht.';
+        } else {
+            $error = 'Anhang nicht gefunden oder keine Berechtigung.';
         }
     } elseif ($action === 'voten' && $me !== null) { // v7.0: Up-/Down-Voting
         $res = v70VoteForumPost((int) $me['id'], (int) ($_POST['post_id'] ?? 0), (int) ($_POST['stimme'] ?? 0));
@@ -167,6 +189,8 @@ if ($me !== null) {
     markForumTopicRead((int) $me['id'], $topicId);
 }
 $posts = getForumPosts($topicId, $isMod, $me !== null ? (int) $me['id'] : 0);
+// v7.3: Aufrufe zählen (einmal je Sitzung und Thema).
+forumCountView($topicId);
 // v7.0: Signaturen der Autoren (max. 200 Zeichen, aus members.signature).
 $signatures = [];
 if ($posts !== []) {
@@ -186,13 +210,19 @@ include __DIR__ . '/includes/header.php';
 ?>
 <section class="section">
   <div class="container">
-    <p class="eyebrow"><a href="forum.php">Forum</a> · <a href="forum-kategorie.php?id=<?php echo (int) $topic['category_id']; ?>"><?php echo e((string) $topic['category_name']); ?></a></p>
+    <p class="forum-crumbs"><a href="forum.php">Forum</a> / <a href="forum-kategorie.php?id=<?php echo (int) $topic['category_id']; ?>"><?php echo e((string) $topic['category_name']); ?></a> / <?php echo e((string) $topic['title']); ?></p>
     <h1><?php echo e((string) $topic['title']); ?></h1>
     <p class="muted small">
       <?php if (!empty($topic['is_pinned'])): ?><span class="forum-badge forum-badge-pinned">ANGEHEFTET</span><?php endif; ?>
       <?php if ($isClosed): ?><span class="forum-badge forum-badge-closed">GESCHLOSSEN</span><?php endif; ?>
-      <?php echo (int) $topic['reply_count']; ?> <?php echo (int) $topic['reply_count'] === 1 ? 'Antwort' : 'Antworten'; ?> · erstellt <?php echo e(formatDate((string) $topic['created_at'])); ?>
+      <?php echo (int) $topic['reply_count']; ?> <?php echo (int) $topic['reply_count'] === 1 ? 'Antwort' : 'Antworten'; ?> · 👁️ <?php echo (int) ($topic['views'] ?? 0); ?> Aufrufe · erstellt <?php echo e(formatDate((string) $topic['created_at'])); ?>
     </p>
+    <form method="get" action="forum-suche.php" class="filter-bar">
+      <label>Forum durchsuchen
+        <input type="search" name="q" maxlength="100" placeholder="Thema oder Beitrag suchen …">
+      </label>
+      <button class="btn btn-small" type="submit">Suchen</button>
+    </form>
     <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
     <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
     <?php if ($me !== null): ?>
@@ -225,14 +255,17 @@ include __DIR__ . '/includes/header.php';
     <?php endif; ?>
     <?php foreach ($posts as $p): ?>
       <?php $isFirst = (int) $p['id'] === $firstPostId; $isOwn = $me !== null && (int) $p['member_id'] === (int) $me['id']; ?>
-      <article class="forum-post<?php echo (string) $p['status'] === 'hidden' ? ' forum-post-hidden' : ''; ?>" id="post-<?php echo (int) $p['id']; ?>">
-        <div class="forum-post-head">
-          <a href="profil.php?user=<?php echo e(urlencode((string) $p['username'])); ?>"><strong><?php echo e((string) ($p['display_name'] ?? $p['username'])); ?></strong></a>
-          <?php echo verifiedBadgeHtml($p); ?> <?php echo groupBadgeHtml($p); ?>
+      <article class="card forum-post-card forum-post<?php echo (string) $p['status'] === 'hidden' ? ' forum-post-hidden' : ''; ?>" id="post-<?php echo (int) $p['id']; ?>">
+        <div class="forum-post-side">
+          <?php if (!empty($p['avatar_url'])): ?><img class="avatar" src="<?php echo e((string) $p['avatar_url']); ?>" alt="Avatar von <?php echo e((string) ($p['display_name'] ?? '')); ?>"><?php else: ?><span class="avatar" aria-hidden="true"><?php echo e(memberInitials(['display_name' => (string) ($p['display_name'] ?? $p['username'])])); ?></span><?php endif; ?>
+          <a href="profil.php?user=<?php echo e(urlencode((string) $p['username'])); ?>"><strong><?php echo e((string) ($p['display_name'] ?? $p['username'])); ?></strong></a><br>
+          <?php echo verifiedBadgeHtml($p); ?> <?php echo groupBadgeHtml($p); ?><br>
+          <span class="forum-meta">⭐ <?php echo (int) ($p['points'] ?? 0); ?> Punkte</span><br>
           <span class="forum-meta"><?php echo e(formatDate((string) $p['created_at'])); ?><?php echo !empty($p['edited_at']) ? ' · bearbeitet' : ''; ?><?php echo $isFirst ? ' · Startbeitrag' : ''; ?></span>
-          <?php if ((string) $p['status'] === 'hidden'): ?><span class="forum-badge forum-badge-hidden">AUSGEBLENDET</span><?php endif; ?>
-          <?php if (!empty($topic['best_post_id']) && (int) $topic['best_post_id'] === (int) $p['id']): ?><span class="forum-badge forum-badge-pinned">✓ BESTE ANTWORT</span><?php endif; ?>
+          <?php if ((string) $p['status'] === 'hidden'): ?><br><span class="forum-badge forum-badge-hidden">AUSGEBLENDET</span><?php endif; ?>
+          <?php if (!empty($topic['best_post_id']) && (int) $topic['best_post_id'] === (int) $p['id']): ?><br><span class="forum-badge forum-badge-pinned">✓ BESTE ANTWORT</span><?php endif; ?>
         </div>
+        <div class="forum-post-body">
         <?php if ($editPostId === (int) $p['id'] && ($isOwn || $isMod)): ?>
           <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="form-block">
             <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
@@ -244,7 +277,26 @@ include __DIR__ . '/includes/header.php';
             <div><button class="btn btn-small" type="submit">Speichern</button> <a class="btn btn-small btn-ghost" href="forum-thema.php?id=<?php echo $topicId; ?>">Abbrechen</a></div>
           </form>
         <?php else: ?>
-          <div class="forum-post-body"><?php echo nl2br(e((string) $p['content'])); ?></div>
+          <div class="forum-post-content"><?php echo nl2br(e((string) $p['content'])); ?></div>
+          <?php $postAttachments = forumAttachments((int) $p['id']); ?>
+          <?php if ($postAttachments !== []): ?>
+            <ul class="forum-attach-list">
+              <?php foreach ($postAttachments as $att): ?>
+                <li>
+                  <?php if (forumAttachmentIsImage($att)): ?><a href="<?php echo e((string) $att['filename']); ?>" target="_blank" rel="noopener"><img class="forum-thumb" src="<?php echo e((string) $att['filename']); ?>" alt="<?php echo e((string) $att['original_name']); ?>"></a><br><?php endif; ?>
+                  📎 <a href="forum-anhang.php?id=<?php echo (int) $att['id']; ?>"><?php echo e((string) $att['original_name']); ?></a> · <?php echo apkFormatSize((int) $att['file_size']); ?>
+                  <?php if ($me !== null && ((int) $att['member_id'] === (int) $me['id'] || $isMod)): ?>
+                    <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="inline-form" data-confirm="Anhang wirklich löschen?">
+                      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                      <input type="hidden" name="action" value="anhang_loeschen">
+                      <input type="hidden" name="anhang_id" value="<?php echo (int) $att['id']; ?>">
+                      <button class="link-danger" type="submit">Löschen</button>
+                    </form>
+                  <?php endif; ?>
+                </li>
+              <?php endforeach; ?>
+            </ul>
+          <?php endif; ?>
           <?php if (!empty($signatures[(int) $p['member_id']] ?? '')): ?><p class="forum-signature">— <?php echo e((string) $signatures[(int) $p['member_id']]); ?></p><?php endif; ?>
         <?php endif; ?>
         <div class="forum-post-actions">
@@ -298,19 +350,26 @@ include __DIR__ . '/includes/header.php';
             <a href="melden.php?typ=forum_antwort&amp;id=<?php echo (int) $p['id']; ?>">Melden</a>
           <?php endif; ?>
         </div>
+        </div>
       </article>
     <?php endforeach; ?>
     <?php if ($posts === []): ?><p class="muted">Keine Beiträge vorhanden.</p><?php endif; ?>
     <?php if ($canPost && (!$isClosed || $isMod)): ?>
+      <div class="card">
       <h2>Antworten</h2>
-      <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="form-block">
+      <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" enctype="multipart/form-data" class="form-block">
         <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
         <input type="hidden" name="action" value="antworten">
         <label>Deine Antwort (max. 5000 Zeichen)
-          <textarea name="text" rows="5" required maxlength="5000" placeholder="Schreibe hier deine Antwort …"></textarea>
+          <textarea name="text" rows="5" required maxlength="5000" placeholder="Schreibe hier deine Antwort …" oninput="document.getElementById('antwortCounter').textContent = this.value.length + ' / 5000 Zeichen';"></textarea>
+        </label>
+        <p class="muted small" id="antwortCounter">0 / 5000 Zeichen</p>
+        <label>Datei-Anhänge (optional, max. 3 Dateien, je max. 10 MB — Bilder, PDF, ZIP, TXT, APK)
+          <input type="file" name="anhang[]" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.zip,.txt,.apk">
         </label>
         <button class="btn" type="submit">Antworten</button>
       </form>
+      </div>
     <?php elseif ($isClosed): ?>
       <p class="muted">Dieses Thema ist geschlossen — neue Antworten sind nicht mehr möglich.</p>
     <?php elseif ($me === null): ?>

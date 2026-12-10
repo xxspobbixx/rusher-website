@@ -1,0 +1,39 @@
+<?php
+// v7.3: Forum-Anhang-Download — nur für Mitglieder, die das Thema lesen
+// dürfen (public_read bzw. Login). Datei ist per .htaccess nicht direkt
+// abrufbar.
+declare(strict_types=1);
+require_once __DIR__ . '/includes/forum.php';
+$me = currentMember();
+$id = (int) ($_GET['id'] ?? 0);
+if (!forumAttachmentsTableExists()) {
+    header('Location: forum.php');
+    exit;
+}
+$stmt = getPDO()->prepare('SELECT a.*, t.category_id FROM {forum_attachments} a JOIN {forum_topics} t ON t.id = a.topic_id WHERE a.id = :id LIMIT 1');
+$stmt->execute([':id' => $id]);
+$a = $stmt->fetch();
+if ($a === false) {
+    header('Location: forum.php');
+    exit;
+}
+$category = getForumCategory((int) $a['category_id']);
+if ($category === null || !forumCanReadCategory($me, $category)) {
+    requireMemberLogin('Bitte einloggen, um diesen Anhang zu sehen.');
+}
+$root = realpath(__DIR__);
+$real = realpath($root . '/' . (string) $a['filename']);
+if ($real === false || !str_starts_with($real, $root . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'forum' . DIRECTORY_SEPARATOR) || !is_file($real)) {
+    header('Location: forum-thema.php?id=' . (int) $a['topic_id']);
+    exit;
+}
+$mime = (string) ($a['mime'] ?? 'application/octet-stream');
+if ($mime === '') {
+    $mime = 'application/octet-stream';
+}
+header('Content-Type: ' . $mime);
+header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9._\-]/', '_', (string) $a['original_name']) . '"');
+header('Content-Length: ' . filesize($real));
+header('Cache-Control: private, max-age=0, must-revalidate');
+readfile($real);
+exit;

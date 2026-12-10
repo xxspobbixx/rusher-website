@@ -71,6 +71,8 @@ function permissionList(): array
         'lfg_post' => ['Squad', 'LFG-Einträge posten'],
         'quiz_play' => ['Sonstiges', 'Quiz spielen'],
         'newsletter' => ['Sonstiges', 'Newsletter'],
+        // v7.3: APK-Downloads.
+        'apk_upload' => ['Inhalte', 'APKs hochladen'],
     ];
 }
 
@@ -293,4 +295,157 @@ function isGroupModerator(?array $member): bool
         return true;
     }
     return in_array((string) ($member['role'] ?? ''), ['admin', 'moderator'], true);
+}
+
+/** v7.3: Kategorien der Berechtigungs-Matrix (Admin-Seite). */
+function permissionCategories(): array
+{
+    return [
+        'admin' => 'Admin',
+        'moderation' => 'Moderation',
+        'inhalte' => 'Inhalte',
+        'community' => 'Community',
+        'shop_spiele' => 'Shop & Spiele',
+        'system' => 'System',
+    ];
+}
+
+/**
+ * v7.3: Deutsche Namen + Beschreibungen aller Berechtigungsschlüssel
+ * (für die Matrix in admin/berechtigungen.php). Wird in der Tabelle
+ * permission_meta gespiegelt (Migration v7.3, idempotent).
+ * Eintrag: key => [Kategorie, Name, Beschreibung].
+ */
+function permissionMetaDefaults(): array
+{
+    return [
+        'admin_panel' => ['admin', 'Admin-Panel-Zugang', 'Darf das Admin-Panel öffnen (nur Admin-Gruppe).'],
+        'admin.settings' => ['admin', 'Einstellungen ändern', 'Darf System-Einstellungen ändern (nur Admin-Gruppe).'],
+        'admin.users' => ['admin', 'Admin-Benutzer verwalten', 'Darf Admin-Benutzer anlegen und verwalten (nur Admin-Gruppe).'],
+        'moderate.reports' => ['moderation', 'Meldungen bearbeiten', 'Darf Meldungen in der Moderations-Queue bearbeiten.'],
+        'moderate.ban' => ['moderation', 'Mitglieder sperren', 'Darf Mitglieder sperren und entsperren.'],
+        'moderate.chat' => ['moderation', 'Chat-Sperre verhängen', 'Darf Chat-Sperren (kein Shoutbox-Schreiben) verhängen.'],
+        'moderate.delete' => ['moderation', 'Beiträge löschen', 'Darf fremde Beiträge und Nachrichten löschen.'],
+        'wall_delete_other' => ['moderation', 'Fremde Wall-Beiträge löschen', 'Darf Wall-Beiträge anderer Mitglieder löschen.'],
+        'wall_comment_delete' => ['moderation', 'Fremde Wall-Kommentare löschen', 'Darf Kommentare anderer Mitglieder löschen.'],
+        'shoutbox_delete_other' => ['moderation', 'Fremde Shoutbox-Einträge löschen', 'Darf Shoutbox-Einträge anderer löschen.'],
+        'guestbook_approve' => ['moderation', 'Gästebuch-Einträge freigeben', 'Darf Gästebuch-Einträge freigeben oder ablehnen.'],
+        'feedback_set_status' => ['moderation', 'Feedback-Status setzen', 'Darf den Status von Feedback-Einträgen ändern.'],
+        'clips_hide_other' => ['moderation', 'Fremde Clips ausblenden', 'Darf Clips anderer Mitglieder ausblenden.'],
+        'forum_moderate' => ['moderation', 'Forum moderieren', 'Darf Themen anpinnen, schließen und ausblenden.'],
+        'wall_post' => ['inhalte', 'Wall-Beiträge schreiben', 'Darf Beiträge auf der Wall schreiben.'],
+        'wall_video' => ['inhalte', 'Wall-Beiträge mit Video-Link', 'Darf Video-Links (YouTube/Twitch/Vimeo) in Wall-Beiträgen teilen.'],
+        'wall_delete_own' => ['inhalte', 'Eigene Wall-Beiträge löschen', 'Darf eigene Wall-Beiträge löschen.'],
+        'wall_like' => ['inhalte', 'Wall-Beiträge liken', 'Darf Wall-Beiträge liken.'],
+        'wall_repost' => ['inhalte', 'Wall-Beiträge reposten', 'Darf Wall-Beiträge reposten.'],
+        'wall_comment' => ['inhalte', 'Wall-Beiträge kommentieren', 'Darf Wall-Beiträge kommentieren.'],
+        'wall_comment_like' => ['inhalte', 'Wall-Kommentare liken', 'Darf Wall-Kommentare liken.'],
+        'shoutbox_post' => ['inhalte', 'Shoutbox schreiben', 'Darf in die Shoutbox schreiben.'],
+        'guestbook_post' => ['inhalte', 'Gästebuch schreiben', 'Darf Gästebuch-Einträge schreiben.'],
+        'feedback_post' => ['inhalte', 'Feedback posten', 'Darf Feedback-Einträge posten.'],
+        'feedback_like' => ['inhalte', 'Feedback liken', 'Darf Feedback-Einträge liken.'],
+        'content.post' => ['inhalte', 'Beiträge posten (Wall/Forum)', 'Allgemeines Recht zum Posten von Beiträgen.'],
+        'content.comment' => ['inhalte', 'Kommentieren', 'Allgemeines Recht zum Kommentieren.'],
+        'content.upload' => ['inhalte', 'Bilder hochladen', 'Darf Bilder hochladen (Wall, Profil, Chat).'],
+        'content.groups' => ['inhalte', 'Squads/Gruppen erstellen', 'Darf Squads und Gruppen erstellen.'],
+        'content.forum' => ['inhalte', 'Forum nutzen', 'Darf das Forum nutzen.'],
+        'forum_read' => ['inhalte', 'Forum lesen', 'Darf das Forum lesen.'],
+        'forum_post' => ['inhalte', 'Forum-Themen & Antworten schreiben', 'Darf Forum-Themen erstellen und antworten.'],
+        'links_share' => ['inhalte', 'Links in Posts teilen', 'Darf Links in Beiträgen teilen.'],
+        'clips_share' => ['inhalte', 'Clips teilen', 'Darf Clips teilen.'],
+        'clips_upload' => ['inhalte', 'Clips hochladen', 'Darf Clips (Videos) hochladen.'],
+        'apk_upload' => ['inhalte', 'APKs hochladen', 'Darf APK-Dateien hochladen (Freigabe durch Moderation).'],
+        'friends_request' => ['community', 'Freundschaftsanfragen senden', 'Darf Freundschaftsanfragen senden.'],
+        'friends_accept' => ['community', 'Freundschaftsanfragen annehmen', 'Darf Freundschaftsanfragen annehmen.'],
+        'nachrichten' => ['community', 'Private Nachrichten schreiben', 'Darf private Nachrichten schreiben.'],
+        'chat_gruppen' => ['community', 'Gruppen-Chats erstellen', 'Darf Gruppen-Chats erstellen.'],
+        'squad_create' => ['community', 'Squad erstellen', 'Darf einen Squad erstellen.'],
+        'squad_join' => ['community', 'Squad beitreten', 'Darf einem Squad beitreten.'],
+        'squad_search_post' => ['community', 'Squad-Suche posten', 'Darf Squad-Suche-Einträge posten.'],
+        'lfg_post' => ['community', 'LFG-Einträge posten', 'Darf „Looking for Group"-Einträge posten.'],
+        'profile_customize' => ['community', 'Profil anpassen', 'Darf das eigene Profil anpassen (Cover, Titel, Rahmen).'],
+        'profile_questions_ask' => ['community', 'Profil-Fragen stellen', 'Darf anderen Mitgliedern Profil-Fragen stellen.'],
+        'profile_questions_answer' => ['community', 'Profil-Fragen beantworten', 'Darf Profil-Fragen auf dem eigenen Profil beantworten.'],
+        'members_list_view' => ['community', 'Mitgliederliste sehen', 'Darf die Mitgliederliste sehen.'],
+        'members_profiles_view' => ['community', 'Profile sehen', 'Darf Mitglieder-Profile sehen.'],
+        'polls_vote' => ['community', 'Bei Umfragen abstimmen', 'Darf bei Umfragen abstimmen.'],
+        'competitions_join' => ['community', 'An Wettbewerben teilnehmen', 'Darf an Wettbewerben teilnehmen.'],
+        'events_participate' => ['community', 'Events/Gewinnspiel teilnehmen', 'Darf an Events und Gewinnspielen teilnehmen.'],
+        'shop_kaufen' => ['shop_spiele', 'Im Punkte-Shop kaufen', 'Darf Items im Punkte-Shop kaufen.'],
+        'games_play' => ['shop_spiele', 'Mini-Spiele spielen', 'Darf Mini-Spiele spielen und Punkte sammeln.'],
+        'quiz_play' => ['shop_spiele', 'Quiz spielen', 'Darf Quizze spielen.'],
+        'newsletter' => ['system', 'Newsletter', 'Darf den Newsletter abonnieren.'],
+        'special.vip_badge' => ['system', 'VIP-Badge anzeigen', 'Zeigt das VIP-Badge im Profil an.'],
+        'special.bypass_slowmode' => ['system', 'Flood-Schutz umgehen', 'Darf den Flood-Schutz (1 Beitrag/10 s) umgehen.'],
+    ];
+}
+
+/** Meta aller Schlüssel: aus der DB (permission_meta), Fallback auf Defaults. */
+function permissionMeta(): array
+{
+    $meta = permissionMetaDefaults();
+    try {
+        $stmt = getPDO()->prepare('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = :t');
+        $stmt->execute([':t' => 'permission_meta']);
+        if ((int) $stmt->fetchColumn() > 0) {
+            foreach (getPDO()->query('SELECT permission_key, category, name_de, description_de FROM {permission_meta}')->fetchAll() as $r) {
+                $key = (string) $r['permission_key'];
+                if (isset($meta[$key])) {
+                    $meta[$key] = [(string) $r['category'], (string) $r['name_de'], (string) $r['description_de']];
+                }
+            }
+        }
+    } catch (Throwable $ex) {
+    }
+    return $meta;
+}
+
+/** Effektive Berechtigungen eines Mitglieds (Gruppe + Admin-Sonderfall). */
+function memberEffectivePermissions(array $member): array
+{
+    $all = array_keys(permissionList());
+    $out = [];
+    $isAdmin = isPanelAdminForMember($member);
+    $groupPerms = [];
+    try {
+        $gid = (int) ($member['group_id'] ?? 0);
+        if ($gid > 0) {
+            $stmt = getPDO()->prepare('SELECT * FROM {member_groups} WHERE id = :g LIMIT 1');
+            $stmt->execute([':g' => $gid]);
+            $group = $stmt->fetch();
+            if ($group !== false) {
+                $groupPerms = groupPermissions($group);
+            }
+        }
+        if ($groupPerms === []) {
+            $groupPerms = defaultPermissions((string) ($member['role'] ?? 'member'));
+        }
+    } catch (Throwable $ex) {
+    }
+    foreach ($all as $key) {
+        $out[$key] = $isAdmin ? true : !empty($groupPerms[$key]);
+    }
+    return $out;
+}
+
+/** Ist dieses Mitglied ein Panel-Admin (users-Tabelle, verknüpft)? */
+function isPanelAdminForMember(array $member): bool
+{
+    try {
+        $stmt = getPDO()->prepare('SELECT COUNT(*) FROM {users} u JOIN {members} m ON m.username = u.username WHERE m.id = :m');
+        $stmt->execute([':m' => (int) ($member['id'] ?? 0)]);
+        if ((int) $stmt->fetchColumn() > 0) {
+            return true;
+        }
+        $stmt = getPDO()->prepare('SELECT group_id FROM {members} WHERE id = :m LIMIT 1');
+        $stmt->execute([':m' => (int) ($member['id'] ?? 0)]);
+        $gid = (int) ($stmt->fetchColumn() ?: 0);
+        if ($gid > 0) {
+            $stmt = getPDO()->prepare("SELECT slug FROM {member_groups} WHERE id = :g LIMIT 1");
+            $stmt->execute([':g' => $gid]);
+            return (string) ($stmt->fetchColumn() ?: '') === 'admin';
+        }
+    } catch (Throwable $ex) {
+    }
+    return false;
 }

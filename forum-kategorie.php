@@ -57,9 +57,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'neues
                     $pdo->prepare('INSERT INTO {forum_posts} (topic_id, member_id, content, status) VALUES (:t, :m, :c, :s)')->execute([
                         ':t' => $topicId, ':m' => (int) $me['id'], ':c' => $text, ':s' => $hideTopic ? 'hidden' : 'visible',
                     ]);
+                    $startPostId = (int) $pdo->lastInsertId();
+                    // v7.3: Datei-Anhänge am Startbeitrag (max. 3, je 10 MB).
+                    $attachErrors = [];
+                    if (isset($_FILES['anhang'])) {
+                        $attachErrors = forumStoreAttachments($_FILES['anhang'], $startPostId, $topicId, (int) $me['id']);
+                    }
                     markForumTopicRead((int) $me['id'], $topicId);
+                    // v7.3: Plugins — neues Forum-Thema an Discord/Telegram melden.
+                    pluginNotifyNewContent('forum', $title, url('forum-thema.php?id=' . $topicId));
                     if ($hideTopic) {
                         $msg = 'Dein Thema enthält ein gesperrtes Wort und wurde automatisch ausgeblendet — ein Moderator prüft es (Moderation).';
+                    } elseif ($attachErrors !== []) {
+                        $error = 'Thema erstellt, aber Anhänge fehlerhaft: ' . implode(' ', $attachErrors);
                     } else {
                         header('Location: forum-thema.php?id=' . $topicId);
                         exit;
@@ -77,35 +87,50 @@ include __DIR__ . '/includes/header.php';
 ?>
 <section class="section">
   <div class="container">
-    <p class="eyebrow"><a href="forum.php">Forum</a> · Kategorie</p>
+    <p class="forum-crumbs"><a href="forum.php">Forum</a> / <?php echo e((string) $category['name']); ?></p>
     <h1><?php echo e((string) $category['name']); ?></h1>
     <?php if (trim((string) $category['description']) !== ''): ?><p class="muted"><?php echo e((string) $category['description']); ?></p><?php endif; ?>
     <p class="muted small"><?php echo $total; ?> <?php echo $total === 1 ? 'Thema' : 'Themen'; ?> · <?php echo !empty($category['public_read']) ? 'Öffentlich lesbar' : 'Nur für Mitglieder'; ?></p>
+    <form method="get" action="forum-suche.php" class="filter-bar">
+      <label>Forum durchsuchen
+        <input type="search" name="q" maxlength="100" placeholder="Thema oder Beitrag suchen …">
+      </label>
+      <button class="btn btn-small" type="submit">Suchen</button>
+    </form>
     <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
     <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
+    <?php if ($canPost): ?><p><a class="btn" href="#neues-thema">＋ Neues Thema</a></p><?php endif; ?>
     <?php if ($topics === []): ?>
-      <p class="muted">Noch keine Themen in dieser Kategorie.</p>
+      <div class="empty-state">
+        <h3>Noch keine Themen in dieser Kategorie.</h3>
+        <p>Starte die erste Diskussion — klicke oben auf „Neues Thema".</p>
+      </div>
     <?php else: ?>
-      <div class="table-scroll"><table class="forum-table">
-        <thead><tr><th>Thema</th><th>Antworten</th><th>Letzter Beitrag</th><th>Erstellt von</th></tr></thead>
-        <tbody>
+      <div class="cards">
         <?php foreach ($topics as $t): ?>
           <?php $unread = forumTopicIsUnread($me, $t); ?>
-          <tr>
-            <td>
-              <?php if ($unread): ?><span class="forum-unread-dot" title="Ungelesen"></span><?php endif; ?>
-              <a class="forum-topic-title<?php echo $unread ? ' forum-unread' : ''; ?>" href="forum-thema.php?id=<?php echo (int) $t['id']; ?>"><?php echo e((string) $t['title']); ?></a>
-              <?php if (!empty($t['is_pinned'])): ?><span class="forum-badge forum-badge-pinned">ANGEHEFTET</span><?php endif; ?>
-              <?php if ((string) $t['status'] === 'closed'): ?><span class="forum-badge forum-badge-closed">GESCHLOSSEN</span><?php endif; ?>
-              <br><span class="forum-meta"><?php echo e(formatDate((string) $t['created_at'])); ?></span>
-            </td>
-            <td><?php echo (int) $t['reply_count']; ?></td>
-            <td class="forum-meta"><?php echo !empty($t['last_post_at']) ? e(formatDate((string) $t['last_post_at'])) : '—'; ?><?php if (!empty($t['last_display_name'])): ?><br>von <?php echo e((string) $t['last_display_name']); ?><?php endif; ?></td>
-            <td><?php echo e((string) ($t['display_name'] ?? $t['username'])); ?></td>
-          </tr>
+          <article class="card forum-topic-row">
+            <?php if (!empty($t['avatar_url'])): ?><img class="avatar" src="<?php echo e((string) $t['avatar_url']); ?>" alt="Avatar von <?php echo e((string) ($t['display_name'] ?? '')); ?>"><?php else: ?><span class="avatar" aria-hidden="true"><?php echo e(memberInitials(['display_name' => (string) ($t['display_name'] ?? $t['username'])])); ?></span><?php endif; ?>
+            <div class="forum-topic-main">
+              <h3>
+                <?php if ($unread): ?><span class="forum-unread-dot" title="Ungelesen"></span><?php endif; ?>
+                <a class="forum-topic-title<?php echo $unread ? ' forum-unread' : ''; ?>" href="forum-thema.php?id=<?php echo (int) $t['id']; ?>"><?php echo e((string) $t['title']); ?></a>
+                <?php if (!empty($t['is_pinned'])): ?><span class="forum-badge forum-badge-pinned">ANGEHEFTET</span><?php endif; ?>
+                <?php if ((string) $t['status'] === 'closed'): ?><span class="forum-badge forum-badge-closed">GESCHLOSSEN</span><?php endif; ?>
+              </h3>
+              <p class="forum-topic-meta">von <?php echo e((string) ($t['display_name'] ?? $t['username'])); ?> · <?php echo e(formatDate((string) $t['created_at'])); ?></p>
+            </div>
+            <div class="forum-topic-counts">
+              <strong><?php echo (int) $t['reply_count']; ?></strong> Antworten<br>
+              👁️ <?php echo (int) ($t['views'] ?? 0); ?> Aufrufe<br>
+              <?php if (!empty($t['last_display_name'])): ?>
+                <?php if (!empty($t['last_avatar'])): ?><img class="avatar avatar-sm" src="<?php echo e((string) $t['last_avatar']); ?>" alt=""><?php endif; ?>
+                <?php echo e((string) $t['last_display_name']); ?> · <?php echo !empty($t['last_post_at']) ? e(formatDate((string) $t['last_post_at'])) : ''; ?>
+              <?php endif; ?>
+            </div>
+          </article>
         <?php endforeach; ?>
-        </tbody>
-      </table></div>
+      </div>
       <?php if ($total > $perPage): ?>
         <div class="pagination">
           <?php if ($page > 1): ?><a class="btn btn-small btn-ghost" href="forum-kategorie.php?id=<?php echo $catId; ?>&amp;seite=<?php echo $page - 1; ?>">← Zurück</a><?php endif; ?>
@@ -115,18 +140,24 @@ include __DIR__ . '/includes/header.php';
       <?php endif; ?>
     <?php endif; ?>
     <?php if ($canPost): ?>
-      <h2>Neues Thema</h2>
-      <form method="post" action="forum-kategorie.php?id=<?php echo $catId; ?>" class="form-block">
-        <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-        <input type="hidden" name="action" value="neues_thema">
-        <label>Titel *
-          <input type="text" name="titel" required minlength="3" maxlength="150" placeholder="Worum geht es?">
-        </label>
-        <label>Text * (max. 5000 Zeichen)
-          <textarea name="text" rows="6" required minlength="3" maxlength="5000" placeholder="Schreibe hier deinen Beitrag …"></textarea>
-        </label>
-        <button class="btn" type="submit">Thema erstellen</button>
-      </form>
+      <div class="card" id="neues-thema">
+        <h2>Neues Thema</h2>
+        <form method="post" action="forum-kategorie.php?id=<?php echo $catId; ?>" enctype="multipart/form-data" class="form-block">
+          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+          <input type="hidden" name="action" value="neues_thema">
+          <label>Titel *
+            <input type="text" name="titel" required minlength="3" maxlength="150" placeholder="Worum geht es?">
+          </label>
+          <label>Text * (max. 5000 Zeichen)
+            <textarea name="text" rows="6" required minlength="3" maxlength="5000" placeholder="Schreibe hier deinen Beitrag …" oninput="document.getElementById('themaCounter').textContent = this.value.length + ' / 5000 Zeichen';"></textarea>
+          </label>
+          <p class="muted small" id="themaCounter">0 / 5000 Zeichen</p>
+          <label>Datei-Anhänge (optional, max. 3 Dateien, je max. 10 MB — Bilder, PDF, ZIP, TXT, APK)
+            <input type="file" name="anhang[]" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.zip,.txt,.apk">
+          </label>
+          <button class="btn" type="submit">Thema erstellen</button>
+        </form>
+      </div>
     <?php elseif ($me === null): ?>
       <p class="muted"><a href="login.php">Einloggen</a>, um ein Thema zu erstellen.</p>
     <?php else: ?>

@@ -89,7 +89,62 @@ function v70Award(int $memberId, string $action, int $points, string $refKey = '
     if ($bonus > 0) {
         $points += (int) round($points * $bonus / 100);
     }
+    // v7.3: Punkte-Booster — doppelte Punkte, solange der Booster läuft.
+    if (v70BoosterActive($memberId)) {
+        $points *= 2;
+    }
     return awardPoints($memberId, $action, $points, $refKey);
+}
+
+/** Läuft der Punkte-Booster dieses Mitglieds noch? (Spalte members.booster_until, v7.3.) */
+function v70BoosterActive(int $memberId): bool
+{
+    if (!v70ColumnExists('members', 'booster_until')) {
+        return false;
+    }
+    try {
+        $stmt = getPDO()->prepare('SELECT booster_until FROM {members} WHERE id = :m LIMIT 1');
+        $stmt->execute([':m' => $memberId]);
+        $until = (string) ($stmt->fetchColumn() ?: '');
+        return $until !== '' && strtotime($until) > time();
+    } catch (Throwable $ex) {
+        return false;
+    }
+}
+
+/** Booster-Endzeit (oder '' wenn kein Booster läuft). */
+function v70BoosterUntil(int $memberId): string
+{
+    if (!v70BoosterActive($memberId)) {
+        return '';
+    }
+    try {
+        $stmt = getPDO()->prepare('SELECT booster_until FROM {members} WHERE id = :m LIMIT 1');
+        $stmt->execute([':m' => $memberId]);
+        return (string) ($stmt->fetchColumn() ?: '');
+    } catch (Throwable $ex) {
+        return '';
+    }
+}
+
+/** Chat-Farben (aktiver Chat-Effekt) für mehrere Mitglieder: id => '#rrggbb'. */
+function v70ChatColors(array $memberIds): array
+{
+    $out = [];
+    $ids = array_values(array_unique(array_filter(array_map('intval', $memberIds), static fn(int $i): bool => $i > 0)));
+    if ($ids === []) {
+        return $out;
+    }
+    try {
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = getPDO()->prepare('SELECT mi.member_id, si.value FROM {member_inventory} mi JOIN {shop_items} si ON si.id = mi.shop_item_id WHERE mi.member_id IN (' . $in . ") AND mi.is_active = 1 AND si.type = 'chat_effect'");
+        $stmt->execute($ids);
+        foreach ($stmt->fetchAll() as $r) {
+            $out[(int) $r['member_id']] = (string) $r['value'];
+        }
+    } catch (Throwable $ex) {
+    }
+    return $out;
 }
 
 /* ================= Punkte-Shop ================= */
@@ -146,6 +201,49 @@ function v70ShopBuy(int $buyerId, int $itemId, ?string $giftToUsername = null): 
         $pdo->prepare('INSERT INTO {member_inventory} (member_id, shop_item_id, gifted_by, is_active) VALUES (:m, :i, :g, 0)')->execute([':m' => $ownerId, ':i' => $itemId, ':g' => $giftedBy]);
         return ['ok' => true, 'msg' => 'Streak-Freezer gekauft' . ($giftedBy !== null ? ' und verschenkt' : '') . ' — er schützt deinen Streak bei einem verpassten Tag.'];
     }
+    if ($type === 'booster') {
+        // v7.3: Punkte-Booster ist verbrauchbar: +24 h doppelte Punkte.
+        if (!v70SpendPoints($buyerId, (int) $item['price'], 'shop_booster', 'shop-' . $itemId . '-' . $buyerId . '-' . time())) {
+            return ['ok' => false, 'error' => 'Nicht genug Punkte für dieses Item.'];
+        }
+        if (v70ColumnExists('members', 'booster_until')) {
+            $pdo->prepare('UPDATE {members} SET booster_until = CASE WHEN booster_until IS NOT NULL AND booster_until > NOW() THEN booster_until + INTERVAL 24 HOUR ELSE NOW() + INTERVAL 24 HOUR END WHERE id = :m')->execute([':m' => $ownerId]);
+        }
+        $pdo->prepare('INSERT INTO {member_inventory} (member_id, shop_item_id, gifted_by, is_active) VALUES (:m, :i, :g, 0)')->execute([':m' => $ownerId, ':i' => $itemId, ':g' => $giftedBy]);
+        return ['ok' => true, 'msg' => 'Punkte-Booster gekauft' . ($giftedBy !== null ? ' und verschenkt' : '') . ' — 24 Stunden lang doppelte Punkte!'];
+    }
+    if ($type === 'badge') {
+        // v7.3: Exklusives Badge — wird direkt im Badge-System freigeschaltet.
+        if (!v70TableExists('badges') || !v70TableExists('member_badges')) {
+            return ['ok' => false, 'error' => 'Badges sind noch nicht eingerichtet (Migration fehlt).'];
+        }
+        $badgeStmt = $pdo->prepare('SELECT id, name FROM {badges} WHERE slug = :s LIMIT 1');
+        $badgeStmt->execute([':s' => (string) $item['value']]);
+        $badge = $badgeStmt->fetch();
+        if ($badge === false) {
+            return ['ok' => false, 'error' => 'Dieses Badge ist (noch) nicht eingerichtet.'];
+        }
+        $hasStmt = $pdo->prepare('SELECT COUNT(*) FROM {member_badges} WHERE member_id = :m AND badge_id = :b');
+        $hasStmt->execute([':m' => $ownerId, ':b' => (int) $badge['id']]);
+        if ((int) $hasStmt->fetchColumn() > 0) {
+            return ['ok' => false, 'error' => 'Dieses Badge hast du schon freigeschaltet.'];
+        }
+        if (!v70SpendPoints($buyerId, (int) $item['price'], 'shop_badge', 'shop-' . $itemId . '-' . $buyerId . '-' . time())) {
+            return ['ok' => false, 'error' => 'Nicht genug Punkte für dieses Item.'];
+        }
+        $pdo->prepare('INSERT INTO {member_badges} (member_id, badge_id) VALUES (:m, :b)')->execute([':m' => $ownerId, ':b' => (int) $badge['id']]);
+        $pdo->prepare('INSERT INTO {member_inventory} (member_id, shop_item_id, gifted_by, is_active) VALUES (:m, :i, :g, 0)')->execute([':m' => $ownerId, ':i' => $itemId, ':g' => $giftedBy]);
+        return ['ok' => true, 'msg' => 'Badge „' . (string) $badge['name'] . '" freigeschaltet' . ($giftedBy !== null ? ' und verschenkt' : '') . ' — zu sehen unter Badges.'];
+    }
+    // v7.3-Fix: Bereits gekaufte (nicht verbrauchbare) Items nicht erneut
+    // verkaufen — sonst könnte man sich denselben Artikel immer wieder
+    // kaufen und Punkte verlieren. (Freezer/Booster/Badge sind oben
+    // verbrauchbar bzw. prüfen selbst.)
+    $ownedStmt = $pdo->prepare('SELECT COUNT(*) FROM {member_inventory} WHERE member_id = :m AND shop_item_id = :i');
+    $ownedStmt->execute([':m' => $ownerId, ':i' => $itemId]);
+    if ((int) $ownedStmt->fetchColumn() > 0) {
+        return ['ok' => false, 'error' => 'Dieses Item hast du schon gekauft — du findest es in deinem Inventar.'];
+    }
     if (!v70SpendPoints($buyerId, (int) $item['price'], 'shop_kauf', 'shop-' . $itemId . '-' . $buyerId . '-' . time())) {
         return ['ok' => false, 'error' => 'Nicht genug Punkte für dieses Item.'];
     }
@@ -187,19 +285,24 @@ function v70InventoryToggle(int $memberId, int $inventoryId): array
     return ['ok' => true, 'msg' => 'Item aktiviert.'];
 }
 
-/** Aktive Shop-Anzeige eines Mitglieds: Farbe, Titel, Rahmen, Glow. */
+/** Aktive Shop-Anzeige eines Mitglieds: Farbe, Titel, Rahmen, Glow, Hintergrund, Chat-Farbe, eigener Titel, Emoji-Pack. */
 function v70ShopDisplay(int $memberId): array
 {
-    $out = ['color' => '', 'title' => '', 'frame' => 'none', 'glow' => false];
+    $out = ['color' => '', 'title' => '', 'frame' => 'none', 'glow' => false, 'background' => '', 'chat_color' => '', 'custom_title' => false, 'emoji_pack' => false];
     foreach (v70Inventory($memberId) as $it) {
         if ((int) $it['is_active'] !== 1) {
             continue;
         }
         match ((string) $it['type']) {
             'name_color' => $out['color'] = (string) $it['value'],
+            'animated_color' => $out['color'] = 'anim:' . (string) $it['value'],
             'title' => $out['title'] = (string) $it['value'],
             'frame' => $out['frame'] = (string) $it['value'],
             'glow' => $out['glow'] = true,
+            'background' => $out['background'] = (string) $it['value'],
+            'chat_effect' => $out['chat_color'] = (string) $it['value'],
+            'custom_title' => $out['custom_title'] = true,
+            'emoji_pack' => $out['emoji_pack'] = true,
             default => null,
         };
     }
@@ -213,6 +316,10 @@ function v70StyledName(array $member): string
     $name = e((string) ($member['display_name'] ?? $member['username'] ?? ''));
     if ($style['color'] === 'rainbow') {
         return '<span class="shop-rainbow">' . $name . '</span>';
+    }
+    if (str_starts_with($style['color'], 'anim:')) {
+        $anim = preg_replace('/[^a-z0-9\-]/', '', substr($style['color'], 5));
+        return '<span class="shop-anim-' . $anim . '">' . $name . '</span>';
     }
     if ($style['color'] !== '') {
         return '<span style="color:' . e($style['color']) . '">' . $name . '</span>';
@@ -389,9 +496,11 @@ function v70SubmitGameScore(int $memberId, string $game, int $score): array
     $pdo->prepare('INSERT INTO {game_scores} (member_id, game, score) VALUES (:m, :g, :s)')->execute([':m' => $memberId, ':g' => $game, ':s' => $score]);
     // Punkte-Belohnung: max. 10 Punkte je Spiel und Tag (Einmal-Schutz über ref_key).
     $rewarded = v70Award($memberId, 'spiel', 10, 'game-' . $game . '-' . date('Y-m-d') . '-' . $memberId);
+    // v7.3: Tagesbonus fürs Spielen — +5 Punkte, 1x pro Tag, egal welches Spiel.
+    $dailyBonus = v70Award($memberId, 'spiel_tagesbonus', 5, 'game-daily-' . date('Y-m-d') . '-' . $memberId);
     v70MarkQuestDone($memberId, 'spiel');
     v70CheckBadges($memberId);
-    return ['ok' => true, 'msg' => 'Punktestand gespeichert!' . ($rewarded ? ' +10 Punkte (Tagesbelohnung für ' . $games[$game] . ').' : ' Die Tagesbelohnung für heute hast du schon erhalten.')];
+    return ['ok' => true, 'msg' => 'Punktestand gespeichert!' . ($rewarded ? ' +10 Punkte (Tagesbelohnung für ' . $games[$game] . ').' : ' Die Tagesbelohnung für heute hast du schon erhalten.') . ($dailyBonus ? ' +5 Tagesbonus fürs Spielen!' : '')];
 }
 
 function v70GameTopScores(string $game, int $limit = 10): array
@@ -529,6 +638,10 @@ function v70CheckBadges(int $memberId): array
                 }
                 if (function_exists('notifyMember')) {
                     notifyMember($memberId, 'badge', null, (int) $badge['id'], 'Neues Badge: ' . $badge['name'] . ' (+' . (int) $badge['points'] . ' Punkte)!', 'badges.php');
+                }
+                // v7.3: Plugin Saison-Effekte — Konfetti bei Badge-Freischaltung.
+                if (session_status() === PHP_SESSION_ACTIVE) {
+                    $_SESSION['konfetti'] = 1;
                 }
                 $new[] = $badge;
             } catch (Throwable $ex) {

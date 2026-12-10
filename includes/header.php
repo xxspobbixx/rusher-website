@@ -65,6 +65,22 @@ $navGroup = match ($navScript) {
 <meta property="og:type" content="website">
 <link rel="stylesheet" href="<?php echo e(themeCssUrl('frontend')); ?>">
 <?php if ($headerLoggedIn): ?><link rel="stylesheet" href="<?php echo e(asset('assets/css/chatbar.css')); ?>"><?php endif; ?>
+<?php
+// v7.3: Emoji-Pack aus dem Shop — Flag für assets/js/emoji-picker.js.
+if ($headerMember !== null) {
+    try {
+        require_once __DIR__ . '/gamification.php';
+        if (v70ShopDisplay((int) $headerMember['id'])['emoji_pack']) {
+            echo '<script>window.R2510_EMOJI_PACK = true;</script>' . "\n";
+        }
+    } catch (Throwable $ex) {
+    }
+}
+// v7.3: SEO-Plugin — zusätzliche Meta/Open-Graph/Canonical, nur wenn aktiv.
+if (function_exists('seoMetaTags')) {
+    echo seoMetaTags();
+}
+?>
 <?php echo customCssHtml(); ?>
 </head>
 <body>
@@ -106,6 +122,7 @@ $navGroup = match ($navScript) {
             <li><a href="punkte.php"<?php echo $navScript === 'punkte.php' ? ' class="active"' : ''; ?>>Top-Punkte</a></li>
             <li><a href="gaestebuch.php"<?php echo $navScript === 'gaestebuch.php' ? ' class="active"' : ''; ?>>Gästebuch</a></li>
             <li><a href="feedback.php"<?php echo $navScript === 'feedback.php' ? ' class="active"' : ''; ?>>Feedback</a></li>
+            <li><a href="apk.php"<?php echo in_array($navScript, ['apk.php', 'apk-detail.php', 'apk-hochladen.php'], true) ? ' class="active"' : ''; ?>>APK-Downloads</a></li>
             <li><a href="clips.php"<?php echo $navScript === 'clips.php' ? ' class="active"' : ''; ?>>Clips</a></li>
             <li><a href="shop.php"<?php echo $navScript === 'shop.php' ? ' class="active"' : ''; ?>>Punkte-Shop</a></li>
             <li><a href="pets.php"<?php echo $navScript === 'pets.php' ? ' class="active"' : ''; ?>>Haustiere</a></li>
@@ -114,6 +131,11 @@ $navGroup = match ($navScript) {
             <li><a href="badges.php"<?php echo $navScript === 'badges.php' ? ' class="active"' : ''; ?>>Badges</a></li>
             <li><a href="umfragen.php"<?php echo $navScript === 'umfragen.php' ? ' class="active"' : ''; ?>>Umfragen</a></li>
             <li><a href="wettbewerbe.php"<?php echo $navScript === 'wettbewerbe.php' ? ' class="active"' : ''; ?>>Wettbewerbe</a></li>
+            <?php if (isPluginActive('adventskalender')): ?><li><a href="advent.php"<?php echo $navScript === 'advent.php' ? ' class="active"' : ''; ?>>Adventskalender</a></li><?php endif; ?>
+            <?php if (isPluginActive('frage-des-tages')): ?><li><a href="frage.php"<?php echo $navScript === 'frage.php' ? ' class="active"' : ''; ?>>Frage des Tages</a></li><?php endif; ?>
+            <?php if (isPluginActive('tickets')): ?><li><a href="tickets.php"<?php echo $navScript === 'tickets.php' ? ' class="active"' : ''; ?>>Tickets</a></li><?php endif; ?>
+            <?php if (isPluginActive('quiz-editor')): ?><li><a href="quiz-erstellen.php"<?php echo $navScript === 'quiz-erstellen.php' ? ' class="active"' : ''; ?>>Mitglieder-Quizze</a></li><?php endif; ?>
+            <?php if (isPluginActive('wochen-statistik')): ?><li><a href="wochenstatistik.php"<?php echo $navScript === 'wochenstatistik.php' ? ' class="active"' : ''; ?>>Wochenstatistik</a></li><?php endif; ?>
             <li><a href="neu.php"<?php echo $navScript === 'neu.php' ? ' class="active"' : ''; ?>>Was ist neu?</a></li>
           </ul>
         </li>

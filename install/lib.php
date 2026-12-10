@@ -388,13 +388,25 @@ function install_classify(string $stmt): string
         // Fallback greift nur, wenn die Gruppe gar keine Zeilen hat).
         return 'core';
     }
+    if (preg_match('/^INSERT\s+(IGNORE\s+)?INTO\s+`?(shop_items|badges|permission_meta|daily_questions)`?\b/i', $code) === 1) {
+        // v7.3: Shop-Sortiment, exklusive Badges, Berechtigungs-Meta und
+        // Fragen-Seeds — immer nötig, auch ohne Demo (sonst fehlen nach
+        // einem Repair ohne Demo die neuen Shop-Artikel/Badges).
+        return 'core';
+    }
+    if (preg_match('/^INSERT\s+(IGNORE\s+)?INTO\s+`?integrations`?\b/i', $code) === 1) {
+        // v7.3: Integrations-Seeds (Kern-Integrationen) — immer nötig,
+        // auch ohne Demo, sonst fehlt die Tabelle/die Liste nach einem
+        // Repair ohne Demo.
+        return 'core';
+    }
     if (preg_match('/^INSERT\s+(IGNORE\s+)?INTO\b/i', $code) === 1) {
         return 'demo'; // Projekte, Artikel, Mitglieder, Wall usw.
     }
     return 'schema';
 }
 
-$INSTALL_TABLES = ['users', 'settings', 'projects', 'news_posts', 'rss_feeds', 'links', 'articles', 'quiz_questions', 'squad_members', 'guestbook', 'faq', 'events', 'giveaway_entries', 'stories', 'newsletter_subscribers', 'members', 'member_favorites', 'password_resets', 'friends', 'blocks', 'reports', 'shoutbox', 'points_log', 'squad_search', 'wall_posts', 'wall_likes', 'link_domains', 'link_blocks', 'email_blocklist', 'email_blocks_log', 'wall_reposts', 'feedback_posts', 'feedback_likes', 'profile_questions', 'profile_visitors', 'clips', 'banned_ips', 'ip_ban_hits', 'member_groups', 'group_permissions', 'wall_comments', 'wall_comment_likes', 'notifications', 'login_attempts', 'login_history', 'user_sessions', 'admin_audit_log', 'flood_log', 'private_messages', 'squads', 'squad_memberships', 'squad_posts', 'announcements'];
+$INSTALL_TABLES = ['users', 'settings', 'projects', 'news_posts', 'rss_feeds', 'links', 'articles', 'quiz_questions', 'squad_members', 'guestbook', 'faq', 'events', 'giveaway_entries', 'stories', 'newsletter_subscribers', 'members', 'member_favorites', 'password_resets', 'friends', 'blocks', 'reports', 'shoutbox', 'points_log', 'squad_search', 'wall_posts', 'wall_likes', 'link_domains', 'link_blocks', 'email_blocklist', 'email_blocks_log', 'wall_reposts', 'feedback_posts', 'feedback_likes', 'profile_questions', 'profile_visitors', 'clips', 'banned_ips', 'ip_ban_hits', 'member_groups', 'group_permissions', 'wall_comments', 'wall_comment_likes', 'notifications', 'login_attempts', 'login_history', 'user_sessions', 'admin_audit_log', 'flood_log', 'private_messages', 'squads', 'squad_memberships', 'squad_posts', 'announcements', 'integrations', 'apks', 'apk_versions', 'apk_downloads', 'forum_attachments', 'permission_meta', 'advent_opens', 'daily_questions', 'daily_answers', 'support_tickets', 'ticket_replies', 'member_quizzes', 'member_quiz_questions', 'member_notify_prefs', 'content_revisions', 'error_log'];
 
 /** Tabellen-Präfix in einem SQL-Statement anwenden. */
 function install_apply_prefix(string $sql, string $prefix): string

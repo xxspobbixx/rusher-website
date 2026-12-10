@@ -34,7 +34,7 @@ function forumIsModerator(?array $member): bool
 /** Alle sichtbaren Kategorien (mit Themen-/Beitrags-Zähler). */
 function getForumCategories(): array
 {
-    $stmt = getPDO()->query('SELECT c.*, (SELECT COUNT(*) FROM {forum_topics} t WHERE t.category_id = c.id AND t.status <> \'hidden\') AS topics, (SELECT COUNT(*) FROM {forum_posts} p JOIN {forum_topics} t ON t.id = p.topic_id WHERE t.category_id = c.id AND p.status = \'visible\') AS posts FROM {forum_categories} c WHERE c.visible = 1 ORDER BY c.sort_order ASC, c.id ASC');
+    $stmt = getPDO()->query('SELECT c.*, (SELECT COUNT(*) FROM {forum_topics} t WHERE t.category_id = c.id AND t.status <> \'hidden\') AS topics, (SELECT COUNT(*) FROM {forum_posts} p JOIN {forum_topics} t ON t.id = p.topic_id WHERE t.category_id = c.id AND p.status = \'visible\') AS posts, (SELECT t2.title FROM {forum_topics} t2 WHERE t2.category_id = c.id AND t2.status <> \'hidden\' ORDER BY COALESCE(t2.last_post_at, t2.created_at) DESC, t2.id DESC LIMIT 1) AS last_title, (SELECT t2.id FROM {forum_topics} t2 WHERE t2.category_id = c.id AND t2.status <> \'hidden\' ORDER BY COALESCE(t2.last_post_at, t2.created_at) DESC, t2.id DESC LIMIT 1) AS last_topic_id, (SELECT lm.display_name FROM {forum_topics} t2 LEFT JOIN {members} lm ON lm.id = t2.last_post_member_id WHERE t2.category_id = c.id AND t2.status <> \'hidden\' ORDER BY COALESCE(t2.last_post_at, t2.created_at) DESC, t2.id DESC LIMIT 1) AS last_author, (SELECT t2.last_post_at FROM {forum_topics} t2 WHERE t2.category_id = c.id AND t2.status <> \'hidden\' ORDER BY COALESCE(t2.last_post_at, t2.created_at) DESC, t2.id DESC LIMIT 1) AS last_at FROM {forum_categories} c WHERE c.visible = 1 ORDER BY c.sort_order ASC, c.id ASC');
     return $stmt->fetchAll();
 }
 
@@ -51,7 +51,7 @@ function getForumCategory(int $id): ?array
 function getForumTopics(int $categoryId, int $limit = 30, int $offset = 0, int $viewerId = 0): array
 {
     // v6.8: Shadow-Ban — Themen shadow-gebannter Autoren sieht nur der Autor.
-    $stmt = getPDO()->prepare('SELECT t.*, m.username, m.display_name, m.group_id, m.role, m.verified, lm.display_name AS last_display_name FROM {forum_topics} t JOIN {members} m ON m.id = t.member_id LEFT JOIN {members} lm ON lm.id = t.last_post_member_id WHERE t.category_id = :c AND t.status <> \'hidden\' AND ' . shadowBanWhere('m') . ' ORDER BY t.is_pinned DESC, COALESCE(t.last_post_at, t.created_at) DESC, t.id DESC LIMIT :lim OFFSET :off');
+    $stmt = getPDO()->prepare('SELECT t.*, m.username, m.display_name, m.group_id, m.role, m.verified, m.avatar_url, lm.display_name AS last_display_name, lm.username AS last_username, lm.avatar_url AS last_avatar FROM {forum_topics} t JOIN {members} m ON m.id = t.member_id LEFT JOIN {members} lm ON lm.id = t.last_post_member_id WHERE t.category_id = :c AND t.status <> \'hidden\' AND ' . shadowBanWhere('m') . ' ORDER BY t.is_pinned DESC, COALESCE(t.last_post_at, t.created_at) DESC, t.id DESC LIMIT :lim OFFSET :off');
     $stmt->bindValue(':c', $categoryId, PDO::PARAM_INT);
     $stmt->bindValue(':sb_me', $viewerId, PDO::PARAM_INT);
     $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
@@ -83,11 +83,11 @@ function getForumPosts(int $topicId, bool $includeHidden = false, int $viewerId 
     $pdo = getPDO();
     if ($includeHidden) {
         // Moderations-Ansicht (Admin/Mod): alles sehen, auch Shadow-Ban.
-        $stmt = $pdo->prepare('SELECT p.*, m.username, m.display_name, m.group_id, m.role, m.verified FROM {forum_posts} p JOIN {members} m ON m.id = p.member_id WHERE p.topic_id = :t ORDER BY p.created_at ASC, p.id ASC');
+        $stmt = $pdo->prepare('SELECT p.*, m.username, m.display_name, m.group_id, m.role, m.verified, m.avatar_url, m.points FROM {forum_posts} p JOIN {members} m ON m.id = p.member_id WHERE p.topic_id = :t ORDER BY p.created_at ASC, p.id ASC');
         $stmt->execute([':t' => $topicId]);
     } else {
         // v6.8: Shadow-Ban — Antworten shadow-gebannter Autoren sieht nur der Autor.
-        $stmt = $pdo->prepare('SELECT p.*, m.username, m.display_name, m.group_id, m.role, m.verified FROM {forum_posts} p JOIN {members} m ON m.id = p.member_id WHERE p.topic_id = :t AND p.status = \'visible\' AND ' . shadowBanWhere('m') . ' ORDER BY p.created_at ASC, p.id ASC');
+        $stmt = $pdo->prepare('SELECT p.*, m.username, m.display_name, m.group_id, m.role, m.verified, m.avatar_url, m.points FROM {forum_posts} p JOIN {members} m ON m.id = p.member_id WHERE p.topic_id = :t AND p.status = \'visible\' AND ' . shadowBanWhere('m') . ' ORDER BY p.created_at ASC, p.id ASC');
         $stmt->execute([':t' => $topicId, ':sb_me' => $viewerId]);
     }
     return $stmt->fetchAll();
@@ -205,6 +205,12 @@ function searchForum(string $q, ?array $member): array
 function deleteForumTopicCompletely(int $topicId): void
 {
     $pdo = getPDO();
+    // v7.3: Anhänge aller Beiträge des Themas löschen (Dateien + Zeilen).
+    $stmt = $pdo->prepare('SELECT id FROM {forum_posts} WHERE topic_id = :t');
+    $stmt->execute([':t' => $topicId]);
+    foreach ($stmt->fetchAll() as $r) {
+        forumDeletePostAttachments((int) $r['id']);
+    }
     $pdo->prepare('DELETE FROM {forum_posts} WHERE topic_id = :t')->execute([':t' => $topicId]);
     $pdo->prepare('DELETE FROM {forum_topic_reads} WHERE topic_id = :t')->execute([':t' => $topicId]);
     $pdo->prepare("DELETE FROM {reports} WHERE target_type = 'forum_thema' AND target_id = :t")->execute([':t' => $topicId]);
@@ -219,7 +225,210 @@ function deleteForumPostCompletely(int $postId): void
     if ($post === null) {
         return;
     }
+    forumDeletePostAttachments($postId);
     $pdo->prepare('DELETE FROM {forum_posts} WHERE id = :id')->execute([':id' => $postId]);
     $pdo->prepare("DELETE FROM {reports} WHERE target_type = 'forum_antwort' AND target_id = :id")->execute([':id' => $postId]);
     refreshForumTopicStats((int) $post['topic_id']);
+}
+
+// ---------------------------------------------------------------------------
+// v7.3: Datei-Anhänge im Forum (max. 10 MB je Datei, max. 3 je Beitrag).
+// Erlaubt: Bilder (JPG, PNG, GIF, WebP), PDF, ZIP, TXT, APK. Verboten:
+// PHP/HTML/JS/SVG/Scripts. Prüfung wie bei Wall-Bildern (getimagesize
+// für Bilder, MIME-Check, zufälliger Dateiname, uploads/forum/).
+// ---------------------------------------------------------------------------
+
+/** Tabelle forum_attachments vorhanden? */
+function forumAttachmentsTableExists(): bool
+{
+    try {
+        $stmt = getPDO()->prepare('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = :t');
+        $stmt->execute([':t' => 'forum_attachments']);
+        return (int) $stmt->fetchColumn() > 0;
+    } catch (Throwable $ex) {
+        return false;
+    }
+}
+
+/** Eine einzelne Upload-Datei als Forum-Anhang prüfen. */
+function forumAttachmentValidate(array $file): array
+{
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        return ['ok' => false, 'error' => 'Upload-Fehler bei „' . (string) ($file['name'] ?? 'Datei') . '".'];
+    }
+    $name = (string) ($file['name'] ?? '');
+    $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+    $allowed = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'zip', 'txt', 'apk'];
+    if (!in_array($ext, $allowed, true)) {
+        return ['ok' => false, 'error' => '„' . $name . '": Dateityp .' . $ext . ' ist nicht erlaubt (erlaubt: JPG, PNG, GIF, WebP, PDF, ZIP, TXT, APK).'];
+    }
+    if ((int) ($file['size'] ?? 0) > 10 * 1024 * 1024) {
+        return ['ok' => false, 'error' => '„' . $name . '": höchstens 10 MB pro Datei.'];
+    }
+    if ((int) ($file['size'] ?? 0) <= 0) {
+        return ['ok' => false, 'error' => '„' . $name . '": Die Datei ist leer.'];
+    }
+    if (in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)) {
+        $info = @getimagesize((string) $file['tmp_name']);
+        if ($info === false) {
+            return ['ok' => false, 'error' => '„' . $name . '": Kein gültiges Bild.'];
+        }
+    }
+    if ($ext === 'apk') {
+        if (!function_exists('apkValidateApk')) {
+            require_once __DIR__ . '/apk.php';
+        }
+        $check = apkValidateApk($file);
+        if (!$check['ok']) {
+            return ['ok' => false, 'error' => '„' . $name . '": ' . (string) ($check['error'] ?? 'Keine gültige APK.')];
+        }
+    }
+    return ['ok' => true, 'ext' => $ext];
+}
+
+/** Dateinamen aus $_FILES['anhang'] (mehrfach) normalisieren. */
+function forumNormalizeFiles(array $files): array
+{
+    $out = [];
+    if (!isset($files['name']) || !is_array($files['name'])) {
+        return $out;
+    }
+    foreach ($files['name'] as $i => $name) {
+        if ($name === '' || (int) ($files['error'][$i] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            continue;
+        }
+        $out[] = [
+            'name' => (string) $name,
+            'type' => (string) ($files['type'][$i] ?? ''),
+            'tmp_name' => (string) ($files['tmp_name'][$i] ?? ''),
+            'error' => (int) ($files['error'][$i] ?? UPLOAD_ERR_OK),
+            'size' => (int) ($files['size'][$i] ?? 0),
+        ];
+    }
+    return $out;
+}
+
+/** Anhänge speichern (max. 3 je Beitrag). Gibt Fehlerliste zurück (leer = ok). */
+function forumStoreAttachments(array $files, int $postId, int $topicId, int $memberId): array
+{
+    $errors = [];
+    if (!forumAttachmentsTableExists()) {
+        return ['Die Anhang-Tabelle fehlt (Migration v7.3 noch nicht ausgeführt).'];
+    }
+    $list = forumNormalizeFiles($files);
+    if (count($list) > 3) {
+        return ['Höchstens 3 Dateien pro Beitrag.'];
+    }
+    $dir = __DIR__ . '/../uploads/forum';
+    if (!is_dir($dir)) {
+        mkdir($dir, 0755, true);
+    }
+    $pdo = getPDO();
+    foreach ($list as $file) {
+        $check = forumAttachmentValidate($file);
+        if (!$check['ok']) {
+            $errors[] = (string) ($check['error'] ?? 'Ungültige Datei.');
+            continue;
+        }
+        $ext = (string) ($check['ext'] ?? strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION)));
+        $stored = 'forum_' . $memberId . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
+        if (!move_uploaded_file((string) $file['tmp_name'], $dir . '/' . $stored)) {
+            $errors[] = '„' . (string) $file['name'] . '": Konnte nicht gespeichert werden.';
+            continue;
+        }
+        $mime = '';
+        if (function_exists('finfo_open')) {
+            $f = finfo_open(FILEINFO_MIME_TYPE);
+            if ($f !== false) {
+                $mime = (string) finfo_file($f, $dir . '/' . $stored);
+                finfo_close($f);
+            }
+        }
+        $pdo->prepare('INSERT INTO {forum_attachments} (topic_id, post_id, member_id, filename, original_name, file_size, mime) VALUES (:t, :p, :m, :f, :o, :s, :mi)')
+            ->execute([
+                ':t' => $topicId, ':p' => $postId, ':m' => $memberId,
+                ':f' => 'uploads/forum/' . $stored, ':o' => (string) $file['name'],
+                ':s' => (int) ($file['size'] ?? 0), ':mi' => $mime,
+            ]);
+    }
+    return $errors;
+}
+
+/** Anhänge eines Beitrags. */
+function forumAttachments(int $postId): array
+{
+    if (!forumAttachmentsTableExists()) {
+        return [];
+    }
+    $stmt = getPDO()->prepare('SELECT * FROM {forum_attachments} WHERE post_id = :p ORDER BY created_at ASC, id ASC');
+    $stmt->execute([':p' => $postId]);
+    return $stmt->fetchAll();
+}
+
+/** Ist ein Anhang ein Bild (Vorschau möglich)? */
+function forumAttachmentIsImage(array $a): bool
+{
+    $ext = strtolower(pathinfo((string) $a['original_name'], PATHINFO_EXTENSION));
+    return in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
+}
+
+/** Einen Anhang löschen (Datei + Zeile). Nur Eigentümer oder Mod/Admin. */
+function forumAttachmentDelete(int $attachmentId, array $me, bool $isMod): bool
+{
+    if (!forumAttachmentsTableExists()) {
+        return false;
+    }
+    $stmt = getPDO()->prepare('SELECT * FROM {forum_attachments} WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $attachmentId]);
+    $a = $stmt->fetch();
+    if ($a === false) {
+        return false;
+    }
+    if ((int) $a['member_id'] !== (int) $me['id'] && !$isMod) {
+        return false;
+    }
+    $root = realpath(__DIR__ . '/..');
+    $real = $root !== false ? realpath($root . '/' . (string) $a['filename']) : false;
+    if ($real !== false && str_starts_with($real, $root . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'forum' . DIRECTORY_SEPARATOR)) {
+        @unlink($real);
+    }
+    getPDO()->prepare('DELETE FROM {forum_attachments} WHERE id = :id')->execute([':id' => $attachmentId]);
+    return true;
+}
+
+/** Alle Anhänge eines Beitrags löschen (Dateien + Zeilen). */
+function forumDeletePostAttachments(int $postId): void
+{
+    if (!forumAttachmentsTableExists()) {
+        return;
+    }
+    $root = realpath(__DIR__ . '/..');
+    $stmt = getPDO()->prepare('SELECT filename FROM {forum_attachments} WHERE post_id = :p');
+    $stmt->execute([':p' => $postId]);
+    foreach ($stmt->fetchAll() as $r) {
+        $real = $root !== false ? realpath($root . '/' . (string) $r['filename']) : false;
+        if ($real !== false && str_starts_with($real, $root . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'forum' . DIRECTORY_SEPARATOR)) {
+            @unlink($real);
+        }
+    }
+    getPDO()->prepare('DELETE FROM {forum_attachments} WHERE post_id = :p')->execute([':p' => $postId]);
+}
+
+/** Aufrufe eines Themas zählen (einmal je Sitzung und Thema). */
+function forumCountView(int $topicId): void
+{
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        return;
+    }
+    if (!isset($_SESSION['forum_viewed'])) {
+        $_SESSION['forum_viewed'] = [];
+    }
+    if (!empty($_SESSION['forum_viewed'][$topicId])) {
+        return;
+    }
+    try {
+        getPDO()->prepare('UPDATE {forum_topics} SET views = views + 1 WHERE id = :t')->execute([':t' => $topicId]);
+        $_SESSION['forum_viewed'][$topicId] = 1;
+    } catch (Throwable $ex) {
+    }
 }

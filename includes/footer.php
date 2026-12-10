@@ -41,6 +41,7 @@ try {
           <a href="quiz.php">Quiz</a>
           <a href="events.php">Events</a>
           <a href="faq.php">FAQ</a>
+          <?php if (isPluginActive('gaeste-hilfe')): ?><a href="hilfe.php">Hilfe</a><?php endif; ?>
         </nav>
       </div>
       <?php if ($footerLoggedIn): ?>
@@ -55,7 +56,7 @@ try {
           <a href="squad.php">Squad</a>
           <a href="squads.php">Squads</a>
           <a href="nachrichten.php">Nachrichten</a>
-          <a href="neuigkeiten.php">Was ist neu</a>
+          <a href="neu.php">Was ist neu?</a>
           <a href="punkte.php">Top-Punkte</a>
           <a href="gaestebuch.php">Gästebuch</a>
           <a href="feedback.php">Feedback</a>
@@ -205,5 +206,8 @@ if ($footerLoggedIn):
 endif;
 ?>
 <script src="<?php echo e(asset('assets/js/app.js')); ?>"></script>
+<?php // v7.3: Plugin Countdown (JS-Ticker) + Plugin Saison-Effekte (Schnee/Konfetti). ?>
+<script src="<?php echo e(asset('assets/js/countdown.js')); ?>"></script>
+<?php if (function_exists('saisonEffectsHtml')): echo saisonEffectsHtml(); endif; ?>
 </body>
 </html>

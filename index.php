@@ -48,6 +48,9 @@ include __DIR__ . '/includes/header.php';
   </div>
 </section>
 
+<?php // v7.3: Plugin Countdown — Countdown bis zum nächsten Event. ?>
+<?php if (function_exists('countdownHtml')): echo countdownHtml(); endif; ?>
+
 <?php if ($stories !== []): ?>
 <section class="stories-bar">
   <div class="container">
@@ -80,6 +83,8 @@ include __DIR__ . '/includes/header.php';
         <div class="card-icon">◉</div>
         <h3>Gaming &amp; Streams</h3>
         <p>Gaming, Livestreams und die Plattformen, auf denen du mich findest.</p>
+        <?php // v7.3: Plugin Twitch-Status — Live-Badge. ?>
+        <?php if (function_exists('twitchStatusBadge')): echo twitchStatusBadge(); endif; ?>
         <a href="streams.php">Zu den Streams ↗</a>
       </article>
       <article class="card">
@@ -207,7 +212,7 @@ include __DIR__ . '/includes/header.php';
     <?php if ($indexLoggedIn): ?>
       <?php
       // v6.5: „Was ist neu"-Block für eingeloggte Mitglieder.
-      $indexWhatsNew = ['total' => 0, 'messages' => [], 'wall_friends' => [], 'squad_posts' => [], 'feedback_answers' => []];
+      $indexWhatsNew = ['total' => 0, 'messages' => [], 'wall_friends' => [], 'squad_posts' => [], 'feedback_answers' => [], 'articles' => [], 'members' => [], 'events' => [], 'changelog' => [], 'forum_topics' => []];
       try {
           $indexMe = currentMember();
           if ($indexMe !== null) {
@@ -219,7 +224,7 @@ include __DIR__ . '/includes/header.php';
       <?php if ($indexWhatsNew['total'] === 0): ?>
         <p class="muted">Nichts Neues seit deinem letzten Login — du bist auf dem Laufenden! <a href="neuigkeiten.php">Zur Übersicht →</a></p>
       <?php else: ?>
-        <p><?php echo (int) $indexWhatsNew['total']; ?> neue Einträge seit deinem letzten Login: <?php echo count($indexWhatsNew['messages']); ?> Nachrichten, <?php echo count($indexWhatsNew['wall_friends']); ?> Wall-Beiträge von Freunden, <?php echo count($indexWhatsNew['squad_posts']); ?> Squad-Beiträge, <?php echo count($indexWhatsNew['feedback_answers']); ?> Feedback-Antworten. <a class="btn btn-small" href="neuigkeiten.php">Alles ansehen →</a></p>
+        <p><?php echo (int) $indexWhatsNew['total']; ?> neue Einträge seit deinem letzten Login: <?php echo count($indexWhatsNew['messages']); ?> Nachrichten, <?php echo count($indexWhatsNew['wall_friends']); ?> Wall-Beiträge von Freunden, <?php echo count($indexWhatsNew['squad_posts']); ?> Squad-Beiträge, <?php echo count($indexWhatsNew['feedback_answers']); ?> Feedback-Antworten, <?php echo count($indexWhatsNew['articles']); ?> Artikel, <?php echo count($indexWhatsNew['members']); ?> neue Mitglieder, <?php echo count($indexWhatsNew['events']); ?> Events, <?php echo count($indexWhatsNew['changelog']); ?> Changelog-Einträge, <?php echo count($indexWhatsNew['forum_topics']); ?> Forum-Themen. <a class="btn btn-small" href="neuigkeiten.php">Alles ansehen →</a></p>
       <?php endif; ?>
       <h2>Neueste Mitglieder</h2>
       <?php if ($newestMembers === []): ?>

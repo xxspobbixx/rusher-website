@@ -261,11 +261,24 @@ echo json_encode($out);
 function chatApiFormatMessages(array $msgs, int $meId, string $kind): array
 {
     $out = [];
+    // v7.3: Chat-Farben aus dem Shop für alle Absender.
+    $chatColors = [];
+    if (function_exists('v70ChatColors')) {
+        $ids = [];
+        foreach ($msgs as $cm) {
+            $ids[] = (int) ($cm['sender_id'] ?? 0);
+        }
+        try {
+            $chatColors = v70ChatColors($ids);
+        } catch (Throwable $ex) {
+        }
+    }
     foreach ($msgs as $m) {
         $item = [
             'id' => (int) $m['id'],
             'mine' => (int) $m['sender_id'] === $meId,
             'sender' => $m['sender_display'],
+            'chat_color' => $chatColors[(int) $m['sender_id']] ?? '',
             'avatar' => (string) ($m['sender_avatar'] ?? ''),
             'text' => $m['message'],
             // v7.1: deutsches Datum + Uhrzeit ("10.12.2026, 03:06"), kein ISO.

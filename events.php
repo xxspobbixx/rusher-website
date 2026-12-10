@@ -30,7 +30,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!eventRegistrationOpen($event)) {
             $error = 'Die Anmeldung für dieses Event ist geschlossen (Anmeldeschluss vorbei).';
         } elseif (eventIsFull($event) && !isEventRegistered($eventId, (int) $eventsMember['id'])) {
-            $error = 'Dieses Event ist ausgebucht (max. ' . (int) $event['max_participants'] . ' Teilnehmer).';
+            // v7.3: Plugin Event-Warteliste — ausgebucht = Warteliste statt Fehler.
+            if (function_exists('waitlistRegisterStatus') && waitlistRegisterStatus($eventId, (int) $eventsMember['id']) === 'waitlist') {
+                $pdo->prepare("INSERT INTO {event_registrations} (event_id, member_id, status) VALUES (:e, :m, 'waitlist') ON DUPLICATE KEY UPDATE status = 'waitlist'")
+                    ->execute([':e' => $eventId, ':m' => (int) $eventsMember['id']]);
+                $pos = function_exists('waitlistPosition') ? waitlistPosition($eventId, (int) $eventsMember['id']) : 0;
+                $msg = 'Das Event ist ausgebucht — du stehst auf der Warteliste' . ($pos > 0 ? ' (Position ' . $pos . ')' : '') . '. Bei einer Absage rückst du automatisch nach.';
+            } else {
+                $error = 'Dieses Event ist ausgebucht (max. ' . (int) $event['max_participants'] . ' Teilnehmer).';
+            }
         } else {
             $pdo->prepare("INSERT INTO {event_registrations} (event_id, member_id, status) VALUES (:e, :m, 'registered') ON DUPLICATE KEY UPDATE status = 'registered'")
                 ->execute([':e' => $eventId, ':m' => (int) $eventsMember['id']]);
@@ -39,7 +47,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'abmelden' && !eventIsGiveaway($event)) {
         $pdo->prepare("UPDATE {event_registrations} SET status = 'cancelled' WHERE event_id = :e AND member_id = :m")
             ->execute([':e' => $eventId, ':m' => (int) $eventsMember['id']]);
-        $msg = 'Du bist für „' . $event['title'] . '" abgemeldet.';
+        // v7.3: Plugin Event-Warteliste — nach Absage automatisch nachrücken.
+        $promoted = function_exists('waitlistPromote') ? waitlistPromote($eventId) : 0;
+        $msg = $promoted > 0
+            ? 'Du bist für „' . $event['title'] . '" abgemeldet. Ein Mitglied von der Warteliste ist nachgerückt.'
+            : 'Du bist für „' . $event['title'] . '" abgemeldet.';
     } elseif ($action === 'giveaway' && eventIsGiveaway($event)) {
         if (!giveawayEntryOpen($event)) {
             $error = 'Der Teilnahmeschluss für dieses Gewinnspiel ist vorbei.';
@@ -59,6 +71,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ->execute([':e' => $eventId, ':m' => (int) $eventsMember['id']]);
         $msg = 'Deine Teilnahme am Gewinnspiel „' . $event['title'] . '" wurde zurückgezogen.';
     }
+}
+// v7.3: Plugin Events-Plus — Erinnerungen 1 Tag vor Events prüfen.
+if (function_exists('eventsReminderCheck')) {
+    eventsReminderCheck();
 }
 $events = getEvents(true);
 $pastEvents = getEvents(false);
@@ -83,6 +99,7 @@ include __DIR__ . '/includes/header.php';
             <h3><?php echo e($ev['title']); ?></h3>
             <p><?php echo e($ev['description']); ?></p>
             <?php if ($ev['location'] !== ''): ?><p class="muted small">Ort: <?php echo e($ev['location']); ?></p><?php endif; ?>
+            <?php if (isPluginActive('events-plus')): ?><p><a class="btn btn-small btn-ghost" href="event-ics.php?id=<?php echo (int) $ev['id']; ?>">📅 In den Kalender (.ics)</a></p><?php endif; ?>
             <?php if ($isGiveaway && trim((string) ($ev['prize'] ?? '')) !== ''): ?><p><strong>Gewinn:</strong> <?php echo e((string) $ev['prize']); ?></p><?php endif; ?>
             <?php if (!empty($ev['registration_deadline'])): ?><p class="muted small"><?php echo $isGiveaway ? 'Teilnahmeschluss' : 'Anmeldeschluss'; ?>: <?php echo e(date('d.m.Y H:i', strtotime((string) $ev['registration_deadline']))); ?> Uhr</p><?php endif; ?>
             <?php if ($isGiveaway): ?>
@@ -127,8 +144,26 @@ include __DIR__ . '/includes/header.php';
                   </form>
                 <?php elseif (!eventRegistrationOpen($ev)): ?>
                   <p class="muted small">Die Anmeldung ist geschlossen (Anmeldeschluss vorbei).</p>
+                <?php elseif (function_exists('isEventWaitlisted') && isEventWaitlisted((int) $ev['id'], (int) $eventsMember['id'])): ?>
+                  <p class="muted small">Du stehst auf der Warteliste<?php $wp = function_exists('waitlistPosition') ? waitlistPosition((int) $ev['id'], (int) $eventsMember['id']) : 0; echo $wp > 0 ? ' (Position ' . $wp . ')' : ''; ?>. Bei einer Absage rückst du automatisch nach.</p>
+                  <form method="post" action="events.php" class="form-block">
+                    <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                    <input type="hidden" name="action" value="abmelden">
+                    <input type="hidden" name="event_id" value="<?php echo (int) $ev['id']; ?>">
+                    <button class="btn btn-small btn-ghost" type="submit">Von Warteliste abmelden</button>
+                  </form>
                 <?php elseif (eventIsFull($ev)): ?>
-                  <p class="muted small">Ausgebucht — Anmeldung nicht mehr möglich.</p>
+                  <?php if (isPluginActive('event-warteliste')): ?>
+                    <p class="muted small">Ausgebucht — du kannst dich auf die Warteliste setzen.</p>
+                    <form method="post" action="events.php" class="form-block">
+                      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                      <input type="hidden" name="action" value="anmelden">
+                      <input type="hidden" name="event_id" value="<?php echo (int) $ev['id']; ?>">
+                      <button class="btn btn-small" type="submit">Auf Warteliste setzen</button>
+                    </form>
+                  <?php else: ?>
+                    <p class="muted small">Ausgebucht — Anmeldung nicht mehr möglich.</p>
+                  <?php endif; ?>
                 <?php else: ?>
                   <form method="post" action="events.php" class="form-block">
                     <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">

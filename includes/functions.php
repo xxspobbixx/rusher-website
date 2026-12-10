@@ -557,3 +557,9 @@ require_once __DIR__ . '/neuigkeiten.php';
 require_once __DIR__ . '/theme.php';
 require_once __DIR__ . '/features.php';
 require_once __DIR__ . '/plugins.php';
+require_once __DIR__ . '/integrationen.php';
+// v7.3: Autoload-Dateien aktiver hochgeladener Integrationen laden
+// (nur PHP, nur innerhalb des Seiten-Roots — Fehler dort brechen nichts).
+loadActiveIntegrationAutoloads();
+// v7.3: plugin.php aktiver Plugins laden (nur Funktions-Definitionen).
+loadActivePlugins();

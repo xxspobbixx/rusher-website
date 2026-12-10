@@ -278,6 +278,19 @@ include __DIR__ . '/includes/header.php';
 
     <?php if ($partner !== null): ?>
       <?php $pStatus = chatMemberOnlineStatus($partner); ?>
+      <?php
+      // v7.3: Chat-Farben aus dem Shop (farbige Chat-Nachricht) für die
+      // beiden Gesprächspartner.
+      $chatColors = [];
+      try {
+          $ids = [(int) $me['id'], (int) $partner['id']];
+          foreach ($conversation as $cm) {
+              $ids[] = (int) $cm['sender_id'];
+          }
+          $chatColors = v70ChatColors($ids);
+      } catch (Throwable $ex) {
+      }
+      ?>
       <h2>Unterhaltung mit <a href="profil.php?user=<?php echo urlencode((string) $partner['username']); ?>"><?php echo e($partner['display_name']); ?></a>
         <?php if ($pStatus['online']): ?><span class="online-dot" title="Online"></span><span class="muted small">online</span><?php else: ?><span class="muted small">zuletzt online: <?php echo e(formatDate((string) $pStatus['last_activity'])); ?></span><?php endif; ?>
       </h2>
@@ -311,7 +324,7 @@ include __DIR__ . '/includes/header.php';
             <article class="msg<?php echo $mine ? ' msg-mine' : ''; ?>" id="msg-<?php echo (int) $m['id']; ?>">
               <?php if (!empty($m['sender_avatar'])): ?><img class="msg-avatar" src="<?php echo e((string) $m['sender_avatar']); ?>" alt="Avatar von <?php echo e($m['sender_display']); ?>"><?php else: ?><span class="msg-avatar" aria-hidden="true"><?php echo e(memberInitials(['display_name' => $m['sender_display']])); ?></span><?php endif; ?>
               <div class="msg-bubble">
-              <p class="msg-meta"><strong><?php echo e($m['sender_display']); ?></strong> <span><?php echo e(formatDateTime((string) $m['created_at'])); ?></span><?php if ($mine): ?> <span class="msg-read">· <?php echo (int) $m['is_read'] === 1 ? '✓✓ gelesen' . (!empty($m['read_at']) ? ' ' . date('H:i', strtotime((string) $m['read_at'])) : '') : '✓ gesendet'; ?></span><?php endif; ?><?php if (!empty($m['edited_at'])): ?> <span>· bearbeitet</span><?php endif; ?><?php if ($reported): ?> <span class="badge-repost">GEMELDET — GESPERRT</span><?php endif; ?></p>
+              <p class="msg-meta"><strong<?php echo !empty($chatColors[(int) $m['sender_id']]) ? ' style="color:' . e($chatColors[(int) $m['sender_id']]) . '"' : ''; ?>><?php echo e($m['sender_display']); ?></strong> <span><?php echo e(formatDateTime((string) $m['created_at'])); ?></span><?php if ($mine): ?> <span class="msg-read">· <?php echo (int) $m['is_read'] === 1 ? '✓✓ gelesen' . (!empty($m['read_at']) ? ' ' . date('H:i', strtotime((string) $m['read_at'])) : '') : '✓ gesendet'; ?></span><?php endif; ?><?php if (!empty($m['edited_at'])): ?> <span>· bearbeitet</span><?php endif; ?><?php if ($reported): ?> <span class="badge-repost">GEMELDET — GESPERRT</span><?php endif; ?></p>
               <?php if (!empty($m['reply_to'])): ?><p class="muted small">↩ Antwort auf Nachricht #<?php echo (int) $m['reply_to']; ?></p><?php endif; ?>
               <p><?php echo nl2br(e((string) $m['message'])); ?></p>
               <?php if (!empty($m['image_path'])): ?><p><a href="<?php echo e((string) $m['image_path']); ?>" target="_blank" rel="noopener"><img src="<?php echo e((string) $m['image_path']); ?>" alt="Bild-Anhang" class="chatmsg-img"></a></p><?php endif; ?>
@@ -500,6 +513,16 @@ include __DIR__ . '/includes/header.php';
           <button class="btn btn-small" type="submit">Hinzufügen</button>
         </form>
       <?php endif; ?>
+      <?php
+      // v7.3: Chat-Farben aus dem Shop für alle Absender der Gruppe.
+      $chatColors = [];
+      try {
+          $gids = [];
+          foreach ($groupMessages as $gm) { $gids[] = (int) $gm['sender_id']; }
+          $chatColors = v70ChatColors($gids);
+      } catch (Throwable $ex) {
+      }
+      ?>
       <?php if ($groupMessages === []): ?>
         <p class="muted">Noch keine Nachrichten in dieser Gruppe — schreib die erste!</p>
       <?php else: ?>
@@ -508,7 +531,7 @@ include __DIR__ . '/includes/header.php';
             <article class="msg<?php echo $mine ? ' msg-mine' : ''; ?>">
               <?php if (!empty($m['sender_avatar'])): ?><img class="msg-avatar" src="<?php echo e((string) $m['sender_avatar']); ?>" alt="Avatar von <?php echo e($m['sender_display']); ?>"><?php else: ?><span class="msg-avatar" aria-hidden="true"><?php echo e(memberInitials(['display_name' => $m['sender_display']])); ?></span><?php endif; ?>
               <div class="msg-bubble">
-              <p class="msg-meta"><strong><?php echo e($m['sender_display']); ?></strong> <span><?php echo e(formatDateTime((string) $m['created_at'])); ?></span><?php if (!empty($m['edited_at'])): ?> <span>· bearbeitet</span><?php endif; ?><?php if ($reported): ?> <span class="badge-repost">GEMELDET — GESPERRT</span><?php endif; ?></p>
+              <p class="msg-meta"><strong<?php echo !empty($chatColors[(int) $m['sender_id']]) ? ' style="color:' . e($chatColors[(int) $m['sender_id']]) . '"' : ''; ?>><?php echo e($m['sender_display']); ?></strong> <span><?php echo e(formatDateTime((string) $m['created_at'])); ?></span><?php if (!empty($m['edited_at'])): ?> <span>· bearbeitet</span><?php endif; ?><?php if ($reported): ?> <span class="badge-repost">GEMELDET — GESPERRT</span><?php endif; ?></p>
               <?php if (!empty($m['reply_to'])): ?><p class="muted small">↩ Antwort auf Nachricht #<?php echo (int) $m['reply_to']; ?></p><?php endif; ?>
               <p><?php echo nl2br(e((string) $m['message'])); ?></p>
               <?php if (!empty($m['image_path'])): ?><p><a href="<?php echo e((string) $m['image_path']); ?>" target="_blank" rel="noopener"><img src="<?php echo e((string) $m['image_path']); ?>" alt="Bild-Anhang" class="chatmsg-img"></a></p><?php endif; ?>

@@ -43,6 +43,9 @@ function readPluginMeta(string $slug): ?array
         'version' => (string) ($data['version'] ?? '1.0'),
         'author' => (string) ($data['author'] ?? ''),
         'description' => (string) ($data['description'] ?? ''),
+        // v7.3: optionale Kategorie (community, externe_dienste, sicherheit,
+        // moderation, inhalt_design, system) — Standard: community.
+        'category' => (string) ($data['category'] ?? 'community'),
     ];
 }
 
@@ -222,4 +225,135 @@ function deletePluginDir(string $slug): bool
         }
     }
     return @rmdir($dir);
+}
+
+/**
+ * v7.3: plugin.php aktiver Plugins laden (nur Funktions-Definitionen —
+ * die Datei gibt nichts aus; die Admin-Seite liegt in admin.php und wird
+ * nur über admin/plugin.php geöffnet). Fehler in einem Plugin dürfen die
+ * Seite nie brechen. Wird am Ende von includes/functions.php aufgerufen.
+ */
+function loadActivePlugins(): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    try {
+        foreach (activePlugins() as $slug) {
+            $file = pluginsDir() . '/' . $slug . '/plugin.php';
+            if (!is_file($file)) {
+                continue;
+            }
+            try {
+                require_once $file;
+            } catch (Throwable $ex) {
+            }
+        }
+    } catch (Throwable $ex) {
+    }
+}
+
+/** Plugin-Einstellung lesen (Prefix plugin_<slug>_, Standard ''). */
+function pluginSetting(string $slug, string $key, string $default = ''): string
+{
+    return setting('plugin_' . normalizePluginSlug($slug) . '_' . $key, $default);
+}
+
+/** Plugin-Einstellung schreiben (Prefix plugin_<slug>_). */
+function pluginSetSetting(string $slug, string $key, string $value): void
+{
+    setSetting('plugin_' . normalizePluginSlug($slug) . '_' . $key, $value);
+}
+
+/** Ist diese Plugin-Einstellung gesetzt (nicht leer)? Für Geheimnisse (nur gesetzt/nicht gesetzt anzeigen). */
+function pluginSettingSet(string $slug, string $key): bool
+{
+    return pluginSetting($slug, $key) !== '';
+}
+
+/**
+ * v7.3: Einstellungs-Formular für ein Plugin (Admin-Seite). Felder:
+ * ['key'=>..., 'label'=>..., 'type'=>'text'|'password'|'checkbox'|'textarea',
+ *  'hint'=>..., 'secret'=>true]. Geheimnisse werden nie im Klartext
+ * angezeigt (nur „gesetzt"/„nicht gesetzt"), leer lassen = behalten.
+ * Speichert bei POST (CSRF wird vom Aufrufer geprüft — hier zusätzlich).
+ * Gibt '' oder 'Gespeichert.' zurück.
+ */
+function pluginSettingsForm(string $slug, array $fields): string
+{
+    $slug = normalizePluginSlug($slug);
+    $msg = '';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['plugin_einstellungen'] ?? '') === $slug) {
+        csrf_check();
+        foreach ($fields as $f) {
+            $key = (string) ($f['key'] ?? '');
+            if ($key === '') {
+                continue;
+            }
+            if (($f['type'] ?? 'text') === 'checkbox') {
+                pluginSetSetting($slug, $key, isset($_POST['ps_' . $key]) ? '1' : '0');
+            } else {
+                $val = trim((string) ($_POST['ps_' . $key] ?? ''));
+                if (!empty($f['secret']) && $val === '') {
+                    continue; // Geheimnis behalten.
+                }
+                pluginSetSetting($slug, $key, $val);
+            }
+        }
+        $msg = 'Einstellungen gespeichert.';
+    }
+    $html = '';
+    if ($msg !== '') {
+        $html .= '<p class="alert">' . e($msg) . '</p>';
+    }
+    $html .= '<form method="post" action="" class="form-block">';
+    $html .= '<input type="hidden" name="csrf_token" value="' . e(csrf_token()) . '">';
+    $html .= '<input type="hidden" name="plugin_einstellungen" value="' . e($slug) . '">';
+    foreach ($fields as $f) {
+        $key = (string) ($f['key'] ?? '');
+        $label = (string) ($f['label'] ?? $key);
+        $type = (string) ($f['type'] ?? 'text');
+        $hint = (string) ($f['hint'] ?? '');
+        $val = pluginSetting($slug, $key, (string) ($f['default'] ?? ''));
+        $html .= '<label>' . e($label);
+        if ($hint !== '') {
+            $html .= ' <span class="muted small">' . e($hint) . '</span>';
+        }
+        if ($type === 'checkbox') {
+            $html .= '<br><input type="checkbox" name="ps_' . e($key) . '" value="1"' . ($val === '1' ? ' checked' : '') . '> Aktiviert';
+        } elseif ($type === 'textarea') {
+            $html .= '<textarea name="ps_' . e($key) . '" rows="3">' . e($val) . '</textarea>';
+        } elseif (!empty($f['secret'])) {
+            $html .= '<br><span class="muted small">Status: ' . (pluginSettingSet($slug, $key) ? '✅ gesetzt' : '❌ nicht gesetzt') . ' — leer lassen = behalten.</span>';
+            $html .= '<input type="password" name="ps_' . e($key) . '" autocomplete="off" placeholder="Neu setzen …">';
+        } else {
+            $html .= '<input type="text" name="ps_' . e($key) . '" value="' . e($val) . '">';
+        }
+        $html .= '</label>';
+    }
+    $html .= '<button class="btn" type="submit">Einstellungen speichern</button></form>';
+    return $html;
+}
+
+/**
+ * v7.3: Benachrichtigungs-Dispatcher — ruft alle aktiven
+ * Benachrichtigungs-Plugins (Discord-Webhook, Telegram-Bridge) für neue
+ * Inhalte (Wall/Forum/Event). Fehler werden ignoriert (nichts kaputt).
+ */
+function pluginNotifyNewContent(string $type, string $title, string $url): void
+{
+    if (!in_array($type, ['wall', 'forum', 'event'], true)) {
+        return;
+    }
+    try {
+        if (isPluginActive('discord-webhook') && function_exists('discordWebhookNotify')) {
+            discordWebhookNotify($type, $title, $url);
+        }
+        if (isPluginActive('telegram-bridge') && function_exists('telegramBridgeNotify')) {
+            telegramBridgeNotify($type, $title, $url);
+        }
+    } catch (Throwable $ex) {
+    }
 }

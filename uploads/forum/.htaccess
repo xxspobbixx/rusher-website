@@ -1,0 +1,7 @@
+# v7.3: Keine Skript-Ausführung im Forum-Anhang-Ordner — Downloads laufen über forum-anhang.php.
+php_flag engine off
+RemoveHandler .php .phtml .phar
+Options -ExecCGI
+<FilesMatch "\.(php|phtml|phar|cgi|pl|py|sh)$">
+  Require all denied
+</FilesMatch>

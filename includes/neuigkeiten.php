@@ -20,18 +20,33 @@ function whatsNewSince(?array $member): string
     if ($member !== null && !empty($member['last_login'])) {
         return (string) $member['last_login'];
     }
+    // v7.3: Erster Login — last_login ist noch leer (wird erst beim Login
+    // gesetzt). Dann gilt die Registrierung als „seit": Sonst sähe ein
+    // neues Mitglied nur Inhalte, die nach seinem Login entstanden sind,
+    // also gar nichts.
+    if ($member !== null && !empty($member['created_at'])) {
+        return (string) $member['created_at'];
+    }
     return date('Y-m-d H:i:s', time() - 7 * 86400);
 }
 
 /**
  * Neue Inhalte seit $since für $memberId:
  * ['wall_friends' => [...], 'squad_posts' => [...], 'messages' => [...],
- *  'feedback_answers' => [...], 'total' => int].
+ *  'feedback_answers' => [...],
+ *  // v7.3: zusätzlich seitenweite Neuigkeiten (Bugfix Live-Audit
+ *  // 2026-12-10: vorher zeigte die Seite 0, obwohl es neue Artikel,
+ *  // Mitglieder, Events, Changelog-Einträge und Forum-Themen gab —
+ *  // getWhatsNew() zählte nur persönliche Inhalte (eigene Nachrichten,
+ *  // Wall-Beiträge von Freunden, eigene Squads, eigenes Feedback);
+ *  // ein Mitglied ohne Freunde/Squads sah immer 0):
+ *  'articles' => [...], 'members' => [...], 'events' => [...],
+ *  'changelog' => [...], 'forum_topics' => [...], 'total' => int].
  * Tabellen fehlen (alte DB) → leere Listen, Seite läuft weiter.
  */
 function getWhatsNew(int $memberId, string $since): array
 {
-    $out = ['wall_friends' => [], 'squad_posts' => [], 'messages' => [], 'feedback_answers' => [], 'total' => 0];
+    $out = ['wall_friends' => [], 'squad_posts' => [], 'messages' => [], 'feedback_answers' => [], 'articles' => [], 'members' => [], 'events' => [], 'changelog' => [], 'forum_topics' => [], 'total' => 0];
     if ($memberId <= 0) {
         return $out;
     }
@@ -88,6 +103,32 @@ function getWhatsNew(int $memberId, string $since): array
         $out['feedback_answers'] = $answers;
     } catch (Throwable $ex) {
     }
-    $out['total'] = count($out['wall_friends']) + count($out['squad_posts']) + count($out['messages']) + count($out['feedback_answers']);
+    // v7.3: Seitenweite Neuigkeiten seit $since (nicht nur persönliche).
+    try {
+        $pdo = getPDO();
+        // Neue sichtbare Artikel.
+        $stmt = $pdo->prepare('SELECT id, title, slug, category, published_at FROM {articles} WHERE visible = 1 AND published_at > :since ORDER BY published_at DESC, id DESC LIMIT 10');
+        $stmt->execute([':since' => $since]);
+        $out['articles'] = $stmt->fetchAll();
+        // Neue Mitglieder (ohne mich selbst).
+        $stmt = $pdo->prepare("SELECT id, username, display_name, created_at FROM {members} WHERE status = 'active' AND created_at > :since AND id <> :me ORDER BY created_at DESC, id DESC LIMIT 10");
+        $stmt->execute([':since' => $since, ':me' => $memberId]);
+        $out['members'] = $stmt->fetchAll();
+        // Neue Events (erstellt seit $since, Termin noch nicht vorbei).
+        $stmt = $pdo->prepare('SELECT id, title, event_date, created_at FROM {events} WHERE visible = 1 AND created_at > :since AND event_date >= CURDATE() ORDER BY event_date ASC, id ASC LIMIT 10');
+        $stmt->execute([':since' => $since]);
+        $out['events'] = $stmt->fetchAll();
+        // Neue Changelog-Einträge (Mitglieder sehen alle, auch nicht-öffentliche).
+        $stmt = $pdo->prepare('SELECT id, title, version, created_at FROM {changelog} WHERE created_at > :since ORDER BY created_at DESC, id DESC LIMIT 10');
+        $stmt->execute([':since' => $since]);
+        $out['changelog'] = $stmt->fetchAll();
+        // Neue Forum-Themen (sichtbare Kategorien, nicht ausgeblendet).
+        $stmt = $pdo->prepare("SELECT t.id, t.title, t.created_at, c.name AS category_name FROM {forum_topics} t JOIN {forum_categories} c ON c.id = t.category_id WHERE t.status <> 'hidden' AND c.visible = 1 AND t.created_at > :since ORDER BY t.created_at DESC, t.id DESC LIMIT 10");
+        $stmt->execute([':since' => $since]);
+        $out['forum_topics'] = $stmt->fetchAll();
+    } catch (Throwable $ex) {
+    }
+    $out['total'] = count($out['wall_friends']) + count($out['squad_posts']) + count($out['messages']) + count($out['feedback_answers'])
+        + count($out['articles']) + count($out['members']) + count($out['events']) + count($out['changelog']) + count($out['forum_topics']);
     return $out;
 }

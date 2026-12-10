@@ -70,6 +70,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $pdo->prepare('INSERT INTO {events} (title, description, event_date, location, type, visible, max_participants, registration_deadline, is_giveaway, prize) VALUES (:title, :description, :event_date, :location, :type, :visible, :max_participants, :registration_deadline, :is_giveaway, :prize)')->execute($data);
         $id = (int) $pdo->lastInsertId();
+        // v7.3: Plugins — neues Event an Discord/Telegram melden.
+        pluginNotifyNewContent('event', (string) $data[':title'], url('events.php'));
         $msg = 'Event angelegt.';
     }
     $row = array_merge($row, ['title' => $data[':title'], 'description' => $data[':description'], 'event_date' => $data[':event_date'], 'location' => $data[':location'], 'type' => $data[':type'], 'visible' => $data[':visible'], 'max_participants' => $data[':max_participants'], 'registration_deadline' => $data[':registration_deadline'], 'is_giveaway' => $data[':is_giveaway'], 'prize' => $data[':prize']]);
