@@ -35,6 +35,10 @@ function announcementColor(string $color): string
 // die Seite läuft weiter. */
 function activeAnnouncement(bool $isMemberLoggedIn): ?array
 {
+    // v6.8: Feature-Schalter 'broadcast_ticker' — aus = kein Banner.
+    if (function_exists('featureEnabled') && !featureEnabled('broadcast_ticker')) {
+        return null;
+    }
     try {
         $stmt = getPDO()->query('SELECT * FROM {announcements} WHERE active = 1 ORDER BY updated_at DESC, id DESC LIMIT 1');
         $row = $stmt->fetch();

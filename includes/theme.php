@@ -15,7 +15,8 @@ declare(strict_types=1);
 /** Eingebaute Themes — können im Theme-Manager nicht gelöscht werden. */
 function builtinThemes(): array
 {
-    return ['discord-night', 'modern-cards', 'classic-board'];
+    // v6.8: + 5 eingebaute Saison-Themes (nicht löschbar, nur aktivierbar).
+    return ['discord-night', 'modern-cards', 'classic-board', 'weihnachten', 'halloween', 'sommer', 'winter', 'fruehling'];
 }
 
 /** Slug normalisieren: klein, Unterstrich → Bindestrich, nur a-z0-9-_. */
@@ -48,6 +49,9 @@ function readThemeMeta(string $slug): ?array
         'description' => (string) ($data['description'] ?? ''),
         'author_uri' => (string) ($data['author_uri'] ?? ''),
         'builtin' => in_array($slug, builtinThemes(), true),
+        // v6.8: Saison-Themes (themes/<slug>/theme.json: "season": true).
+        'season' => (bool) ($data['season'] ?? false),
+        'category' => (string) ($data['category'] ?? ''),
     ];
 }
 
@@ -58,6 +62,11 @@ function builtinThemeFallbackMeta(string $slug): array
         'discord-night' => 'Discord Night',
         'modern-cards' => 'Modern Cards',
         'classic-board' => 'Classic Board',
+        'weihnachten' => 'Weihnachten',
+        'halloween' => 'Halloween',
+        'sommer' => 'Sommer',
+        'winter' => 'Winter',
+        'fruehling' => 'Frühling',
     ];
     return [
         'name' => $names[$slug] ?? $slug,

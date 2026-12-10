@@ -44,6 +44,20 @@ function permissionList(): array
         'members_profiles_view' => ['Mitglieder', 'Profile sehen'],
         'admin_panel' => ['Admin-Panel', 'Zugang zum Admin-Panel (nur Admin)'],
         'forum_read' => ['Forum', 'Forum lesen'],
+        // v6.8: feinere Berechtigungsschlüssel (Matrix in admin/berechtigungen.php).
+        'admin.settings' => ['Admin-Panel', 'Einstellungen ändern'],
+        'admin.users' => ['Admin-Panel', 'Admin-Benutzer verwalten'],
+        'moderate.reports' => ['Moderation', 'Meldungen bearbeiten'],
+        'moderate.ban' => ['Moderation', 'Mitglieder sperren'],
+        'moderate.chat' => ['Moderation', 'Chat-Sperre verhängen'],
+        'moderate.delete' => ['Moderation', 'Beiträge löschen'],
+        'content.post' => ['Inhalte', 'Beiträge posten (Wall/Forum)'],
+        'content.comment' => ['Inhalte', 'Kommentieren'],
+        'content.upload' => ['Inhalte', 'Bilder hochladen'],
+        'content.groups' => ['Inhalte', 'Squads/Gruppen erstellen'],
+        'content.forum' => ['Inhalte', 'Forum nutzen'],
+        'special.vip_badge' => ['Spezial', 'VIP-Badge anzeigen'],
+        'special.bypass_slowmode' => ['Spezial', 'Flood-Schutz umgehen'],
         'forum_post' => ['Forum', 'Themen & Antworten schreiben'],
         'forum_moderate' => ['Forum', 'Forum moderieren (anpinnen/schließen/ausblenden)'],
         'events_participate' => ['Sonstiges', 'Events/Gewinnspiel teilnehmen'],
@@ -68,10 +82,13 @@ function defaultGroups(): array
 /** Eingebaute Standard-Rechte je Gruppen-Slug (Fallback). */
 function defaultPermissions(string $slug): array
 {
+    // v6.8: neue Schlüssel — Mod darf moderieren, aber keine Admin-Einstellungen;
+    // VIP/Member dürfen keine Moderation und keine Admin-Einstellungen; Member
+    // bekommt kein VIP-Badge, niemand außer Admin/Mod umgeht den Flood-Schutz.
     $deny = [
-        'moderator' => ['feedback_set_status', 'admin_panel'],
-        'vip' => ['wall_delete_other', 'wall_comment_delete', 'shoutbox_delete_other', 'guestbook_approve', 'feedback_set_status', 'clips_hide_other', 'forum_moderate', 'admin_panel'],
-        'member' => ['wall_delete_other', 'wall_comment_delete', 'shoutbox_delete_other', 'guestbook_approve', 'feedback_set_status', 'clips_hide_other', 'forum_moderate', 'admin_panel'],
+        'moderator' => ['feedback_set_status', 'admin_panel', 'admin.settings', 'admin.users', 'special.bypass_slowmode'],
+        'vip' => ['wall_delete_other', 'wall_comment_delete', 'shoutbox_delete_other', 'guestbook_approve', 'feedback_set_status', 'clips_hide_other', 'forum_moderate', 'admin_panel', 'admin.settings', 'admin.users', 'moderate.reports', 'moderate.ban', 'moderate.chat', 'moderate.delete', 'special.bypass_slowmode'],
+        'member' => ['wall_delete_other', 'wall_comment_delete', 'shoutbox_delete_other', 'guestbook_approve', 'feedback_set_status', 'clips_hide_other', 'forum_moderate', 'admin_panel', 'admin.settings', 'admin.users', 'moderate.reports', 'moderate.ban', 'moderate.chat', 'moderate.delete', 'special.vip_badge', 'special.bypass_slowmode'],
         'guest' => null, // nur quiz_play + newsletter
         'banned' => 'none',
     ];

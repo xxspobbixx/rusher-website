@@ -23,12 +23,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // v6.3: Berechtigung — Gruppe muss shoutbox_post dürfen.
         if (!memberCan($me, 'shoutbox_post')) {
             $error = memberCanError($me, 'shoutbox_post');
+        } elseif (memberIsChatBanned($me)) {
+            // v6.8: Chat-Sperre — darf nicht in der Shoutbox schreiben.
+            $error = 'Du bist für die Shoutbox gesperrt (Chat-Sperre). Bitte wende dich an einen Admin.';
         } elseif (ipBanCheck('posten', (int) $me['id'])) {
             $error = 'Diese IP-Adresse ist gesperrt.';
         } elseif ($text === '') {
             $error = 'Bitte eine Nachricht eingeben.';
         } elseif (mb_strlen($text) > 200) {
             $error = 'Die Nachricht darf höchstens 200 Zeichen lang sein.';
+        } elseif (wordfilterCheck($text) !== '') {
+            // v6.8: Wortfilter — Shoutbox-Einträge werden abgelehnt.
+            $error = 'Deine Nachricht enthält ein gesperrtes Wort („' . wordfilterCheck($text) . '") — bitte anders formulieren.';
         } elseif (!floodCheck('shoutbox', 'member:' . (int) $me['id'], 10, 1)) {
             // v6.4: Flood-Schutz — max. 1 Shoutbox-Nachricht je 10 Sekunden.
             $error = 'Bitte warte 10 Sekunden, bevor du die nächste Nachricht schreibst.';
@@ -42,7 +48,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $msg = 'Eintrag gelöscht.';
     }
 }
-$rows = $pdo->query("SELECT s.*, m.username, m.display_name, m.group_id, m.role, m.status FROM {shoutbox} s JOIN {members} m ON m.id = s.member_id WHERE m.status = 'active' ORDER BY s.created_at DESC, s.id DESC LIMIT 30")->fetchAll();
+// v6.8: Shadow-Ban — Einträge shadow-gebannter Mitglieder sieht nur der Autor.
+$shadowCond = shadowBanColumnExists() ? ' AND (m.shadow_banned = 0 OR m.id = ' . (int) $me['id'] . ')' : '';
+$rows = $pdo->query("SELECT s.*, m.username, m.display_name, m.group_id, m.role, m.status FROM {shoutbox} s JOIN {members} m ON m.id = s.member_id WHERE m.status = 'active'" . $shadowCond . ' ORDER BY s.created_at DESC, s.id DESC LIMIT 30')->fetchAll();
 include __DIR__ . '/includes/header.php';
 ?>
 <section class="section">

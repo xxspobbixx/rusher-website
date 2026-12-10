@@ -299,9 +299,12 @@ function getSquadMembers(): array
 }
 
 /** Freigegebene Gästebuch-Einträge, neueste zuerst. */
-function getApprovedGuestbook(int $limit = 50): array
+function getApprovedGuestbook(int $limit = 50, int $viewerId = 0): array
 {
-    $stmt = getPDO()->prepare('SELECT g.*, m.username, m.group_id, m.role, m.status FROM {guestbook} g LEFT JOIN {members} m ON m.id = g.member_id WHERE g.approved = 1 ORDER BY g.created_at DESC, g.id DESC LIMIT :lim');
+    // v6.8: Shadow-Ban — Einträge shadow-gebannter Autoren sieht nur der
+    // Autor selbst (Gäste-Einträge, m.id NULL, bleiben sichtbar).
+    $stmt = getPDO()->prepare('SELECT g.*, m.username, m.group_id, m.role, m.status, m.verified FROM {guestbook} g LEFT JOIN {members} m ON m.id = g.member_id WHERE g.approved = 1 AND (m.id IS NULL OR ' . shadowBanWhere('m') . ') ORDER BY g.created_at DESC, g.id DESC LIMIT :lim');
+    $stmt->bindValue(':sb_me', $viewerId, PDO::PARAM_INT);
     $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
     $stmt->execute();
     return $stmt->fetchAll();
@@ -493,6 +496,15 @@ function awardPoints(int $memberId, string $action, int $points, string $refKey 
         return false;
     }
     $pdo = getPDO();
+    // v6.8: Konfetti bei Levelaufstieg — Level vorher merken, nachher
+    // vergleichen (nur wenn das Feature an ist).
+    $levelBefore = 0;
+    try {
+        $cur = $pdo->prepare('SELECT points FROM {members} WHERE id = :m LIMIT 1');
+        $cur->execute([':m' => $memberId]);
+        $levelBefore = function_exists('memberLevel') ? memberLevel((int) ($cur->fetchColumn() ?: 0)) : 0;
+    } catch (Throwable $ex) {
+    }
     try {
         if ($refKey !== '') {
             $stmt = $pdo->prepare('SELECT COUNT(*) FROM {points_log} WHERE member_id = :m AND ref_key = :r');
@@ -505,6 +517,13 @@ function awardPoints(int $memberId, string $action, int $points, string $refKey 
         $pdo->prepare('INSERT INTO {points_log} (member_id, action, points, ref_key) VALUES (:m, :a, :p, :r)')->execute([
             ':m' => $memberId, ':a' => $action, ':p' => $points, ':r' => $refKey,
         ]);
+        // v6.8: Levelaufstieg? Dann Konfetti-Flag für den nächsten Seitenaufruf.
+        if ($levelBefore > 0 && function_exists('memberLevel') && function_exists('featureEnabled') && featureEnabled('konfetti')) {
+            $newPoints = (int) $pdo->query('SELECT points FROM {members} WHERE id = ' . (int) $memberId)->fetchColumn();
+            if (memberLevel($newPoints) > $levelBefore) {
+                $_SESSION['r2510_level_up'] = memberLevel($newPoints);
+            }
+        }
         return true;
     } catch (Throwable $ex) {
         return false; // Punkte dürfen nie eine Seite brechen (Tabelle fehlt o. ä.)
@@ -525,3 +544,5 @@ require_once __DIR__ . '/announcements.php';
 require_once __DIR__ . '/messages.php';
 require_once __DIR__ . '/neuigkeiten.php';
 require_once __DIR__ . '/theme.php';
+require_once __DIR__ . '/features.php';
+require_once __DIR__ . '/plugins.php';

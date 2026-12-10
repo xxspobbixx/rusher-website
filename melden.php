@@ -15,10 +15,11 @@ $active = 'members';
 $msg = '';
 $error = '';
 $type = (string) ($_GET['typ'] ?? $_POST['typ'] ?? 'profil');
-if (!in_array($type, ['profil', 'gaestebuch', 'wall', 'feedback', 'frage', 'forum_thema', 'forum_antwort'], true)) {
+if (!in_array($type, ['profil', 'gaestebuch', 'wall', 'feedback', 'frage', 'forum_thema', 'forum_antwort', 'gruppe', 'nachricht'], true)) {
     $type = 'profil';
 }
-$typeLabels = ['profil' => 'Profil', 'gaestebuch' => 'Gästebuch-Eintrag', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', 'forum_thema' => 'Forum-Thema', 'forum_antwort' => 'Forum-Antwort'];
+// v6.8: Meldungen auch für Gruppen/Squads und Private Nachrichten.
+$typeLabels = ['profil' => 'Profil', 'gaestebuch' => 'Gästebuch-Eintrag', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', 'forum_thema' => 'Forum-Thema', 'forum_antwort' => 'Forum-Antwort', 'gruppe' => 'Gruppe/Squad', 'nachricht' => 'Private Nachricht'];
 $targetId = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();

@@ -60,7 +60,7 @@ $baseQuery = http_build_query(array_filter([
 ], static fn($v) => $v !== ''));
 
 admin_page_start('Audit-Log', 'audit-log', [
-    'subtitle' => 'Protokoll aller Admin-Aktionen (' . $total . ' Einträge).',
+    'subtitle' => 'Protokoll aller Admin-Aktionen (' . $total . ' Einträge). Nur Moderation: <a href="modlog.php">Mod-Log →</a>',
 ]);
 ?>
 <form method="get" action="audit-log.php" class="filter-bar">

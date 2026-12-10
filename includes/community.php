@@ -198,7 +198,9 @@ function getWallPosts(int $viewerId, array $opts = []): array
         $where[] = 'p.member_id = :mid';
         $params[':mid'] = $memberId;
     }
-    $sql = 'SELECT p.*, m.username, m.display_name, m.avatar_url, m.role, m.group_id, m.is_public, m.profile_visibility, m.points,'
+    // v6.8: Shadow-Ban — Beiträge shadow-gebannter Autoren sieht nur der Autor.
+    $where[] = shadowBanWhere('m');
+    $sql = 'SELECT p.*, m.username, m.display_name, m.avatar_url, m.role, m.group_id, m.is_public, m.profile_visibility, m.points, m.verified,'
         . ' (SELECT COUNT(*) FROM {wall_likes} l WHERE l.post_id = p.id) AS like_count,'
         . ' (SELECT COUNT(*) FROM {wall_reposts} r WHERE r.post_id = p.id) AS repost_count,'
         . ' EXISTS (SELECT 1 FROM {wall_likes} l2 WHERE l2.post_id = p.id AND l2.member_id = :me6) AS liked_by_me,'
@@ -211,6 +213,7 @@ function getWallPosts(int $viewerId, array $opts = []): array
         $stmt->bindValue($k, $v);
     }
     $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
+    $stmt->bindValue(':sb_me', $viewerId, PDO::PARAM_INT);
     foreach ([':me2', ':me3', ':me4', ':me5', ':me6', ':me7'] as $alias) {
         $stmt->bindValue($alias, $viewerId, PDO::PARAM_INT);
     }
@@ -227,7 +230,7 @@ function getWallPosts(int $viewerId, array $opts = []): array
     $originals = [];
     if ($origIds !== []) {
         $in = implode(',', array_map('intval', array_keys($origIds)));
-        foreach ($pdo->query("SELECT p.*, m.username, m.display_name, m.points FROM {wall_posts} p JOIN {members} m ON m.id = p.member_id WHERE p.id IN ($in)")->fetchAll() as $o) {
+        foreach ($pdo->query("SELECT p.*, m.username, m.display_name, m.points, m.verified FROM {wall_posts} p JOIN {members} m ON m.id = p.member_id WHERE p.id IN ($in)")->fetchAll() as $o) {
             $originals[(int) $o['id']] = $o;
         }
     }
@@ -262,7 +265,7 @@ function countWallPosts(int $viewerId, array $opts = []): int
     $pdo = getPDO();
     $tag = trim((string) ($opts['tag'] ?? ''));
     $memberId = (int) ($opts['member_id'] ?? 0);
-    $where = ["m.status = 'active'", "p.status = 'visible'"];
+    $where = ["m.status = 'active'", "p.status = 'visible'", shadowBanWhere('m')];
     $params = [':me' => $viewerId];
     $where[] = "(m.id = :me OR (m.is_public = 1 AND (m.profile_visibility IS NULL OR m.profile_visibility = 'members'))"
         . " OR (m.profile_visibility = 'friends' AND EXISTS (SELECT 1 FROM {friends} f WHERE f.status = 'accepted' AND ((f.requester_id = :me2 AND f.addressee_id = m.id) OR (f.requester_id = m.id AND f.addressee_id = :me3)))))";
@@ -279,6 +282,7 @@ function countWallPosts(int $viewerId, array $opts = []): int
     $params[':me3'] = $viewerId;
     $params[':me4'] = $viewerId;
     $params[':me5'] = $viewerId;
+    $params[':sb_me'] = $viewerId;
     $stmt = $pdo->prepare('SELECT COUNT(*) FROM {wall_posts} p JOIN {members} m ON m.id = p.member_id WHERE ' . implode(' AND ', $where));
     $stmt->execute($params);
     return (int) $stmt->fetchColumn();
@@ -323,12 +327,13 @@ function unrepostWallPost(int $postId, int $memberId): void
 function getWallComments(int $postId, int $viewerId): array
 {
     try {
-        $stmt = getPDO()->prepare('SELECT c.*, m.username, m.display_name, m.avatar_url, m.role, m.group_id, m.points,'
+        // v6.8: Shadow-Ban auch bei Kommentaren (Autor sieht eigene weiterhin).
+        $stmt = getPDO()->prepare('SELECT c.*, m.username, m.display_name, m.avatar_url, m.role, m.group_id, m.points, m.verified,'
             . ' (SELECT COUNT(*) FROM {wall_comment_likes} cl WHERE cl.comment_id = c.id) AS like_count,'
             . ' EXISTS (SELECT 1 FROM {wall_comment_likes} cl2 WHERE cl2.comment_id = c.id AND cl2.member_id = :me) AS liked_by_me'
             . ' FROM {wall_comments} c JOIN {members} m ON m.id = c.member_id'
-            . " WHERE c.post_id = :p AND m.status = 'active' ORDER BY c.created_at ASC, c.id ASC");
-        $stmt->execute([':p' => $postId, ':me' => $viewerId]);
+            . " WHERE c.post_id = :p AND m.status = 'active' AND " . shadowBanWhere('m') . ' ORDER BY c.created_at ASC, c.id ASC');
+        $stmt->execute([':p' => $postId, ':me' => $viewerId, ':sb_me' => $viewerId]);
         return $stmt->fetchAll();
     } catch (Throwable $ex) {
         return [];
@@ -411,8 +416,20 @@ function galleryImageUrlAllowed(string $url): bool
 }
 
 /** Galerie-Bilder eines Mitglieds (sichtbare Beiträge, neueste zuerst). */
-function getProfileGallery(int $memberId, int $limit = 30): array
+function getProfileGallery(int $memberId, int $limit = 30, int $viewerId = 0): array
 {
+    // v6.8: Shadow-Ban — die Galerie eines shadow-gebannten Mitglieds sieht
+    // nur das Mitglied selbst (andere sehen keine Galerie).
+    if ($viewerId !== $memberId && shadowBanColumnExists()) {
+        try {
+            $sb = getPDO()->prepare('SELECT shadow_banned FROM {members} WHERE id = :m LIMIT 1');
+            $sb->execute([':m' => $memberId]);
+            if ((int) ($sb->fetchColumn() ?: 0) === 1) {
+                return [];
+            }
+        } catch (Throwable $ex) {
+        }
+    }
     $limit = max(1, min(100, $limit));
     try {
         $stmt = getPDO()->prepare("SELECT p.id, p.content, p.image_url, p.image_path, p.video_url, p.created_at FROM {wall_posts} p JOIN {members} m ON m.id = p.member_id WHERE p.member_id = :m AND p.status = 'visible' AND m.status = 'active' AND (p.image_path <> '' OR p.image_url <> '') ORDER BY p.created_at DESC, p.id DESC LIMIT :lim");

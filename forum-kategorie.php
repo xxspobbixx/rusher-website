@@ -43,17 +43,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'neues
             if (!$linkCheck['ok']) {
                 $error = 'Dieser Link ist nicht erlaubt: ' . $linkCheck['domain'];
             } else {
-                $pdo = getPDO();
-                $pdo->prepare('INSERT INTO {forum_topics} (category_id, member_id, title, last_post_at, last_post_member_id) VALUES (:c, :m, :t, NOW(), :lm)')->execute([
-                    ':c' => $catId, ':m' => (int) $me['id'], ':t' => $title, ':lm' => (int) $me['id'],
-                ]);
-                $topicId = (int) $pdo->lastInsertId();
-                $pdo->prepare('INSERT INTO {forum_posts} (topic_id, member_id, content) VALUES (:t, :m, :c)')->execute([
-                    ':t' => $topicId, ':m' => (int) $me['id'], ':c' => $text,
-                ]);
-                markForumTopicRead((int) $me['id'], $topicId);
-                header('Location: forum-thema.php?id=' . $topicId);
-                exit;
+                // v6.8: Wortfilter/Auto-Mod — Treffer im Titel oder Text.
+                $wfAction = wordfilterAction($title . ' ' . $text);
+                if ($wfAction === 'reject') {
+                    $error = 'Dein Thema enthält ein gesperrtes Wort („' . wordfilterCheck($title . ' ' . $text) . '") — bitte anders formulieren.';
+                } else {
+                    $hideTopic = $wfAction === 'hide';
+                    $pdo = getPDO();
+                    $pdo->prepare('INSERT INTO {forum_topics} (category_id, member_id, title, status, last_post_at, last_post_member_id) VALUES (:c, :m, :t, :s, NOW(), :lm)')->execute([
+                        ':c' => $catId, ':m' => (int) $me['id'], ':t' => $title, ':s' => $hideTopic ? 'hidden' : 'open', ':lm' => (int) $me['id'],
+                    ]);
+                    $topicId = (int) $pdo->lastInsertId();
+                    $pdo->prepare('INSERT INTO {forum_posts} (topic_id, member_id, content, status) VALUES (:t, :m, :c, :s)')->execute([
+                        ':t' => $topicId, ':m' => (int) $me['id'], ':c' => $text, ':s' => $hideTopic ? 'hidden' : 'visible',
+                    ]);
+                    markForumTopicRead((int) $me['id'], $topicId);
+                    if ($hideTopic) {
+                        $msg = 'Dein Thema enthält ein gesperrtes Wort und wurde automatisch ausgeblendet — ein Moderator prüft es (Moderation).';
+                    } else {
+                        header('Location: forum-thema.php?id=' . $topicId);
+                        exit;
+                    }
+                }
             }
         }
     }
@@ -61,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'neues
 $page = max(1, (int) ($_GET['seite'] ?? 1));
 $perPage = 20;
 $total = countForumTopics($catId);
-$topics = getForumTopics($catId, $perPage, ($page - 1) * $perPage);
+$topics = getForumTopics($catId, $perPage, ($page - 1) * $perPage, $me !== null ? (int) $me['id'] : 0);
 include __DIR__ . '/includes/header.php';
 ?>
 <section class="section">

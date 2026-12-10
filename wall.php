@@ -86,14 +86,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         if ($error === '') {
-            // v6.4: Flood-Schutz — max. 1 Wall-Beitrag je 10 Sekunden.
-            if (!floodCheck('wall', 'member:' . (int) $me['id'], 10, 1)) {
+            // v6.8: Wortfilter/Auto-Mod — gesperrtes Wort = ablehnen, mit
+            // Auto-Mod = automatisch ausblenden (keine Punkte dafür).
+            $wfAction = wordfilterAction($content);
+            if ($wfAction === 'reject') {
+                $error = 'Dein Beitrag enthält ein gesperrtes Wort („' . wordfilterCheck($content) . '") — bitte anders formulieren.';
+            } elseif (!floodCheck('wall', 'member:' . (int) $me['id'], 10, 1)) {
+                // v6.4: Flood-Schutz — max. 1 Wall-Beitrag je 10 Sekunden.
                 $error = 'Bitte warte 10 Sekunden, bevor du den nächsten Beitrag schreibst.';
             } else {
-                $stmt = $pdo->prepare('INSERT INTO {wall_posts} (member_id, content, image_url, video_url, image_path) VALUES (:m, :c, :img, :vid, :ip)');
-                $stmt->execute([':m' => (int) $me['id'], ':c' => $content, ':img' => $imageUrl, ':vid' => $videoUrl, ':ip' => $imagePath]);
-                awardPoints((int) $me['id'], 'wall', 5, 'wall-' . (string) $pdo->lastInsertId()); // v6.5: Wall-Beitrag +5 (vorher +2)
-                $msg = 'Beitrag gepostet! (+5 Punkte)';
+                $hidePost = $wfAction === 'hide';
+                $stmt = $pdo->prepare('INSERT INTO {wall_posts} (member_id, content, image_url, video_url, image_path, status) VALUES (:m, :c, :img, :vid, :ip, :s)');
+                $stmt->execute([':m' => (int) $me['id'], ':c' => $content, ':img' => $imageUrl, ':vid' => $videoUrl, ':ip' => $imagePath, ':s' => $hidePost ? 'hidden' : 'visible']);
+                if ($hidePost) {
+                    $msg = 'Dein Beitrag enthält ein gesperrtes Wort und wurde automatisch ausgeblendet — ein Moderator prüft ihn (Moderation).';
+                } else {
+                    awardPoints((int) $me['id'], 'wall', 5, 'wall-' . (string) $pdo->lastInsertId()); // v6.5: Wall-Beitrag +5 (vorher +2)
+                    $msg = 'Beitrag gepostet! (+5 Punkte)';
+                }
             }
         }
     } elseif ($action === 'liken') {
@@ -149,6 +159,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $linkCheck = linkCheckText($text, (int) $me['id'], 'wall');
             if (!$linkCheck['ok']) {
                 $error = 'Dieser Link ist nicht erlaubt: ' . $linkCheck['domain'];
+            } elseif (wordfilterCheck($text) !== '') {
+                // v6.8: Wortfilter — Kommentare haben keinen Status, deshalb
+                // wird ein Treffer abgelehnt (statt ausgeblendet).
+                $error = 'Dein Kommentar enthält ein gesperrtes Wort („' . wordfilterCheck($text) . '") — bitte anders formulieren.';
             } else {
                 $stmt = $pdo->prepare('SELECT id, member_id FROM {wall_posts} WHERE id = :id LIMIT 1');
                 $stmt->execute([':id' => $id]);
@@ -291,7 +305,7 @@ include __DIR__ . '/includes/header.php';
                   <span class="avatar" aria-hidden="true"><?php echo e(memberInitials($p)); ?></span>
                 <?php endif; ?>
                 <span>
-                  <strong><?php echo e($p['display_name']); ?></strong> <?php echo groupBadgeHtml($p); ?> <?php echo levelBadgeHtml((int) ($p['points'] ?? 0)); ?>
+                  <strong><?php echo e($p['display_name']); ?></strong> <?php echo verifiedBadgeHtml($p); ?> <?php echo groupBadgeHtml($p); ?> <?php echo levelBadgeHtml((int) ($p['points'] ?? 0)); ?>
                   <span class="muted small">@<?php echo e($p['username']); ?> · <?php echo e(formatDate($p['created_at'])); ?></span>
                 </span>
               </a>
@@ -300,7 +314,7 @@ include __DIR__ . '/includes/header.php';
             <?php if (!empty($p['repost_of'])): ?>
               <?php if ($p['original'] !== null): ?>
                 <div class="wall-repost-box">
-                  <strong><a href="profil.php?user=<?php echo urlencode((string) $p['original']['username']); ?>"><?php echo e($p['original']['display_name']); ?></a></strong> <?php echo groupBadgeHtml($p['original']); ?> <?php echo levelBadgeHtml((int) ($p['original']['points'] ?? 0)); ?>
+                  <strong><a href="profil.php?user=<?php echo urlencode((string) $p['original']['username']); ?>"><?php echo e($p['original']['display_name']); ?></a></strong> <?php echo verifiedBadgeHtml($p['original']); ?> <?php echo groupBadgeHtml($p['original']); ?> <?php echo levelBadgeHtml((int) ($p['original']['points'] ?? 0)); ?>
                   <span class="muted small"><?php echo e(formatDate($p['original']['created_at'])); ?></span>
                   <p><?php echo wallFormatContent((string) $p['original']['content']); ?></p>
                   <?php if (!empty($p['original']['image_path'])): ?><p><a class="wall-lightbox-link" href="<?php echo e($p['original']['image_path']); ?>"><img class="wall-image wall-upload-image" src="<?php echo e($p['original']['image_path']); ?>" alt="Hochgeladenes Bild" loading="lazy"></a></p><?php endif; ?>
@@ -355,7 +369,7 @@ include __DIR__ . '/includes/header.php';
                   <ul class="comment-list">
                     <?php foreach ($comments as $c): ?>
                     <li class="comment-item">
-                      <a href="profil.php?user=<?php echo urlencode((string) $c['username']); ?>"><strong><?php echo e($c['display_name']); ?></strong></a> <?php echo groupBadgeHtml($c); ?> <?php echo levelBadgeHtml((int) ($c['points'] ?? 0)); ?>
+                      <a href="profil.php?user=<?php echo urlencode((string) $c['username']); ?>"><strong><?php echo e($c['display_name']); ?></strong></a> <?php echo verifiedBadgeHtml($c); ?> <?php echo groupBadgeHtml($c); ?> <?php echo levelBadgeHtml((int) ($c['points'] ?? 0)); ?>
                       <span class="muted small"><?php echo e(formatDate($c['created_at'])); ?></span>
                       <p><?php echo wallFormatContent((string) $c['content']); ?></p>
                       <div class="comment-actions">

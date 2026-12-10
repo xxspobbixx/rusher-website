@@ -177,6 +177,7 @@ include __DIR__ . '/includes/header.php';
     <h2><?php echo e($nextEvent['title']); ?></h2>
     <p class="muted"><?php echo e(formatDate($nextEvent['event_date'])); ?> · <?php echo e($nextEvent['location']); ?></p>
     <p><?php echo e($nextEvent['description']); ?></p>
+    <?php if (featureEnabled('countdown')): ?><p class="countdown" data-countdown="<?php echo e($nextEvent['event_date']); ?>">Noch … bis zum Event (<?php echo e(formatDate($nextEvent['event_date'])); ?>).</p><?php endif; ?>
     <p><a class="btn" href="events.php">Alle Events ↗</a></p>
   </div>
 </section>
@@ -190,9 +191,17 @@ include __DIR__ . '/includes/header.php';
     <ul class="facts">
       <li><span>Mitglieder gesamt</span><strong><?php echo (int) $communityStats['members_total']; ?></strong></li>
       <li><span>Beiträge heute</span><strong><?php echo (int) $communityStats['posts_today']; ?></strong></li>
-      <li><span>Jetzt online</span><strong><?php echo (int) $communityStats['online']; ?></strong></li>
+      <?php if (featureEnabled('online_zaehler')): ?><li><span>Jetzt online</span><strong><?php echo (int) $communityStats['online']; ?></strong></li><?php endif; ?>
       <li><span>Top-Punkte</span><strong><?php echo (int) $communityStats['top_points']; ?></strong></li>
     </ul>
+    <?php if (featureEnabled('wochen_statistik')): $weekStats = weeklyStats(); ?>
+    <h3>Diese Woche</h3>
+    <ul class="facts">
+      <li><span>Neue Mitglieder</span><strong><?php echo (int) $weekStats['members_new']; ?></strong></li>
+      <li><span>Wall-Beiträge</span><strong><?php echo (int) $weekStats['wall_posts']; ?></strong></li>
+      <li><span>Gästebuch-Einträge</span><strong><?php echo (int) $weekStats['guestbook']; ?></strong></li>
+    </ul>
+    <?php endif; ?>
     <p class="muted small">Nur Zahlen — keine Namen für Gäste. Wer die Top-Punkte-Liste sehen will, muss eingeloggt sein.</p>
     <?php if ($indexLoggedIn): ?>
       <?php

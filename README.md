@@ -2,6 +2,137 @@
 
 Gaming · Coding · Streaming. Dunkles Gaming-Design, inspiriert von
 https://forum.rusher2510.de/ (nur als Idee, kein 1:1-Klon, keine fremden Assets).
+**Update von v6.7 auf v6.8:** Dateien drüberkopieren (eigene
+`includes/config.php` NICHT überschreiben), dann `install/?repair=1`
+aufrufen — der Installer legt die neuen Spalten (`members.chat_banned`,
+`members.verified`, `members.shadow_banned`, `members.referred_by`),
+die neue Tabelle `visitor_stats`, die neuen Meldungs-Typen
+(`gruppe`, `nachricht`), die neuen Berechtigungen und die
+Feature-/Plugin-Einstellungen selbst an und setzt `site_version` =
+`6.8` (alte Daten bleiben, kein manueller Import nötig). Alternativ nur
+`migrate-v6.7-to-v6.8.sql` importieren. Danach im Browser einmal hart
+neu laden (Strg+F5) — alle CSS/JS-Links tragen jetzt `?v=6.8`.
+**WICHTIG — Update-Manager von v6.6/v6.7 auf v6.8:** Der Update-Manager
+in v6.6 und v6.7 bricht in Schritt 2 (Download) ab, weil GitHubs
+`browser_download_url` auf `release-assets.githubusercontent.com`
+weiterleitet und dieser Host in der alten Download-Whitelist fehlt
+(BUGFIX in v6.8: `includes/update.php`, Host ergänzt). Wer per
+Update-Manager (System → Update) auf v6.8 will, muss VORHER die
+gepatchte `includes/update.php` aus dem v6.8-Paket auf den Server
+kopieren (nur diese eine Datei, sie macht den Download) — danach
+findet der Update-Manager v6.8 ganz normal. Sonst manuell per
+ZIP/Repair auf v6.8 (siehe oben). **Ab v6.6 geht es einfacher:**
+Admin-Panel → System → Update prüft GitHub-Releases und installiert
+Updates per Button (mit Backup vorher) — siehe Abschnitt
+„Update-Manager". Das geht hier aber noch manuell per ZIP/Repair, weil
+v6.8 noch nicht auf GitHub ist.
+**v6.8 ist ein normales Release (kein Pre-Release):** Das GitHub-Release
+v6.8 bitte als **„Latest"** veröffentlichen, NICHT als „Pre-release".
+Der Update-Manager findet es dann als normales Update.
+
+## Neu in v6.8
+
+### Paket A — Diagnose, Sicherheit, Moderation
+- **Diagnose-Selbsttest** (Admin → System → Diagnose, nur Panel-Admins):
+  Prüft alle 59 Tabellen, wichtige Spalten (u. a. die neuen
+  `members`-Spalten), zentrale Abfragen (Mitglieder/Wall/Forum zählen),
+  zentrale Dateien/Funktionen, PHP-/DB-Version, Schreibrechte für
+  `uploads/`, `uploads/wall/`, `storage/backups/`, `storage/updates/`,
+  `cache/`, `plugins/`, `themes/` und ob `php-zip`/`php-curl` da sind.
+  Ergebnis als Liste mit ✅ / ❌ je Prüfung + Gesamtzahl
+  „X/Y bestanden" und Systemdaten (PHP, DB, Version, Speicher,
+  Uploads). Keine automatische Reparatur — bei Fehlern Link auf
+  `install/?repair=1`.
+- **Sicherheits-Checkliste** (Admin → System → Sicherheit, oben auf der
+  Seite): HTTPS an, Session HttpOnly, DEBUG aus, `config.php` geschützt
+  (nicht per Web lesbar — wird live geprüft), Security-Header aktiv,
+  2FA für Admin aktiv?, Updates aktuell (mit Link zum Update-Manager),
+  Backups vorhanden? — je Punkt Status OK/Warnung/nicht prüfbar plus
+  Empfehlung.
+- **Mitgliederliste Inline-Aktionen** (Admin → Mitglieder, ohne
+  Detailseite): pro Zeile direkt Sperren/Entsperren (wie bisher),
+  Chat-Sperre (Mitglied kann nicht in der Shoutbox schreiben),
+  Verifizierungs-Haken (✓-Badge neben dem Namen — auch in der
+  Mitgliederliste, im Profil und in der Wall), Shadow-Ban (Beiträge des
+  Mitglieds nur für ihn selbst sichtbar, andere sehen sie nicht — mit
+  Hinweis in der Liste), Gruppe/Rolle per Dropdown (wie bisher),
+  Löschen. Neue Spalten `members`: `chat_banned`, `verified`,
+  `shadow_banned` (alle TINYINT). Shadow-Ban greift in Wall, Forum,
+  Shoutbox und Gästebuch (inkl. Galerie, Kommentare und Forum-Suche).
+- **Feinere Berechtigungsschlüssel** (Admin → Berechtigungen, Matrix):
+  neu `admin.settings`, `admin.users`, `moderate.reports`,
+  `moderate.ban`, `moderate.chat`, `moderate.delete`, `content.post`,
+  `content.comment`, `content.upload`, `content.groups`,
+  `content.forum`, `special.vip_badge`, `special.bypass_slowmode` —
+  zusätzlich zu den bisherigen Rechten (nichts entfernt). Admin/Mod:
+  alle; VIP: Inhalte + VIP-Badge, keine Moderation; Member: Inhalte,
+  kein VIP-Badge, keine Moderation. `admin.*` ist nur für die
+  Admin-Gruppe setzbar.
+- **Meldungen nach Typ + Mod-Log** (Admin → Moderation): Tabs mit
+  Zählern (Alle Meldungen, Mitglieder, Beiträge, Gruppen, Private
+  Nachrichten, Bearbeitet), Filter Erledigt/Offen/Alle. Neue
+  Meldungs-Typen `gruppe` (Gruppe/Squad) und `nachricht` (Private
+  Nachricht) — auch über `melden.php?typ=gruppe|nachricht` meldbar.
+  Mod-Log (Admin → System → Mod-Log, zusätzlich zum Audit-Log): letzte
+  100 Einträge mit Zeit, Moderator, Aktion, Ziel — erfasst Moderation,
+  Gruppen-/Rollen-Zuweisungen, Anpinnen, Bereinigung, Sperren,
+  Verifizierung/Shadow-Ban, Feature-/Plugin-Änderungen.
+  (Massen-E-Mail gibt es als Funktion in v6.8 nicht — der Mod-Log
+  kennt die Aktion `massen_email` bereits, falls sie später kommt.)
+- **Bereinigung** (Admin → System → Bereinigung, nur Panel-Admins):
+  Alte Daten nach Typ und Alter löschen (Private Nachrichten, Shoutbox,
+  erledigte Meldungen, Benachrichtigungen, Login-Verlauf; Standard
+  90 Tage, wählbar 30/90/180/365 Tage), inaktive Konten (länger als
+  X Tage nicht eingeloggt, inkl. Daten) löschen, max. 50 pro Lauf,
+  Team-Übersicht „heute aktiv" mit letzter Aktivität (Panel-Admins +
+  Mod/Admin-Mitglieder). Löschen nur nach Vorschau + Bestätigung und
+  mit Audit-Log. Offene Meldungen werden nie gelöscht.
+
+### Paket B — Features & Plugins
+- **Feature-Schalter** (Admin → System → Features, nur Panel-Admins):
+  Zentrale Kachel-Liste mit je Status aktiv/aus, technischer ID
+  (`feature_<key>`) und Aktivieren/Deaktivieren. Jedes Feature wirkt
+  wirklich (aus = Funktion aus): Ankündigungs-Leiste, Countdown
+  (Startseite, nächstes Event), Online-Zähler, Wochen-Statistik,
+  Wortfilter (+ Wortliste, greift in Wall, Forum, Shoutbox,
+  Gästebuch), Flood-Schutz (Rate-Limit), Auto-Mod (Beiträge mit
+  gesperrten Wörtern werden automatisch ausgeblendet statt abgelehnt),
+  Empfehlungsprogramm (Referral-Link `registrieren.php?ref=benutzername`,
+  +25 Punkte pro Anmeldung, `members.referred_by`), Besucher-Statistik
+  (Tabelle `visitor_stats`, letzte 7 Tage auf der Features-Seite),
+  Konfetti bei Levelaufstieg (nur JS/CSS), Eigenes CSS (Admin-CSS,
+  nur CSS, kein JS). Wartungsmodus ist verlinkt (System →
+  Einstellungen, gleicher Schalter). Darkmode-Umschalter und Push sind
+  als „in Vorbereitung" markiert und werden nicht angeboten: Das Design
+  regelt der Theme-Manager, Push bräuchte einen externen Dienst.
+- **Plugin-System** (Admin → System → Plugins, nur Panel-Admins):
+  Liste installierter Plugins (`plugins/<slug>/` mit `plugin.json`:
+  name, slug, version, author, description + `plugin.php` als
+  Einstieg), ZIP-Upload (max. 5 MB, `plugin.json` Pflicht, kein
+  Pfad-Traversal, keine gefährlichen Dateien außer `plugin.php` +
+  Assets), Aktivieren/Deaktivieren/Löschen, „Alle aktivieren"-Button.
+  Ein Plugin kann eine eigene Admin-Seite unter
+  `admin/plugin.php?plugin=<slug>` öffnen (nur wenn aktiv).
+  Beispiel-Plugin `beispiel-plugin` liegt bei (zeigt nur eine
+  Info-Seite, standardmäßig deaktiviert). Warnung auf der Seite:
+  Plugins führen PHP-Code aus — nur aus vertrauenswürdigen Quellen.
+- **Saison-Themes** (Admin → System → Themes): 5 zusätzliche eingebaute
+  Themes — Weihnachten, Halloween, Sommer, Winter, Frühling (jeweils
+  `theme.json` + `style.css` + `admin.css`, eigene Farbpaletten, sonst
+  gleiche Struktur wie Discord Night). Im Theme-Manager als „Saison"
+  markiert, aktivierbar wie andere Themes, nicht löschbar.
+
+### Bugfix Update-Manager (in v6.8)
+- **Download-Whitelist:** `includes/update.php` —
+  `release-assets.githubusercontent.com` ergänzt. GitHubs
+  `browser_download_url` leitet auf diesen Host weiter; v6.6/v6.7
+  brachen deshalb in Schritt 2 (Download) mit „Die Adresse zeigt auf
+  einen nicht erlaubten Host (release-assets.githubusercontent.com)"
+  ab. Der Mock-Test in v6.6 zeigte nur auf
+  `objects.githubusercontent.com` und hat den Fehler nicht gefunden —
+  der v6.8-Test nutzt einen Mock-GitHub-Server, der den Asset-Download
+  auf `release-assets.githubusercontent.com` weiterleitet (302).
+
 **Update von v6.6 auf v6.7:** Dateien drüberkopieren (eigene
 `includes/config.php` NICHT überschreiben), dann `install/?repair=1`
 aufrufen — der Installer legt die neuen Tabellen (`forum_categories`,
@@ -142,7 +273,8 @@ nach einem Update wirklich in der DB stehen.
   externes JS): 1. Backup anlegen, 2. Release-ZIP von GitHub herunterladen
   (Asset `rusher-website-vX.Y.zip`, max. 50 MB, ZIP-Integrität geprüft,
   nur Hosts `api.github.com` / `github.com` / `objects.githubusercontent.com`
-  / `codeload.github.com`), 3. ZIP entpacken (Pfad-Traversal-Schutz),
+  / `codeload.github.com` / `release-assets.githubusercontent.com` (v6.8: GitHub leitet
+  den Asset-Download auf release-assets weiter), 3. ZIP entpacken (Pfad-Traversal-Schutz),
   4. Wartungsmodus an + Dateien kopieren, 5. Datenbank-Migration aus dem
   Paket ausführen (`migrate-vA-to-vB.sql`, gleiche Logik wie der
   Repair-Modus des Installers), 6. `site_version` prüfen, Cache leeren,

@@ -31,6 +31,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Name oder Nachricht ist zu lang.';
         } elseif (($linkCheck = linkCheckText($message, (int) $member['id'], 'gaestebuch')) && !$linkCheck['ok']) {
             $error = 'Dieser Link ist nicht erlaubt: ' . $linkCheck['domain'];
+        } elseif (wordfilterCheck($message) !== '') {
+            // v6.8: Wortfilter — Gästebuch-Einträge werden abgelehnt.
+            $error = 'Dein Eintrag enthält ein gesperrtes Wort („' . wordfilterCheck($message) . '") — bitte anders formulieren.';
         } elseif (!floodCheck('gaestebuch', 'member:' . (int) $member['id'], 10, 1)) {
             // v6.4: Flood-Schutz — max. 1 Gästebuch-Eintrag je 10 Sekunden.
             $error = 'Bitte warte 10 Sekunden, bevor du den nächsten Eintrag schreibst.';
@@ -46,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-$entries = getApprovedGuestbook(50);
+$entries = getApprovedGuestbook(50, $member !== null ? (int) $member['id'] : 0);
 // Moderatoren sehen zusätzlich die wartenden Einträge mit Freigabe-Button.
 $pending = [];
 if (isMemberModerator()) {

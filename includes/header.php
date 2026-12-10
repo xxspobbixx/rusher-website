@@ -10,6 +10,8 @@
 declare(strict_types=1);
 require_once __DIR__ . '/member_auth.php';
 touchMemberActivity();
+// v6.8: Besucher-Statistik (einmal je Sitzung und Tag).
+recordVisit();
 $siteTitle = setting('site_title', 'rusher2510');
 $title = ($pageTitle ?? '') !== '' ? ($pageTitle . ' | ' . $siteTitle) : $siteTitle;
 $description = $pageDescription ?? setting('site_description', 'Gaming · Coding · Streaming — Persönliche Seite von rusher2510.');
@@ -46,6 +48,7 @@ $navGroup = match ($navScript) {
 <meta property="og:description" content="<?php echo e($description); ?>">
 <meta property="og:type" content="website">
 <link rel="stylesheet" href="<?php echo e(themeCssUrl('frontend')); ?>">
+<?php echo customCssHtml(); ?>
 </head>
 <body>
 <header class="site-header">

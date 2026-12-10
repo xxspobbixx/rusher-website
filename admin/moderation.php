@@ -38,20 +38,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'geprueft') {
             $pdo->prepare("UPDATE {reports} SET status = 'reviewed' WHERE id = :id")->execute([':id' => $id]);
             $msg = 'Meldung als geprüft markiert.';
+            auditLog('moderation', 'Meldung #' . $id . ' als geprüft markiert.');
         } elseif ($action === 'ablehnen') {
             $pdo->prepare("UPDATE {reports} SET status = 'dismissed' WHERE id = :id")->execute([':id' => $id]);
             $msg = 'Meldung abgelehnt.';
+            auditLog('moderation', 'Meldung #' . $id . ' abgelehnt.');
         } elseif ($action === 'loeschen') {
             $pdo->prepare('DELETE FROM {reports} WHERE id = :id')->execute([':id' => $id]);
             $msg = 'Meldung gelöscht.';
+            auditLog('moderation', 'Meldung #' . $id . ' gelöscht.');
         }
     } elseif ($kind === 'wall') {
         if ($action === 'verstecken') {
             $pdo->prepare("UPDATE {wall_posts} SET status = 'hidden' WHERE id = :id")->execute([':id' => $id]);
             $msg = 'Wall-Beitrag ausgeblendet.';
+            auditLog('moderation', 'Wall-Beitrag #' . $id . ' ausgeblendet.');
         } elseif ($action === 'einblenden') {
             $pdo->prepare("UPDATE {wall_posts} SET status = 'visible' WHERE id = :id")->execute([':id' => $id]);
             $msg = 'Wall-Beitrag wieder eingeblendet.';
+            auditLog('moderation', 'Wall-Beitrag #' . $id . ' wieder eingeblendet.');
         } elseif ($action === 'loeschen') {
             deleteWallPostCompletely($id);
             $msg = 'Wall-Beitrag gelöscht.';
@@ -61,9 +66,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'freigeben') {
             $pdo->prepare('UPDATE {guestbook} SET approved = 1 WHERE id = :id')->execute([':id' => $id]);
             $msg = 'Gästebuch-Eintrag freigegeben.';
+            auditLog('moderation', 'Gästebuch-Eintrag #' . $id . ' freigegeben.');
         } elseif ($action === 'sperren') {
             $pdo->prepare('UPDATE {guestbook} SET approved = 0 WHERE id = :id')->execute([':id' => $id]);
             $msg = 'Gästebuch-Eintrag gesperrt.';
+            auditLog('moderation', 'Gästebuch-Eintrag #' . $id . ' gesperrt.');
         } elseif ($action === 'loeschen') {
             $pdo->prepare('DELETE FROM {guestbook} WHERE id = :id')->execute([':id' => $id]);
             $msg = 'Gästebuch-Eintrag gelöscht.';
@@ -78,6 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 refreshForumTopicStats((int) $post['topic_id']);
             }
             $msg = 'Forum-Antwort ausgeblendet.';
+            auditLog('moderation', 'Forum-Antwort #' . $id . ' ausgeblendet.');
         } elseif ($action === 'einblenden') {
             $pdo->prepare("UPDATE {forum_posts} SET status = 'visible' WHERE id = :id")->execute([':id' => $id]);
             $post = getForumPost($id);
@@ -85,6 +93,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 refreshForumTopicStats((int) $post['topic_id']);
             }
             $msg = 'Forum-Antwort wieder eingeblendet.';
+            auditLog('moderation', 'Forum-Antwort #' . $id . ' wieder eingeblendet.');
         } elseif ($action === 'loeschen') {
             deleteForumPostCompletely($id);
             $msg = 'Forum-Antwort gelöscht.';
@@ -95,9 +104,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'verstecken') {
             $pdo->prepare("UPDATE {forum_topics} SET status = 'hidden' WHERE id = :id")->execute([':id' => $id]);
             $msg = 'Forum-Thema ausgeblendet.';
+            auditLog('moderation', 'Forum-Thema #' . $id . ' ausgeblendet.');
         } elseif ($action === 'einblenden') {
             $pdo->prepare("UPDATE {forum_topics} SET status = 'open' WHERE id = :id")->execute([':id' => $id]);
             $msg = 'Forum-Thema wieder eingeblendet.';
+            auditLog('moderation', 'Forum-Thema #' . $id . ' wieder eingeblendet.');
         } elseif ($action === 'loeschen') {
             deleteForumTopicCompletely($id);
             $msg = 'Forum-Thema gelöscht.';
@@ -122,18 +133,57 @@ if (!in_array($typ, ['alle', 'meldung', 'wall', 'gaestebuch', 'feedback', 'forum
     $typ = 'alle';
 }
 $status = (string) ($_GET['status'] ?? 'offen');
-if (!in_array($status, ['offen', 'alle'], true)) {
+if (!in_array($status, ['offen', 'erledigt', 'alle'], true)) {
     $status = 'offen';
 }
 $openCount = moderationOpenCount($pdo);
 
+// v6.8: Meldungen nach Typ — Tabs mit Zählern (Mitglieder, Beiträge,
+// Gruppen, Private Nachrichten, Bearbeitet) + Filter Erledigt/Offen/Alle.
+// Tab-Zuordnung: Mitglieder = Profil-Meldungen; Beiträge = Wall, Gästebuch,
+// Feedback, AMA-Frage, Forum-Thema/-Antwort; Gruppen = gruppe;
+// Private Nachrichten = nachricht; Bearbeitet = Status reviewed/dismissed.
+$tab = (string) ($_GET['tab'] ?? 'alle');
+if (!in_array($tab, ['alle', 'mitglieder', 'beitraege', 'gruppen', 'nachrichten', 'bearbeitet'], true)) {
+    $tab = 'alle';
+}
+$tabTypes = [
+    'mitglieder' => ['profil'],
+    'beitraege' => ['wall', 'gaestebuch', 'feedback', 'frage', 'forum_thema', 'forum_antwort'],
+    'gruppen' => ['gruppe'],
+    'nachrichten' => ['nachricht'],
+];
+$tabCounts = [];
+try {
+    $tabCounts['alle'] = (int) $pdo->query("SELECT COUNT(*) FROM {reports} WHERE status = 'open'")->fetchColumn();
+    foreach ($tabTypes as $tKey => $tList) {
+        $in = implode(',', array_map(static fn(string $t): string => "'" . $t . "'", $tList));
+        $tabCounts[$tKey] = (int) $pdo->query("SELECT COUNT(*) FROM {reports} WHERE status = 'open' AND target_type IN (" . $in . ")")->fetchColumn();
+    }
+    $tabCounts['bearbeitet'] = (int) $pdo->query("SELECT COUNT(*) FROM {reports} WHERE status <> 'open'")->fetchColumn();
+} catch (Throwable $ex) {
+    $tabCounts = ['alle' => 0, 'mitglieder' => 0, 'beitraege' => 0, 'gruppen' => 0, 'nachrichten' => 0, 'bearbeitet' => 0];
+}
+
 // --- Daten je Typ (neueste zuerst, je max. 30) ---
 $reports = [];
 if ($typ === 'alle' || $typ === 'meldung') {
-    $sql = 'SELECT r.*, m.username AS reporter_name, m.display_name AS reporter_display FROM {reports} r LEFT JOIN {members} m ON m.id = r.reporter_id'
-        . ($status === 'offen' ? " WHERE r.status = 'open'" : '')
-        . ' ORDER BY r.created_at DESC, r.id DESC LIMIT 30';
-    $reports = $pdo->query($sql)->fetchAll();
+    $rWhere = ['1 = 1'];
+    $rParams = [];
+    if ($tab === 'bearbeitet') {
+        $rWhere[] = "r.status <> 'open'";
+    } elseif (isset($tabTypes[$tab])) {
+        $rWhere[] = 'r.target_type IN (' . implode(',', array_fill(0, count($tabTypes[$tab]), '?')) . ')';
+        $rParams = $tabTypes[$tab];
+    }
+    if ($status === 'offen') {
+        $rWhere[] = "r.status = 'open'";
+    } elseif ($status === 'erledigt') {
+        $rWhere[] = "r.status <> 'open'";
+    }
+    $stmt = $pdo->prepare('SELECT r.*, m.username AS reporter_name, m.display_name AS reporter_display FROM {reports} r LEFT JOIN {members} m ON m.id = r.reporter_id WHERE ' . implode(' AND ', $rWhere) . ' ORDER BY r.created_at DESC, r.id DESC LIMIT 30');
+    $stmt->execute($rParams);
+    $reports = $stmt->fetchAll();
 }
 $wallPosts = [];
 if ($typ === 'alle' || $typ === 'wall') {
@@ -169,14 +219,21 @@ if ($typ === 'alle' || $typ === 'forum') {
 }
 
 admin_page_start('Moderation (' . $openCount . ' offen)', 'moderation', [
-    'subtitle' => 'Zentrale Queue: offene Meldungen, ausgeblendete Wall-Beiträge, wartende Gästebuch-Einträge, offenes Feedback und ausgeblendete Forum-Beiträge/-Themen — alles an einer Stelle.',
+    'subtitle' => 'Zentrale Queue: Meldungen nach Typ (Tabs mit Zählern), ausgeblendete Wall-Beiträge, wartende Gästebuch-Einträge, offenes Feedback und ausgeblendete Forum-Beiträge/-Themen — alles an einer Stelle. Alle Aktionen landen im Mod-Log.',
 ]);
 ?>
 <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
+<p>
+  <?php foreach (['alle' => 'Alle Meldungen', 'mitglieder' => 'Mitglieder', 'beitraege' => 'Beiträge', 'gruppen' => 'Gruppen', 'nachrichten' => 'Private Nachrichten', 'bearbeitet' => 'Bearbeitet'] as $tKey => $tLabel): ?>
+    <a class="btn btn-small<?php echo $tab === $tKey ? '' : ' btn-ghost'; ?>" href="moderation.php?typ=meldung&amp;tab=<?php echo $tKey; ?>&amp;status=<?php echo e($status); ?>"><?php echo e($tLabel); ?> (<?php echo (int) ($tabCounts[$tKey] ?? 0); ?>)</a>
+  <?php endforeach; ?>
+  <a class="btn btn-small btn-ghost" href="modlog.php">Mod-Log →</a>
+</p>
 <form method="get" action="moderation.php" class="filter-bar">
-  <select name="typ" aria-label="Nach Typ filtern">
-    <option value="alle"<?php echo $typ === 'alle' ? ' selected' : ''; ?>>Alle Typen</option>
-    <option value="meldung"<?php echo $typ === 'meldung' ? ' selected' : ''; ?>>Meldungen</option>
+  <input type="hidden" name="tab" value="<?php echo e($tab); ?>">
+  <select name="typ" aria-label="Nach Bereich filtern">
+    <option value="alle"<?php echo $typ === 'alle' ? ' selected' : ''; ?>>Alle Bereiche</option>
+    <option value="meldung"<?php echo $typ === 'meldung' ? ' selected' : ''; ?>>Nur Meldungen</option>
     <option value="wall"<?php echo $typ === 'wall' ? ' selected' : ''; ?>>Wall-Beiträge</option>
     <option value="gaestebuch"<?php echo $typ === 'gaestebuch' ? ' selected' : ''; ?>>Gästebuch</option>
     <option value="feedback"<?php echo $typ === 'feedback' ? ' selected' : ''; ?>>Feedback</option>
@@ -184,7 +241,8 @@ admin_page_start('Moderation (' . $openCount . ' offen)', 'moderation', [
   </select>
   <select name="status" aria-label="Nach Status filtern">
     <option value="offen"<?php echo $status === 'offen' ? ' selected' : ''; ?>>Nur offene</option>
-    <option value="alle"<?php echo $status === 'alle' ? ' selected' : ''; ?>>Alle</option>
+    <option value="erledigt"<?php echo $status === 'erledigt' ? ' selected' : ''; ?>>Nur erledigte</option>
+    <option value="alle"<?php echo $status === 'alle' ? ' selected' : ''; ?>>Offene + erledigte</option>
   </select>
   <button class="btn btn-small" type="submit">Filtern</button>
 </form>
@@ -200,7 +258,7 @@ admin_page_start('Moderation (' . $openCount . ' offen)', 'moderation', [
 <tr>
   <td><?php echo e(formatDate($r['created_at'])); ?></td>
   <td><?php echo e((string) ($r['reporter_display'] ?? '—')); ?></td>
-  <td><?php echo e(match ((string) $r['target_type']) { 'profil' => 'Profil', 'gaestebuch' => 'Gästebuch', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', 'forum_thema' => 'Forum-Thema', 'forum_antwort' => 'Forum-Antwort', default => (string) $r['target_type'] }); ?> #<?php echo (int) $r['target_id']; ?></td>
+  <td><?php echo e(match ((string) $r['target_type']) { 'profil' => 'Profil', 'gaestebuch' => 'Gästebuch', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', 'forum_thema' => 'Forum-Thema', 'forum_antwort' => 'Forum-Antwort', 'gruppe' => 'Gruppe/Squad', 'nachricht' => 'Private Nachricht', default => (string) $r['target_type'] }); ?> #<?php echo (int) $r['target_id']; ?></td>
   <td><?php echo e($r['reason']); ?></td>
   <td><?php echo $r['status'] === 'open' ? admin_badge('Offen', 'warn') : ($r['status'] === 'reviewed' ? admin_badge('Geprüft', 'ok') : admin_badge('Abgelehnt', 'muted')); ?></td>
   <td>

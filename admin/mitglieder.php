@@ -130,6 +130,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ban_action'])) {
         auditLog('mitglied_entsperrt', 'Mitglied „' . $target['username'] . '" entsperrt.');
     }
 }
+// v6.8: Inline-Aktionen je Zeile — Chat-Sperre, Verifizierung, Shadow-Ban,
+// Löschen (ohne Detailseite). Spalten members.chat_banned / verified /
+// shadow_banned (Migration v6.7->v6.8, sonst Fehlermeldung + Repair-Hinweis).
+$inlineMsg = '';
+$inlineErr = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['inline_action'])) {
+    csrf_check();
+    $iId = (int) ($_POST['inline_member_id'] ?? 0);
+    $iAction = (string) $_POST['inline_action'];
+    $tStmt = $pdo->prepare('SELECT * FROM {members} WHERE id = :id LIMIT 1');
+    $tStmt->execute([':id' => $iId]);
+    $iTarget = $tStmt->fetch();
+    if ($iTarget === false) {
+        $inlineErr = 'Mitglied nicht gefunden.';
+    } elseif (!in_array($iAction, ['chat_ban', 'chat_unban', 'verify', 'unverify', 'shadow_ban', 'shadow_unban', 'delete'], true)) {
+        $inlineErr = 'Unbekannte Aktion.';
+    } elseif ($iAction === 'delete') {
+        // Wie admin/mitglied-bearbeiten.php: Favoriten + Reset-Links löschen,
+        // Gästebuch bleibt als Gast-Eintrag mit altem Namen erhalten.
+        $pdo->prepare('DELETE FROM {member_favorites} WHERE member_id = :id')->execute([':id' => $iId]);
+        $pdo->prepare('DELETE FROM {password_resets} WHERE member_id = :id')->execute([':id' => $iId]);
+        $pdo->prepare('UPDATE {guestbook} SET member_id = NULL WHERE member_id = :id')->execute([':id' => $iId]);
+        $pdo->prepare('DELETE FROM {members} WHERE id = :id')->execute([':id' => $iId]);
+        $inlineMsg = 'Mitglied „' . $iTarget['username'] . '" gelöscht.';
+        auditLog('mitglied_geloescht', 'Mitglied „' . $iTarget['username'] . '" gelöscht (Mitglieder-Liste, Inline-Aktion).');
+    } else {
+        $map = [
+            'chat_ban' => ['chat_banned', 1, 'mitglied_chat_gesperrt', 'Chat-Sperre für „%s" gesetzt — kann nicht mehr in der Shoutbox schreiben.'],
+            'chat_unban' => ['chat_banned', 0, 'mitglied_chat_entsperrt', 'Chat-Sperre für „%s" aufgehoben.'],
+            'verify' => ['verified', 1, 'mitglied_verifiziert', 'Mitglied „%s" verifiziert (Badge ✓).'],
+            'unverify' => ['verified', 0, 'mitglied_verifizierung_entfernt', 'Verifizierung für „%s" entfernt.'],
+            'shadow_ban' => ['shadow_banned', 1, 'mitglied_shadow_ban', 'Shadow-Ban für „%s" gesetzt — Beiträge nur noch für ihn selbst sichtbar.'],
+            'shadow_unban' => ['shadow_banned', 0, 'mitglied_shadow_ban_aufgehoben', 'Shadow-Ban für „%s" aufgehoben.'],
+        ];
+        [$col, $val, $logAction, $tpl] = $map[$iAction];
+        try {
+            $pdo->prepare('UPDATE {members} SET ' . $col . ' = :v WHERE id = :id')->execute([':v' => $val, ':id' => $iId]);
+            $inlineMsg = sprintf($tpl, $iTarget['username']);
+            auditLog($logAction, sprintf($tpl, $iTarget['username']));
+        } catch (Throwable $ex) {
+            $inlineErr = 'Spalte „' . $col . '" fehlt in der Datenbank — bitte das Update ausführen (install/?repair=1).';
+        }
+    }
+}
 $perPage = 20;
 $page = max(1, (int) ($_GET['seite'] ?? 1));
 $q = trim((string) ($_GET['q'] ?? ''));
@@ -194,6 +238,8 @@ $base = 'mitglieder.php?' . http_build_query(array_filter(['q' => $q !== '' ? $q
 <?php if ($banErr !== ''): ?><p class="alert alert-error"><?php echo e($banErr); ?></p><?php endif; ?>
 <?php if ($groupMsg !== ''): ?><p class="alert"><?php echo e($groupMsg); ?></p><?php endif; ?>
 <?php if ($groupErr !== ''): ?><p class="alert alert-error"><?php echo e($groupErr); ?></p><?php endif; ?>
+<?php if ($inlineMsg !== ''): ?><p class="alert"><?php echo e($inlineMsg); ?></p><?php endif; ?>
+<?php if ($inlineErr !== ''): ?><p class="alert alert-error"><?php echo e($inlineErr); ?></p><?php endif; ?>
 <div class="card">
   <h2>Panel-Admin als Mitglied</h2>
   <p class="muted">Angemeldeter Panel-Admin: <strong><?php echo e((string) ($panelAdmin['username'] ?? '')); ?></strong> ·
@@ -251,7 +297,7 @@ $base = 'mitglieder.php?' . http_build_query(array_filter(['q' => $q !== '' ? $q
 <tbody>
 <?php foreach ($rows as $r): ?>
 <tr>
-  <td><strong><?php echo e($r['display_name']); ?></strong><br><span class="muted small">@<?php echo e($r['username']); ?></span></td>
+  <td><strong><?php echo e($r['display_name']); ?></strong> <?php echo verifiedBadgeHtml($r); ?><br><span class="muted small">@<?php echo e($r['username']); ?></span><?php if ((int) ($r['chat_banned'] ?? 0) === 1): ?><br><?php echo admin_badge('Chat-Sperre', 'warn'); ?><?php endif; ?><?php if ((int) ($r['shadow_banned'] ?? 0) === 1): ?><br><?php echo admin_badge('Shadow-Ban', 'danger'); ?> <span class="muted small">Beiträge nur für ihn sichtbar</span><?php endif; ?></td>
   <td><?php echo e($r['email']); ?></td>
   <td><?php echo e(memberRoleLabel((string) $r['role'])); ?></td>
   <td><?php echo groupBadgeHtml($r); ?> <?php echo e(memberGroup($r)['name']); ?></td>
@@ -286,6 +332,31 @@ $base = 'mitglieder.php?' . http_build_query(array_filter(['q' => $q !== '' ? $q
         <?php foreach ($assignableGroups as $ag): ?><option value="<?php echo (int) $ag['id']; ?>"<?php echo (int) (memberGroup($r)['id'] ?? 0) === (int) $ag['id'] ? ' selected' : ''; ?>><?php echo e((string) $ag['name']); ?></option><?php endforeach; ?>
       </select>
       <button class="btn btn-small btn-ghost" type="submit">Gruppe setzen</button>
+    </form>
+    <?php $chatBanned = (int) ($r['chat_banned'] ?? 0) === 1; $isVerified = (int) ($r['verified'] ?? 0) === 1; $isShadow = (int) ($r['shadow_banned'] ?? 0) === 1; ?>
+    <form method="post" action="mitglieder.php" class="inline-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="inline_action" value="<?php echo $chatBanned ? 'chat_unban' : 'chat_ban'; ?>">
+      <input type="hidden" name="inline_member_id" value="<?php echo (int) $r['id']; ?>">
+      <button class="btn btn-small btn-ghost" type="submit" title="Mitglied kann dann nicht mehr in der Shoutbox schreiben"><?php echo $chatBanned ? 'Chat-Sperre aufheben' : 'Chat sperren'; ?></button>
+    </form>
+    <form method="post" action="mitglieder.php" class="inline-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="inline_action" value="<?php echo $isVerified ? 'unverify' : 'verify'; ?>">
+      <input type="hidden" name="inline_member_id" value="<?php echo (int) $r['id']; ?>">
+      <button class="btn btn-small btn-ghost" type="submit" title="Verifizierungs-Haken (✓-Badge) neben dem Namen"><?php echo $isVerified ? 'Verifizierung entfernen' : 'Verifizieren ✓'; ?></button>
+    </form>
+    <form method="post" action="mitglieder.php" class="inline-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="inline_action" value="<?php echo $isShadow ? 'shadow_unban' : 'shadow_ban'; ?>">
+      <input type="hidden" name="inline_member_id" value="<?php echo (int) $r['id']; ?>">
+      <button class="btn btn-small btn-ghost" type="submit" title="Beiträge des Mitglieds sind dann nur noch für ihn selbst sichtbar (Wall, Forum, Shoutbox, Gästebuch)"><?php echo $isShadow ? 'Shadow-Ban aufheben' : 'Shadow-Ban'; ?></button>
+    </form>
+    <form method="post" action="mitglieder.php" class="inline-form" onsubmit="return confirm('Mitglied „<?php echo e(addslashes((string) $r['username'])); ?>“ wirklich LÖSCHEN? Favoriten und Reset-Links werden mitgelöscht, Gästebuch-Einträge bleiben als Gast-Einträge erhalten.');">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="inline_action" value="delete">
+      <input type="hidden" name="inline_member_id" value="<?php echo (int) $r['id']; ?>">
+      <button class="btn btn-small btn-danger" type="submit">Löschen</button>
     </form>
   </td>
 </tr>

@@ -145,7 +145,7 @@ include __DIR__ . '/includes/header.php';
         <span class="avatar avatar-xl" aria-hidden="true"><?php echo e(memberInitials($member)); ?></span>
       <?php endif; ?>
       <div>
-        <h1><?php echo e($member['display_name']); ?> <?php echo groupBadgeHtml($member); ?> <?php echo levelBadgeHtml((int) ($member['points'] ?? 0)); ?></h1>
+        <h1><?php echo e($member['display_name']); ?> <?php echo verifiedBadgeHtml($member); ?> <?php echo groupBadgeHtml($member); ?> <?php echo levelBadgeHtml((int) ($member['points'] ?? 0)); ?></h1>
         <p class="muted">@<?php echo e($member['username']); ?> · <span class="role-badge role-<?php echo e($member['role']); ?>"><?php echo e(memberRoleLabel((string) $member['role'])); ?></span>
         <?php if (memberIsOnline($member['last_activity'], (bool) ($member['invisible_mode'] ?? 0))): ?><span class="online-dot">● online</span><?php endif; ?></p>
       </div>
@@ -240,7 +240,7 @@ include __DIR__ . '/includes/header.php';
       <?php endif; ?>
 
       <h2>Galerie</h2>
-      <?php $gallery = getProfileGallery((int) $member['id']); ?>
+      <?php $gallery = getProfileGallery((int) $member['id'], 30, $viewer !== null ? (int) $viewer['id'] : 0); ?>
       <?php if ($gallery === []): ?>
         <p class="muted">Noch keine Fotos geteilt.<?php if ($isOwner): ?> Teile ein Foto auf der Wall, dann erscheint es hier.<?php endif; ?></p>
       <?php else: ?>

@@ -55,6 +55,12 @@ function adminNavGroups(): array
             // v6.4: Sicherheit (2FA, Login-Sperren, Verlauf) + Audit-Log.
             'sicherheit'     => ['sicherheit.php', 'Sicherheit', '⚿'],
             'audit-log'      => ['audit-log.php', 'Audit-Log', '≣'],
+            // v6.8: Diagnose, Feature-Schalter, Plugins, Bereinigung, Mod-Log.
+            'diagnose'       => ['diagnose.php', 'Diagnose', '✓'],
+            'features'       => ['features.php', 'Features', '▣'],
+            'plugins'        => ['plugins.php', 'Plugins', '▧'],
+            'bereinigung'    => ['bereinigung.php', 'Bereinigung', '✂'],
+            'modlog'         => ['modlog.php', 'Mod-Log', '≣'],
         ],
     ];
 }
@@ -111,6 +117,7 @@ function admin_page_start(string $title, string $active, array $opts = []): void
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?php echo e($title); ?> | Admin · rusher2510</title>
 <link rel="stylesheet" href="<?php echo e(themeCssUrl('admin')); ?>">
+<?php echo customCssHtml(); ?>
 </head>
 <body class="admin-body <?php echo e(themeClass()); ?>">
 <div class="admin-shell">

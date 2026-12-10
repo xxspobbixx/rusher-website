@@ -7,6 +7,15 @@ $pageTitle = 'Registrieren';
 $active = 'members';
 $errors = [];
 $values = ['username' => '', 'email' => '', 'display_name' => '', 'bio' => '', 'favorite_game' => ''];
+// v6.8: Empfehlungsprogramm — ?ref=benutzername (auch als Hidden-Field im Formular).
+$refCode = trim((string) ($_POST['ref'] ?? $_GET['ref'] ?? ''));
+$referrer = null;
+if ($refCode !== '' && featureEnabled('empfehlungsprogramm')) {
+    $referrer = getMemberByUsername($refCode, false);
+    if ($referrer !== null && (string) ($referrer['status'] ?? '') !== 'active') {
+        $referrer = null;
+    }
+}
 if (isMemberLoggedIn()) {
     header('Location: mein-profil.php');
     exit;
@@ -85,6 +94,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // v6.4: erfolgreiche Registrierung im Flood-Log vermerken.
                 floodRecord('registrierung', 'ip:' . visitorIp());
                 awardPoints((int) $member['id'], 'registrierung', 10, 'reg-' . (string) $member['id']);
+                // v6.8: Empfehlungsprogramm — Werber bekommt +25 Punkte.
+                if ($referrer !== null && (int) $referrer['id'] !== (int) $member['id'] && memberColumnExists('referred_by')) {
+                    $pdo->prepare('UPDATE {members} SET referred_by = :r WHERE id = :id')->execute([':r' => (int) $referrer['id'], ':id' => (int) $member['id']]);
+                    awardPoints((int) $referrer['id'], 'empfehlung', 25, 'ref-' . (string) $member['id']);
+                }
                 memberLogin($member);
                 header('Location: mein-profil.php?welcome=1');
                 exit;
@@ -101,8 +115,10 @@ include __DIR__ . '/includes/header.php';
     <h1>Registrieren</h1>
     <p class="muted">Werde Mitglied der Community: Profil, Gästebuch mit deinem Namen und eigene Merkliste. Die E-Mail-Adresse ist Pflicht (Wegwerf-Adressen werden blockiert) — es wird aber <strong>keine Bestätigungs-Mail</strong> verschickt, du kannst dich direkt nach der Registrierung einloggen.</p>
     <?php foreach ($errors as $err): ?><p class="alert alert-error"><?php echo e($err); ?></p><?php endforeach; ?>
+    <?php if ($referrer !== null): ?><p class="alert">Du wurdest von <strong><?php echo e((string) $referrer['display_name']); ?></strong> (@<?php echo e((string) $referrer['username']); ?>) eingeladen — <?php echo e((string) $referrer['display_name']); ?> bekommt für deine Anmeldung +25 Punkte.</p><?php endif; ?>
     <form method="post" action="registrieren.php" class="form-block">
       <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="ref" value="<?php echo e($refCode); ?>">
       <label>Benutzername * <span class="muted small">3–20 Zeichen, nur Buchstaben, Zahlen, _ und -</span>
         <input type="text" name="username" maxlength="20" pattern="[A-Za-z0-9_-]{3,20}" value="<?php echo e($values['username']); ?>" required autocomplete="username">
       </label>

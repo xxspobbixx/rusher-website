@@ -549,6 +549,10 @@ function floodRecord(string $scope, string $key): void
 /** Kombiniert: prüfen + bei Erfolg vermerken. false = zu schnell. */
 function floodCheck(string $scope, string $key, int $windowSeconds, int $maxCount): bool
 {
+    // v6.8: Feature-Schalter 'rate_limit' — aus = kein Flood-Schutz.
+    if (function_exists('featureEnabled') && !featureEnabled('rate_limit')) {
+        return true;
+    }
     if (!floodAllowed($scope, $key, $windowSeconds, $maxCount)) {
         return false;
     }

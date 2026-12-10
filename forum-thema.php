@@ -51,17 +51,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$linkCheck['ok']) {
                     $error = 'Dieser Link ist nicht erlaubt: ' . $linkCheck['domain'];
                 } else {
-                    $pdo->prepare('INSERT INTO {forum_posts} (topic_id, member_id, content) VALUES (:t, :m, :c)')->execute([
-                        ':t' => $topicId, ':m' => (int) $me['id'], ':c' => $text,
-                    ]);
-                    refreshForumTopicStats($topicId);
-                    markForumTopicRead((int) $me['id'], $topicId);
-                    // Autor des Themas benachrichtigen (nicht sich selbst).
-                    if ((int) $topic['member_id'] !== (int) $me['id']) {
-                        notifyMember((int) $topic['member_id'], 'forum_reply', (int) $me['id'], $topicId, (string) $me['display_name'] . ' hat auf dein Thema „' . (string) $topic['title'] . '" geantwortet.', 'forum-thema.php?id=' . $topicId);
+                    // v6.8: Wortfilter/Auto-Mod — Treffer = ablehnen bzw.
+                    // automatisch ausblenden (keine Benachrichtigung dann).
+                    $wfAction = wordfilterAction($text);
+                    if ($wfAction === 'reject') {
+                        $error = 'Deine Antwort enthält ein gesperrtes Wort („' . wordfilterCheck($text) . '") — bitte anders formulieren.';
+                    } else {
+                        $hideReply = $wfAction === 'hide';
+                        $pdo->prepare('INSERT INTO {forum_posts} (topic_id, member_id, content, status) VALUES (:t, :m, :c, :s)')->execute([
+                            ':t' => $topicId, ':m' => (int) $me['id'], ':c' => $text, ':s' => $hideReply ? 'hidden' : 'visible',
+                        ]);
+                        refreshForumTopicStats($topicId);
+                        markForumTopicRead((int) $me['id'], $topicId);
+                        if ($hideReply) {
+                            $msg = 'Deine Antwort enthält ein gesperrtes Wort und wurde automatisch ausgeblendet — ein Moderator prüft sie (Moderation).';
+                        } else {
+                            // Autor des Themas benachrichtigen (nicht sich selbst).
+                            if ((int) $topic['member_id'] !== (int) $me['id']) {
+                                notifyMember((int) $topic['member_id'], 'forum_reply', (int) $me['id'], $topicId, (string) $me['display_name'] . ' hat auf dein Thema „' . (string) $topic['title'] . '" geantwortet.', 'forum-thema.php?id=' . $topicId);
+                            }
+                            header('Location: forum-thema.php?id=' . $topicId);
+                            exit;
+                        }
                     }
-                    header('Location: forum-thema.php?id=' . $topicId);
-                    exit;
                 }
             }
         }
@@ -107,9 +119,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'anpinnen') {
             $pdo->prepare('UPDATE {forum_topics} SET is_pinned = 1 WHERE id = :id')->execute([':id' => $topicId]);
             $msg = 'Thema angeheftet.';
+            auditLog('anpinnen', 'Forum-Thema #' . $topicId . ' („' . (string) $topic['title'] . '") angeheftet.');
         } elseif ($action === 'losloesen') {
             $pdo->prepare('UPDATE {forum_topics} SET is_pinned = 0 WHERE id = :id')->execute([':id' => $topicId]);
             $msg = 'Anheftung entfernt.';
+            auditLog('anpinnen_entfernt', 'Anheftung von Forum-Thema #' . $topicId . ' („' . (string) $topic['title'] . '") entfernt.');
         } elseif ($action === 'schliessen') {
             $pdo->prepare("UPDATE {forum_topics} SET status = 'closed' WHERE id = :id")->execute([':id' => $topicId]);
             $msg = 'Thema geschlossen.';
@@ -139,7 +153,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if ($me !== null) {
     markForumTopicRead((int) $me['id'], $topicId);
 }
-$posts = getForumPosts($topicId, $isMod);
+$posts = getForumPosts($topicId, $isMod, $me !== null ? (int) $me['id'] : 0);
 $firstPostId = !empty($posts) ? (int) $posts[0]['id'] : 0;
 include __DIR__ . '/includes/header.php';
 ?>
@@ -178,7 +192,7 @@ include __DIR__ . '/includes/header.php';
       <article class="forum-post<?php echo (string) $p['status'] === 'hidden' ? ' forum-post-hidden' : ''; ?>" id="post-<?php echo (int) $p['id']; ?>">
         <div class="forum-post-head">
           <a href="profil.php?user=<?php echo e(urlencode((string) $p['username'])); ?>"><strong><?php echo e((string) ($p['display_name'] ?? $p['username'])); ?></strong></a>
-          <?php echo groupBadgeHtml($p); ?>
+          <?php echo verifiedBadgeHtml($p); ?> <?php echo groupBadgeHtml($p); ?>
           <span class="forum-meta"><?php echo e(formatDate((string) $p['created_at'])); ?><?php echo !empty($p['edited_at']) ? ' · bearbeitet' : ''; ?><?php echo $isFirst ? ' · Startbeitrag' : ''; ?></span>
           <?php if ((string) $p['status'] === 'hidden'): ?><span class="forum-badge forum-badge-hidden">AUSGEBLENDET</span><?php endif; ?>
         </div>

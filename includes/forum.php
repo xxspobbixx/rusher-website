@@ -48,10 +48,12 @@ function getForumCategory(int $id): ?array
 }
 
 /** Themen einer Kategorie: angepinnt zuerst, dann letzter Beitrag. */
-function getForumTopics(int $categoryId, int $limit = 30, int $offset = 0): array
+function getForumTopics(int $categoryId, int $limit = 30, int $offset = 0, int $viewerId = 0): array
 {
-    $stmt = getPDO()->prepare('SELECT t.*, m.username, m.display_name, m.group_id, m.role, lm.display_name AS last_display_name FROM {forum_topics} t JOIN {members} m ON m.id = t.member_id LEFT JOIN {members} lm ON lm.id = t.last_post_member_id WHERE t.category_id = :c AND t.status <> \'hidden\' ORDER BY t.is_pinned DESC, COALESCE(t.last_post_at, t.created_at) DESC, t.id DESC LIMIT :lim OFFSET :off');
+    // v6.8: Shadow-Ban — Themen shadow-gebannter Autoren sieht nur der Autor.
+    $stmt = getPDO()->prepare('SELECT t.*, m.username, m.display_name, m.group_id, m.role, m.verified, lm.display_name AS last_display_name FROM {forum_topics} t JOIN {members} m ON m.id = t.member_id LEFT JOIN {members} lm ON lm.id = t.last_post_member_id WHERE t.category_id = :c AND t.status <> \'hidden\' AND ' . shadowBanWhere('m') . ' ORDER BY t.is_pinned DESC, COALESCE(t.last_post_at, t.created_at) DESC, t.id DESC LIMIT :lim OFFSET :off');
     $stmt->bindValue(':c', $categoryId, PDO::PARAM_INT);
+    $stmt->bindValue(':sb_me', $viewerId, PDO::PARAM_INT);
     $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
     $stmt->bindValue(':off', $offset, PDO::PARAM_INT);
     $stmt->execute();
@@ -76,15 +78,18 @@ function getForumTopic(int $id): ?array
 }
 
 /** Antworten eines Themas (älteste zuerst; ausgeblendete nur für Mods). */
-function getForumPosts(int $topicId, bool $includeHidden = false): array
+function getForumPosts(int $topicId, bool $includeHidden = false, int $viewerId = 0): array
 {
     $pdo = getPDO();
     if ($includeHidden) {
-        $stmt = $pdo->prepare('SELECT p.*, m.username, m.display_name, m.group_id, m.role FROM {forum_posts} p JOIN {members} m ON m.id = p.member_id WHERE p.topic_id = :t ORDER BY p.created_at ASC, p.id ASC');
+        // Moderations-Ansicht (Admin/Mod): alles sehen, auch Shadow-Ban.
+        $stmt = $pdo->prepare('SELECT p.*, m.username, m.display_name, m.group_id, m.role, m.verified FROM {forum_posts} p JOIN {members} m ON m.id = p.member_id WHERE p.topic_id = :t ORDER BY p.created_at ASC, p.id ASC');
+        $stmt->execute([':t' => $topicId]);
     } else {
-        $stmt = $pdo->prepare('SELECT p.*, m.username, m.display_name, m.group_id, m.role FROM {forum_posts} p JOIN {members} m ON m.id = p.member_id WHERE p.topic_id = :t AND p.status = \'visible\' ORDER BY p.created_at ASC, p.id ASC');
+        // v6.8: Shadow-Ban — Antworten shadow-gebannter Autoren sieht nur der Autor.
+        $stmt = $pdo->prepare('SELECT p.*, m.username, m.display_name, m.group_id, m.role, m.verified FROM {forum_posts} p JOIN {members} m ON m.id = p.member_id WHERE p.topic_id = :t AND p.status = \'visible\' AND ' . shadowBanWhere('m') . ' ORDER BY p.created_at ASC, p.id ASC');
+        $stmt->execute([':t' => $topicId, ':sb_me' => $viewerId]);
     }
-    $stmt->execute([':t' => $topicId]);
     return $stmt->fetchAll();
 }
 
@@ -183,8 +188,10 @@ function searchForum(string $q, ?array $member): array
     $like = '%' . $q . '%';
     $pdo = getPDO();
     $results = [];
-    $stmt = $pdo->prepare('SELECT t.id, t.title, t.category_id, c.name AS category_name, c.public_read, p.content AS text FROM {forum_topics} t JOIN {forum_categories} c ON c.id = t.category_id JOIN {forum_posts} p ON p.topic_id = t.id WHERE t.status <> \'hidden\' AND p.status = \'visible\' AND (t.title LIKE :q1 OR p.content LIKE :q2) GROUP BY t.id ORDER BY t.last_post_at DESC, t.id DESC LIMIT 20');
-    $stmt->execute([':q1' => $like, ':q2' => $like]);
+    // v6.8: Shadow-Ban auch in der Forum-Suche (Autor sieht eigene Themen).
+    $shadow = shadowBanColumnExists() ? ' AND (m.shadow_banned = 0 OR m.id = :sb_me)' : '';
+    $stmt = $pdo->prepare('SELECT t.id, t.title, t.category_id, c.name AS category_name, c.public_read, p.content AS text FROM {forum_topics} t JOIN {forum_categories} c ON c.id = t.category_id JOIN {forum_posts} p ON p.topic_id = t.id JOIN {members} m ON m.id = t.member_id WHERE t.status <> \'hidden\' AND p.status = \'visible\'' . $shadow . ' AND (t.title LIKE :q1 OR p.content LIKE :q2) GROUP BY t.id ORDER BY t.last_post_at DESC, t.id DESC LIMIT 20');
+    $stmt->execute([':q1' => $like, ':q2' => $like, ':sb_me' => (int) ($member['id'] ?? 0)]);
     foreach ($stmt->fetchAll() as $r) {
         if (!forumCanReadCategory($member, $r)) {
             continue;

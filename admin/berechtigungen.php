@@ -36,6 +36,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($key === 'admin_panel') {
                     continue; // kein Panel-Zugang für Nicht-Admins.
                 }
+                if (str_starts_with($key, 'admin.')) {
+                    continue; // v6.8: Admin-Einstellungen nur für die Admin-Gruppe.
+                }
                 if (!empty($posted[$gid][$key])) {
                     $allowedKeys[] = $key;
                 }

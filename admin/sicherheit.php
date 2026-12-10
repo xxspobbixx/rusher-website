@@ -125,6 +125,52 @@ try {
 }
 $mySessions = getUserSessions('admin', (int) $_SESSION['admin_id']);
 
+// v6.8: Sicherheits-Checkliste — je Punkt Status ok / Warnung / nicht prüfbar
+// plus Empfehlung. Kein Punkt repariert hier etwas automatisch.
+$secChecks = [];
+$isHttps = (($_SERVER['HTTPS'] ?? '') === 'on') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') || (($_SERVER['SERVER_PORT'] ?? '') === '443');
+$secChecks[] = ['label' => 'HTTPS aktiv', 'state' => $isHttps ? 'ok' : 'warn', 'text' => $isHttps ? 'Die Seite läuft über HTTPS.' : 'Die Seite läuft über HTTP — bitte HTTPS einrichten (die .htaccess leitet HTTP → HTTPS weiter, außer auf localhost).'];
+$httpOnly = (string) ini_get('session.cookie_httponly') === '1';
+$secChecks[] = ['label' => 'Session-Cookies HttpOnly', 'state' => $httpOnly ? 'ok' : 'warn', 'text' => $httpOnly ? 'Session-Cookies sind HttpOnly (kein Zugriff per JavaScript).' : 'Session-Cookies sind NICHT HttpOnly — in includes/config.php steht session.cookie_httponly = 1.'];
+$debugOff = in_array(strtolower((string) ini_get('display_errors')), ['0', '', 'off'], true);
+$secChecks[] = ['label' => 'DEBUG aus (display_errors)', 'state' => $debugOff ? 'ok' : 'warn', 'text' => $debugOff ? 'Fehlermeldungen werden Besuchern nicht angezeigt.' : 'display_errors ist AN — im Produktivbetrieb bitte auf 0 setzen (includes/config.php), sonst sehen Besucher PHP-Fehler.'];
+// config.php-Schutz: per Web abrufen — PHP-Dateien werden ausgeführt, der
+// Quelltext darf dabei nicht sichtbar werden.
+$configState = 'unknown';
+$configText = 'Nicht prüfbar (kein Abruf möglich — Hinweis: PHP-Dateien werden vom Server ausgeführt, der Quelltext ist im Browser nicht sichtbar).';
+if (!empty($_SERVER['HTTP_HOST'])) {
+    $cfgScheme = $isHttps ? 'https' : 'http';
+    $cfgUrl = $cfgScheme . '://' . $_SERVER['HTTP_HOST'] . (defined('BASE_URL') ? (string) BASE_URL : '') . '/includes/config.php';
+    $cfgBody = @file_get_contents($cfgUrl, false, stream_context_create(['http' => ['timeout' => 3, 'ignore_errors' => true]]));
+    if ($cfgBody !== false) {
+        if (str_contains($cfgBody, 'DB_PASS') || str_contains($cfgBody, 'define(')) {
+            $configState = 'warn';
+            $configText = 'WARNUNG: includes/config.php liefert Quelltext per Web aus! Bitte sofort prüfen (PHP-Ausführung / .htaccess).';
+        } else {
+            $configState = 'ok';
+            $configText = 'config.php liefert per Web keinen Quelltext (wird als PHP ausgeführt).';
+        }
+    }
+}
+$secChecks[] = ['label' => 'config.php geschützt (nicht per Web lesbar)', 'state' => $configState, 'text' => $configText];
+$headersSent = headers_list();
+$hasCsp = false;
+foreach ($headersSent as $h) {
+    if (stripos($h, 'X-Content-Type-Options:') === 0) { $hasCsp = true; }
+}
+$secChecks[] = ['label' => 'Security-Header aktiv', 'state' => $hasCsp ? 'ok' : 'warn', 'text' => $hasCsp ? 'Security-Header (X-Content-Type-Options u. a.) werden gesendet.' : 'Keine Security-Header in der Antwort gefunden — sie werden in includes/config.php → includes/security.php gesetzt.'];
+$secChecks[] = ['label' => '2FA für Admin aktiv', 'state' => $enabled ? 'ok' : 'warn', 'text' => $enabled ? 'Zwei-Faktor-Authentifizierung ist für deinen Admin-Account aktiviert.' : '2FA ist NICHT aktiviert — bitte oben auf dieser Seite einrichten (für Panel-Admins Pflicht).'];
+$latestKnown = setting('update_latest_version', '');
+if ($latestKnown === '' || $latestKnown === '0') {
+    $secChecks[] = ['label' => 'Updates aktuell', 'state' => 'unknown', 'text' => 'Noch nie geprüft — bitte unter System → Update die Prüfung ausführen.'];
+} elseif (version_compare($latestKnown, SITE_VERSION, '>')) {
+    $secChecks[] = ['label' => 'Updates aktuell', 'state' => 'warn', 'text' => 'Update verfügbar: v' . $latestKnown . ' (installiert: v' . SITE_VERSION . ') — bitte unter System → Update installieren.'];
+} else {
+    $secChecks[] = ['label' => 'Updates aktuell', 'state' => 'ok', 'text' => 'Auf dem neuesten Stand (v' . SITE_VERSION . ', letzte Prüfung: ' . date('d.m.Y H:i', (int) setting('update_last_check', '0')) . ').'];
+}
+$backupFiles = glob(__DIR__ . '/../storage/backups/*.{zip,sql}', GLOB_BRACE) ?: [];
+$secChecks[] = ['label' => 'Backups vorhanden', 'state' => $backupFiles !== [] ? 'ok' : 'warn', 'text' => $backupFiles !== [] ? count($backupFiles) . ' Backup(s) in storage/backups/ vorhanden.' : 'Kein Backup in storage/backups/ vorhanden — bitte unter System → Export & Backup oder vor einem Update anlegen.'];
+
 admin_page_start('Sicherheit', 'sicherheit', [
     'subtitle' => '2FA, Login-Sperren, Login-Verlauf und Sitzungen.',
 ]);
@@ -189,6 +235,17 @@ admin_page_start('Sicherheit', 'sicherheit', [
       <button class="btn btn-ghost" type="submit">2FA deaktivieren</button>
     </form>
   <?php endif; ?>
+</div>
+
+<div class="card">
+  <h2>Sicherheits-Checkliste</h2>
+  <p class="muted">Jeder Punkt einzeln geprüft — nur Anzeige, hier wird nichts automatisch repariert.</p>
+  <ul>
+    <?php foreach ($secChecks as $sc): ?>
+    <li><?php echo $sc['state'] === 'ok' ? '✅' : ($sc['state'] === 'warn' ? '⚠️' : '❓'); ?> <strong><?php echo e($sc['label']); ?></strong> — <?php echo $sc['state'] === 'ok' ? admin_badge('OK', 'ok') : ($sc['state'] === 'warn' ? admin_badge('Warnung', 'warn') : admin_badge('Nicht prüfbar', 'muted')); ?><br><span class="muted small"><?php echo e($sc['text']); ?></span></li>
+    <?php endforeach; ?>
+  </ul>
+  <p><a class="btn btn-small" href="update.php">Update prüfen →</a> <a class="btn btn-small btn-ghost" href="export.php">Export &amp; Backup →</a> <a class="btn btn-small btn-ghost" href="diagnose.php">Zur Diagnose →</a></p>
 </div>
 
 <div class="card">

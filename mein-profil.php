@@ -61,6 +61,10 @@ include __DIR__ . '/includes/header.php';
         <li><strong>Punkte:</strong> <?php echo (int) ($member['points'] ?? 0); ?> Punkte (Registrierung +10, Gästebuch-Eintrag +5, Wall-Beitrag +2, Feedback +2, AMA-Antwort +2, Quiz: +2 je richtiger Antwort, Shoutbox +1). Die Top-Liste sehen nur Mitglieder.</li>
       </ul>
       <p><a href="profil-bearbeiten.php">Sichtbarkeit &amp; Unsichtbar-Modus ändern →</a> · <a href="freunde.php">Freunde verwalten →</a></p>
+    <?php $refLink = referralLink($member); if ($refLink !== ''): ?>
+    <h2>Empfehlungsprogramm</h2>
+    <p>Dein Referral-Link: <code><?php echo e($refLink); ?></code><br><span class="muted small">Wer sich über deinen Link anmeldet, bringt dir +25 Punkte.</span></p>
+    <?php endif; ?>
     </div>
     <p><a class="btn" href="profil-bearbeiten.php">Profil bearbeiten</a>
     <a class="btn btn-ghost" href="profil.php?user=<?php echo urlencode((string) $member['username']); ?>">Öffentliches Profil ansehen</a>
@@ -70,7 +74,7 @@ include __DIR__ . '/includes/header.php';
     <a class="btn btn-ghost" href="gaestebuch.php">Zum Gästebuch</a></p>
 
     <h2>Meine Galerie</h2>
-    <?php $myGallery = getProfileGallery((int) $member['id']); ?>
+    <?php $myGallery = getProfileGallery((int) $member['id'], 30, (int) $member['id']); ?>
     <?php if ($myGallery === []): ?>
       <p class="muted">Noch keine Fotos geteilt. Teile ein Foto auf der Wall, dann erscheint es hier.</p>
     <?php else: ?>

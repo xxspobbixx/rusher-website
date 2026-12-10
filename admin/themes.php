@@ -229,7 +229,7 @@ $active = activeThemeSlug();
     <?php else: ?>
       <p><span class="muted small" style="display:block;border:1px dashed var(--line);border-radius:10px;padding:24px;text-align:center;">Keine Vorschau vorhanden</span></p>
     <?php endif; ?>
-    <h3><?php echo e((string) $meta['name']); ?> <?php if ($isActive): ?><span class="badge badge-ok">Aktiv</span><?php else: ?><span class="badge badge-muted">Inaktiv</span><?php endif; ?></h3>
+    <h3><?php echo e((string) $meta['name']); ?> <?php if ($isActive): ?><span class="badge badge-ok">Aktiv</span><?php else: ?><span class="badge badge-muted">Inaktiv</span><?php endif; ?> <?php if (!empty($meta['season'])): ?><span class="badge badge-info">Saison</span><?php endif; ?></h3>
     <p class="muted small">Slug: <code><?php echo e($slug); ?></code><br>Version: <?php echo e((string) $meta['version']); ?> · Autor: <?php echo e((string) $meta['author'] !== '' ? (string) $meta['author'] : '—'); ?><?php if (!empty($meta['author_uri'])): ?> · <a href="<?php echo e((string) $meta['author_uri']); ?>" target="_blank" rel="noopener">Autor-Website ↗</a><?php endif; ?><br><?php echo !empty($meta['builtin']) ? 'Eingebautes Theme (nicht löschbar)' : 'Hochgeladenes Theme'; ?></p>
     <?php if (trim((string) $meta['description']) !== ''): ?><p><?php echo e((string) $meta['description']); ?></p><?php endif; ?>
     <div class="filter-bar">

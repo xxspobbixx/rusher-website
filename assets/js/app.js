@@ -1,4 +1,5 @@
 // Frontend-JS: Mobile-Menü + Projekt-Filter. Kein Framework, keine Bibliothek.
+// v6.8: Countdown zum nächsten Event ([data-countdown] mit Datum).
 (function () {
   'use strict';
 
@@ -186,4 +187,28 @@
       meter.setAttribute('data-score', String(score));
     });
   });
+})();
+
+// v6.8: Countdown zum nächsten Event — [data-countdown="2026-12-19 19:00:00"].
+// Aktualisiert jede Minute, ohne Lib. Datum kommt aus PHP (index.php).
+(function () {
+  'use strict';
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function tick() {
+    document.querySelectorAll('[data-countdown]').forEach(function (el) {
+      var target = new Date(el.getAttribute('data-countdown').replace(' ', 'T'));
+      if (isNaN(target.getTime())) return;
+      var diff = target.getTime() - Date.now();
+      if (diff <= 0) {
+        el.textContent = 'Das Event läuft jetzt bzw. ist vorbei.';
+        return;
+      }
+      var days = Math.floor(diff / 86400000);
+      var hours = Math.floor(diff % 86400000 / 3600000);
+      var mins = Math.floor(diff % 3600000 / 60000);
+      el.textContent = 'Noch ' + days + (days === 1 ? ' Tag, ' : ' Tage, ') + pad(hours) + ':' + pad(mins) + ' Std. bis zum Event.';
+    });
+  }
+  tick();
+  setInterval(tick, 60000);
 })();

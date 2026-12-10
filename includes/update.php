@@ -33,7 +33,14 @@ function updateAllowedHosts(): array
     // api.github.com = Release-API + Asset-API, github.com = öffentlicher
     // Download-Link, objects.githubusercontent.com = Ziel der Weiterleitung
     // beim Asset-Download (Azure-Blob), codeload.github.com = ZIP-Archiv.
-    return ['api.github.com', 'github.com', 'objects.githubusercontent.com', 'codeload.github.com'];
+    // v6.8-BUGFIX: GitHubs browser_download_url leitet auf
+    // release-assets.githubusercontent.com weiter (Release-Assets auf
+    // GitHubs eigenem CDN) — ohne diesen Host brach der Update-Manager
+    // in Schritt 2 (Download) ab: „Die Adresse zeigt auf einen nicht
+    // erlaubten Host (release-assets.githubusercontent.com)". Der Fehler
+    // war auch in v6.6/v6.7 drin; der Mock-Test zeigte nur auf
+    // objects.githubusercontent.com und hat ihn deshalb nicht gefunden.
+    return ['api.github.com', 'github.com', 'objects.githubusercontent.com', 'codeload.github.com', 'release-assets.githubusercontent.com'];
 }
 
 /** Wurzel der Seite (Ordner über includes/). */
@@ -415,7 +422,9 @@ function updateBackupPair(string $base): array
 /**
  * Release-ZIP herunterladen. $url muss auf einen Host aus der Whitelist
  * zeigen (api.github.com / github.com / objects.githubusercontent.com /
- * codeload.github.com); Weiterleitungen werden von Hand verfolgt und
+ * codeload.github.com / release-assets.githubusercontent.com — v6.8: GitHub
+ * leitet browser_download_url auf release-assets weiter);
+ * Weiterleitungen werden von Hand verfolgt und
  * jede Ziel-Adresse geprüft. Max. 50 MB, danach ZIP-Integrität prüfen.
  * $allowedHosts nur für lokale Tests überschreibbar.
  */
@@ -429,7 +438,7 @@ function updateDownloadAsset(string $url, string $dest, ?array $allowedHosts = n
     for ($hop = 0; $hop < 6; $hop++) {
         $host = strtolower((string) parse_url($current, PHP_URL_HOST));
         if ($host === '' || !in_array($host, array_map('strtolower', $hosts), true)) {
-            return ['ok' => false, 'error' => 'Download abgebrochen: Die Adresse zeigt auf einen nicht erlaubten Host (' . $host . '). Erlaubt sind nur api.github.com, github.com, objects.githubusercontent.com und codeload.github.com.', 'bytes' => 0];
+            return ['ok' => false, 'error' => 'Download abgebrochen: Die Adresse zeigt auf einen nicht erlaubten Host (' . $host . '). Erlaubt sind nur ' . implode(', ', $hosts) . '.', 'bytes' => 0];
         }
         if (strtolower((string) parse_url($current, PHP_URL_SCHEME)) !== 'https' && !str_starts_with($current, 'http://127.0.0.1') && !str_starts_with($current, 'http://localhost')) {
             return ['ok' => false, 'error' => 'Download abgebrochen: Nur HTTPS-Adressen sind erlaubt.', 'bytes' => 0];
