@@ -7,6 +7,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/community.php';
+require_once __DIR__ . '/../includes/forum.php'; // v6.7: Forum-Moderation
 require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
@@ -20,6 +21,9 @@ function moderationOpenCount(PDO $pdo): int
         $n += (int) $pdo->query("SELECT COUNT(*) FROM {reports} WHERE status = 'open'")->fetchColumn();
         $n += (int) $pdo->query('SELECT COUNT(*) FROM {guestbook} WHERE approved = 0')->fetchColumn();
         $n += (int) $pdo->query("SELECT COUNT(*) FROM {feedback_posts} WHERE status = 'open'")->fetchColumn();
+        // v6.7: Ausgeblendete Forum-Beiträge/-Themen zählen auch als offen.
+        $n += (int) $pdo->query("SELECT COUNT(*) FROM {forum_posts} WHERE status = 'hidden'")->fetchColumn();
+        $n += (int) $pdo->query("SELECT COUNT(*) FROM {forum_topics} WHERE status = 'hidden'")->fetchColumn();
     } catch (Throwable $ex) {
     }
     return $n;
@@ -65,6 +69,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = 'Gästebuch-Eintrag gelöscht.';
             auditLog('gaestebuch_geloescht', 'Gästebuch-Eintrag #' . $id . ' gelöscht (Moderations-Queue).');
         }
+    } elseif ($kind === 'forum_post') {
+        // v6.7: Forum-Antworten aus der Queue heraus moderieren.
+        if ($action === 'verstecken') {
+            $pdo->prepare("UPDATE {forum_posts} SET status = 'hidden' WHERE id = :id")->execute([':id' => $id]);
+            $post = getForumPost($id);
+            if ($post !== null) {
+                refreshForumTopicStats((int) $post['topic_id']);
+            }
+            $msg = 'Forum-Antwort ausgeblendet.';
+        } elseif ($action === 'einblenden') {
+            $pdo->prepare("UPDATE {forum_posts} SET status = 'visible' WHERE id = :id")->execute([':id' => $id]);
+            $post = getForumPost($id);
+            if ($post !== null) {
+                refreshForumTopicStats((int) $post['topic_id']);
+            }
+            $msg = 'Forum-Antwort wieder eingeblendet.';
+        } elseif ($action === 'loeschen') {
+            deleteForumPostCompletely($id);
+            $msg = 'Forum-Antwort gelöscht.';
+            auditLog('forum_antwort_geloescht', 'Forum-Antwort #' . $id . ' gelöscht (Moderations-Queue).');
+        }
+    } elseif ($kind === 'forum_thema') {
+        // v6.7: Forum-Themen aus der Queue heraus moderieren.
+        if ($action === 'verstecken') {
+            $pdo->prepare("UPDATE {forum_topics} SET status = 'hidden' WHERE id = :id")->execute([':id' => $id]);
+            $msg = 'Forum-Thema ausgeblendet.';
+        } elseif ($action === 'einblenden') {
+            $pdo->prepare("UPDATE {forum_topics} SET status = 'open' WHERE id = :id")->execute([':id' => $id]);
+            $msg = 'Forum-Thema wieder eingeblendet.';
+        } elseif ($action === 'loeschen') {
+            deleteForumTopicCompletely($id);
+            $msg = 'Forum-Thema gelöscht.';
+            auditLog('forum_thema_geloescht', 'Forum-Thema #' . $id . ' gelöscht (Moderations-Queue).');
+        }
     } elseif ($kind === 'feedback') {
         if (in_array($action, ['open', 'in_progress', 'done', 'declined'], true)) {
             $pdo->prepare('UPDATE {feedback_posts} SET status = :st WHERE id = :id')->execute([':st' => $action, ':id' => $id]);
@@ -80,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $typ = (string) ($_GET['typ'] ?? 'alle');
-if (!in_array($typ, ['alle', 'meldung', 'wall', 'gaestebuch', 'feedback'], true)) {
+if (!in_array($typ, ['alle', 'meldung', 'wall', 'gaestebuch', 'feedback', 'forum'], true)) {
     $typ = 'alle';
 }
 $status = (string) ($_GET['status'] ?? 'offen');
@@ -117,8 +155,21 @@ if ($typ === 'alle' || $typ === 'feedback') {
     $feedback = $pdo->query($sql)->fetchAll();
 }
 
+$forumPosts = [];
+$forumTopics = [];
+if ($typ === 'alle' || $typ === 'forum') {
+    $sql = "SELECT p.*, m.username, m.display_name, m.id AS member_id, t.title AS topic_title FROM {forum_posts} p JOIN {members} m ON m.id = p.member_id JOIN {forum_topics} t ON t.id = p.topic_id"
+        . ($status === 'offen' ? " WHERE p.status = 'hidden'" : '')
+        . ' ORDER BY p.created_at DESC, p.id DESC LIMIT 30';
+    $forumPosts = $pdo->query($sql)->fetchAll();
+    $sql = "SELECT t.*, m.username, m.display_name, m.id AS member_id FROM {forum_topics} t JOIN {members} m ON m.id = t.member_id"
+        . ($status === 'offen' ? " WHERE t.status = 'hidden'" : '')
+        . ' ORDER BY t.created_at DESC, t.id DESC LIMIT 30';
+    $forumTopics = $pdo->query($sql)->fetchAll();
+}
+
 admin_page_start('Moderation (' . $openCount . ' offen)', 'moderation', [
-    'subtitle' => 'Zentrale Queue: offene Meldungen, ausgeblendete Wall-Beiträge, wartende Gästebuch-Einträge und offenes Feedback — alles an einer Stelle.',
+    'subtitle' => 'Zentrale Queue: offene Meldungen, ausgeblendete Wall-Beiträge, wartende Gästebuch-Einträge, offenes Feedback und ausgeblendete Forum-Beiträge/-Themen — alles an einer Stelle.',
 ]);
 ?>
 <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
@@ -129,6 +180,7 @@ admin_page_start('Moderation (' . $openCount . ' offen)', 'moderation', [
     <option value="wall"<?php echo $typ === 'wall' ? ' selected' : ''; ?>>Wall-Beiträge</option>
     <option value="gaestebuch"<?php echo $typ === 'gaestebuch' ? ' selected' : ''; ?>>Gästebuch</option>
     <option value="feedback"<?php echo $typ === 'feedback' ? ' selected' : ''; ?>>Feedback</option>
+    <option value="forum"<?php echo $typ === 'forum' ? ' selected' : ''; ?>>Forum</option>
   </select>
   <select name="status" aria-label="Nach Status filtern">
     <option value="offen"<?php echo $status === 'offen' ? ' selected' : ''; ?>>Nur offene</option>
@@ -148,7 +200,7 @@ admin_page_start('Moderation (' . $openCount . ' offen)', 'moderation', [
 <tr>
   <td><?php echo e(formatDate($r['created_at'])); ?></td>
   <td><?php echo e((string) ($r['reporter_display'] ?? '—')); ?></td>
-  <td><?php echo e(match ((string) $r['target_type']) { 'profil' => 'Profil', 'gaestebuch' => 'Gästebuch', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', default => (string) $r['target_type'] }); ?> #<?php echo (int) $r['target_id']; ?></td>
+  <td><?php echo e(match ((string) $r['target_type']) { 'profil' => 'Profil', 'gaestebuch' => 'Gästebuch', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', 'forum_thema' => 'Forum-Thema', 'forum_antwort' => 'Forum-Antwort', default => (string) $r['target_type'] }); ?> #<?php echo (int) $r['target_id']; ?></td>
   <td><?php echo e($r['reason']); ?></td>
   <td><?php echo $r['status'] === 'open' ? admin_badge('Offen', 'warn') : ($r['status'] === 'reviewed' ? admin_badge('Geprüft', 'ok') : admin_badge('Abgelehnt', 'muted')); ?></td>
   <td>
@@ -281,6 +333,80 @@ admin_page_start('Moderation (' . $openCount . ' offen)', 'moderation', [
     <form method="post" action="moderation.php?typ=feedback&amp;status=<?php echo e($status); ?>" class="inline-form">
       <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
       <input type="hidden" name="kind" value="feedback"><input type="hidden" name="action" value="loeschen"><input type="hidden" name="id" value="<?php echo (int) $f['id']; ?>">
+      <button class="btn btn-small btn-danger" type="submit">Löschen</button>
+    </form>
+  </td>
+</tr>
+<?php endforeach; ?>
+</tbody></table></div></div>
+<?php endif; ?>
+<?php endif; ?>
+<?php if ($typ === 'alle' || $typ === 'forum'): ?>
+<h2>Forum-Antworten (<?php echo count($forumPosts); ?>)</h2>
+<?php if ($forumPosts === []): ?><p class="muted">Keine Forum-Antworten in dieser Auswahl.</p>
+<?php else: ?>
+<div class="card"><div class="table-wrap"><table class="admin-table">
+<thead><tr><th>Datum</th><th>Mitglied</th><th>Thema / Antwort</th><th>Status</th><th>Aktionen</th></tr></thead>
+<tbody>
+<?php foreach ($forumPosts as $fp): ?>
+<tr>
+  <td><?php echo e(formatDate($fp['created_at'])); ?></td>
+  <td><?php echo e((string) $fp['display_name']); ?> <span class="muted small">@<?php echo e((string) $fp['username']); ?></span><br><a class="btn btn-small btn-ghost" href="mitglied-bearbeiten.php?id=<?php echo (int) $fp['member_id']; ?>">Mitglied sperren →</a></td>
+  <td><strong><?php echo e((string) $fp['topic_title']); ?></strong><br><?php echo e(mb_strlen((string) $fp['content']) > 120 ? mb_substr((string) $fp['content'], 0, 117) . '…' : (string) $fp['content']); ?></td>
+  <td><?php echo $fp['status'] === 'visible' ? admin_badge('Sichtbar', 'ok') : admin_badge('Ausgeblendet', 'warn'); ?></td>
+  <td>
+    <?php if ($fp['status'] === 'hidden'): ?>
+    <form method="post" action="moderation.php?typ=forum&amp;status=<?php echo e($status); ?>" class="inline-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="kind" value="forum_post"><input type="hidden" name="action" value="einblenden"><input type="hidden" name="id" value="<?php echo (int) $fp['id']; ?>">
+      <button class="btn btn-small" type="submit">Freigeben</button>
+    </form>
+    <?php else: ?>
+    <form method="post" action="moderation.php?typ=forum&amp;status=<?php echo e($status); ?>" class="inline-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="kind" value="forum_post"><input type="hidden" name="action" value="verstecken"><input type="hidden" name="id" value="<?php echo (int) $fp['id']; ?>">
+      <button class="btn btn-small btn-secondary" type="submit">Ausblenden</button>
+    </form>
+    <?php endif; ?>
+    <form method="post" action="moderation.php?typ=forum&amp;status=<?php echo e($status); ?>" class="inline-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="kind" value="forum_post"><input type="hidden" name="action" value="loeschen"><input type="hidden" name="id" value="<?php echo (int) $fp['id']; ?>">
+      <button class="btn btn-small btn-danger" type="submit">Löschen</button>
+    </form>
+  </td>
+</tr>
+<?php endforeach; ?>
+</tbody></table></div></div>
+<?php endif; ?>
+<h2>Forum-Themen (<?php echo count($forumTopics); ?>)</h2>
+<?php if ($forumTopics === []): ?><p class="muted">Keine Forum-Themen in dieser Auswahl.</p>
+<?php else: ?>
+<div class="card"><div class="table-wrap"><table class="admin-table">
+<thead><tr><th>Datum</th><th>Mitglied</th><th>Thema</th><th>Status</th><th>Aktionen</th></tr></thead>
+<tbody>
+<?php foreach ($forumTopics as $ft): ?>
+<tr>
+  <td><?php echo e(formatDate($ft['created_at'])); ?></td>
+  <td><?php echo e((string) $ft['display_name']); ?> <span class="muted small">@<?php echo e((string) $ft['username']); ?></span><br><a class="btn btn-small btn-ghost" href="mitglied-bearbeiten.php?id=<?php echo (int) $ft['member_id']; ?>">Mitglied sperren →</a></td>
+  <td><a href="../forum-thema.php?id=<?php echo (int) $ft['id']; ?>" target="_blank" rel="noopener"><?php echo e((string) $ft['title']); ?> ↗</a></td>
+  <td><?php echo $ft['status'] === 'hidden' ? admin_badge('Ausgeblendet', 'warn') : admin_badge((string) $ft['status'], 'ok'); ?></td>
+  <td>
+    <?php if ($ft['status'] === 'hidden'): ?>
+    <form method="post" action="moderation.php?typ=forum&amp;status=<?php echo e($status); ?>" class="inline-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="kind" value="forum_thema"><input type="hidden" name="action" value="einblenden"><input type="hidden" name="id" value="<?php echo (int) $ft['id']; ?>">
+      <button class="btn btn-small" type="submit">Freigeben</button>
+    </form>
+    <?php else: ?>
+    <form method="post" action="moderation.php?typ=forum&amp;status=<?php echo e($status); ?>" class="inline-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="kind" value="forum_thema"><input type="hidden" name="action" value="verstecken"><input type="hidden" name="id" value="<?php echo (int) $ft['id']; ?>">
+      <button class="btn btn-small btn-secondary" type="submit">Ausblenden</button>
+    </form>
+    <?php endif; ?>
+    <form method="post" action="moderation.php?typ=forum&amp;status=<?php echo e($status); ?>" class="inline-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="kind" value="forum_thema"><input type="hidden" name="action" value="loeschen"><input type="hidden" name="id" value="<?php echo (int) $ft['id']; ?>">
       <button class="btn btn-small btn-danger" type="submit">Löschen</button>
     </form>
   </td>

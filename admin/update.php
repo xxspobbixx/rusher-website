@@ -6,10 +6,9 @@
 // 4 Wartungsmodus + Dateien kopieren, 5 DB-Migration, 6 Prüfung +
 // Cache leeren + Wartungsmodus aus. Bei einem Fehler: Abbruch,
 // Wartungsmodus aus, Wiederherstellen aus dem Backup anbieten.
-// Repo öffentlich ODER privat: Die Prüfung versucht es zuerst OHNE
-// Token; erst bei 401/403/404 weist sie auf den Token hin (nur nötig,
-// wenn das Repo privat ist). Der Token wird in der DB (settings:
-// github_token) gespeichert und nie im Klartext angezeigt.
+// v6.7: Das Repo ist ÖFFENTLICH — Prüfung und Download laufen IMMER
+// ohne GitHub-Token. Es gibt kein Token-Feld mehr auf dieser Seite
+// (und auch nicht unter System → Einstellungen).
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/update.php';
@@ -69,30 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $action = (string) ($_POST['action'] ?? '');
 
-    if ($action === 'save_token') {
-        $token = trim((string) ($_POST['github_token'] ?? ''));
-        if (!empty($_POST['delete_token'])) {
-            setSetting('github_token', '');
-            $msg = 'GitHub-Token gelöscht. Bei einem öffentlichen Repo ist das kein Problem — die Prüfung läuft dann ohne Token. Bei einem privaten Repo ist danach keine Prüfung mehr möglich.';
-            $msgKind = 'warn';
-            auditLog('github_token_geloescht', 'GitHub-Token für den Update-Manager gelöscht.');
-        } elseif ($token !== '') {
-            if (strlen($token) < 20 || !preg_match('/^[A-Za-z0-9_]+$/', $token)) {
-                $msg = 'Der Token sieht ungültig aus (ein GitHub-Token ist mindestens 20 Zeichen lang und enthält nur Buchstaben, Zahlen und Unterstriche). Bitte prüfen.';
-                $msgKind = 'error';
-            } else {
-                setSetting('github_token', $token);
-                // Cache zurücksetzen, damit die nächste Prüfung den neuen Token nutzt.
-                setSetting('update_last_check', '0');
-                $msg = 'GitHub-Token gespeichert (endet auf ' . e(substr($token, -4)) . '). Er wird nur für GitHub-Anfragen genutzt und nie angezeigt oder geloggt.';
-                $msgKind = 'ok';
-                auditLog('github_token_gespeichert', 'GitHub-Token für den Update-Manager gespeichert (endet auf …' . substr($token, -4) . ').');
-            }
-        } else {
-            $msg = 'Kein Token eingegeben — der bisherige Token (falls vorhanden) bleibt gespeichert. Feld leer lassen heißt: nichts ändern.';
-            $msgKind = 'info';
-        }
-    } elseif ($action === 'check') {
+    if ($action === 'check') {
         $check = updateCheckLatest(true);
         if ($check['ok']) {
             $_SESSION['update_latest_release'] = $check['release'];
@@ -199,7 +175,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif ($step === 2) {
                 $zipName = 'rusher-website-' . $target . '.zip';
                 $dest = updateUpdatesDir() . '/' . $zipName;
-                $dl = updateDownloadAsset($run['asset_url'], updateGithubToken(), $dest);
+                $dl = updateDownloadAsset($run['asset_url'], $dest); // v6.7: ohne Token (Repo öffentlich).
                 if (!$dl['ok']) {
                     $fail($dl['error']);
                 } else {
@@ -402,7 +378,6 @@ $release = $check['release'];
 if ($check['ok'] && is_array($release)) {
     $_SESSION['update_latest_release'] = $release;
 }
-$hasToken = updateGithubToken() !== '';
 $zipOk = class_exists('ZipArchive');
 $curlOk = function_exists('curl_init');
 $latestTag = is_array($release) ? (string) ($release['tag_name'] ?? '') : '';
@@ -440,7 +415,6 @@ if (!$zipOk || !$curlOk) {
     <li><span class="kv-key">Installiert</span><span class="kv-val">v<?php echo e(SITE_VERSION); ?></span></li>
     <li><span class="kv-key">Neueste Version (GitHub)</span><span class="kv-val"><?php echo $latestTag !== '' ? e($latestTag) : '— (noch keine Prüfung möglich)'; ?></span></li>
     <li><span class="kv-key">Letzte Prüfung</span><span class="kv-val"><?php echo (int) ($check['checked_at'] ?? 0) > 0 ? date('d.m.Y H:i', (int) $check['checked_at']) . ' Uhr' . (!empty($check['cached']) ? ' (aus dem Cache, max. 1 Stunde alt)' : '') : 'noch nie'; ?></span></li>
-    <li><span class="kv-key">GitHub-Token</span><span class="kv-val"><?php echo $hasToken ? 'Hinterlegt (endet auf ' . e(substr(updateGithubToken(), -4)) . ')' : 'Nicht hinterlegt — nur nötig, wenn das Repo privat ist'; ?></span></li>
   </ul>
   <form method="post" action="update.php" class="inline-form">
     <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
@@ -449,9 +423,6 @@ if (!$zipOk || !$curlOk) {
   </form>
   <?php if (!$check['ok']): ?>
     <p class="alert alert-error"><strong>Prüfung fehlgeschlagen:</strong> <?php echo e($check['error']); ?></p>
-    <?php if (($check['code'] ?? '') === 'token_noetig'): ?>
-      <p>Das Repo <code>xxspobbixx/rusher-website</code> ist vermutlich <strong>privat</strong>. Ohne Token verrät GitHub nicht einmal, ob es ein Release gibt. Trage unten einen Token ein (oder stelle das Repo auf öffentlich — dann geht die Prüfung ohne Token).</p>
-    <?php endif; ?>
   <?php elseif ($updateAvailable): ?>
     <p class="alert alert-warn"><strong>Neue Version verfügbar: <?php echo e($latestTag); ?></strong> (installiert: v<?php echo e(SITE_VERSION); ?>) — <a href="#update-installieren">zum Update ↓</a></p>
   <?php else: ?>
@@ -559,21 +530,8 @@ if (!$zipOk || !$curlOk) {
 </div>
 
 <div class="card">
-  <h2>GitHub-Token (optional)</h2>
-  <p class="muted"><strong>Nur nötig, wenn das Repo privat ist — bei öffentlichem Repo leer lassen.</strong> Die Prüfung versucht es zuerst ohne Token. Erst wenn GitHub ohne Token 401/403/404 meldet, ist ein Token nötig. Der Token braucht nur Lese-Zugriff auf das Repo (<em>classic</em> Personal Access Token mit <code>repo</code>-Zugriff oder <em>fine-grained</em> mit <code>Contents: Read</code>).</p>
-  <p class="muted">So legst du einen Token an: GitHub → Profilbild → <strong>Settings</strong> → <strong>Developer settings</strong> → <strong>Personal access tokens</strong> → <strong>Tokens (classic)</strong> → <strong>Generate new token</strong> → Haken bei <code>repo</code> → Token kopieren und hier einfügen. Der Token wird in der Datenbank gespeichert (<code>settings.github_token</code>), nie in einer Datei im Repo und nie im Klartext angezeigt — hier siehst du nur die letzten 4 Zeichen.</p>
-  <form method="post" action="update.php">
-    <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-    <input type="hidden" name="action" value="save_token">
-    <label>GitHub-Token (optional — nur bei privatem Repo)
-      <input type="password" name="github_token" value="" placeholder="<?php echo $hasToken ? 'Token hinterlegt (endet auf ' . e(substr(updateGithubToken(), -4)) . ') — leer lassen = behalten' : 'ghp_… (leer lassen bei öffentlichem Repo)'; ?>" autocomplete="off">
-    </label>
-    <?php if ($hasToken): ?>
-      <label class="check"><input type="checkbox" name="delete_token" value="1"> Token löschen</label>
-    <?php endif; ?>
-    <button class="btn" type="submit">Token speichern</button>
-  </form>
-  <p class="muted small">Das Feld gibt es auch unter <a href="einstellungen.php">System → Einstellungen</a>.</p>
+  <h2>Kein Token nötig</h2>
+  <p class="muted">Das Repo <code>xxspobbixx/rusher-website</code> ist <strong>öffentlich</strong> — die Update-Prüfung und der ZIP-Download laufen immer ohne GitHub-Token. Es gibt kein Token-Feld mehr (weder hier noch unter System → Einstellungen). Ein früher hinterlegter Token wird beim Update auf v6.7 automatisch aus den Einstellungen gelöscht.</p>
 </div>
 
 <div class="card">

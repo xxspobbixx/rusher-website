@@ -27,6 +27,7 @@ function adminNavGroups(): array
         'Community' => [
             'mitglieder' => ['mitglieder.php', 'Mitglieder', '◉'],
             'wall'       => ['wall.php', 'Wall', '▦'],
+            'forum'      => ['forum.php', 'Forum', '☰'],
             'feedback'   => ['feedback.php', 'Feedback', '♥'],
             'clips'      => ['clips.php', 'Clips', '▶'],
             'squad'      => ['squad.php', 'Squad', '⬢'],
@@ -48,6 +49,8 @@ function adminNavGroups(): array
             'einstellungen' => ['einstellungen.php', 'Einstellungen', '⚙'],
             // v6.6: Update-Manager (GitHub-Releases, Backup, Installation).
             'update'         => ['update.php', 'Update', '⇧'],
+            // v6.7: Theme-Manager (nur ein Theme aktiv, Upload per ZIP).
+            'themes'         => ['themes.php', 'Themes', '◈'],
             'benutzer'       => ['benutzer.php', 'Benutzer', '◍'],
             // v6.4: Sicherheit (2FA, Login-Sperren, Verlauf) + Audit-Log.
             'sicherheit'     => ['sicherheit.php', 'Sicherheit', '⚿'],
@@ -107,7 +110,7 @@ function admin_page_start(string $title, string $active, array $opts = []): void
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?php echo e($title); ?> | Admin · rusher2510</title>
-<link rel="stylesheet" href="<?php echo e(asset('assets/css/admin.css')); ?>">
+<link rel="stylesheet" href="<?php echo e(themeCssUrl('admin')); ?>">
 </head>
 <body class="admin-body <?php echo e(themeClass()); ?>">
 <div class="admin-shell">
@@ -148,7 +151,6 @@ function admin_page_start(string $title, string $active, array $opts = []): void
         <nav class="breadcrumb" aria-label="Brotkrumen">Admin <span aria-hidden="true">/</span> <?php echo e($group); ?> <span aria-hidden="true">/</span> <strong><?php echo e($title); ?></strong></nav>
       </div>
       <div class="topbar-right">
-        <?php echo themeSwitcherHtml(); ?>
         <a class="topbar-link" href="../index.php" target="_blank" rel="noopener">↗ Seite ansehen</a>
         <span class="topbar-user" title="Angemeldet als Admin"><span class="user-dot" aria-hidden="true"></span><?php echo e($adminUser); ?></span>
         <a class="btn btn-ghost btn-small" href="logout.php">Logout</a>

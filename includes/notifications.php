@@ -4,7 +4,8 @@
 // Erzeugt bei: Freundschaftsanfrage/-annahme, Wall-Like/-Repost/-Kommentar,
 // Kommentar-Like, AMA-Antwort, Feedback-Statusänderung.
 // Typen: friend_request, friend_accepted, wall_like, wall_repost,
-// wall_comment, comment_like, profile_answer, feedback_status.
+// wall_comment, comment_like, profile_answer, feedback_status,
+// private_message, forum_reply, giveaway_win.
 declare(strict_types=1);
 
 /** Benachrichtigung anlegen (nicht an sich selbst, nicht an Gesperrte). */

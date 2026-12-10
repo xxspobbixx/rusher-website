@@ -1,11 +1,13 @@
-/* rusher2510 — Theme-System v6.5. Nur eigenes CSS, keine Bibliotheken.
-   Drei Stile (includes/theme.php, Umschalter im Header/Footer):
-   - discord_night (STANDARD): dunkles Discord-Night-Design — Discord-artige
-     Farben (#1e1f22 / #2b2d31), Karten mit abgerundeten Ecken, Blurple-Akzent.
-   - modern_cards: helles Karten-Design (weiß, weiche Schatten).
-   - classic_board: klassisches Board-Design (eckig, blau-grau).
-   Alle Farben laufen über CSS-Variablen; die Themes unten überschreiben
-   nur die Variablen — kein Layout wechselt mit dem Theme. */
+/* rusher2510 — Fallback-CSS (v6.7).
+   Wird nur geladen, wenn das aktive Theme fehlt (themes/<slug>/style.css
+   nicht vorhanden). Entspricht dem eingebauten Theme "Discord Night".
+   Die echten Theme-Dateien liegen in themes/discord-night/ usw. */
+/* rusher2510 — Theme "Discord Night" (v6.7).
+   WordPress-ähnlicher Theme-Manager: nur EIN Theme ist aktiv (Admin-Panel
+   -> System -> Themes). Diese Datei ist das komplette Frontend-CSS des
+   Themes (Variablen + Layout). Kein Code aus fremden Projekten.
+   Responsive: Breakpoints 320 / 375 / 425 / 768 / 1024 / 1280 / 1440 /
+   1920+ — mobile-first, kein horizontales Scrollen. */
 :root {
   --bg: #1e1f22;
   --bg2: #2b2d31;
@@ -28,38 +30,9 @@
   --hatch-widget-surface-muted: var(--bg2);
   --hatch-widget-shadow: var(--shadow);
 }
+
 /* Modern Cards — helles Karten-Design. */
-html.theme-modern-cards {
-  --bg: #f2f3f5;
-  --bg2: #e3e5e8;
-  --card: #ffffff;
-  --line: #d4d7dc;
-  --text: #1e1f22;
-  --muted: #5c6067;
-  --accent: #5865f2;
-  --accent2: #248046;
-  --header-bg: rgba(255, 255, 255, .95);
-  --hero-glow: rgba(88, 101, 242, .14);
-  --radius: 16px;
-  --shadow: 0 2px 12px rgba(30, 30, 60, .10);
-  --btn-text: #ffffff;
-}
 /* Classic Board — klassisches Board-Design, eckig, blau-grau. */
-html.theme-classic-board {
-  --bg: #0e1a26;
-  --bg2: #152636;
-  --card: #182a3a;
-  --line: #27435c;
-  --text: #d7e5ef;
-  --muted: #8ba6bb;
-  --accent: #4a90d9;
-  --accent2: #7fb3e8;
-  --header-bg: rgba(14, 26, 38, .95);
-  --hero-glow: rgba(74, 144, 217, .18);
-  --radius: 4px;
-  --shadow: 0 8px 24px rgba(0, 0, 0, .4);
-  --btn-text: #ffffff;
-}
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.6; }
 a { color: var(--accent2); }
@@ -158,9 +131,6 @@ h2 { margin-top: 2.5rem; }
   .nav-sub a { padding: 9px 12px; }
   .header-inner { flex-wrap: wrap; min-height: 56px; gap: 8px; }
   .logo { font-size: 1.05rem; flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; order: 1; }
-  .theme-switcher { flex-shrink: 0; order: 3; margin-left: auto; }
-  .theme-switcher-label { display: none; }
-  .theme-switcher select { max-width: 132px; }
   .hero { padding: 48px 0 40px; }
   .container { padding: 0 14px; }
   .profile-head { flex-wrap: wrap; gap: 12px; }
@@ -171,21 +141,8 @@ h2 { margin-top: 2.5rem; }
   .menu-toggle { padding: 6px 10px; }
 }
 
-/* v6.5: Theme-Umschalter (serverseitig, theme.php) — kompaktes Select im
-   Header/Footer. Kein localStorage mehr: Der Server setzt die Klasse
-   theme-discord-night / theme-modern-cards / theme-classic-board am <html>. */
-.theme-switcher { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.theme-switcher-label { font-size: .8rem; color: var(--muted); font-weight: 600; }
-.theme-switcher select { background: var(--bg2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: .85rem; cursor: pointer; max-width: 150px; }
-.theme-switcher select:hover { border-color: var(--accent); }
-.site-footer .theme-switcher { margin-bottom: 12px; }
 
 /* Helle Theme-Anpassungen (Fehler-/Statusfarben brauchen auf Weiß mehr Kontrast). */
-html.theme-modern-cards .alert-error { color: #b91c1c; }
-html.theme-modern-cards .status-open { color: #92400e; }
-html.theme-modern-cards .status-progress { color: #0e7490; }
-html.theme-modern-cards .status-done { color: #166534; }
-html.theme-modern-cards .status-declined { color: #b91c1c; }
 
 .stories-bar { border-bottom: 1px solid var(--line); background: var(--bg2); padding: 14px 0; }
 .stories-row { display: flex; gap: 12px; overflow-x: auto; padding: 4px 0; }
@@ -434,3 +391,108 @@ html.theme-modern-cards .status-declined { color: #b91c1c; }
   padding: 2px 8px;
   vertical-align: middle;
 }
+
+/* ---- v6.7: Responsive Breakpoints (mobile-first, kein horizontales Scrollen) ----
+   320 / 375 / 425 (kleine Handys), 768 (Tablet), 1024 (kleiner Laptop),
+   1280 / 1440 / 1920+ (Desktop). Alle Breakpoints unten; Basis = Handy. */
+html, body { overflow-x: clip; }
+img, video, iframe { max-width: 100%; }
+img { height: auto; }
+.wall-post img, .card img { max-width: 100%; height: auto; }
+table { max-width: 100%; }
+input, textarea, select, button { max-width: 100%; }
+
+/* Container-Breiten je Auflösung. */
+@media (min-width: 768px) { .container { max-width: 720px; } }
+@media (min-width: 1024px) { .container { max-width: 960px; } }
+@media (min-width: 1280px) { .container { max-width: 1140px; } }
+@media (min-width: 1440px) { .container { max-width: 1280px; } }
+@media (min-width: 1920px) { .container { max-width: 1400px; } .section { padding: 64px 0; } }
+
+/* Tablet (<= 1024px): Karten 2-spaltig, Hero kompakter. */
+@media (max-width: 1024px) {
+  .cards { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .hero { padding: 56px 0 44px; }
+}
+
+/* Kleine Handys (<= 425px). */
+@media (max-width: 425px) {
+  .container { padding: 0 12px; }
+  h1 { font-size: 1.7rem; }
+  h2 { font-size: 1.25rem; }
+  .hero { padding: 36px 0 28px; }
+  .hero-text { font-size: 1.05rem; }
+  .section { padding: 32px 0; }
+  .card { padding: 16px; }
+  .cards { gap: 12px; }
+  .btn { padding: 10px 14px; }
+  .form-block .btn { width: 100%; text-align: center; }
+  .wall-post { padding: 12px 14px; }
+  .wall-head { flex-wrap: wrap; }
+  .wall-actions { gap: 8px; }
+  .profile-head { flex-wrap: wrap; gap: 12px; }
+  .avatar-xl { width: 72px; height: 72px; font-size: 1.7rem; }
+  .footer-inner { flex-direction: column; gap: 20px; }
+  .footer-groups { gap: 20px; }
+  .footer-search { max-width: none; }
+  .notif-dropdown { width: min(320px, 92vw); }
+  .pagination { flex-wrap: wrap; gap: 8px; }
+  .story-chip { min-width: 150px; }
+  .facts { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+}
+
+/* Sehr kleine Handys (<= 375px). */
+@media (max-width: 375px) {
+  .logo { font-size: .95rem; }
+  .menu-toggle { padding: 6px 10px; }
+  h1 { font-size: 1.5rem; }
+  .hero-tags { font-size: .78rem; }
+  .btn-small { padding: 6px 10px; font-size: .85rem; }
+  .wall-btn { padding: 5px 10px; font-size: .85rem; }
+}
+
+/* Kleinste Handys (<= 320px). */
+@media (max-width: 320px) {
+  .container { padding: 0 10px; }
+  .logo { font-size: .88rem; }
+  h1 { font-size: 1.35rem; }
+  .card { padding: 12px; }
+  .cards { grid-template-columns: 1fr; }
+  .member-grid { grid-template-columns: 1fr; }
+  .facts { grid-template-columns: 1fr 1fr; }
+}
+
+/* ---- v6.7: Forum ---- */
+.forum-table { width: 100%; border-collapse: collapse; }
+.forum-table th, .forum-table td { padding: 12px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.forum-table thead th { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.forum-table tbody tr:hover { background: var(--bg2); }
+.forum-table a { text-decoration: none; }
+.forum-table a:hover { text-decoration: underline; }
+.forum-topic-title { font-weight: 700; }
+.forum-topic-title.forum-unread { font-weight: 800; }
+.forum-unread-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: middle; }
+.forum-badge { display: inline-block; font-size: .7rem; font-weight: 700; letter-spacing: .04em; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); margin-left: 6px; white-space: nowrap; }
+.forum-badge-pinned { border-color: var(--accent); color: var(--accent); }
+.forum-badge-closed { border-color: #f87171; color: #f87171; }
+.forum-badge-hidden { border-color: #f59e0b; color: #f59e0b; }
+.forum-meta { color: var(--muted); font-size: .85rem; }
+.forum-post { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 14px; }
+.forum-post-hidden { opacity: .65; }
+.forum-post-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.forum-post-body { overflow-wrap: break-word; }
+.forum-post-body p { margin: 6px 0; }
+.forum-post-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 10px; font-size: .9rem; }
+.table-scroll { overflow-x: auto; }
+@media (max-width: 640px) {
+  .forum-table th:nth-child(3), .forum-table td:nth-child(3),
+  .forum-table th:nth-child(4), .forum-table td:nth-child(4) { display: none; }
+  .forum-table th, .forum-table td { padding: 10px 8px; }
+  .forum-post { padding: 12px 14px; }
+}
+
+/* ---- v6.7: Events & Gewinnspiele ---- */
+.event-count { font-weight: 700; }
+.giveaway-winner { background: var(--card); border: 1px solid var(--accent2); border-radius: var(--radius); padding: 12px 16px; margin: 12px 0; }
+.participant-list { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
+.participant-list li { background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }

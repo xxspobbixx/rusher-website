@@ -1,37 +1,63 @@
 <?php
-// Events-Seite: Events + Gewinnspiele, Anmeldung zum Gewinnspiel per Formular.
+// v6.7: Events-Seite — Events + Gewinnspiele.
+// Events: Mitglied kann sich anmelden/abmelden (max. Teilnehmer +
+// Anmeldeschluss beachten), Teilnehmerliste nur für Mitglieder.
+// Gewinnspiele (is_giveaway): ein Klick = eine Teilnahme (einmal pro
+// Mitglied), Teilnahme zurückziehbar, Gewinner wird nach der Auslosung
+// angezeigt (+ Benachrichtigung an den Gewinner).
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
+require_once __DIR__ . '/includes/events.php';
 $eventsMember = currentMember();
 $pageTitle = 'Events';
 $active = 'events';
 $msg = '';
 $error = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'giveaway') {
+$pdo = getPDO();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
-    // v4: Gewinnspiel-Teilnahme nur für eingeloggte Mitglieder — Name und
-    // E-Mail kommen aus dem Account (E-Mail wird nie angezeigt/eingegeben).
+    $action = (string) ($_POST['action'] ?? '');
+    $eventId = (int) ($_POST['event_id'] ?? 0);
+    $event = $eventId > 0 ? getEventById($eventId) : null;
     if ($eventsMember === null) {
-        $error = 'Bitte einloggen, um am Gewinnspiel teilzunehmen.';
-        $event = null;
-    } else {
-        $eventId = (int) ($_POST['event_id'] ?? 0);
-        $name = $eventsMember['display_name'];
-        $email = $eventsMember['email'];
-        $event = $eventId > 0 ? getEventById($eventId) : null;
-    }
-    if (!isset($event)) {
-        // (Login-Fehler oben)
-    } elseif ($event === null || $event['type'] !== 'gewinnspiel') {
-        $error = 'Dieses Gewinnspiel existiert nicht.';
-    } else {
-        try {
-            $stmt = getPDO()->prepare('INSERT INTO {giveaway_entries} (event_id, name, email) VALUES (:eid, :name, :email)');
-            $stmt->execute([':eid' => $eventId, ':name' => $name, ':email' => $email]);
-            $msg = 'Du bist dabei! Viel Glück beim Gewinnspiel "' . $event['title'] . '".';
-        } catch (Throwable $ex) {
-            $error = 'Diese E-Mail nimmt bereits teil oder es gab einen Fehler.';
+        $error = 'Bitte einloggen, um dich anzumelden oder teilzunehmen.';
+    } elseif ($event === null) {
+        $error = 'Dieses Event existiert nicht.';
+    } elseif (!memberCan($eventsMember, 'events_participate')) {
+        $error = memberCanError($eventsMember, 'events_participate');
+    } elseif ($action === 'anmelden' && !eventIsGiveaway($event)) {
+        if (!eventRegistrationOpen($event)) {
+            $error = 'Die Anmeldung für dieses Event ist geschlossen (Anmeldeschluss vorbei).';
+        } elseif (eventIsFull($event) && !isEventRegistered($eventId, (int) $eventsMember['id'])) {
+            $error = 'Dieses Event ist ausgebucht (max. ' . (int) $event['max_participants'] . ' Teilnehmer).';
+        } else {
+            $pdo->prepare("INSERT INTO {event_registrations} (event_id, member_id, status) VALUES (:e, :m, 'registered') ON DUPLICATE KEY UPDATE status = 'registered'")
+                ->execute([':e' => $eventId, ':m' => (int) $eventsMember['id']]);
+            $msg = 'Du bist für „' . $event['title'] . '" angemeldet.';
         }
+    } elseif ($action === 'abmelden' && !eventIsGiveaway($event)) {
+        $pdo->prepare("UPDATE {event_registrations} SET status = 'cancelled' WHERE event_id = :e AND member_id = :m")
+            ->execute([':e' => $eventId, ':m' => (int) $eventsMember['id']]);
+        $msg = 'Du bist für „' . $event['title'] . '" abgemeldet.';
+    } elseif ($action === 'giveaway' && eventIsGiveaway($event)) {
+        if (!giveawayEntryOpen($event)) {
+            $error = 'Der Teilnahmeschluss für dieses Gewinnspiel ist vorbei.';
+        } elseif (isGiveawayEntered($eventId, (int) $eventsMember['id'])) {
+            $error = 'Du nimmst an diesem Gewinnspiel schon teil (einmal pro Mitglied).';
+        } else {
+            try {
+                $pdo->prepare('INSERT INTO {giveaway_entries} (event_id, member_id, name, email) VALUES (:e, :m, :n, :em)')
+                    ->execute([':e' => $eventId, ':m' => (int) $eventsMember['id'], ':n' => $eventsMember['display_name'], ':em' => $eventsMember['email']]);
+                $msg = 'Du bist dabei! Viel Glück beim Gewinnspiel "' . $event['title'] . '".';
+            } catch (Throwable $ex) {
+                $error = 'Du nimmst an diesem Gewinnspiel schon teil oder es gab einen Fehler.';
+            }
+        }
+    } elseif ($action === 'giveaway_zurueck' && eventIsGiveaway($event)) {
+        $pdo->prepare('DELETE FROM {giveaway_entries} WHERE event_id = :e AND member_id = :m')
+            ->execute([':e' => $eventId, ':m' => (int) $eventsMember['id']]);
+        $msg = 'Deine Teilnahme am Gewinnspiel „' . $event['title'] . '" wurde zurückgezogen.';
     }
 }
 $events = getEvents(true);
@@ -51,22 +77,77 @@ include __DIR__ . '/includes/header.php';
     <?php else: ?>
       <div class="cards">
         <?php foreach ($events as $ev): ?>
+          <?php $isGiveaway = eventIsGiveaway($ev); $winner = $isGiveaway ? getGiveawayWinner($ev) : null; ?>
           <article class="card">
-            <p class="eyebrow"><?php echo $ev['type'] === 'gewinnspiel' ? '🎁 Gewinnspiel' : '📅 Event'; ?> · <?php echo e(formatDate($ev['event_date'])); ?></p>
+            <p class="eyebrow"><?php echo $isGiveaway ? '🎁 Gewinnspiel' : '📅 Event'; ?> · <?php echo e(formatDate($ev['event_date'])); ?></p>
             <h3><?php echo e($ev['title']); ?></h3>
             <p><?php echo e($ev['description']); ?></p>
             <?php if ($ev['location'] !== ''): ?><p class="muted small">Ort: <?php echo e($ev['location']); ?></p><?php endif; ?>
-            <?php if ($ev['type'] === 'gewinnspiel'): ?>
-              <?php if ($eventsMember !== null): ?>
-              <form method="post" action="events.php" class="form-block">
-                <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-                <input type="hidden" name="action" value="giveaway">
-                <input type="hidden" name="event_id" value="<?php echo (int) $ev['id']; ?>">
-                <p class="muted small">Du nimmst als <strong><?php echo e($eventsMember['display_name']); ?></strong> teil (E-Mail aus deinem Account).</p>
-                <button class="btn btn-small" type="submit">Teilnehmen</button>
-              </form>
+            <?php if ($isGiveaway && trim((string) ($ev['prize'] ?? '')) !== ''): ?><p><strong>Gewinn:</strong> <?php echo e((string) $ev['prize']); ?></p><?php endif; ?>
+            <?php if (!empty($ev['registration_deadline'])): ?><p class="muted small"><?php echo $isGiveaway ? 'Teilnahmeschluss' : 'Anmeldeschluss'; ?>: <?php echo e(date('d.m.Y H:i', strtotime((string) $ev['registration_deadline']))); ?> Uhr</p><?php endif; ?>
+            <?php if ($isGiveaway): ?>
+              <?php $entries = countGiveawayEntries((int) $ev['id']); ?>
+              <p class="muted small"><span class="event-count"><?php echo $entries; ?></span> <?php echo $entries === 1 ? 'Teilnahme' : 'Teilnahmen'; ?></p>
+              <?php if ($winner !== null): ?>
+                <p class="giveaway-winner">🏆 <strong>Gewinner: <?php echo e((string) ($winner['display_name'] ?? $winner['username'])); ?></strong><br><span class="muted small">Ausgelost am <?php echo e(date('d.m.Y H:i', strtotime((string) $ev['giveaway_drawn_at']))); ?> Uhr</span></p>
+              <?php elseif ($eventsMember !== null): ?>
+                <?php if (isGiveawayEntered((int) $ev['id'], (int) $eventsMember['id'])): ?>
+                  <p class="muted small">Du nimmst teil. 🍀</p>
+                  <form method="post" action="events.php" class="form-block">
+                    <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                    <input type="hidden" name="action" value="giveaway_zurueck">
+                    <input type="hidden" name="event_id" value="<?php echo (int) $ev['id']; ?>">
+                    <button class="btn btn-small btn-ghost" type="submit">Teilnahme zurückziehen</button>
+                  </form>
+                <?php elseif (giveawayEntryOpen($ev)): ?>
+                  <form method="post" action="events.php" class="form-block">
+                    <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                    <input type="hidden" name="action" value="giveaway">
+                    <input type="hidden" name="event_id" value="<?php echo (int) $ev['id']; ?>">
+                    <p class="muted small">Du nimmst als <strong><?php echo e($eventsMember['display_name']); ?></strong> teil (E-Mail aus deinem Account).</p>
+                    <button class="btn btn-small" type="submit">Teilnehmen</button>
+                  </form>
+                <?php else: ?>
+                  <p class="muted small">Der Teilnahmeschluss ist vorbei.</p>
+                <?php endif; ?>
               <?php else: ?>
-              <p class="muted small">Gewinnspiel-Teilnahme nur für Mitglieder — <a href="login.php">einloggen</a> oder <a href="registrieren.php">registrieren</a>.</p>
+                <p class="muted small">Gewinnspiel-Teilnahme nur für Mitglieder — <a href="login.php">einloggen</a> oder <a href="registrieren.php">registrieren</a>.</p>
+              <?php endif; ?>
+            <?php else: ?>
+              <?php $regCount = countEventRegistrations((int) $ev['id']); $max = (int) ($ev['max_participants'] ?? 0); ?>
+              <p class="muted small"><span class="event-count"><?php echo $regCount; ?></span><?php echo $max > 0 ? ' / ' . $max : ''; ?> Teilnehmer<?php echo $max > 0 && $regCount >= $max ? ' — <strong>ausgebucht</strong>' : ''; ?></p>
+              <?php if ($eventsMember !== null): ?>
+                <?php if (isEventRegistered((int) $ev['id'], (int) $eventsMember['id'])): ?>
+                  <p class="muted small">Du bist angemeldet. ✓</p>
+                  <form method="post" action="events.php" class="form-block">
+                    <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                    <input type="hidden" name="action" value="abmelden">
+                    <input type="hidden" name="event_id" value="<?php echo (int) $ev['id']; ?>">
+                    <button class="btn btn-small btn-ghost" type="submit">Abmelden</button>
+                  </form>
+                <?php elseif (!eventRegistrationOpen($ev)): ?>
+                  <p class="muted small">Die Anmeldung ist geschlossen (Anmeldeschluss vorbei).</p>
+                <?php elseif (eventIsFull($ev)): ?>
+                  <p class="muted small">Ausgebucht — Anmeldung nicht mehr möglich.</p>
+                <?php else: ?>
+                  <form method="post" action="events.php" class="form-block">
+                    <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                    <input type="hidden" name="action" value="anmelden">
+                    <input type="hidden" name="event_id" value="<?php echo (int) $ev['id']; ?>">
+                    <button class="btn btn-small" type="submit">Anmelden</button>
+                  </form>
+                <?php endif; ?>
+                <?php $regs = getEventRegistrations((int) $ev['id']); ?>
+                <?php if ($regs !== []): ?>
+                  <details>
+                    <summary class="muted small">Teilnehmerliste (<?php echo count($regs); ?>) — nur für Mitglieder sichtbar</summary>
+                    <ul class="participant-list">
+                      <?php foreach ($regs as $r): ?><li><?php echo e((string) ($r['display_name'] ?? $r['username'])); ?></li><?php endforeach; ?>
+                    </ul>
+                  </details>
+                <?php endif; ?>
+              <?php else: ?>
+                <p class="muted small">Anmeldung nur für Mitglieder — <a href="login.php">einloggen</a> oder <a href="registrieren.php">registrieren</a>.</p>
               <?php endif; ?>
             <?php endif; ?>
           </article>
@@ -77,7 +158,7 @@ include __DIR__ . '/includes/header.php';
       <h2>Vergangene Events</h2>
       <ul class="news-list">
         <?php foreach ($pastEvents as $ev): ?>
-          <li><strong><?php echo e($ev['title']); ?></strong> <span class="muted small"><?php echo e(formatDate($ev['event_date'])); ?></span></li>
+          <li><strong><?php echo e($ev['title']); ?></strong> <span class="muted small"><?php echo e(formatDate($ev['event_date'])); ?></span><?php if (eventIsGiveaway($ev)): ?><?php $w = getGiveawayWinner($ev); ?><?php if ($w !== null): ?> <span class="muted small">— Gewinner: <?php echo e((string) ($w['display_name'] ?? $w['username'])); ?></span><?php endif; ?><?php endif; ?></li>
         <?php endforeach; ?>
       </ul>
     <?php endif; ?>

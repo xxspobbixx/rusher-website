@@ -39,6 +39,7 @@ $footerIsPanelAdmin = isPanelAdmin();
         <h3>Community</h3>
         <nav class="footer-nav">
           <a href="wall.php">Wall</a>
+          <a href="forum.php">Forum</a>
           <a href="mitglieder.php">Mitglieder</a>
           <a href="shoutbox.php">Shoutbox</a>
           <a href="freunde.php">Freunde</a>
@@ -76,7 +77,6 @@ $footerIsPanelAdmin = isPanelAdmin();
       </div>
     </div>
     <div>
-      <?php echo themeSwitcherHtml(); ?>
       <a class="btn btn-small" href="<?php echo e($github); ?>" target="_blank" rel="noopener">GitHub ↗</a>
       <p class="muted small">© <?php echo date('Y'); ?> rusher2510 · Alle Inhalte aus der Datenbank</p>
     </div>

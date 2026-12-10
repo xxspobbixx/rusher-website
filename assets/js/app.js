@@ -82,10 +82,9 @@
     });
   });
 
-  // Theme-Umschalter (Hell/Dunkel), gespeichert in localStorage.
-  // Das Inline-Script im <head> wendet das Theme schon vor dem Rendern an.
-  // v6.5: Kein JS-Theme-Toggle mehr — das Design wird serverseitig
-  // gewechselt (theme.php, Session + Cookie, Klasse am <html>).
+  // v6.7: Kein Theme-Umschalter mehr — nur EIN Theme ist aktiv, das der
+  // Admin unter System -> Themes wählt (settings.active_theme). Kein JS
+  // nötig: Das CSS kommt serverseitig aus themes/<slug>/style.css.
 
   // v6.3: Benachrichtigungs-Glocke — Dropdown + Zähler-Polling alle 60 s.
   (function () {

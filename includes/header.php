@@ -26,7 +26,7 @@ $navGroup = match ($navScript) {
     'suche.php' => 'search',
     'projekte.php', 'artikel.php', 'artikel-detail.php', 'news.php', 'streams.php',
     'quiz.php', 'events.php', 'faq.php' => 'content',
-    'wall.php', 'mitglieder.php', 'profil.php', 'freunde.php', 'shoutbox.php',
+    'wall.php', 'forum.php', 'forum-kategorie.php', 'forum-thema.php', 'forum-suche.php', 'mitglieder.php', 'profil.php', 'freunde.php', 'shoutbox.php',
     'punkte.php', 'squad.php', 'squad-suche.php', 'squads.php', 'squad-detail.php',
     'gaestebuch.php', 'feedback.php', 'nachrichten.php', 'neuigkeiten.php',
     'clips.php', 'melden.php' => 'community',
@@ -45,7 +45,7 @@ $navGroup = match ($navScript) {
 <meta property="og:title" content="<?php echo e($title); ?>">
 <meta property="og:description" content="<?php echo e($description); ?>">
 <meta property="og:type" content="website">
-<link rel="stylesheet" href="<?php echo e(asset('assets/css/style.css')); ?>">
+<link rel="stylesheet" href="<?php echo e(themeCssUrl('frontend')); ?>">
 </head>
 <body>
 <header class="site-header">
@@ -74,6 +74,7 @@ $navGroup = match ($navScript) {
           <button type="button" class="nav-group-btn" aria-expanded="false" aria-haspopup="true" aria-controls="navSubCommunity">Community <span class="nav-caret" aria-hidden="true">▾</span></button>
           <ul class="nav-sub" id="navSubCommunity">
             <li><a href="wall.php"<?php echo $navScript === 'wall.php' ? ' class="active"' : ''; ?>>Wall</a></li>
+            <li><a href="forum.php"<?php echo in_array($navScript, ['forum.php', 'forum-kategorie.php', 'forum-thema.php', 'forum-suche.php'], true) ? ' class="active"' : ''; ?>>Forum</a></li>
             <li><a href="mitglieder.php"<?php echo $navScript === 'mitglieder.php' ? ' class="active"' : ''; ?>>Mitglieder</a></li>
             <li><a href="shoutbox.php"<?php echo $navScript === 'shoutbox.php' ? ' class="active"' : ''; ?>>Shoutbox</a></li>
             <li><a href="freunde.php"<?php echo $navScript === 'freunde.php' ? ' class="active"' : ''; ?>>Freunde</a></li>
@@ -146,7 +147,6 @@ $navGroup = match ($navScript) {
       </div>
     </div>
     <?php endif; ?>
-    <?php echo themeSwitcherHtml(); ?>
     <span class="status-pill">● ONLINE</span>
   </div>
 </header>

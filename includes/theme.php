@@ -1,89 +1,177 @@
 <?php
-// v6.5: Theme-Manager — mehrere Stile, inspiriert vom Theme-Manager des
-// Primetime-Network-Modells (dort u. a. forum_style_discord_night,
-// forum_style_modern_cards, forum_style_classic_board — hier alles frisch
-// geschrieben, kein Code aus dem Modell übernommen).
-// Standard: discord_night (dunkles Discord-Night-Design, Discord-artige
-// Farben, Karten mit abgerundeten Ecken, Blurple-Akzent). Alternativen:
-// modern_cards (helles Karten-Design) und classic_board (klassisches
-// Board-Design, eckiger, blau-grau). Die Auswahl wird serverseitig in
-// Session + Cookie (1 Jahr) gespeichert und gilt für Frontend UND
-// Admin-Panel. Umschalter: Header/Footer (Formular nach theme.php) und
-// Admin-Topbar. Kein localStorage mehr — der Server entscheidet, damit
-// das Theme auch nach Hard-Reload und auf dem Handy sofort stimmt.
+// v6.7: Theme-Manager wie bei WordPress — nur EIN Theme ist aktiv, für
+// die ganze Seite (Frontend + Admin-Panel). Der Admin wählt es unter
+// System → Themes (admin/themes.php); Mitglieder und Gäste können das
+// Design NICHT mehr wechseln — es gibt keinen Umschalter mehr im
+// Header/Footer/Admin-Topbar und theme.php wechselt nichts mehr.
+// Themes liegen in themes/<slug>/ mit theme.json + style.css (dazu
+// optional admin.css + screenshot.png). Das aktive Theme steht in
+// settings.active_theme (Standard 'discord-night'). Fehlt der
+// Theme-Ordner oder die CSS-Datei, greift das eingebaute Fallback-CSS
+// aus assets/css/. Alte Slugs mit Unterstrich (discord_night) werden
+// auf Bindestrich gemappt, damit alte Einstellungen weiter funktionieren.
 declare(strict_types=1);
 
-/** Alle Themes: Slug => Anzeige-Name. */
+/** Eingebaute Themes — können im Theme-Manager nicht gelöscht werden. */
+function builtinThemes(): array
+{
+    return ['discord-night', 'modern-cards', 'classic-board'];
+}
+
+/** Slug normalisieren: klein, Unterstrich → Bindestrich, nur a-z0-9-_. */
+function normalizeThemeSlug(string $slug): string
+{
+    $slug = strtolower(trim(str_replace('_', '-', $slug)));
+    return preg_match('/^[a-z0-9][a-z0-9\-_]*$/', $slug) === 1 ? $slug : '';
+}
+
+/** theme.json eines Themes lesen (null bei Fehler/Fehlen). */
+function readThemeMeta(string $slug): ?array
+{
+    $slug = normalizeThemeSlug($slug);
+    if ($slug === '') {
+        return null;
+    }
+    $file = __DIR__ . '/../themes/' . $slug . '/theme.json';
+    if (!is_file($file)) {
+        return null;
+    }
+    $data = json_decode((string) file_get_contents($file), true);
+    if (!is_array($data) || trim((string) ($data['name'] ?? '')) === '') {
+        return null;
+    }
+    return [
+        'name' => (string) $data['name'],
+        'slug' => $slug,
+        'version' => (string) ($data['version'] ?? '1.0'),
+        'author' => (string) ($data['author'] ?? ''),
+        'description' => (string) ($data['description'] ?? ''),
+        'author_uri' => (string) ($data['author_uri'] ?? ''),
+        'builtin' => in_array($slug, builtinThemes(), true),
+    ];
+}
+
+/** Fallback-Meta für ein eingebautes Theme (wenn theme.json fehlt). */
+function builtinThemeFallbackMeta(string $slug): array
+{
+    $names = [
+        'discord-night' => 'Discord Night',
+        'modern-cards' => 'Modern Cards',
+        'classic-board' => 'Classic Board',
+    ];
+    return [
+        'name' => $names[$slug] ?? $slug,
+        'slug' => $slug,
+        'version' => SITE_VERSION,
+        'author' => 'rusher2510',
+        'description' => 'Eingebautes Theme.',
+        'author_uri' => '',
+        'builtin' => true,
+    ];
+}
+
+/** Alle installierten Themes: slug => Meta (aus themes/<slug>/theme.json). */
+function installedThemes(): array
+{
+    static $cache = null;
+    if ($cache !== null) {
+        return $cache;
+    }
+    $out = [];
+    $dir = __DIR__ . '/../themes';
+    if (is_dir($dir)) {
+        foreach (scandir($dir) as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $slug = normalizeThemeSlug((string) $entry);
+            if ($slug === '' || !is_dir($dir . '/' . $entry)) {
+                continue;
+            }
+            $meta = readThemeMeta($slug);
+            if ($meta !== null) {
+                $out[$slug] = $meta;
+            }
+        }
+    }
+    // Eingebaute Themes immer anbieten, auch wenn der Ordner fehlt.
+    foreach (builtinThemes() as $slug) {
+        if (!isset($out[$slug])) {
+            $out[$slug] = readThemeMeta($slug) ?? builtinThemeFallbackMeta($slug);
+        }
+    }
+    $cache = $out;
+    return $cache;
+}
+
+/** Alle Themes: Slug => Anzeige-Name (für Listen/Auswahl). */
 function availableThemes(): array
 {
-    return [
-        'discord_night' => 'Discord Night',
-        'modern_cards' => 'Modern Cards',
-        'classic_board' => 'Classic Board',
-    ];
+    $out = [];
+    foreach (installedThemes() as $slug => $meta) {
+        $out[$slug] = (string) $meta['name'];
+    }
+    return $out;
 }
 
 /** Standard-Theme (dunkles Discord-Night-Design). */
 function defaultTheme(): string
 {
-    return 'discord_night';
+    return 'discord-night';
 }
 
+/** Ist das ein installiertes Theme? */
 function isValidTheme(string $slug): bool
 {
-    return isset(availableThemes()[$slug]);
+    $slug = normalizeThemeSlug($slug);
+    return $slug !== '' && isset(installedThemes()[$slug]);
 }
 
-/** Aktuelles Theme: Session, sonst Cookie, sonst Standard. */
+/** Das aktive Theme (settings.active_theme, sonst Standard). */
+function activeThemeSlug(): string
+{
+    $slug = normalizeThemeSlug(setting('active_theme', defaultTheme()));
+    if ($slug === '' || !isValidTheme($slug)) {
+        return defaultTheme();
+    }
+    return $slug;
+}
+
+/** Aktuelles Theme (Alias — früher Session/Cookie, jetzt seitenweit eins). */
 function currentTheme(): string
 {
-    $fromSession = (string) ($_SESSION['r2510_theme'] ?? '');
-    if (isValidTheme($fromSession)) {
-        return $fromSession;
-    }
-    $fromCookie = (string) ($_COOKIE['r2510_theme'] ?? '');
-    if (isValidTheme($fromCookie)) {
-        return $fromCookie;
-    }
-    return defaultTheme();
+    return activeThemeSlug();
 }
 
 /** CSS-Klasse für <html>/<body>: theme-discord-night usw. */
 function themeClass(): string
 {
-    return 'theme-' . str_replace('_', '-', currentTheme());
+    return 'theme-' . activeThemeSlug();
 }
 
-/** Theme setzen (Session + Cookie, 1 Jahr). Gibt false bei unbekanntem Slug. */
-function setTheme(string $slug): bool
+/**
+ * URL der CSS-Datei des aktiven Themes.
+ * $kind: 'frontend' (style.css) oder 'admin' (admin.css).
+ * Fehlt die Datei, greift das eingebaute Fallback-CSS aus assets/css/.
+ */
+function themeCssUrl(string $kind): string
 {
-    if (!isValidTheme($slug)) {
-        return false;
+    $file = $kind === 'admin' ? 'admin.css' : 'style.css';
+    $slug = activeThemeSlug();
+    $rel = 'themes/' . $slug . '/' . $file;
+    if (is_file(__DIR__ . '/../' . $rel)) {
+        return url($rel) . '?v=' . ASSET_VERSION;
     }
-    $_SESSION['r2510_theme'] = $slug;
-    if (PHP_SAPI !== 'cli' && !headers_sent()) {
-        $path = (defined('BASE_URL') ? (string) BASE_URL : '') . '/';
-        setcookie('r2510_theme', $slug, time() + 365 * 86400, $path === '//' ? '/' : $path, '', false, false);
-    }
-    return true;
+    return asset('assets/css/' . $file);
 }
 
-/** Umschalter-Formular (Header/Footer/Admin-Topbar). $next = Rücksprung-URL. */
-function themeSwitcherHtml(string $next = ''): string
+/** Vorschaubild eines Themes (screenshot.png) oder '' (Platzhalter). */
+function themeScreenshotUrl(string $slug): string
 {
-    if ($next === '') {
-        $next = (string) ($_SERVER['REQUEST_URI'] ?? 'index.php');
+    $slug = normalizeThemeSlug($slug);
+    if ($slug === '') {
+        return '';
     }
-    $current = currentTheme();
-    $html = '<form class="theme-switcher" action="' . e(url('theme.php')) . '" method="get">'
-        . '<label class="theme-switcher-label" for="themeSelect">Design</label>'
-        . '<select id="themeSelect" name="theme" aria-label="Design wählen" onchange="this.form.submit()">';
-    foreach (availableThemes() as $slug => $label) {
-        $html .= '<option value="' . e($slug) . '"' . ($slug === $current ? ' selected' : '') . '>' . e($label) . '</option>';
-    }
-    $html .= '</select>'
-        . '<input type="hidden" name="next" value="' . e($next) . '">'
-        . '<noscript><button class="btn btn-small" type="submit">OK</button></noscript>'
-        . '</form>';
-    return $html;
+    $rel = 'themes/' . $slug . '/screenshot.png';
+    return is_file(__DIR__ . '/../' . $rel) ? url($rel) . '?v=' . ASSET_VERSION : '';
 }

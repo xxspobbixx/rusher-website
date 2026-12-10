@@ -1,14 +1,12 @@
-/* ============================================================
-   rusher2510 — Admin-Panel v6.5
-   Gleiches Theme-System wie das Frontend (includes/theme.php):
-   discord_night (STANDARD, Discord-artige Farben, Blurple-Akzent),
-   modern_cards (hell), classic_board (eckig, blau-grau). Die Klasse
-   theme-discord-night / theme-modern-cards / theme-classic-board steht
-   am <body> (admin_layout.php) — hier werden nur Variablen überschrieben.
-   Sidebar/Topbar/Karten bleiben wie bisher.
-   Nur eigenes CSS — keine externen Bibliotheken oder Fonts.
-   ============================================================ */
-* { box-sizing: border-box; }
+/* rusher2510 — Admin-Fallback-CSS (v6.7).
+   Wird nur geladen, wenn das aktive Theme kein admin.css hat.
+   Entspricht dem eingebauten Theme "Discord Night". */
+/* rusher2510 — Admin-Panel, Theme "Discord Night" (v6.7).
+   WordPress-ähnlicher Theme-Manager: nur EIN Theme ist aktiv (Admin-Panel
+   -> System -> Themes). Diese Datei ist das komplette Admin-CSS des Themes.
+   Responsive: Breakpoints 320 / 375 / 425 / 768 / 1024 / 1280 / 1440 /
+   1920+ — mobile-first, kein horizontales Scrollen. Tabellen laufen auf
+   dem Handy in einem horizontal scrollbareren Container (.table-wrap). */
 :root {
   --bg: #1e1f22;
   --bg-soft: #232428;
@@ -32,43 +30,10 @@
   --topbar-h: 60px;
   --shadow: 0 8px 24px rgba(0, 0, 0, .35);
 }
+
+* { box-sizing: border-box; }
 /* Modern Cards — helles Admin-Design. */
-body.theme-modern-cards {
-  --bg: #f2f3f5;
-  --bg-soft: #ffffff;
-  --surface: #ffffff;
-  --surface-2: #eef0f2;
-  --surface-3: #e3e5e8;
-  --border: #d4d7dc;
-  --border-strong: #b9bec6;
-  --text: #1e1f22;
-  --muted: #5c6067;
-  --muted-2: #7a7f87;
-  --green: #5865f2;
-  --green-dim: #4752c4;
-  --cyan: #248046;
-  --radius: 16px;
-  --shadow: 0 2px 12px rgba(30, 30, 60, .10);
-}
 /* Classic Board — eckiges, blau-graues Admin-Design. */
-body.theme-classic-board {
-  --bg: #0e1a26;
-  --bg-soft: #122334;
-  --surface: #182a3a;
-  --surface-2: #1d3247;
-  --surface-3: #23405a;
-  --border: #27435c;
-  --border-strong: #33587a;
-  --text: #d7e5ef;
-  --muted: #8ba6bb;
-  --muted-2: #6e8ba3;
-  --green: #4a90d9;
-  --green-dim: #3570ad;
-  --cyan: #7fb3e8;
-  --radius: 4px;
-  --radius-sm: 4px;
-  --shadow: 0 8px 24px rgba(0, 0, 0, .4);
-}
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
@@ -376,14 +341,61 @@ textarea { resize: vertical; min-height: 90px; }
 .pw-strength[data-score="2"] { color: #fbbf24; }
 .pw-strength[data-score="3"], .pw-strength[data-score="4"] { color: #4ade80; }
 
-/* ---- v6.5: Ankündigungs-Banner + Theme-Umschalter (Admin) ---- */
+/* ---- v6.5: Ankündigungs-Banner ---- */
 .announcement-banner { color: #fff; padding: 10px 0; font-weight: 600; text-align: center; }
 .announcement-banner a { color: #fff; text-decoration: underline; }
-.theme-switcher { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.theme-switcher-label { font-size: .8rem; color: var(--muted); font-weight: 600; }
-.theme-switcher select { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 8px; font: inherit; font-size: .85rem; cursor: pointer; max-width: 150px; }
-.theme-switcher select:hover { border-color: var(--green); }
 @media (max-width: 760px) {
-  .theme-switcher-label { display: none; }
-  .theme-switcher select { max-width: 118px; }
+}
+
+/* ---- v6.7: Responsive Breakpoints (Admin) ---- */
+html, body { overflow-x: clip; }
+img { max-width: 100%; height: auto; }
+input, textarea, select, button { max-width: 100%; }
+
+/* Große Desktops: mehr Platz für den Inhalt. */
+@media (min-width: 1440px) { .admin-main, .admin-footer { max-width: 1280px; } }
+@media (min-width: 1920px) { .admin-main, .admin-footer { max-width: 1400px; } .stat-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); } }
+
+/* Kleiner Laptop (<= 1280px): Sidebar etwas schmaler. */
+@media (max-width: 1280px) { :root { --sidebar-w: 220px; } }
+
+/* Tablet (<= 1024px): Sidebar schmaler, Grids einspaltig. */
+@media (max-width: 1024px) {
+  :root { --sidebar-w: 200px; }
+  .admin-main { padding: 22px 18px 32px; }
+}
+
+/* Handy (<= 425px): volle Breite, Buttons gut tippbar, Tabellen kompakt. */
+@media (max-width: 425px) {
+  .admin-main { padding: 16px 10px 28px; }
+  .admin-footer { padding: 0 10px 20px; }
+  .page-head h1 { font-size: 1.3rem; }
+  .card, .chart-card { padding: 14px; }
+  .stat-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat-card { padding: 12px; }
+  .stat-num { font-size: 1.3rem; }
+  .admin-table { font-size: .85rem; }
+  .admin-table th, .admin-table td { padding: 8px 6px; }
+  .btn { padding: 10px 14px; }
+  .btn-small { padding: 7px 10px; }
+  .topbar-user { font-size: .85rem; }
+  .breadcrumb { font-size: .82rem; }
+  .queue-item { flex-wrap: wrap; }
+  .login-box { padding: 24px 18px; }
+  .filter-bar input, .filter-bar select { flex: 1 1 140px; }
+}
+
+/* Sehr kleine Handys (<= 375px). */
+@media (max-width: 375px) {
+  .stat-grid { grid-template-columns: 1fr; }
+  .page-head h1 { font-size: 1.2rem; }
+  .admin-table { font-size: .8rem; }
+}
+
+/* Kleinste Handys (<= 320px). */
+@media (max-width: 320px) {
+  .admin-main { padding: 14px 8px 24px; }
+  .card, .chart-card { padding: 12px; }
+  .btn { padding: 9px 12px; font-size: .9rem; }
+  .sidebar-brand { padding: 14px 14px 10px; }
 }

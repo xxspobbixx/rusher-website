@@ -2,13 +2,10 @@
 // v6.6: Update-Manager — GitHub-Release-Prüfung, Backup (DB + Dateien),
 // Update-Installation per Button und Wiederherstellung aus einem Backup.
 // Nur PHP / PDO / ZipArchive / cURL, keine externen Libs.
-// Das Repo kann ÖFFENTLICH oder PRIVAT sein:
-// - Öffentlich: Prüfung + Download funktionieren OHNE Token.
-// - Privat: Prüfung + Download brauchen einen Token (settings:
-//   github_token, nur lesen). Die Prüfung versucht es zuerst OHNE Token
-//   und weist erst bei 401/403/404 darauf hin, dass ein Token nötig ist.
-// Der Token steht NIE in einer Datei im Repo und wird NIE in Logs oder
-// Ausgaben angezeigt (nur letzte 4 Zeichen).
+// v6.7: Das Repo ist ÖFFENTLICH (xxspobbixx/rusher-website) — Prüfung
+// und ZIP-Download laufen IMMER ohne GitHub-Token. Es gibt keine
+// Token-Logik mehr in dieser Datei (kein Token-Feld, kein
+// Authorization-Header, kein Token in den Einstellungen).
 // Für lokale Tests darf die API-Basis per Konstante umgebogen werden
 // (UPDATE_GITHUB_API_BASE / UPDATE_GITHUB_ALLOWED_HOSTS in config.php)
 // — im Produktivbetrieb NICHT setzen.
@@ -69,22 +66,6 @@ function updateEnsureDirs(): void
     }
 }
 
-/** GitHub-Token aus den Einstellungen ('' = keiner hinterlegt). */
-function updateGithubToken(): string
-{
-    return trim(setting('github_token', ''));
-}
-
-/** Token maskiert für die Anzeige: nur die letzten 4 Zeichen. */
-function updateTokenMasked(): string
-{
-    $token = updateGithubToken();
-    if ($token === '') {
-        return '';
-    }
-    return '… ' . substr($token, -4);
-}
-
 /** 'v6.6' -> '6.6' (für version_compare). */
 function updateReleaseVersion(string $tag): string
 {
@@ -98,22 +79,20 @@ function updateVersionNewer(string $latest, string $current): bool
 }
 
 /**
- * Neuestes Release von der GitHub-API holen. Der Token ist OPTIONAL:
- * Bei einem öffentlichen Repo geht die Prüfung ohne Token; bei einem
- * privaten Repo meldet GitHub ohne Token 404 (bzw. 401/403) — dann
- * weist die Rückgabe darauf hin, dass ein Token nötig ist.
+ * Neuestes Release von der GitHub-API holen — IMMER ohne Token, weil
+ * das Repo öffentlich ist (xxspobbixx/rusher-website).
  * WICHTIG: Es wird die Release-LISTE (/releases) gelesen, NICHT
  * /releases/latest — /latest liefert per GitHub-Definition KEINE
- * Pre-Releases zurück. v6.6 wird als Pre-Release (Beta/Test)
- * veröffentlicht und würde über /latest nie gefunden. Aus der Liste
+ * Pre-Releases zurück (v6.6 war ein Pre-Release und wäre über /latest
+ * nie gefunden worden; v6.7 ist ein normales Release). Aus der Liste
  * wird das Release mit der höchsten Version genommen, das ein
  * rusher-website-vX.Y.zip-Asset hat.
  * Rückgabe: ['ok'=>bool, 'error'=>string, 'code'=>string, 'release'=>?array]
- * code: '' | 'token_noetig' | 'token_ungueltig' | 'kein_release' | 'netzwerk'
+ * code: '' | 'kein_release' | 'netzwerk'
  * Das Release-Array enthält tag_name, name, published_at, body, html_url
  * und assets (je name + browser_download_url + url).
  */
-function updateFetchLatestRelease(string $token, ?string $apiUrl = null): array
+function updateFetchLatestRelease(?string $apiUrl = null): array
 {
     $url = ($apiUrl ?? updateApiBase()) . '/repos/' . UPDATE_GITHUB_REPO . '/releases?per_page=10';
     $headers = [
@@ -121,9 +100,6 @@ function updateFetchLatestRelease(string $token, ?string $apiUrl = null): array
         'User-Agent: rusher2510-website/' . SITE_VERSION,
         'X-GitHub-Api-Version: 2022-11-28',
     ];
-    if ($token !== '') {
-        $headers[] = 'Authorization: Bearer ' . $token;
-    }
     $body = null;
     $httpCode = 0;
     if (function_exists('curl_init')) {
@@ -159,16 +135,13 @@ function updateFetchLatestRelease(string $token, ?string $apiUrl = null): array
         }
     }
     if ($httpCode === 401 || $httpCode === 403) {
-        if ($token === '') {
-            return ['ok' => false, 'error' => 'GitHub meldet HTTP ' . $httpCode . ' ohne Token: Das Repo ist vermutlich PRIVAT — bitte einen GitHub-Token in den Einstellungen hinterlegen (Admin-Panel → System → Update → GitHub-Token). Bei einem öffentlichen Repo ist kein Token nötig.', 'code' => 'token_noetig', 'release' => null];
-        }
-        return ['ok' => false, 'error' => 'GitHub meldet HTTP ' . $httpCode . ': Der Token ist ungültig, abgelaufen oder hat keinen Zugriff auf das Repo (oder das API-Limit ist erreicht). Token in den Einstellungen prüfen.', 'code' => 'token_ungueltig', 'release' => null];
+        // Das Repo ist öffentlich — 401/403 heißt hier fast immer:
+        // GitHub-API-Rate-Limit erreicht. Kein Token nötig, einfach
+        // später erneut versuchen (Cache: max. 1 Stunde).
+        return ['ok' => false, 'error' => 'GitHub meldet HTTP ' . $httpCode . ' beim Abruf der Releases (meist erreichtes API-Rate-Limit). Kein Token nötig — das Repo ist öffentlich. Bitte später erneut versuchen.', 'code' => 'netzwerk', 'release' => null];
     }
     if ($httpCode === 404) {
-        if ($token === '') {
-            return ['ok' => false, 'error' => 'GitHub meldet HTTP 404 ohne Token: Entweder gibt es noch kein Release — oder das Repo ist PRIVAT und GitHub verrät das ohne Token nicht. Bei privatem Repo bitte einen GitHub-Token in den Einstellungen hinterlegen (Admin-Panel → System → Update → GitHub-Token).', 'code' => 'token_noetig', 'release' => null];
-        }
-        return ['ok' => false, 'error' => 'GitHub meldet HTTP 404: Kein Release gefunden (Repo ' . UPDATE_GITHUB_REPO . ' oder Release existiert nicht / Token ohne Zugriff).', 'code' => 'kein_release', 'release' => null];
+        return ['ok' => false, 'error' => 'GitHub meldet HTTP 404: Kein Release gefunden (Repo ' . UPDATE_GITHUB_REPO . ' oder Release existiert nicht).', 'code' => 'kein_release', 'release' => null];
     }
     if ($httpCode !== 200) {
         return ['ok' => false, 'error' => 'GitHub meldet HTTP ' . $httpCode . ' beim Abruf der Releases. Bitte später erneut versuchen.', 'code' => 'netzwerk', 'release' => null];
@@ -181,7 +154,8 @@ function updateFetchLatestRelease(string $token, ?string $apiUrl = null): array
         return ['ok' => false, 'error' => 'GitHub meldet: Noch kein Release im Repo ' . UPDATE_GITHUB_REPO . ' vorhanden.', 'code' => 'kein_release', 'release' => null];
     }
     // Neuestes Release mit ZIP-Asset und höchster Version nehmen
-    // (Pre-Releases eingeschlossen — v6.6 ist ein Pre-Release).
+    // (Pre-Releases eingeschlossen — v6.6 war ein Pre-Release,
+    // v6.7 ist ein normales Release).
     $best = null;
     $first = null;
     foreach ($data as $rel) {
@@ -223,7 +197,7 @@ function updateCheckLatest(bool $force = false): array
             return ['ok' => true, 'error' => '', 'code' => '', 'release' => $cached, 'cached' => true, 'checked_at' => $lastCheck];
         }
     }
-    $result = updateFetchLatestRelease(updateGithubToken());
+    $result = updateFetchLatestRelease(); // v6.7: immer ohne Token (Repo öffentlich).
     if ($result['ok'] && is_array($result['release'])) {
         setSetting('update_last_check', (string) time());
         setSetting('update_latest_version', (string) $result['release']['tag_name']);
@@ -445,7 +419,7 @@ function updateBackupPair(string $base): array
  * jede Ziel-Adresse geprüft. Max. 50 MB, danach ZIP-Integrität prüfen.
  * $allowedHosts nur für lokale Tests überschreibbar.
  */
-function updateDownloadAsset(string $url, string $token, string $dest, ?array $allowedHosts = null): array
+function updateDownloadAsset(string $url, string $dest, ?array $allowedHosts = null): array
 {
     $hosts = $allowedHosts ?? updateAllowedHosts();
     if (!function_exists('curl_init')) {
@@ -465,16 +439,11 @@ function updateDownloadAsset(string $url, string $token, string $dest, ?array $a
             return ['ok' => false, 'error' => 'Die Zieldatei für den Download konnte nicht geschrieben werden (' . $dest . '). Dateirechte von storage/updates/ prüfen.', 'bytes' => 0];
         }
         $downloaded = 0;
-        // Authorization nur mit Token — bei einem öffentlichen Repo geht
-        // der Download auch ohne Token; bei einem privaten Repo ist der
-        // Token nötig (sonst meldet GitHub 401/403/404).
+        // v6.7: Download IMMER ohne Token — das Repo ist öffentlich.
         $dlHeaders = [
             'Accept: application/octet-stream',
             'User-Agent: rusher2510-website/' . SITE_VERSION,
         ];
-        if ($token !== '') {
-            $dlHeaders[] = 'Authorization: Bearer ' . $token;
-        }
         $ch = curl_init($current);
         curl_setopt_array($ch, [
             CURLOPT_FILE => $fp,
@@ -507,16 +476,10 @@ function updateDownloadAsset(string $url, string $token, string $dest, ?array $a
         }
         if ($httpCode === 401 || $httpCode === 403) {
             @unlink($dest . '.part');
-            if ($token === '') {
-                return ['ok' => false, 'error' => 'GitHub meldet HTTP ' . $httpCode . ' beim Download ohne Token: Das Repo ist vermutlich PRIVAT — bitte einen GitHub-Token in den Einstellungen hinterlegen. Bei einem öffentlichen Repo ist kein Token nötig.', 'bytes' => 0];
-            }
-            return ['ok' => false, 'error' => 'GitHub meldet HTTP ' . $httpCode . ' beim Download: Der Token ist ungültig oder hat keinen Zugriff auf das Release.', 'bytes' => 0];
+            return ['ok' => false, 'error' => 'GitHub meldet HTTP ' . $httpCode . ' beim Download (meist erreichtes API-Rate-Limit). Kein Token nötig — das Repo ist öffentlich. Bitte später erneut versuchen.', 'bytes' => 0];
         }
         if ($httpCode === 404) {
             @unlink($dest . '.part');
-            if ($token === '') {
-                return ['ok' => false, 'error' => 'GitHub meldet HTTP 404 beim Download ohne Token: Das Release-Asset wurde nicht gefunden — bei einem privaten Repo bitte einen GitHub-Token hinterlegen.', 'bytes' => 0];
-            }
             return ['ok' => false, 'error' => 'GitHub meldet HTTP 404: Das Release-Asset wurde nicht gefunden.', 'bytes' => 0];
         }
         if ($httpCode !== 200) {

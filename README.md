@@ -1,20 +1,37 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v6.6)
+# rusher2510 — Persönliche Website mit Admin-Panel (v6.7)
 
 Gaming · Coding · Streaming. Dunkles Gaming-Design, inspiriert von
 https://forum.rusher2510.de/ (nur als Idee, kein 1:1-Klon, keine fremden Assets).
-**Update von v6.5 auf v6.6:** Dateien drüberkopieren (eigene
+**Update von v6.6 auf v6.7:** Dateien drüberkopieren (eigene
+`includes/config.php` NICHT überschreiben), dann `install/?repair=1`
+aufrufen — der Installer legt die neuen Tabellen (`forum_categories`,
+`forum_topics`, `forum_posts`, `forum_topic_reads`,
+`event_registrations`), die neuen Event-Spalten, die neuen
+Berechtigungen (`forum_read`, `forum_post`, `forum_moderate`), die
+ENUM-Erweiterungen und `settings.active_theme` selbst an und setzt
+`site_version` = `6.7` (alte Daten bleiben, kein manueller Import
+nötig). Alternativ nur `migrate-v6.6-to-v6.7.sql` importieren. Danach
+im Browser einmal hart neu laden (Strg+F5) — alle CSS/JS-Links tragen
+jetzt `?v=6.7`. **Ab v6.6 geht es einfacher:** Admin-Panel → System →
+Update prüft GitHub-Releases und installiert Updates per Button (mit
+Backup vorher) — siehe Abschnitt „Update-Manager". Das geht hier aber
+noch manuell per ZIP/Repair, weil v6.7 noch nicht auf GitHub ist.
+**Wichtig beim Repair-Lauf:** Im Schritt „Seite & Admin" das bisherige
+Admin-Passwort erneut eingeben und **„Demo-Inhalte" NICHT anhaken**
+(sonst werden Demo-Inhalte zurückgesetzt).
+**v6.7 ist ein normales Release (kein Pre-Release):** Das GitHub-Release
+v6.7 bitte als **„Latest"** veröffentlichen, NICHT als „Pre-release".
+Der Update-Manager findet es dann als normales Update.
+**Update von v6.5 auf v6.6 (alt):** Dateien drüberkopieren (eigene
 `includes/config.php` NICHT überschreiben), dann `install/?repair=1`
 aufrufen — der Installer legt die neuen Update-Manager-Einstellungen
-(`github_token`, `update_last_check`, `update_latest_version`) selbst an
+(`update_last_check`, `update_latest_version`) selbst an
 und setzt `site_version` = `6.6` (keine neuen Tabellen, alte Daten bleiben,
 kein manueller Import nötig). Alternativ nur `migrate-v6.5-to-v6.6.sql`
 importieren. Danach im Browser einmal hart neu laden (Strg+F5) — alle
 CSS/JS-Links tragen jetzt `?v=6.6`. **Ab v6.6 geht es einfacher:**
 Admin-Panel → System → Update prüft GitHub-Releases und installiert
 Updates per Button (mit Backup vorher) — siehe Abschnitt „Update-Manager".
-**Wichtig beim Repair-Lauf:** Im Schritt „Seite & Admin" das bisherige
-Admin-Passwort erneut eingeben und **„Demo-Inhalte" NICHT anhaken**
-(sonst werden Demo-Inhalte zurückgesetzt).
 **v6.6 ist ein Pre-Release (Beta/Test):** Das GitHub-Release v6.6 bitte als
 **„Pre-release"** markieren, NICHT als „Latest". Der Update-Manager liest
 die Release-Liste (inkl. Pre-Releases) und findet v6.6 deshalb trotzdem.
@@ -36,6 +53,62 @@ Datenbank). Außerdem werden die `group_permissions`-Seeds jetzt immer
 angelegt (auch ohne Demo), damit neue Berechtigungen wie `nachrichten`
 nach einem Update wirklich in der DB stehen.
 
+## Neu in v6.7
+
+- **Forum (neu, als Ergänzung zur Wall):** Kategorien (Admin → Forum:
+  anlegen/bearbeiten/löschen, Reihenfolge, öffentlich lesbar oder nur
+  Mitglieder — Standard nur Mitglieder, schreiben dürfen immer nur
+  Mitglieder), Themen + Antworten (max. 5000 Zeichen, Flood-Schutz
+  1/10 s, Link-Sicherheit wie bei der Wall), anpinnen/schließen durch
+  Mod/Admin, eigene Antwort bearbeiten/löschen, Antworten
+  ausblenden/löschen durch Mod/Admin, ungelesene Themen (●, je
+  Mitglied), Benachrichtigung bei Antwort aufs eigene Thema
+  (`forum_reply`), Forum-Suche (`forum-suche.php`, auch in der normalen
+  Suche für Mitglieder), Melden von Themen/Antworten (landet in der
+  Moderations-Queue). Neue Tabellen: `forum_categories`,
+  `forum_topics`, `forum_posts`, `forum_topic_reads`. Neue
+  Berechtigungen: `forum_read`, `forum_post`, `forum_moderate`
+  (Admin/Mod: alle; Member/VIP: lesen + schreiben; Gast: keine).
+- **Events: Anmeldung:** Mitglied meldet sich an/ab (Tabelle
+  `event_registrations`, Status `registered`/`cancelled`),
+  Teilnehmerliste nur für Mitglieder sichtbar, max. Teilnehmer + 
+  Anmeldeschluss (Admin legt fest, sonst unbegrenzt/kein Schluss),
+  „ausgebucht"-Hinweis bei vollem Event. Admin → Events: max.
+  Teilnehmer + Anmeldeschluss bearbeiten, Teilnehmerliste einsehen,
+  Teilnehmer entfernen.
+- **Gewinnspiele (Teil von Events):** Flag `is_giveaway` + Gewinn
+  (`prize`) + Teilnahmeschluss, Teilnahme per Klick (einmal pro
+  Mitglied, Tabelle `giveaway_entries` jetzt mit `member_id`),
+  Teilnahme zurückziehbar. Admin-Auslosung per Button (Zufall, ein
+  Gewinner, nur nach Teilnahmeschluss, einmalig — danach ist der
+  Gewinner fix), Gewinner wird im Gewinnspiel angezeigt und per Glocke
+  benachrichtigt (`giveaway_win`).
+- **Responsives CSS:** Breakpoints 320 / 375 / 425 / 768 / 1024 /
+  1280 / 1440 / 1920+ (mobile-first, kein horizontales Scrollen) für
+  Frontend (`style.css`) und Admin-Panel (`admin.css`): Navigation
+  (Handy-Menü/Akkordeon), Karten, Formulare/Buttons, Wall-Bilder,
+  Forum-Tabellen (auf kleinen Bildschirmen Spalten ausgeblendet bzw.
+  scrollbar im Container), Admin-Tabellen (horizontal scrollbar im
+  Container, kompaktere Schrift/Padding auf dem Handy). Hinweis: Die
+  Prüfung erfolgte per Viewport-Meta + Media-Queries + HTML/CSS-Check
+  (kein echter mobiler Browser im Test möglich).
+- **Theme-Manager (wie bei WordPress, statt Nutzer-Auswahl):** Nur EIN
+  Theme ist aktiv (Frontend + Admin-Panel), der Admin wählt es unter
+  System → Themes. Der Nutzer-Umschalter im Header/Footer/Admin-Topbar
+  ist entfernt, `theme.php` leitet nur noch auf die Startseite weiter.
+  Themes liegen in `themes/<slug>/` mit `theme.json` + `style.css`
+  (optional `admin.css` + `screenshot.png`); aktives Theme in
+  `settings.active_theme` (Standard `discord-night`). Upload als ZIP
+  (max. 5 MB, geprüft: `theme.json` + `style.css` Pflicht, Slug nur
+  a-z0-9-_, kein Pfad-Traversal, keine PHP-Dateien). Die drei
+  bisherigen Themes sind eingebaut: Discord Night, Modern Cards,
+  Classic Board (nicht löschbar, nur deaktivierbar). `assets/css/`
+  bleibt als Fallback, falls ein Theme-Ordner fehlt.
+- **GitHub-Token entfernt:** Das Repo ist öffentlich — Update-Prüfung
+  und ZIP-Download laufen immer ohne Token. Kein Token-Feld mehr
+  (weder auf der Update-Seite noch unter Einstellungen); ein früher
+  hinterlegter Token wird beim Update automatisch gelöscht.
+
 ## Neu in v6.6
 
 ### Update-Manager (Admin-Panel → System → Update)
@@ -43,10 +116,9 @@ nach einem Update wirklich in der DB stehen.
   Liest die GitHub Releases API des Repos `xxspobbixx/rusher-website`
   und vergleicht den Tag (z. B. `v6.6`) mit der installierten Version.
   Das Repo ist **öffentlich** — die Prüfung funktioniert **ohne Token**.
-  Nur wenn das Repo wieder privat wird, ist ein Token nötig (Feld
-  „GitHub-Token" auf der Update-Seite oder unter Einstellungen — optional,
-  nur Lese-Zugriff). Die Prüfung versucht es zuerst ohne Token und weist
-  erst bei 401/403/404 darauf hin, dass ein Token nötig ist. Ergebnis:
+  Es gibt kein Token-Feld mehr (weder auf der Update-Seite noch unter
+  Einstellungen): Prüfung und Download laufen immer ohne GitHub-Token.
+  Ergebnis:
   aktuelle Version, neueste Version, Release-Titel, Veröffentlichungsdatum,
   Release-Notizen und Download-Link. Wenn kein Update da ist: „Du bist auf
   dem neuesten Stand (vX.Y)". Das Admin-Dashboard zeigt einen Hinweis,
@@ -90,13 +162,11 @@ nach einem Update wirklich in der DB stehen.
   auch wieder gelöscht (Liste in `storage/updates/last-update-files.json`).
   `config.php`, `uploads/`, `storage/` und `cache/` werden beim
   Löschen nie angefasst.
-- **GitHub-Token (optional):** Nur nötig, wenn das Repo privat ist — bei
-  öffentlichem Repo leer lassen. Anlegen: GitHub → Settings → Developer
-  settings → Personal access tokens → Tokens (classic) → Generate new token
-  → Haken bei `repo` (oder fine-grained mit `Contents: Read`). Der Token
-  wird in der Datenbank (`settings.github_token`) gespeichert, nie in einer
-  Datei im Repo, nie im Klartext angezeigt (nur letzte 4 Zeichen) und nie
-  geloggt. Feld auf der Update-Seite und unter System → Einstellungen.
+- **Kein Token nötig:** Das Repo ist öffentlich — Update-Prüfung und
+  ZIP-Download laufen immer ohne GitHub-Token. Es gibt kein Token-Feld
+  mehr (weder auf der Update-Seite noch unter System → Einstellungen).
+  Ein früher hinterlegter Token wird beim Update auf v6.7 automatisch
+  aus den Einstellungen gelöscht (`migrate-v6.6-to-v6.7.sql`).
 - **Was bei Fehlern zu tun ist:** Fehlermeldung lesen (Schritt steht dabei),
   Wartungsmodus ist dann schon aus. Backup auf der Update-Seite
   wiederherstellen (Dateien + Datenbank zurück auf den Stand vor dem Update),

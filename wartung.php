@@ -14,7 +14,7 @@ http_response_code(503);
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Wartungsarbeiten · <?php echo e(setting('site_title', 'rusher2510')); ?></title>
-<link rel="stylesheet" href="<?php echo e(asset('assets/css/style.css')); ?>">
+<link rel="stylesheet" href="<?php echo e(themeCssUrl('frontend')); ?>">
 </head>
 <body>
 <main>

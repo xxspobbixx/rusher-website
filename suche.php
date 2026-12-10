@@ -3,10 +3,17 @@
 // Mitglieder werden für Gäste (und überhaupt) NICHT durchsucht (Privatsphäre).
 declare(strict_types=1);
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/member_auth.php';
+require_once __DIR__ . '/includes/forum.php';
 $pageTitle = 'Suche';
 $active = '';
 $q = is_string($_GET['q'] ?? '') ? trim((string) ($_GET['q'] ?? '')) : '';
+$searchMember = currentMember();
 $results = $q !== '' ? searchAll($q) : [];
+if ($q !== '' && $searchMember !== null) {
+    // v6.7: Forum-Ergebnisse nur für Mitglieder (Forum ist ein Mitglieder-Bereich).
+    $results = array_merge($results, searchForum($q, $searchMember));
+}
 include __DIR__ . '/includes/header.php';
 ?>
 <section class="section">
@@ -20,7 +27,7 @@ include __DIR__ . '/includes/header.php';
       <button class="btn" type="submit">Suchen</button>
     </form>
     <?php if ($q === ''): ?>
-      <p class="muted">Gib oben einen Suchbegriff ein — durchsucht werden Projekte, Artikel und FAQ. Mitglieder sind nicht Teil der Suche.</p>
+      <p class="muted">Gib oben einen Suchbegriff ein — durchsucht werden Projekte, Artikel und FAQ<?php echo isMemberLoggedIn() ? ' sowie das Forum' : ''; ?>. Mitglieder sind nicht Teil der Suche.</p>
     <?php elseif ($results === []): ?>
       <p class="muted">Keine Treffer für „<?php echo e($q); ?>“ gefunden.</p>
     <?php else: ?>

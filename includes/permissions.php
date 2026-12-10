@@ -43,6 +43,9 @@ function permissionList(): array
         'members_list_view' => ['Mitglieder', 'Mitgliederliste sehen'],
         'members_profiles_view' => ['Mitglieder', 'Profile sehen'],
         'admin_panel' => ['Admin-Panel', 'Zugang zum Admin-Panel (nur Admin)'],
+        'forum_read' => ['Forum', 'Forum lesen'],
+        'forum_post' => ['Forum', 'Themen & Antworten schreiben'],
+        'forum_moderate' => ['Forum', 'Forum moderieren (anpinnen/schließen/ausblenden)'],
         'events_participate' => ['Sonstiges', 'Events/Gewinnspiel teilnehmen'],
         'quiz_play' => ['Sonstiges', 'Quiz spielen'],
         'newsletter' => ['Sonstiges', 'Newsletter'],
@@ -67,8 +70,8 @@ function defaultPermissions(string $slug): array
 {
     $deny = [
         'moderator' => ['feedback_set_status', 'admin_panel'],
-        'vip' => ['wall_delete_other', 'wall_comment_delete', 'shoutbox_delete_other', 'guestbook_approve', 'feedback_set_status', 'clips_hide_other', 'admin_panel'],
-        'member' => ['wall_delete_other', 'wall_comment_delete', 'shoutbox_delete_other', 'guestbook_approve', 'feedback_set_status', 'clips_hide_other', 'admin_panel'],
+        'vip' => ['wall_delete_other', 'wall_comment_delete', 'shoutbox_delete_other', 'guestbook_approve', 'feedback_set_status', 'clips_hide_other', 'forum_moderate', 'admin_panel'],
+        'member' => ['wall_delete_other', 'wall_comment_delete', 'shoutbox_delete_other', 'guestbook_approve', 'feedback_set_status', 'clips_hide_other', 'forum_moderate', 'admin_panel'],
         'guest' => null, // nur quiz_play + newsletter
         'banned' => 'none',
     ];

@@ -34,6 +34,7 @@ $stats = [
     ['icon' => '★', 'num' => $count('SELECT COALESCE(SUM(points), 0) FROM {members}'), 'label' => 'Punkte gesamt', 'sub' => 'alle Mitglieder', 'link' => 'mitglieder.php'],
     ['icon' => '✉︎', 'num' => $count('SELECT COUNT(*) FROM {newsletter_subscribers} WHERE active = 1'), 'label' => 'Newsletter-Abonnenten', 'sub' => 'aktiv', 'link' => 'newsletter.php'],
     ['icon' => '▣', 'num' => $count('SELECT COUNT(*) FROM {events} WHERE visible = 1 AND event_date >= CURDATE()'), 'label' => 'Events kommend', 'sub' => 'ab heute', 'link' => 'events.php'],
+    ['icon' => '☰', 'num' => $count('SELECT COUNT(*) FROM {forum_topics}'), 'label' => 'Forum-Themen', 'sub' => $count('SELECT COUNT(*) FROM {forum_posts}') . ' Beiträge gesamt', 'link' => 'forum.php'],
 ];
 $wallStats = getWallStats();
 $stats[] = ['icon' => '▦', 'num' => $wallStats['posts_today'], 'label' => 'Wall-Beiträge heute', 'sub' => $wallStats['posts_total'] . ' Beiträge gesamt (ohne Reposts)', 'link' => 'wall.php', 'kind' => 'info'];
