@@ -739,6 +739,49 @@ function updatePatchConfigVersion(string $version): array
     return ['ok' => true, 'error' => ''];
 }
 
+/** SITE_VERSION aus der LIVE-includes/config.php lesen (aus der Datei,
+ * nicht aus der Konstante: Die Konstante wurde beim Request-Start mit dem
+ * ALTEN Wert geladen und ändert sich durch updatePatchConfigVersion()
+ * nicht — die Datei dagegen zeigt den gepatchten Wert sofort). */
+function updateReadLiveConfigVersion(): string
+{
+    $config = updateRootDir() . '/includes/config.php';
+    if (!is_file($config)) {
+        return '';
+    }
+    $text = (string) file_get_contents($config);
+    if (preg_match("/define\s*\(\s*'SITE_VERSION'\s*,\s*'([^']+)'\s*\)/", $text, $m) === 1) {
+        return $m[1];
+    }
+    return '';
+}
+
+/**
+ * v7.3.1-Fix (Versions-Lüge nach fehlgeschlagener Migration): Prüfen, ob
+ * die installierte Version wirklich der Ziel-Version entspricht — in der
+ * DATENBANK (settings.site_version) UND in der config.php-Datei
+ * (SITE_VERSION). Beides muss stimmen; sonst ist das Update NICHT
+ * erfolgreich, auch wenn die Dateien schon kopiert sind. Hintergrund:
+ * Beim Live-Update v7.2 → v7.3 wurde config.php schon in Schritt 4 auf
+ * v7.3 gepatcht, die Migration in Schritt 5 schlug dann aber fehl — die
+ * Seite zeigte v7.3 an, obwohl die DB nie migriert wurde. Seit v7.3.1
+ * wird config.php erst nach erfolgreicher Migration gepatcht (Schritt 5)
+ * und Schritt 6 prüft hier nach, statt die Version stillschweigend zu
+ * setzen. Rückgabe: ['ok'=>bool, 'error'=>string].
+ */
+function updateVerifyInstalledVersion(string $target): array
+{
+    $dbVersion = setting('site_version', '');
+    if ($dbVersion !== $target) {
+        return ['ok' => false, 'error' => 'site_version steht in der Datenbank auf v' . ($dbVersion === '' ? '(leer)' : $dbVersion) . ' statt v' . $target . ' — die Migration ist nicht (vollständig) durchgelaufen.'];
+    }
+    $cfgVersion = updateReadLiveConfigVersion();
+    if ($cfgVersion !== $target) {
+        return ['ok' => false, 'error' => 'SITE_VERSION steht in includes/config.php auf v' . ($cfgVersion === '' ? '(leer)' : $cfgVersion) . ' statt v' . $target . ' — die Version wurde nicht (vollständig) übernommen.'];
+    }
+    return ['ok' => true, 'error' => ''];
+}
+
 /**
  * SQL-Datei ausführen (Migration oder Backup-Wiederherstellung):
  * gleiche Statement-Trennung wie der Installer (install/lib.php),

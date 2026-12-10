@@ -17,7 +17,7 @@ require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
 
-/** Alle Tabellen, die v7.3 erwartet (91 Tabellen aus v7.2 + 16 neue). */
+/** Alle Tabellen, die v7.3.1 erwartet (107 Tabellen: 91 aus v7.2 + 16 aus v7.3, keine neue in v7.3.1). */
 function diagnoseExpectedTables(): array
 {
     return ['admin_audit_log', 'advent_opens', 'announcements', 'apk_downloads', 'apk_versions', 'apks', 'articles', 'badges', 'banned_ips', 'blocks', 'changelog', 'chat_channel_reads', 'chat_group_members', 'chat_group_messages', 'chat_group_reads', 'chat_groups', 'chat_hidden_conversations', 'chat_mutes', 'chat_typing', 'clip_comments', 'clip_likes', 'clips', 'competition_entries', 'competitions', 'content_revisions', 'daily_answers', 'daily_questions', 'email_blocklist', 'email_blocks_log', 'error_log', 'event_registrations', 'events', 'faq', 'feedback_likes', 'feedback_posts', 'flood_log', 'forum_attachments', 'forum_categories', 'forum_post_votes', 'forum_posts', 'forum_subscriptions', 'forum_topic_reads', 'forum_topics', 'friends', 'game_scores', 'giveaway_entries', 'group_permissions', 'guestbook', 'integrations', 'ip_ban_hits', 'lfg_posts', 'link_blocks', 'link_domains', 'links', 'login_attempts', 'login_history', 'member_badges', 'member_daily_quests', 'member_favorites', 'member_groups', 'member_inventory', 'member_pets', 'member_notify_prefs', 'member_quiz_questions', 'member_quizzes', 'members', 'message_reactions', 'news_posts', 'newsletter_subscribers', 'notifications', 'password_resets', 'permission_meta', 'pets', 'points_log', 'poll_votes', 'polls', 'private_messages', 'profile_questions', 'profile_visitors', 'projects', 'quiz_questions', 'reports', 'rss_feeds', 'settings', 'shop_items', 'shoutbox', 'squad_members', 'squad_memberships', 'squad_posts', 'squad_search', 'squads', 'stories', 'support_tickets', 'ticket_replies', 'user_sessions', 'users', 'visitor_stats', 'wall_comment_likes', 'wall_comments', 'wall_drafts', 'wall_likes', 'wall_posts', 'wall_reactions', 'wall_reposts', 'wall_saved', 'wall_stories', 'wheel_spins'];
@@ -133,7 +133,8 @@ foreach ([
     ['plugins/beispiel-plugin/plugin.php', 'plugins/beispiel-plugin/plugin.php'],
     ['plugins/beispiel-plugin/plugin.json (v7.3)', 'plugins/beispiel-plugin/plugin.json'],
     ['database.sql', 'database.sql'],
-    ['migrate-v7.2-to-v7.3.sql (v7.3)', 'migrate-v7.2-to-v7.3.sql'],
+    ['migrate-v7.2-to-v7.3.sql (v7.3, v7.3.1-Hotfix)', 'migrate-v7.2-to-v7.3.sql'],
+    ['migrate-v7.3-to-v7.3.1.sql (v7.3.1)', 'migrate-v7.3-to-v7.3.1.sql'],
 ] as [$label, $rel]) {
     $ok = is_file(__DIR__ . '/../' . $rel);
     $addCheck('Dateien', 'Datei „' . $label . '"', $ok, $ok ? '' : 'fehlt — Paket unvollständig hochgeladen?');

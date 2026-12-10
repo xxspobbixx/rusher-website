@@ -1491,8 +1491,8 @@ INSERT IGNORE INTO settings (`key`, `value`) VALUES
 ('rules_version', '1'),
 ('rules_text', 'Sei respektvoll zu anderen Mitgliedern. Kein Spam, keine Beleidigungen, keine unerlaubten Inhalte. Wer gegen die Regeln verstößt, kann verwarnt oder gesperrt werden.');
 
-INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.3')
-ON DUPLICATE KEY UPDATE `value` = '7.3';
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.3.1')
+ON DUPLICATE KEY UPDATE `value` = '7.3.1';
 
 -- ============================================================
 -- v7.0 Paket C: Private Chats & Chat-Leiste
@@ -1674,6 +1674,9 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '7.2');
 INSERT INTO changelog (title, `text`, version, `public`, created_at)
 SELECT 'v7.3 — Plugin Manager & 20 Plugins', 'Neuer Plugin Manager (System → Plugin Manager): Kern-Funktionen und hochgeladene Plugins an einer Stelle, ZIP-Upload mit plugin.json (Hauptformat) oder integration.json, Suche und Filter. Diagnose-Selbsttest ausgebaut (107 Tabellen, Spalten-, Query- und Funktions-Checks, Plugins-Tabelle, System-Info). Punkte-Shop ausgebaut (39 Artikel), APK-Downloads, Forum-Upload + Forum-Design neu, Berechtigungs-Manager ausgebaut, 20 Plugins (Discord, Telegram, Twitch, Adventskalender, Frage des Tages, Tickets, Quiz-Editor u. v. m.). „Was ist neu" zeigt jetzt auch neue Artikel, Mitglieder, Events, Changelog-Einträge und Forum-Themen; der Footer-Link führt auf den echten Changelog.', '7.3', 1, NOW()
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '7.3');
+INSERT INTO changelog (title, `text`, version, `public`, created_at)
+SELECT 'v7.3.1 — Hotfix: fehlgeschlagenes Update repariert', 'Hotfix für das abgebrochene Update v7.2 → v7.3: Die Benachrichtigungs-Typen poll, competition, badge, wheel, streak und group_message aus v7.2 wurden in der v7.3-Migration versehentlich gestrichen — mit vorhandenen Badge-/Streak-/Glücksrad-Benachrichtigungen brach die Migration mit Warning 1265 ab und die Datenbank blieb halb aktualisiert. v7.3.1 stellt alle Typen wieder her, vervollständigt halb aktualisierte Datenbanken und zeigt nach einer fehlgeschlagenen Migration nicht mehr fälschlich die neue Version an.', '7.3.1', 1, NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '7.3.1');
 
 -- ============================================================
 -- v7.3: Shop-Ausbau — neue Typen + 20 neue Artikel (insgesamt 39).
@@ -1776,8 +1779,13 @@ ALTER TABLE reports MODIFY target_type ENUM('profil', 'gaestebuch', 'wall', 'fee
 -- v7.3: Event-Warteliste (Status 'waitlist').
 ALTER TABLE event_registrations MODIFY status ENUM('registered', 'cancelled', 'waitlist') NOT NULL DEFAULT 'registered';
 
--- v7.3: Neue Benachrichtigungs-Typen (Event-Erinnerung, Warteliste).
-ALTER TABLE notifications MODIFY type ENUM('friend_request', 'friend_accepted', 'wall_like', 'wall_repost', 'wall_comment', 'comment_like', 'profile_answer', 'feedback_status', 'private_message', 'forum_reply', 'giveaway_win', 'event_reminder', 'event_waitlist') NOT NULL DEFAULT 'wall_like';
+-- v7.3.1 (Hotfix): Benachrichtigungs-Typen — v7.3 hat hier die v7.2-Typen
+-- poll, competition, badge, wheel, streak, group_message gestrichen, sodass
+-- ein Update von v7.2 mit vorhandenen Badge-/Streak-/Glücksrad-Zeilen mit
+-- Warning 1265 abbrach. Die Liste enthält jetzt ALLE v7.2-Typen + die
+-- v7.3-Typen (event_reminder, event_waitlist) + apk_approved, ticket_reply,
+-- quiz_approved (APK-/Ticket-/Quiz-Freigaben).
+ALTER TABLE notifications MODIFY type ENUM('friend_request', 'friend_accepted', 'wall_like', 'wall_repost', 'wall_comment', 'comment_like', 'profile_answer', 'feedback_status', 'private_message', 'forum_reply', 'giveaway_win', 'poll', 'competition', 'badge', 'wheel', 'streak', 'group_message', 'event_reminder', 'event_waitlist', 'apk_approved', 'ticket_reply', 'quiz_approved') NOT NULL DEFAULT 'wall_like';
 
 -- v7.3: Neue Berechtigung 'apk_upload' — Admin, Moderator, VIP, Member.
 INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES

@@ -1,4 +1,5 @@
 -- rusher-website v7.3 — Migration von v7.2 auf v7.3
+-- v7.3.1-HOTFIX: notifications-ENUM unten korrigiert (siehe Hinweis dort).
 -- Neu: Tabelle `integrations` (Plugin Manager, intern so benannt) mit
 -- Kern-Seeds, Changelog-Einträge für v7.1/v7.2/v7.3 (nur wenn die Version
 -- noch fehlt — die Live-Seite hat v7.1/v7.2 schon per Admin eingetragen),
@@ -170,8 +171,18 @@ ALTER TABLE reports MODIFY target_type ENUM('profil', 'gaestebuch', 'wall', 'fee
 -- v7.3: Event-Warteliste (Status 'waitlist').
 ALTER TABLE event_registrations MODIFY status ENUM('registered', 'cancelled', 'waitlist') NOT NULL DEFAULT 'registered';
 
--- v7.3: Neue Benachrichtigungs-Typen (Event-Erinnerung, Warteliste).
-ALTER TABLE notifications MODIFY type ENUM('friend_request', 'friend_accepted', 'wall_like', 'wall_repost', 'wall_comment', 'comment_like', 'profile_answer', 'feedback_status', 'private_message', 'forum_reply', 'giveaway_win', 'event_reminder', 'event_waitlist') NOT NULL DEFAULT 'wall_like';
+-- v7.3.1-HOTFIX: Diese ALTER-Anweisung hat das Live-Update v7.2 → v7.3
+-- abgebrochen: Die Liste strich die v7.2-Typen poll, competition, badge,
+-- wheel, streak, group_message. Enthält die Live-DB eine Zeile mit einem
+-- dieser Typen (z. B. Badge-/Streak-/Glücksrad-Benachrichtigung aus v7.0),
+-- schlägt das ALTER mit Warning 1265 („Data truncated for column 'type'")
+-- fehl und die Migration bricht ab. Sicherung zuerst: Unbekannte Typen
+-- werden auf 'wall_like' gemappt, damit das ALTER nie wieder an Daten
+-- scheitern kann. Danach enthält die Liste ALLE v7.2-Typen + die neuen
+-- v7.3-Typen (event_reminder, event_waitlist) + apk_approved, ticket_reply,
+-- quiz_approved (APK-/Ticket-/Quiz-Freigaben).
+UPDATE notifications SET type = 'wall_like' WHERE type NOT IN ('friend_request', 'friend_accepted', 'wall_like', 'wall_repost', 'wall_comment', 'comment_like', 'profile_answer', 'feedback_status', 'private_message', 'forum_reply', 'giveaway_win', 'poll', 'competition', 'badge', 'wheel', 'streak', 'group_message', 'event_reminder', 'event_waitlist', 'apk_approved', 'ticket_reply', 'quiz_approved');
+ALTER TABLE notifications MODIFY type ENUM('friend_request', 'friend_accepted', 'wall_like', 'wall_repost', 'wall_comment', 'comment_like', 'profile_answer', 'feedback_status', 'private_message', 'forum_reply', 'giveaway_win', 'poll', 'competition', 'badge', 'wheel', 'streak', 'group_message', 'event_reminder', 'event_waitlist', 'apk_approved', 'ticket_reply', 'quiz_approved') NOT NULL DEFAULT 'wall_like';
 
 -- v7.3: Neue Berechtigung 'apk_upload' — Admin, Moderator, VIP, Member.
 INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES

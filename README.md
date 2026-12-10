@@ -1,9 +1,31 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v7.3)
+# rusher2510 — Persönliche Website mit Admin-Panel (v7.3.1)
 
 Gaming · Coding · Streaming. Helles Primetime-Design (Lavendel-Weiß,
 Verlauf Violett → Blau → Türkis), nach dem Look von
 https://test.srv-src.de/ (nur als Vorbild, kein 1:1-Klon, keine fremden
 Assets, alles frisch geschrieben).
+**Neu in v7.3.1: Hotfix für das fehlgeschlagene Live-Update v7.2 → v7.3**
+— siehe Abschnitt „Neu in v7.3.1" unten. Kurz: Benachrichtigungs-Typen
+repariert, halb aktualisierte Datenbanken werden vervollständigt, und
+die Versionsanzeige lügt nach einer fehlgeschlagenen Migration nicht
+mehr.
+**Update auf v7.3.1 (von v7.3, auch aus dem halb aktualisierten
+Live-Stand):** Am einfachsten über System → Update (Ein-Klick-Update)
+nach dem GitHub-Release — der Update-Manager führt die gefixte
+Migration `migrate-v7.3-to-v7.3.1.sql` aus. Alternativ: Dateien
+drüberkopieren (eigene `includes/config.php` NICHT überschreiben),
+dann `install/?repair=1` aufrufen, oder nur
+`migrate-v7.3-to-v7.3.1.sql` importieren. Danach im Browser einmal
+hart neu laden (Strg+F5) — alle CSS/JS-Links tragen jetzt `?v=7.3.1`.
+**Wichtig — KEIN v7.2-Backup wiederherstellen:** Die Live-Seite steht
+seit dem abgebrochenen v7.2 → v7.3-Update halb aktualisiert da
+(Dateien v7.3, Datenbank-Migration nicht fertig). Das v7.2-Backup
+NICHT wiederherstellen: Die Dateien sind schon v7.3, und eine
+Wiederherstellung würde die Forum-Kategorien und Changelog-Einträge
+verlieren, die am 2026-12-10 nach dem v7.2-Backup live angelegt wurden.
+Einfach auf v7.3.1 aktualisieren — die Migration vervollständigt die
+Datenbank (alle v7.3-Tabellen, die noch fehlen, werden angelegt, die
+Benachrichtigungs-Typen repariert, `site_version` auf 7.3.1 gesetzt).
 **Update von v7.2 auf v7.3:** Dateien drüberkopieren (eigene
 `includes/config.php` NICHT überschreiben), dann `install/?repair=1`
 aufrufen — der Installer legt die neuen Tabellen an (`integrations`,
@@ -13,22 +35,88 @@ aufrufen — der Installer legt die neuen Tabellen an (`integrations`,
 `member_quiz_questions`, `member_notify_prefs`, `content_revisions`,
 `error_log`) und setzt `site_version` = `7.3` (alte Daten bleiben, kein
 manueller Import nötig). Alternativ nur `migrate-v7.2-to-v7.3.sql`
-importieren. Danach im Browser einmal hart neu laden (Strg+F5) — alle
+importieren (in diesem Paket bereits gefixt — siehe „Neu in v7.3.1").
+Danach im Browser einmal hart neu laden (Strg+F5) — alle
 CSS/JS-Links tragen jetzt `?v=7.3`. Das Update geht nach dem
 GitHub-Release auch über System → Update (Ein-Klick-Update).
 **Neu in v7.3: Plugin Manager + Diagnose-Ausbau + Shop, APK, Forum,
 Berechtigungs-Manager, 20 Plugins + Bugfixes** — siehe Abschnitt
 „Neu in v7.3" unten. Alle URLs, Menüs und Berechtigungen bleiben wie in
-v7.2. Der Updater (`includes/update.php`) ist unverändert, inkl.
-codeload-Fallback über `codeload.github.com`, falls der Download von
+v7.2. Der Updater (`includes/update.php`) hat seit v7.3.1 den
+Versions-Fix (siehe „Neu in v7.3.1"), inkl. codeload-Fallback über
+`codeload.github.com`, falls der Download von
 `release-assets.githubusercontent.com` fehlschlägt.
-**v7.3 ist ein normales Release (kein Pre-Release):** Das GitHub-Release
-v7.3 bitte als **„Latest"** veröffentlichen, NICHT als „Pre-release".
+**v7.3.1 ist ein normales Release (kein Pre-Release):** Das GitHub-Release
+v7.3.1 bitte als **„Latest"** veröffentlichen, NICHT als „Pre-release".
 Der Update-Manager findet es dann als normales Update.
 **Hinweis:** Die Regeln (Version 1, aus v7.0) muss jedes Mitglied
 einmalig beim nächsten Login bestätigen (`regeln.php`). Wenn der Admin
 später Text oder Version der Regeln ändert (Admin → Einstellungen),
 müssen alle Mitglieder sie erneut bestätigen.
+
+## Neu in v7.3.1
+
+### Hotfix: Fehlgeschlagenes Live-Update v7.2 → v7.3 repariert
+- **Was passiert war (2026-12-10):** Das Update auf v7.3 brach in
+Schritt 5 (Datenbank-Migration) ab. Ursache: Die v7.3-Migration hat
+den Benachrichtigungs-Typ (`notifications.type`) neu definiert und
+dabei sechs Typen gestrichen, die es seit v7.0 gibt — `poll`,
+`competition`, `badge`, `wheel`, `streak`, `group_message`. Die
+Live-Datenbank enthält solche Zeilen (Badge-, Streak- und
+Glücksrad-Benachrichtigungen aus v7.0), also schlug das `ALTER TABLE`
+mit `SQLSTATE[01000] Warning 1265 „Data truncated for column 'type'"`
+fehl und die Migration brach ab. Die Dateien waren zu dem Zeitpunkt
+schon v7.3, die Datenbank aber nicht fertig migriert — die Seite
+zeigte v7.3 an, obwohl die Migration nie durchlief.
+- **Benachrichtigungs-Typen repariert:** Die ENUM-Liste enthält jetzt
+alle 22 Typen: alle 17 aus v7.2 + `event_reminder`, `event_waitlist`
+(neu in v7.3) + `apk_approved`, `ticket_reply`, `quiz_approved`
+(APK-/Ticket-/Quiz-Freigaben). Vor dem `ALTER` werden unbekannte
+Typen per `UPDATE ... SET type = 'wall_like'` abgesichert, damit die
+Änderung nie wieder an vorhandenen Daten scheitern kann. Vorhandene
+Badge-/Streak-/Umfrage-Zeilen bleiben erhalten — sie werden nicht
+gelöscht oder geleert. Gefixt an drei Stellen: in der neuen Migration
+`migrate-v7.3-to-v7.3.1.sql`, in der korrigierten
+`migrate-v7.2-to-v7.3.sql` (wer frisch von v7.2 aktualisiert, läuft
+nicht mehr in denselben Fehler) und in `database.sql`
+(Neuinstallationen). Die anderen ENUM-Änderungen der v7.3-Migration
+(`shop_items`, `reports`, `event_registrations`) wurden geprüft: Sie
+fügen nur Werte hinzu und streichen nichts — dort war nichts zu
+reparieren.
+- **Halb aktualisierte Datenbanken werden vervollständigt:** Die
+Migration `migrate-v7.3-to-v7.3.1.sql` wiederholt alle idempotenten
+Anweisungen aus dem v7.3-Teil nach dem fehlerhaften `ALTER`
+(Berechtigung `apk_upload`, Tabelle `permission_meta` mit 58
+Einträgen, Plugin-Tabellen `advent_opens`, `daily_questions`,
+`daily_answers`, `support_tickets`, `ticket_replies`,
+`member_quizzes`, `member_quiz_questions`, `member_notify_prefs`,
+`content_revisions`, `error_log`) — alles `CREATE TABLE IF NOT
+EXISTS` / `INSERT IGNORE`, also ungefährlich mehrfach ausführbar.
+Danach steht `site_version` auf 7.3.1. Es wird nichts gelöscht.
+- **Versionsanzeige lügt nicht mehr:** Der Updater hat die Version
+bisher schon in Schritt 4 (Dateien kopieren) in `config.php` auf das
+Ziel gesetzt — vor der Migration. Nach einem Abbruch in Schritt 5
+zeigte die Seite die neue Version an, obwohl die Datenbank alt war.
+Seit v7.3.1 wird `config.php` erst in Schritt 5 NACH erfolgreicher
+Migration gepatcht, und Schritt 6 prüft danach: Datenbank
+(`site_version`) UND `config.php` (`SITE_VERSION`) müssen die
+Ziel-Version zeigen, sonst meldet das Update FEHLER statt Erfolg
+(neue Funktionen `updateVerifyInstalledVersion()` /
+`updateReadLiveConfigVersion()` in `includes/update.php`). Ein-Klick-
+Ablauf, CSRF, Backup, Wartungsmodus und Audit-Log sind unverändert.
+- **Regressionstest neu:** `tests/e2e-v7.3.1-hotfix.php` (CLI) legt
+eine v7.2-Datenbank an, sät Benachrichtigungen der Typen `badge`,
+`streak`, `poll`, `wheel`, `competition` und `group_message` und
+prüft: Die alte v7.3-Migration schlägt mit Warning 1265 fehl, die
+gefixte läuft durch und die Zeilen behalten ihre Typen; die
+halb aktualisierte Datenbank wird durch v7.3.1 vollständig; die
+Neuinstallation hat 107 Tabellen und `site_version` 7.3.1; der
+Updater zeigt nach einer fehlgeschlagenen Migration weiterhin die
+alte Version an. Aufruf: `php tests/e2e-v7.3.1-hotfix.php` (braucht
+MariaDB/MySQL lokal, Benutzer `root` ohne Passwort).
+- **Sonst nichts geändert:** Keine neuen Funktionen, keine
+Design-Änderungen, gleiche Dateistruktur, 107 Tabellen, alle
+Mitglieder-Inhalte weiter nur nach Login sichtbar.
 
 ## Neu in v7.3
 

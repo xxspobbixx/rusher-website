@@ -263,22 +263,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (function_exists('updateInvalidateOpcache')) {
                         updateInvalidateOpcache(array_merge($copy['files'], ['admin/update.php', 'includes/update.php', 'includes/functions.php', 'includes/config.php']));
                     }
-                    $patch = updatePatchConfigVersion($target);
-                    if (!$patch['ok']) {
-                        $fail($patch['error']);
-                    } else {
-                        $run['log'][] = 'Dateien kopiert (' . $copy['copied'] . ' Dateien), config.php-Version auf v' . $target . ' angepasst';
-                        $run['step'] = 5;
-                        $_SESSION['update_run'] = $run;
-                        $msg = 'Schritt 4 fertig: ' . $copy['copied'] . ' Dateien kopiert (config.php, uploads/, storage/backups/ und storage/updates/ wurden NICHT überschrieben). Wartungsmodus ist an.';
-                        $msgKind = 'ok';
-                    }
+                    // v7.3.1-Fix: config.php wird hier NICHT mehr auf die
+                    // Ziel-Version gepatcht. Vorher stand nach Schritt 4
+                    // schon vZIEL in der Anzeige, obwohl die Migration
+                    // (Schritt 5) noch gar nicht gelaufen war — nach einem
+                    // Abbruch in Schritt 5 log die Versionsanzeige (live
+                    // v7.2 → v7.3: Anzeige v7.3, DB nie migriert). Der
+                    // Patch passiert erst in Schritt 5 nach erfolgreicher
+                    // Migration; Schritt 6 prüft ihn danach nach.
+                    $run['log'][] = 'Dateien kopiert (' . $copy['copied'] . ' Dateien), config.php-Version bleibt bis nach der Migration auf der alten Version';
+                    $run['step'] = 5;
+                    $_SESSION['update_run'] = $run;
+                    $msg = 'Schritt 4 fertig: ' . $copy['copied'] . ' Dateien kopiert (config.php, uploads/, storage/backups/ und storage/updates/ wurden NICHT überschrieben). Wartungsmodus ist an.';
+                    $msgKind = 'ok';
                 }
             } elseif ($step === 5) {
                 $migration = null;
-                // v6.9-Fix (B3): Von-Version aus dem Lauf nehmen — nach
-                // Schritt 4 ist SITE_VERSION schon die Ziel-Version, die
-                // Kandidaten wären sonst migrate-vZIEL-to-vZIEL.sql.
+                // v6.9-Fix (B3): Von-Version aus dem Lauf nehmen — seit
+                // v7.3.1 bleibt SITE_VERSION bis Schritt 5 auf der alten
+                // Version (vorher war sie nach Schritt 4 schon die
+                // Ziel-Version), die Kandidaten wären sonst
+                // migrate-vZIEL-to-vZIEL.sql.
                 $fromVersion = (string) ($run['from_version'] ?? SITE_VERSION);
                 $candidates = [
                     $run['package_root'] . '/migrate-v' . updateReleaseVersion($fromVersion) . '-to-v' . $target . '.sql',
@@ -298,42 +303,73 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 if ($migration === null) {
                     setSetting('site_version', $target);
-                    $run['log'][] = 'Keine Migrations-Datei im Paket — site_version direkt auf v' . $target . ' gesetzt';
-                    $run['step'] = 6;
-                    $_SESSION['update_run'] = $run;
-                    $msg = 'Schritt 5: Keine Migrations-Datei im Paket gefunden — site_version wurde direkt auf v' . $target . ' gesetzt.';
-                    $msgKind = 'ok';
+                    // v7.3.1-Fix: config.php erst nach erfolgreicher
+                    // Migration (hier: keine Migrations-Datei nötig)
+                    // auf die Ziel-Version setzen.
+                    $patch = updatePatchConfigVersion($target);
+                    if (!$patch['ok']) {
+                        $fail('Keine Migrations-Datei, aber ' . $patch['error']);
+                    } else {
+                        $run['log'][] = 'Keine Migrations-Datei im Paket — site_version direkt auf v' . $target . ' gesetzt';
+                        $run['step'] = 6;
+                        $_SESSION['update_run'] = $run;
+                        $msg = 'Schritt 5: Keine Migrations-Datei im Paket gefunden — site_version wurde direkt auf v' . $target . ' gesetzt.';
+                        $msgKind = 'ok';
+                    }
                 } else {
                     $mig = updateRunSqlFile($migration, $pdo);
                     if (!$mig['ok']) {
                         $fail('Migration ' . basename($migration) . ' fehlgeschlagen: ' . $mig['error']);
                     } else {
-                        $run['log'][] = 'Migration ' . basename($migration) . ' ausgeführt (' . $mig['executed'] . ' Anweisungen)';
-                        $run['step'] = 6;
-                        $_SESSION['update_run'] = $run;
-                        $msg = 'Schritt 5 fertig: Migration ' . e(basename($migration)) . ' ausgeführt (' . $mig['executed'] . ' Anweisungen).';
-                        $msgKind = 'ok';
+                        // v7.3.1-Fix: Erst JETZT, nach erfolgreicher
+                        // Migration, darf die Version gesetzt werden —
+                        // vorher würde die Anzeige lügen, falls die
+                        // Migration fehlschlägt. Die DB-Version setzt die
+                        // Migration selbst (site_version am Dateiende);
+                        // falls eine Migrations-Datei das nicht tut, wird
+                        // sie hier nachgetragen — die Migration ist ja
+                        // erfolgreich durchgelaufen, das ist keine Lüge.
+                        if (setting('site_version', '') !== $target) {
+                            setSetting('site_version', $target);
+                        }
+                        $patch = updatePatchConfigVersion($target);
+                        if (!$patch['ok']) {
+                            $fail('Migration lief, aber ' . $patch['error']);
+                        } else {
+                            $run['log'][] = 'Migration ' . basename($migration) . ' ausgeführt (' . $mig['executed'] . ' Anweisungen); Version nach erfolgreicher Migration auf v' . $target . ' gesetzt';
+                            $run['step'] = 6;
+                            $_SESSION['update_run'] = $run;
+                            $msg = 'Schritt 5 fertig: Migration ' . e(basename($migration)) . ' ausgeführt (' . $mig['executed'] . ' Anweisungen).';
+                            $msgKind = 'ok';
+                        }
                     }
                 }
             } elseif ($step === 6) {
-                $dbVersion = setting('site_version', '');
-                $note = '';
-                if ($dbVersion !== $target) {
-                    setSetting('site_version', $target);
-                    $note = ' (site_version stand noch auf v' . $dbVersion . ' und wurde auf v' . $target . ' gesetzt)';
+                // v7.3.1-Fix: Schritt 6 PRÜFT, statt zu schönen — DB UND
+                // config.php müssen die Ziel-Version zeigen. Stimmt etwas
+                // nicht (z. B. Migration ohne Versions-Setzen, Patch
+                // fehlgeschlagen), ist das Update FEHLGESCHLAGEN und wird
+                // als solches gemeldet; die Version wird hier NICHT mehr
+                // stillschweigend auf das Ziel gesetzt (vorher: „site_version
+                // stand noch auf vX und wurde auf vZIEL gesetzt" — genau
+                // diese Stelle hat den Fehler von Schritt 5 vertuscht).
+                $verify = updateVerifyInstalledVersion($target);
+                if (!$verify['ok']) {
+                    $fail('Prüfung nach der Migration fehlgeschlagen: ' . $verify['error']);
+                } else {
+                    $cleared = updateClearCache();
+                    updateSetMaintenance(false);
+                    updateRemoveDir($run['extract_dir']);
+                    @unlink($run['zip_path']);
+                    $finishedTag = $run['tag'];
+                    $finishedLog = $run['log'];
+                    unset($_SESSION['update_run']);
+                    $run = null;
+                    $installStepCompleted = true; // v6.9-Fix (B1): nur hier ist der Lauf wirklich fertig.
+                    auditLog('update_erfolgreich', 'Update auf ' . $finishedTag . ' erfolgreich (DB- und config.php-Version geprüft: v' . $target . ').');
+                    $msg = 'Update auf ' . e($finishedTag) . ' erfolgreich! Version geprüft (Datenbank und config.php: v' . $target . '). Cache geleert (' . $cleared . ' Datei(en)), Wartungsmodus aus. ' . implode(' · ', array_map('e', $finishedLog)) . '.';
+                    $msgKind = 'ok';
                 }
-                $cleared = updateClearCache();
-                updateSetMaintenance(false);
-                updateRemoveDir($run['extract_dir']);
-                @unlink($run['zip_path']);
-                $finishedTag = $run['tag'];
-                $finishedLog = $run['log'];
-                unset($_SESSION['update_run']);
-                $run = null;
-                $installStepCompleted = true; // v6.9-Fix (B1): nur hier ist der Lauf wirklich fertig.
-                auditLog('update_erfolgreich', 'Update auf ' . $finishedTag . ' erfolgreich.' . $note);
-                $msg = 'Update auf ' . e($finishedTag) . ' erfolgreich!' . $note . ' Cache geleert (' . $cleared . ' Datei(en)), Wartungsmodus aus. ' . implode(' · ', array_map('e', $finishedLog)) . '.';
-                $msgKind = 'ok';
             } else {
                 $msg = 'Unbekannter Schritt.';
                 $msgKind = 'error';
@@ -697,7 +733,7 @@ if (!$zipOk || !$curlOk) {
 <div class="card">
   <h2>Was ein Update (nicht) überschreibt</h2>
   <ul>
-    <li><strong>Bleibt erhalten:</strong> <code>includes/config.php</code> (Zugangsdaten — nur die Versionsnummer wird angepasst), <code>storage/installed.lock</code>, <code>storage/backups/</code>, <code>storage/updates/</code>, <code>uploads/</code> (Nutzer-Uploads).</li>
+    <li><strong>Bleibt erhalten:</strong> <code>includes/config.php</code> (Zugangsdaten — nur die Versionsnummer wird angepasst, und erst nach erfolgreicher Datenbank-Migration in Schritt 5), <code>storage/installed.lock</code>, <code>storage/backups/</code>, <code>storage/updates/</code>, <code>uploads/</code> (Nutzer-Uploads).</li>
     <li><strong>Wird übernommen:</strong> alle anderen Dateien aus dem Release-ZIP, inkl. <code>.htaccess</code> aus dem Paket.</li>
     <li><strong>Datenbank:</strong> Die Migrations-Datei aus dem Paket (<code>migrate-vA-to-vB.sql</code>) wird ausgeführt. Alle alten Daten bleiben erhalten.</li>
     <li><strong>Ein Klick genügt (v6.9):</strong> „Update installieren (ein Klick)" lässt alle 6 Schritte automatisch nacheinander durchlaufen, mit Fortschrittsbalken. Ohne JavaScript oder bei einem abgebrochenen Schritt bleibt der manuelle „Weiter"-Button als Fallback.</li>
