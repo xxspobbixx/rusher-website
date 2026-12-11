@@ -1,9 +1,13 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v7.4.2)
+# rusher2510 — Persönliche Website mit Admin-Panel (v7.5)
 
 Gaming · Coding · Streaming. Helles Primetime-Design (Lavendel-Weiß,
 Verlauf Violett → Blau → Türkis), nach dem Look von
 https://test.srv-src.de/ (nur als Vorbild, kein 1:1-Klon, keine fremden
 Assets, alles frisch geschrieben).
+**Neu in v7.5: Plugin-Updates über GitHub + Ankündigungs-Banner & Laufschrift** — siehe Abschnitt „Neu in v7.5" unten. Kurz: Der Plugin Manager prüft das offizielle Plugin-Repository `xxspobbixx/rusher-website-plugins` (öffentlich, kein Token) auf neue Plugin-Versionen und aktualisiert jedes Plugin einzeln per Klick — wie der Update-Manager der Seite, mit Backup, Fortschritts-Schritten und Rollback-Schutz. Dazu das neue Plugin „Ankündigungs-Banner & Laufschrift" (deaktiviert mitgeliefert).
+
+**Update auf v7.5 (von v7.4.2):** Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1` aufrufen — oder nur `migrate-v7.4.2-to-v7.5.sql` importieren. Danach im Browser einmal hart neu laden (Strg+F5) — alle CSS/JS-Links tragen jetzt `?v=7.5`. Demo-Inhalte beim Update NICHT anhaken. Nach dem Update: Admin → Plugin Manager öffnen und einmal „Nach Plugin-Updates suchen" klicken (das Plugin-Repository muss auf GitHub angelegt und öffentlich sein).
+
 **Neu in v7.4.2: Footer neu, Kontakt & Einspruch, Datenschutz komplett** — siehe Abschnitt „Neu in v7.4.2" unten. Kurz: Footer-Gruppen wie bei Primetime (Seiten, Rechtliches, Folgen mit den echten GitHub/Twitch/YouTube/Discord-Links), zwei neue öffentliche Seiten (Kontaktformular + Einspruch gegen Sperre, jeweils mit Admin-Ansicht), vollständige Datenschutzerklärung (27 Abschnitte) und Impressum-Rechtstexte — Name/Adresse/E-Mail bleiben Platzhalter.
 
 **Update auf v7.4.2 (von v7.4.1):** Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1` aufrufen — oder nur `migrate-v7.4.1-to-v7.4.2.sql` importieren. Danach im Browser einmal hart neu laden (Strg+F5) — alle CSS/JS-Links tragen jetzt `?v=7.4.2`. Demo-Inhalte beim Update NICHT anhaken. Nach dem Update: Impressum-Angaben unter System → Einstellungen ausfüllen (s. unten), einmal `/sitemap.xml` aufrufen.
@@ -65,6 +69,20 @@ Der Update-Manager findet es dann als normales Update.
 einmalig beim nächsten Login bestätigen (`regeln.php`). Wenn der Admin
 später Text oder Version der Regeln ändert (Admin → Einstellungen),
 müssen alle Mitglieder sie erneut bestätigen.
+
+## Neu in v7.5
+
+### Plugin-Updates über GitHub + Ankündigungs-Banner & Laufschrift (11.12.2026)
+
+- **Eigenes Plugin-Repository:** Alle Plugins liegen ab jetzt zusätzlich im öffentlichen GitHub-Repository `xxspobbixx/rusher-website-plugins` — nur die Plugins (`plugins/<slug>/` mit `plugin.json` + `plugin.php`), dazu `plugins.json` als Manifest (Name, Version, Beschreibung, Pfad je Plugin) und eine README. Kein Seiten-Code, keine Konfiguration, keine Zugangsdaten.
+- **Plugin Manager prüft das Repository:** Admin → Plugin Manager hat eine neue Karte „Plugin-Updates (GitHub-Repository)" mit Button „Nach Plugin-Updates suchen" und automatischer Prüfung höchstens 1× pro Stunde (Cache wie beim Seiten-Update-Manager). Das Manifest wird über die GitHub-API gelesen (`api.github.com/repos/xxspobbixx/rusher-website-plugins/contents/plugins.json`), der Download läuft als Repo-ZIP über `codeload.github.com` — die beiden Hosts, die der Live-Server nachweislich erreicht (`release-assets.githubusercontent.com` wird bewusst nicht benutzt, dort gab es Timeouts). Öffentliches Repository, **kein GitHub-Token**, keine Token-Einstellung.
+- **Jedes Plugin einzeln per Klick aktualisieren** — wie beim Update-Manager der Seite, nur pro Plugin: Badge „Update auf vX verfügbar" in der Update-Karte und in der Plugin-Liste, ein Klick startet die 6 Schritte mit Fortschrittsbalken: 1 Backup des aktuellen Plugin-Ordners (`storage/backups/plugin-<slug>-v<alt>-<Zeitstempel>/`), 2 Download, 3 Entpacken (nur dieses Plugin), 4 `plugin.json` prüfen (Slug + Version müssen stimmen), 5 Dateien atomar ersetzen, 6 Version verifizieren + aufräumen. Einstellungen (`plugin_<slug>_*`) und Aktiv-Status bleiben erhalten; schlägt ein Schritt fehl, bleibt die alte Version unverändert und es gibt eine klare deutsche Fehlermeldung. Ohne JavaScript läuft alles in einem Durchlauf mit Schritt-Liste. Jeder Lauf steht im Audit-Log (`plugin_aktualisiert` / `plugin_installiert` / `plugin_update_fehlgeschlagen` / `plugin_update_pruefung`).
+- **„Alle Plugins aktualisieren"** erscheint als Zusatz-Button, wenn mehr als ein Update verfügbar ist — die Einzel-Buttons pro Plugin bleiben der Hauptweg.
+- **Nicht installierte Plugins aus dem Repository** werden in der Update-Karte aufgelistet und können per Klick installiert werden (gleicher Ablauf, danach unten aktivieren).
+- **Repository einstellbar:** In der Update-Karte kann das Repository (`owner/name`) geändert werden (Standard `xxspobbixx/rusher-website-plugins`, Setting `plugin_update_repo`). Kein Token-Feld.
+- **Neues Plugin „Ankündigungs-Banner & Laufschrift"** (`ankuendigung-laufschrift`, deaktiviert mitgeliefert, Einstellungen im Plugin Manager): Ankündigungs-Banner unter dem Header plus Laufschrift (Ticker) oben auf jeder Seite — wie bei Primetime Network. Hinweis: Die Seite hat Banner/Laufschrift auch im Core — bei Nutzung des Plugins die Core-Versionen ausschalten, damit nichts doppelt erscheint.
+- **Diagnose:** Neue Gruppe „Plugin-Updates" (Repository-Einstellung, Modul vorhanden, Manifest-Status — offline nur Warnung, kein harter Fehler). Weiter 109 Tabellen, keine ENUM-Änderungen, Migration `migrate-v7.4.2-to-v7.5.sql` ist idempotent (nur Einstellungen + `site_version` 7.5 + Changelog).
+- **Wichtig für den ersten Einsatz:** Das Repository `xxspobbixx/rusher-website-plugins` muss auf GitHub angelegt, öffentlich und mit den Plugins + `plugins.json` befüllt sein (main-Branch), sonst meldet die Prüfung einen klaren 404-Fehler. Der echte Abruf kann erst danach live getestet werden.
 
 ## Neu in v7.4.2
 

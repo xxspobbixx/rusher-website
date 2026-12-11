@@ -261,7 +261,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step !== 0) {
 
                 // Seiten-Infos aus Schritt 4 in die Einstellungen schreiben.
                 $stmt = $pdo->prepare('INSERT INTO `' . $pfx . 'settings` (`key`, `value`) VALUES (:k, :v) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)');
-                foreach (['site_title' => $site['title'], 'site_description' => $site['description'], 'site_version' => '7.4.2'] as $k => $v) {
+                foreach (['site_title' => $site['title'], 'site_description' => $site['description'], 'site_version' => '7.5'] as $k => $v) {
                     $stmt->execute([':k' => $k, ':v' => $v]);
                 }
                 // v7.2: Standard-Theme ist jetzt Primetime (hell). Beim Update
@@ -340,7 +340,7 @@ $steps = [1 => 'Willkommen', 2 => 'System-Check', 3 => 'Datenbank', 4 => 'Seite 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Installation · rusher2510</title>
-<link rel="stylesheet" href="<?php echo install_e($base); ?>/assets/css/style.css?v=7.4.2">
+<link rel="stylesheet" href="<?php echo install_e($base); ?>/assets/css/style.css?v=7.5">
 <link rel="stylesheet" href="<?php echo install_e($base); ?>/install/install.css">
 </head>
 <body>

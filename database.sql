@@ -2488,3 +2488,15 @@ CREATE TABLE IF NOT EXISTS error_log (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- v7.5: Plugin-Updates über das offizielle Plugin-Repository auf GitHub
+-- (xxspobbixx/rusher-website-plugins, öffentlich, kein Token) + neues
+-- Plugin „Ankündigungs-Banner & Laufschrift" (deaktiviert mitgeliefert).
+-- Keine neuen Tabellen (weiter 109), keine ENUM-Änderungen.
+INSERT IGNORE INTO settings (`key`, `value`) VALUES
+  ('plugin_update_repo', 'xxspobbixx/rusher-website-plugins'),
+  ('plugin_update_last_check', '0'),
+  ('plugin_update_manifest', ''),
+  ('plugin_update_last_error', '');
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.5')
+  ON DUPLICATE KEY UPDATE `value` = '7.5';

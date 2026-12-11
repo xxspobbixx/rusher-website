@@ -261,6 +261,24 @@ $addCheck('Rechtliches', 'Footer verlinkt datenschutz.php', str_contains($footer
 $addCheck('Rechtliches', 'Kontaktseite kontakt.php vorhanden', is_file(__DIR__ . '/../kontakt.php'), is_file(__DIR__ . '/../kontakt.php') ? '' : 'fehlt — v7.4.2-Dateien vollständig hochladen');
 $addCheck('Rechtliches', 'Einspruchsseite einspruch.php vorhanden', is_file(__DIR__ . '/../einspruch.php'), is_file(__DIR__ . '/../einspruch.php') ? '' : 'fehlt — v7.4.2-Dateien vollständig hochladen');
 
+// --- v7.5: Plugin-Updates-Gruppe ---
+// Plugin-Repository-Einstellung + Update-Modul müssen da sein. Ob das
+// Manifest gerade abrufbar ist, ist nur eine Warnung (offline = kein
+// harter Fehler): Ohne Cache/bei Netzfehler bleibt der Check grün und
+// erklärt im Detail, was los ist.
+require_once __DIR__ . '/../includes/plugin_updates.php';
+$pluginRepoOk = pluginUpdateRepoValid(pluginUpdateRepo());
+$addCheck('Plugin-Updates', 'Plugin-Repository eingestellt (' . pluginUpdateRepo() . ')', $pluginRepoOk, $pluginRepoOk ? '' : 'Admin → Plugin Manager: Repository im Format owner/name eintragen');
+$pluginUpdModuleOk = is_file(__DIR__ . '/../includes/plugin_updates.php');
+$addCheck('Plugin-Updates', 'Plugin-Update-Modul includes/plugin_updates.php vorhanden', $pluginUpdModuleOk, $pluginUpdModuleOk ? '' : 'fehlt — v7.5-Dateien vollständig hochladen');
+$pluginManifestCache = pluginUpdateCachedManifest();
+$pluginUpdError = setting('plugin_update_last_error', '');
+if ($pluginManifestCache !== []) {
+    $addCheck('Plugin-Updates', 'Plugin-Manifest aus dem Repository gelesen (' . count($pluginManifestCache) . ' Plugins, ' . count(pluginUpdateAvailable($pluginManifestCache)) . ' Update(s) verfügbar)', true, $pluginUpdError !== '' ? 'Warnung: letzte Prüfung fehlgeschlagen (' . $pluginUpdError . ') — Anzeige nutzt den Cache' : '');
+} else {
+    $addCheck('Plugin-Updates', 'Plugin-Manifest aus dem Repository gelesen', true, 'Warnung: noch kein Manifest im Cache' . ($pluginUpdError !== '' ? ' — letzte Prüfung: ' . $pluginUpdError : ' — Admin → Plugin Manager: „Nach Plugin-Updates suchen" klicken'));
+}
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;
