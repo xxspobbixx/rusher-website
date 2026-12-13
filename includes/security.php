@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/ip_bans.php';
+require_once __DIR__ . '/captcha.php'; // v7.7: Captcha-Anbieter (CSP-Quellen)
 
 // ---------------------------------------------------------------------------
 // Security-Header
@@ -19,7 +20,40 @@ require_once __DIR__ . '/ip_bans.php';
  *  wäre die Seite kaputt (siehe README, Abschnitt „Security-Header“). */
 function securityCsp(): string
 {
-    return "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' https:; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.twitch.tv https://player.vimeo.com; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
+    $directives = [
+        'default-src' => ["'self'"],
+        'script-src' => ["'self'", "'unsafe-inline'"],
+        'style-src' => ["'self'", "'unsafe-inline'"],
+        'img-src' => ["'self'", 'data:', 'https:'],
+        'media-src' => ["'self'", 'https:'],
+        'frame-src' => ['https://www.youtube.com', 'https://www.youtube-nocookie.com', 'https://player.twitch.tv', 'https://player.vimeo.com'],
+        'connect-src' => ["'self'"],
+        'font-src' => ["'self'"],
+        'object-src' => ["'none'"],
+        'base-uri' => ["'self'"],
+        'form-action' => ["'self'"],
+    ];
+    // v7.7: Nur wenn ein externer Captcha-Anbieter (reCAPTCHA/hCaptcha/
+    // Turnstile) für die Registrierung aktiv ist, kommen dessen
+    // Skript-/Frame-/Connect-Quellen dazu — sonst bleibt die CSP exakt
+    // wie bisher. Fehler (z. B. DB noch alt) dürfen nie die Header
+    // brechen.
+    try {
+        foreach (captchaCspSources() as $directive => $sources) {
+            foreach ($sources as $source) {
+                if (isset($directives[$directive]) && !in_array($source, $directives[$directive], true)) {
+                    $directives[$directive][] = $source;
+                }
+            }
+        }
+    } catch (Throwable $ex) {
+        // CSP-Basis ohne Captcha-Quellen ausliefern.
+    }
+    $parts = [];
+    foreach ($directives as $directive => $sources) {
+        $parts[] = $directive . ' ' . implode(' ', $sources);
+    }
+    return implode('; ', $parts);
 }
 
 function sendSecurityHeaders(): void

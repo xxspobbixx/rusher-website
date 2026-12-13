@@ -1,9 +1,13 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v7.6)
+# rusher2510 — Persönliche Website mit Admin-Panel (v7.7)
 
 Gaming · Coding · Streaming. Helles Primetime-Design (Lavendel-Weiß,
 Verlauf Violett → Blau → Türkis), nach dem Look von
 https://test.srv-src.de/ (nur als Vorbild, kein 1:1-Klon, keine fremden
 Assets, alles frisch geschrieben).
+**Neu in v7.7: Captcha-Anbieter bei der Registrierung** — siehe Abschnitt „Neu in v7.7" unten. Kurz: Spamschutz für die Registrierung wählbar unter System → Einstellungen: Mathe-Aufgabe wie bisher (Standard), Google reCAPTCHA v2, hCaptcha, Cloudflare Turnstile oder keins. Site-/Secret-Key je Anbieter getrennt, Secret nie im Klartext im Admin, Mathe-Fallback bei fehlenden Schlüsseln.
+
+**Update auf v7.7 (von v7.6):** Am einfachsten über Admin → System → Update (Ein-Klick-Update). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1` aufrufen — oder nur `migrate-v7.6-to-v7.7.sql` importieren. Danach hart neu laden (Strg+F5), CSS/JS tragen jetzt `?v=7.7`. Demo-Inhalte beim Update NICHT anhaken. Standard bleibt die Mathe-Aufgabe — wer reCAPTCHA/hCaptcha/Turnstile will, trägt danach unter System → Einstellungen → Captcha die Schlüssel ein (Anleitung unten) und testet eine Registrierung. **Datenschutz:** Externe Anbieter erhalten u. a. die IP-Adresse der Besucher — bitte in der Datenschutzerklärung erwähnen.
+
 **Neu in v7.6: E-Mail-Bestätigung, QR-Code für 2FA, Willkommens-Ablauf** — siehe Abschnitt „Neu in v7.6" unten. Kurz: Neue Mitglieder bestätigen ihre E-Mail-Adresse per Mail-Link (48 Stunden gültig), bevor sie sich einloggen können (Standard AN, abschaltbar; Bestand automatisch bestätigt). Die 2FA-Einrichtung zeigt einen QR-Code zum Scannen (Secret/URL bleiben Fallback). Neue Mitglieder bekommen eine Willkommens-Checkliste (Profil, Wall, Freund, Squad, Forum) mit einmalig +50 Punkten.
 
 **Update auf v7.6 (von v7.5):** Am einfachsten über Admin → System → Update (Ein-Klick-Update). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1` aufrufen — oder nur `migrate-v7.5-to-v7.6.sql` importieren. Danach im Browser einmal hart neu laden (Strg+F5) — alle CSS/JS-Links tragen jetzt `?v=7.6`. Demo-Inhalte beim Update NICHT anhaken. **Wichtig nach dem Update:** Einmal selbst eine Test-Registrierung machen und prüfen, ob die Bestätigungsmail ankommt (auch Spam-Ordner). Versand über die SMTP-Einstellungen des Plugins „E-Mail-Benachrichtigungen" (Plugin Manager), falls dort eingerichtet, sonst per PHP `mail()` mit Absender aus System → Einstellungen („Absender-E-Mail"). Kommt keine Mail an: SMTP im Plugin einrichten, Konten unter Community → Mitglieder manuell bestätigen oder die E-Mail-Bestätigung unter System → Einstellungen ausschalten.
@@ -73,6 +77,22 @@ Der Update-Manager findet es dann als normales Update.
 einmalig beim nächsten Login bestätigen (`regeln.php`). Wenn der Admin
 später Text oder Version der Regeln ändert (Admin → Einstellungen),
 müssen alle Mitglieder sie erneut bestätigen.
+
+## Neu in v7.7
+
+### Captcha-Anbieter bei der Registrierung (13.12.2026)
+
+- **Auswahl unter System → Einstellungen → „Captcha bei der Registrierung":** Kein Captcha (nicht empfohlen), Mathe-Aufgabe (Standard wie bisher, kein externer Dienst), Google reCAPTCHA v2 („Ich bin kein Roboter"), hCaptcha oder Cloudflare Turnstile. Gilt nur für die Registrierung (`registrieren.php`); Kontakt- und Einspruch-Formular behalten die Mathe-Aufgabe.
+- **Schlüssel einrichten (je Anbieter Site-Key + Secret-Key, Domain eintragen, z. B. `forum.rusher2510.de`):**
+  - **reCAPTCHA:** https://www.google.com/recaptcha/admin → neue Website, Typ „reCAPTCHA v2" → „Ich bin kein Roboter" → Domain eintragen → Site-Key + Secret-Key kopieren.
+  - **hCaptcha:** https://www.hcaptcha.com → Konto → „New Site" → Domain eintragen → Site-Key; Secret-Key steht im Konto unter „Settings".
+  - **Turnstile:** Cloudflare-Dashboard → „Turnstile" → „Add widget" → Domain eintragen → Site-Key + Secret-Key kopieren.
+  - Danach im Admin Anbieter wählen, beide Schlüssel eintragen, speichern und eine Test-Registrierung machen.
+- **Speicherung:** Schlüssel je Anbieter getrennt (`captcha_<anbieter>_site_key` / `_secret_key` in der settings-Tabelle) — ein Anbieterwechsel löscht die anderen Schlüssel nicht. Secret-Keys werden im Admin nie im Klartext wieder ausgegeben (nur „gespeichert"-Anzeige), leer lassen = unverändert, Lösch-Checkbox entfernt sie.
+- **Fail-safe:** Externer Anbieter gewählt, aber Schlüssel fehlen → Registrierung nutzt automatisch die Mathe-Aufgabe, Warnung in Einstellungen + Diagnose (nie ohne Captcha, nie komplett gesperrt). Prüfung serverseitig über den offiziellen Siteverify-Endpunkt des Anbieters (Secret + Token + Besucher-IP, 5 s Timeout). Ist der Endpunkt nicht erreichbar, wird die Registrierung abgelehnt (fail closed, Meldung mit Bitte um erneuten Versuch, Eintrag im Server-Log) — im Notfall im Admin auf „Mathe-Aufgabe" zurückschalten. Formularwerte bleiben bei Fehlern erhalten (Passwort ausgenommen).
+- **CSP:** Die Content-Security-Policy erlaubt Skript-/Frame-/Connect-Quellen des Anbieters nur, solange ein externer Anbieter aktiv ist (reCAPTCHA: google.com/gstatic.com, hCaptcha: *.hcaptcha.com, Turnstile: challenges.cloudflare.com); bei Mathe/Keins bleibt sie exakt wie bisher.
+- **Datenschutz-Hinweis:** Bei externen Anbietern lädt der Browser des Besuchers ein Skript von Google, hCaptcha bzw. Cloudflare und übermittelt u. a. die IP-Adresse an den Anbieter. Das gehört in die Datenschutzerklärung (wird nicht automatisch geändert).
+- **Diagnose:** Neue Gruppe „v7.7" (Dateien, Funktionen, Einstellungen, Anbieter-Status mit Warnung bei fehlenden Schlüsseln, CSP-Status). Weiter 110 Tabellen, keine ENUM-Änderungen, Migration `migrate-v7.6-to-v7.7.sql` idempotent (nur Einstellungen, Standard `captcha_provider = 'math'`), setzt `site_version` 7.7 als letzte Anweisung.
 
 ## Neu in v7.6
 

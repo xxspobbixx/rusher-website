@@ -50,6 +50,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $stmt->execute([':k' => 'mail_from', ':v' => $mailFrom]);
     $stmt->execute([':k' => 'welcome_enabled', ':v' => isset($_POST['welcome_enabled']) && $_POST['welcome_enabled'] === '1' ? '1' : '0']);
     $stmt->execute([':k' => 'welcome_points', ':v' => (string) max(0, min(10000, (int) ($_POST['welcome_points'] ?? 50)))]);
+    // v7.7: Captcha-Anbieter für die Registrierung. Schlüssel je
+    // Anbieter getrennt; Secret-Keys werden nie im Klartext wieder
+    // ausgegeben und nur überschrieben, wenn ein neuer Wert eingegeben
+    // wurde (leer = unverändert, Lösch-Checkbox = entfernen).
+    $captchaProvider = trim((string) ($_POST['captcha_provider'] ?? 'math'));
+    if (!isset(captchaProviders()[$captchaProvider])) {
+        $captchaProvider = 'math';
+    }
+    $stmt->execute([':k' => 'captcha_provider', ':v' => $captchaProvider]);
+    foreach (['recaptcha', 'hcaptcha', 'turnstile'] as $cp) {
+        $stmt->execute([':k' => 'captcha_' . $cp . '_site_key', ':v' => trim((string) ($_POST['captcha_' . $cp . '_site_key'] ?? ''))]);
+        if (isset($_POST['captcha_' . $cp . '_secret_clear']) && $_POST['captcha_' . $cp . '_secret_clear'] === '1') {
+            $stmt->execute([':k' => 'captcha_' . $cp . '_secret_key', ':v' => '']);
+        } elseif (trim((string) ($_POST['captcha_' . $cp . '_secret_key'] ?? '')) !== '') {
+            $stmt->execute([':k' => 'captcha_' . $cp . '_secret_key', ':v' => trim((string) $_POST['captcha_' . $cp . '_secret_key'])]);
+        }
+    }
     // v6.5: Wartungsmodus (Schalter + Nachricht).
     $stmt->execute([':k' => 'maintenance_mode', ':v' => isset($_POST['maintenance_mode']) && $_POST['maintenance_mode'] === '1' ? '1' : '0']);
     $stmt->execute([':k' => 'maintenance_message', ':v' => trim((string) ($_POST['maintenance_message'] ?? ''))]);
@@ -64,6 +81,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Update-Prüfung läuft immer ohne Token (siehe admin/update.php).
     // Ein alter Token wird beim Update auf v6.7 aus den Einstellungen
     // gelöscht (migrate-v6.6-to-v6.7.sql).
+    // setting()-Cache verwerfen, damit Warnungen unten die neuen Werte sehen.
+    unset($GLOBALS['__r2510_settings_cache']);
     $msg = 'Einstellungen gespeichert. Die Privatsphäre-Schalter greifen sofort.' . ($rulesVersion !== $oldRulesVersion ? ' Die Regeln-Version wurde geändert — Mitglieder müssen die neuen Regeln beim nächsten Login bestätigen.' : '');
     // v6.4: Einstellungen-Änderung im Audit-Log.
     auditLog('einstellungen_geaendert', 'Seiten- und Privatsphäre-Einstellungen gespeichert.');
@@ -111,6 +130,30 @@ foreach ($pdo->query('SELECT `key`, `value` FROM {settings}')->fetchAll() as $ro
   <label>Punkte für den abgeschlossenen Willkommens-Ablauf (einmalig, Standard 50)
     <input type="number" name="welcome_points" min="0" max="10000" value="<?php echo (int) ($values['welcome_points'] ?? 50); ?>">
   </label>
+  <h2>Captcha bei der Registrierung (v7.7)</h2>
+  <p class="muted">Spamschutz nur für die Registrierung (Kontakt- und Einspruch-Formular behalten die Mathe-Aufgabe). Standard ist die Mathe-Aufgabe ohne externen Dienst. Für Google reCAPTCHA v2, hCaptcha oder Cloudflare Turnstile brauchst du je einen Site-Key und einen Secret-Key vom Anbieter, eingetragen für deine Domain (z. B. forum.rusher2510.de): reCAPTCHA unter google.com/recaptcha/admin (Typ „reCAPTCHA v2“, „Ich bin kein Roboter“), hCaptcha unter hcaptcha.com, Turnstile im Cloudflare-Dashboard unter „Turnstile“. Die Schlüssel bleiben je Anbieter gespeichert, wenn du wechselst. Secret-Keys werden hier nie im Klartext angezeigt — leer lassen heißt unverändert.</p>
+  <p class="muted"><strong>Datenschutz:</strong> Bei einem externen Anbieter lädt der Browser des Besuchers ein Skript von Google, hCaptcha bzw. Cloudflare und übermittelt dabei u. a. die IP-Adresse an den Anbieter. Bitte in der Datenschutzerklärung erwähnen, sobald du einen externen Anbieter einschaltest.</p>
+  <?php if (captchaFallbackActive()): ?>
+  <p class="alert alert-error">Warnung: Als Captcha ist „<?php echo e(captchaProviders()[captchaConfiguredProvider()]['label']); ?>“ gewählt, aber Site- oder Secret-Key fehlt. Die Registrierung nutzt so lange automatisch die Mathe-Aufgabe.</p>
+  <?php endif; ?>
+  <label>Captcha-Anbieter
+    <select name="captcha_provider">
+      <?php foreach (captchaProviders() as $cpKey => $cpDef): ?>
+      <option value="<?php echo e($cpKey); ?>"<?php echo captchaConfiguredProvider() === $cpKey ? ' selected' : ''; ?>><?php echo e($cpDef['label']); ?></option>
+      <?php endforeach; ?>
+    </select>
+  </label>
+  <?php foreach (['recaptcha' => 'Google reCAPTCHA v2', 'hcaptcha' => 'hCaptcha', 'turnstile' => 'Cloudflare Turnstile'] as $cp => $cpLabel): ?>
+  <label><?php echo e($cpLabel); ?>: Site-Key
+    <input type="text" name="captcha_<?php echo e($cp); ?>_site_key" value="<?php echo e((string) ($values['captcha_' . $cp . '_site_key'] ?? '')); ?>" autocomplete="off" placeholder="Site-Key vom Anbieter">
+  </label>
+  <label><?php echo e($cpLabel); ?>: Secret-Key <?php echo trim((string) ($values['captcha_' . $cp . '_secret_key'] ?? '')) !== '' ? '<span class="muted small">(gespeichert — leer lassen = unverändert)</span>' : '<span class="muted small">(noch nicht gespeichert)</span>'; ?>
+    <input type="password" name="captcha_<?php echo e($cp); ?>_secret_key" value="" autocomplete="new-password" placeholder="<?php echo trim((string) ($values['captcha_' . $cp . '_secret_key'] ?? '')) !== '' ? '•••••••• (gespeichert)' : 'Secret-Key vom Anbieter'; ?>">
+  </label>
+  <?php if (trim((string) ($values['captcha_' . $cp . '_secret_key'] ?? '')) !== ''): ?>
+  <label class="check"><input type="checkbox" name="captcha_<?php echo e($cp); ?>_secret_clear" value="1"> <?php echo e($cpLabel); ?>: gespeicherten Secret-Key löschen</label>
+  <?php endif; ?>
+  <?php endforeach; ?>
   <h2>Wartungsmodus</h2>
   <p class="muted">Wenn der Wartungsmodus an ist, sehen Mitglieder und Gäste nur die Wartungsseite (wartung.php). Panel-Admins kommen trotzdem rein, und der Admin-Login bleibt erreichbar.</p>
   <label class="check"><input type="checkbox" name="maintenance_mode" value="1"<?php echo ((string) ($values['maintenance_mode'] ?? '0')) === '1' ? ' checked' : ''; ?>> Wartungsmodus einschalten</label>

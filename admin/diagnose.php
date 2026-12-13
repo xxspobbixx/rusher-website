@@ -17,7 +17,7 @@ require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
 
-/** Alle Tabellen, die v7.6 erwartet (110 Tabellen: 109 aus v7.5 + email_confirmations aus v7.6). */
+/** Alle Tabellen, die v7.7 erwartet (110 Tabellen wie v7.6 — v7.7 bringt keine neuen Tabellen, nur Captcha-Einstellungen). */
 function diagnoseExpectedTables(): array
 {
     return ['admin_audit_log', 'advent_opens', 'announcements', 'apk_downloads', 'apk_versions', 'apks', 'articles', 'badges', 'ban_appeals', 'banned_ips', 'blocks', 'changelog', 'chat_channel_reads', 'chat_group_members', 'chat_group_messages', 'chat_group_reads', 'chat_groups', 'chat_hidden_conversations', 'chat_mutes', 'chat_typing', 'clip_comments', 'clip_likes', 'clips', 'competition_entries', 'competitions', 'contact_messages', 'content_revisions', 'daily_answers', 'daily_questions', 'email_blocklist', 'email_confirmations', 'email_blocks_log', 'error_log', 'event_registrations', 'events', 'faq', 'feedback_likes', 'feedback_posts', 'flood_log', 'forum_attachments', 'forum_categories', 'forum_post_votes', 'forum_posts', 'forum_subscriptions', 'forum_topic_reads', 'forum_topics', 'friends', 'game_scores', 'giveaway_entries', 'group_permissions', 'guestbook', 'integrations', 'ip_ban_hits', 'lfg_posts', 'link_blocks', 'link_domains', 'links', 'login_attempts', 'login_history', 'member_badges', 'member_daily_quests', 'member_favorites', 'member_groups', 'member_inventory', 'member_pets', 'member_notify_prefs', 'member_quiz_questions', 'member_quizzes', 'members', 'message_reactions', 'news_posts', 'newsletter_subscribers', 'notifications', 'password_resets', 'permission_meta', 'pets', 'points_log', 'poll_votes', 'polls', 'private_messages', 'profile_questions', 'profile_visitors', 'projects', 'quiz_questions', 'reports', 'rss_feeds', 'settings', 'shop_items', 'shoutbox', 'squad_members', 'squad_memberships', 'squad_posts', 'squad_search', 'squads', 'stories', 'support_tickets', 'ticket_replies', 'user_sessions', 'users', 'visitor_stats', 'wall_comment_likes', 'wall_comments', 'wall_drafts', 'wall_likes', 'wall_posts', 'wall_reactions', 'wall_reposts', 'wall_saved', 'wall_stories', 'wheel_spins'];
@@ -317,6 +317,37 @@ try {
     $addCheck('v7.6', 'Unbestätigte Mitglieder zählen', true, $unconfirmed . ' Konto/Konten warten auf Bestätigung');
 } catch (Throwable $ex) {
     $addCheck('v7.6', 'Unbestätigte Mitglieder zählen', false, 'Abfrage fehlgeschlagen — Repair-Modus ausführen');
+}
+
+// --- v7.7: Captcha-Anbieter bei der Registrierung -------------------
+$addCheck('v7.7', 'Datei „includes/captcha.php"', is_file(__DIR__ . '/../includes/captcha.php'), is_file(__DIR__ . '/../includes/captcha.php') ? '' : 'fehlt — v7.7-Dateien vollständig hochladen');
+$addCheck('v7.7', 'Datei „migrate-v7.6-to-v7.7.sql"', is_file(__DIR__ . '/../migrate-v7.6-to-v7.7.sql'), is_file(__DIR__ . '/../migrate-v7.6-to-v7.7.sql') ? '' : 'fehlt — v7.7-Dateien vollständig hochladen');
+foreach (['captchaProviders', 'captchaEffectiveProvider', 'captchaWidgetHtml', 'captchaVerifyRegistration', 'captchaSiteverify'] as $fn) {
+    $addCheck('v7.7', 'Funktion ' . $fn . '()', function_exists($fn), function_exists($fn) ? '' : 'fehlt — v7.7-Dateien vollständig hochladen');
+}
+$captchaKeys7 = ['captcha_provider', 'captcha_recaptcha_site_key', 'captcha_recaptcha_secret_key', 'captcha_hcaptcha_site_key', 'captcha_hcaptcha_secret_key', 'captcha_turnstile_site_key', 'captcha_turnstile_secret_key'];
+try {
+    $v77Settings = array_column($pdo->query("SELECT `key` FROM {settings} WHERE `key` IN ('" . implode("', '", $captchaKeys7) . "')")->fetchAll(), 'key');
+} catch (Throwable $ex) {
+    $v77Settings = [];
+}
+foreach ($captchaKeys7 as $key) {
+    $ok = in_array($key, $v77Settings, true);
+    $addCheck('v7.7', 'Einstellung „' . $key . '" vorhanden', $ok, $ok ? '' : 'fehlt — Repair-Modus ausführen');
+}
+if (function_exists('captchaConfiguredProvider')) {
+    $cpConfigured = captchaConfiguredProvider();
+    $cpEffective = captchaEffectiveProvider();
+    $cpLabel = captchaProviders()[$cpConfigured]['label'] ?? $cpConfigured;
+    // Fehlende Schlüssel sind eine Warnung, kein Fehler: Die
+    // Registrierung fällt dann auf die Mathe-Aufgabe zurück.
+    $addCheck('v7.7', 'Captcha-Anbieter gültig (' . $cpLabel . ')', true,
+        captchaFallbackActive()
+            ? 'Warnung: Site- oder Secret-Key fehlt — Registrierung nutzt die Mathe-Aufgabe (System → Einstellungen → Captcha)'
+            : 'aktiv auf der Registrierungsseite: ' . (captchaProviders()[$cpEffective]['label'] ?? $cpEffective));
+    $cspHasCaptcha = captchaCspSources() !== [];
+    $addCheck('v7.7', 'CSP erlaubt Captcha-Quellen nur bei externem Anbieter', true,
+        $cspHasCaptcha ? 'CSP enthält die Quellen von ' . $cpLabel : 'keine externen Captcha-Quellen in der CSP (Mathe/Keins)');
 }
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));

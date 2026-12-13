@@ -37,9 +37,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $values['favorite_game'] = trim($_POST['favorite_game'] ?? '');
     $password = (string) ($_POST['password'] ?? '');
     $passwordRepeat = (string) ($_POST['password_repeat'] ?? '');
-    // v6.4: Mathe-Captcha (serverseitig geprüft, Session-basiert).
-    if (!captchaVerify((string) ($_POST['captcha_answer'] ?? ''))) {
-        $errors[] = 'Die Rechenaufgabe war falsch — bitte erneut versuchen.';
+    // v7.7: Captcha (Mathe wie bisher oder reCAPTCHA/hCaptcha/
+    // Turnstile — Auswahl + Schlüssel unter System → Einstellungen;
+    // fehlen Schlüssel, läuft automatisch die Mathe-Aufgabe).
+    [$captchaOk, $captchaError] = captchaVerifyRegistration($_POST);
+    if (!$captchaOk) {
+        $errors[] = $captchaError;
     }
     if (!isValidMemberUsername($values['username'])) {
         $errors[] = 'Benutzername: 3–20 Zeichen, nur Buchstaben, Zahlen, _ und -.';
@@ -167,9 +170,7 @@ include __DIR__ . '/includes/header.php';
       <label>Passwort wiederholen *
         <input type="password" name="password_repeat" minlength="8" required autocomplete="new-password">
       </label>
-      <label>Rechenaufgabe * <span class="muted small">Spamschutz — bitte lösen: <?php echo e(captchaQuestion()); ?> = ?</span>
-        <input type="text" name="captcha_answer" inputmode="numeric" autocomplete="off" required>
-      </label>
+      <?php echo captchaWidgetHtml(); ?>
       <label>Lieblingsspiel
         <input type="text" name="favorite_game" maxlength="100" value="<?php echo e($values['favorite_game']); ?>">
       </label>
