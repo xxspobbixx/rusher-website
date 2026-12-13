@@ -185,15 +185,39 @@ function totpVerify(string $secret, string $code, int $window = 1): bool
     return false;
 }
 
-/** otpauth://-URL zum Kopieren in die Authenticator-App (manuelle Eingabe
- *  des Secrets; ein QR-Code bräuchte eine externe Lib — bewusst nicht
- *  eingebaut, siehe README). */
+/** otpauth://-URL für die Authenticator-App (QR-Code + Kopieren /
+ *  manuelle Eingabe des Secrets als Fallback). */
 function totpAuthUrl(string $secret, string $account, string $issuer = 'rusher2510'): string
 {
     return 'otpauth://totp/' . rawurlencode($issuer) . ':' . rawurlencode($account)
         . '?secret=' . rawurlencode($secret)
         . '&issuer=' . rawurlencode($issuer)
         . '&algorithm=SHA1&digits=6&period=30';
+}
+
+/** v7.6: QR-Code (Inline-SVG) zur otpauth-URL für die 2FA-Einrichtung.
+ *  Erzeugt von includes/qr.php (qr_svg(), eigene Implementierung, keine
+ *  externe Lib). Fehlt die Datei/Funktion, kommt '' zurück und die
+ *  Seiten zeigen wie bisher Secret + otpauth-URL als Fallback. */
+function totpQrHtml(string $otpauthUrl): string
+{
+    if (!function_exists('qr_svg') && is_file(__DIR__ . '/qr.php')) {
+        require_once __DIR__ . '/qr.php';
+    }
+    if (!function_exists('qr_svg')) {
+        return '';
+    }
+    try {
+        $svg = qr_svg($otpauthUrl, 220);
+    } catch (Throwable $ex) {
+        return '';
+    }
+    if (!is_string($svg) || !str_contains($svg, '<svg')) {
+        return '';
+    }
+    return '<div class="totp-qr" style="background:#fff;display:inline-block;padding:12px;border-radius:12px;line-height:0">'
+        . $svg . '</div>'
+        . '<p class="muted small">QR-Code mit der Authenticator-App scannen — oder Secret/URL unten manuell eintragen.</p>';
 }
 
 // ---------------------------------------------------------------------------

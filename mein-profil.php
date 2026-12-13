@@ -79,6 +79,8 @@ include __DIR__ . '/includes/header.php';
         </div>
       </div>
     </div>
+    <?php // v7.6: Willkommens-Ablauf (neue Konten < 30 Tage). ?>
+    <?php echo welcomeCardHtml($member, 'mein-profil.php'); ?>
     <?php if (!empty($member['bio'])): ?>
     <div class="card details-card">
       <h2>Über mich</h2>

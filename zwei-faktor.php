@@ -4,8 +4,8 @@
 // Code aus der Authenticator-App bestätigt die Einrichtung, erst dann
 // wird 2FA aktiv. Danach werden 10 Backup-Codes einmalig angezeigt
 // (nur als Hash in der DB gespeichert). Deaktivieren nur mit aktuellem
-// Passwort + Code. QR-Code gibt es bewusst keinen (bräuchte eine externe
-// Lib) — Secret + otpauth-URL zum Kopieren / manuellen Eintippen.
+// Passwort + Code. v7.6: QR-Code (Inline-SVG, includes/qr.php) zum
+// Scannen; Secret + otpauth-URL bleiben als Fallback stehen.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 requireMemberLogin();
@@ -116,7 +116,7 @@ include __DIR__ . '/includes/header.php';
       <?php if ($setupSecret === ''): ?>
       <div class="card">
         <h2>2FA ist nicht aktiviert</h2>
-        <p>So richtest du 2FA ein: Klicke auf „Einrichten“, trage das Secret in deiner Authenticator-App ein (manuell oder per otpauth-URL) und bestätige mit dem aktuellen Code.</p>
+        <p>So richtest du 2FA ein: Klicke auf „Einrichten“, scanne den QR-Code mit deiner Authenticator-App (oder trage Secret/otpauth-URL manuell ein) und bestätige mit dem aktuellen Code.</p>
         <form method="post" action="zwei-faktor.php">
           <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
           <input type="hidden" name="action" value="setup_start">
@@ -125,10 +125,11 @@ include __DIR__ . '/includes/header.php';
       </div>
       <?php else: ?>
       <div class="card">
-        <h2>Schritt 1: Secret in der Authenticator-App eintragen</h2>
+        <h2>Schritt 1: QR-Code scannen oder Secret eintragen</h2>
+        <?php echo totpQrHtml(totpAuthUrl($setupSecret, (string) $member['username'])); ?>
         <p><strong>Secret (manuell eintippen):</strong> <code><?php echo e($setupSecret); ?></code></p>
         <p><strong>otpauth-URL (zum Kopieren in Apps, die eine URL annehmen):</strong><br><code style="word-break:break-all"><?php echo e(totpAuthUrl($setupSecret, (string) $member['username'])); ?></code></p>
-        <p class="muted small">Hinweis: Einen QR-Code gibt es bewusst nicht — der bräuchte eine externe Bibliothek. Das Secret oben reicht für die manuelle Einrichtung in jeder Authenticator-App (Konto: rusher2510 / <?php echo e((string) $member['username']); ?>).</p>
+        <p class="muted small">Konto in der App: rusher2510 / <?php echo e((string) $member['username']); ?>. Der QR-Code wird auf dieser Seite erzeugt (kein externer Dienst).</p>
         <h2>Schritt 2: Code bestätigen</h2>
         <form method="post" action="zwei-faktor.php" class="form-block">
           <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">

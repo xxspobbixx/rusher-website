@@ -80,7 +80,7 @@ if ($q !== '') {
     $logs = array_values(array_filter($logs, static fn(array $r): bool => str_contains(mb_strtolower((string) ($r['email_domain'] ?? ''), 'UTF-8'), mb_strtolower($q, 'UTF-8'))));
 }
 admin_page_start('E-Mail-Sperrliste', 'email-sperrliste', [
-    'subtitle' => 'Wegwerf-/Trash-Mail blockieren: Registrierung und E-Mail-Änderung werden gegen diese Liste geprüft. Es wird keine Bestätigungs-Mail verschickt.',
+    'subtitle' => 'Wegwerf-/Trash-Mail blockieren: Registrierung und E-Mail-Änderung werden gegen diese Liste geprüft. Seit v7.6 wird zusätzlich eine Bestätigungsmail verschickt (Schalter unter System → Einstellungen).',
 ]);
 ?>
 <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>

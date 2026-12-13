@@ -144,13 +144,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['inline_action'])) {
     $iTarget = $tStmt->fetch();
     if ($iTarget === false) {
         $inlineErr = 'Mitglied nicht gefunden.';
-    } elseif (!in_array($iAction, ['chat_ban', 'chat_unban', 'verify', 'unverify', 'shadow_ban', 'shadow_unban', 'delete'], true)) {
+    } elseif (!in_array($iAction, ['chat_ban', 'chat_unban', 'verify', 'unverify', 'shadow_ban', 'shadow_unban', 'delete', 'email_confirm'], true)) {
         $inlineErr = 'Unbekannte Aktion.';
+    } elseif ($iAction === 'email_confirm') {
+        // v7.6: E-Mail manuell bestätigen (falls die Mail nicht ankam).
+        if (adminConfirmMemberEmail($iId)) {
+            $inlineMsg = 'E-Mail von „' . $iTarget['username'] . '“ manuell bestätigt — Login ist jetzt möglich.';
+            auditLog('mitglied_email_bestaetigt', 'E-Mail von „' . $iTarget['username'] . '“ manuell bestätigt (Mitglieder-Liste).');
+        } else {
+            $inlineErr = 'E-Mail konnte nicht bestätigt werden — fehlt die v7.6-Spalte? Bitte das Update ausführen (install/?repair=1).';
+        }
     } elseif ($iAction === 'delete') {
         // Wie admin/mitglied-bearbeiten.php: Favoriten + Reset-Links löschen,
         // Gästebuch bleibt als Gast-Eintrag mit altem Namen erhalten.
         $pdo->prepare('DELETE FROM {member_favorites} WHERE member_id = :id')->execute([':id' => $iId]);
         $pdo->prepare('DELETE FROM {password_resets} WHERE member_id = :id')->execute([':id' => $iId]);
+        try { $pdo->prepare('DELETE FROM {email_confirmations} WHERE member_id = :id')->execute([':id' => $iId]); } catch (Throwable $ex) {}
         $pdo->prepare('UPDATE {guestbook} SET member_id = NULL WHERE member_id = :id')->execute([':id' => $iId]);
         $pdo->prepare('DELETE FROM {members} WHERE id = :id')->execute([':id' => $iId]);
         $inlineMsg = 'Mitglied „' . $iTarget['username'] . '" gelöscht.';
@@ -293,12 +302,19 @@ $base = 'mitglieder.php?' . http_build_query(array_filter(['q' => $q !== '' ? $q
 </form>
 <div class="card"><div class="table-wrap">
 <table class="admin-table">
-<thead><tr><th>Name</th><th>E-Mail</th><th>Rolle</th><th>Gruppe</th><th>Status</th><th>Sichtbarkeit</th><th>Punkte</th><th>Beitritt</th><th>Zuletzt online</th><th>Aktion</th></tr></thead>
+<thead><tr><th>Name</th><th>E-Mail</th><th>E-Mail bestätigt</th><th>Rolle</th><th>Gruppe</th><th>Status</th><th>Sichtbarkeit</th><th>Punkte</th><th>Beitritt</th><th>Zuletzt online</th><th>Aktion</th></tr></thead>
 <tbody>
 <?php foreach ($rows as $r): ?>
 <tr>
   <td><strong><?php echo e($r['display_name']); ?></strong> <?php echo verifiedBadgeHtml($r); ?><br><span class="muted small">@<?php echo e($r['username']); ?></span><?php if ((int) ($r['chat_banned'] ?? 0) === 1): ?><br><?php echo admin_badge('Chat-Sperre', 'warn'); ?><?php endif; ?><?php if ((int) ($r['shadow_banned'] ?? 0) === 1): ?><br><?php echo admin_badge('Shadow-Ban', 'danger'); ?> <span class="muted small">Beiträge nur für ihn sichtbar</span><?php endif; ?></td>
   <td><?php echo e($r['email']); ?></td>
+  <td><?php if (!array_key_exists('email_confirmed_at', $r)): ?><span class="muted small">— (v7.6-Spalte fehlt)</span><?php elseif (!empty($r['email_confirmed_at'])): ?><?php echo admin_badge('Bestätigt', 'ok'); ?><br><span class="muted small"><?php echo e(formatDate((string) $r['email_confirmed_at'])); ?></span><?php else: ?><?php echo admin_badge('Nicht bestätigt', 'warn'); ?><br><span class="muted small">Login blockiert, bis die Mail bestätigt wird</span>
+    <form method="post" action="mitglieder.php" class="inline-form">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="inline_action" value="email_confirm">
+      <input type="hidden" name="inline_member_id" value="<?php echo (int) $r['id']; ?>">
+      <button class="btn btn-small" type="submit" title="Konto ohne Mail-Link aktivieren">Manuell bestätigen</button>
+    </form><?php endif; ?></td>
   <td><?php echo e(memberRoleLabel((string) $r['role'])); ?></td>
   <td><?php echo groupBadgeHtml($r); ?> <?php echo e(memberGroup($r)['name']); ?></td>
   <td><?php echo $r['status'] === 'banned' ? admin_badge('Gesperrt', 'danger') : admin_badge('Aktiv', 'ok'); ?><?php if ($r['status'] === 'banned'): ?><br><span class="muted small"><?php echo trim((string) ($r['banned_reason'] ?? '')) !== '' ? 'Grund: ' . e((string) $r['banned_reason']) . '<br>' : ''; ?><?php echo !empty($r['banned_at']) ? 'seit ' . e(formatDate((string) $r['banned_at'])) : ''; ?></span><?php endif; ?></td>

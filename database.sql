@@ -295,6 +295,12 @@ CREATE TABLE IF NOT EXISTS members (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   username VARCHAR(20) NOT NULL UNIQUE,
   email VARCHAR(255) NOT NULL UNIQUE,
+  -- v7.6: E-Mail-Bestätigung (NULL = ausstehend, nur Registrierung
+  -- schreibt NULL; Standard CURRENT_TIMESTAMP = Bestand/Demo/Admin
+  -- automatisch bestätigt) + Willkommens-Ablauf (ausgeblendet/abgeschlossen).
+  email_confirmed_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
+  welcome_dismissed_at DATETIME NULL DEFAULT NULL,
+  welcome_completed_at DATETIME NULL DEFAULT NULL,
   password_hash VARCHAR(255) NOT NULL,
   -- v6.4: 2FA (TOTP, optional für Mitglieder) — wie bei users.
   totp_secret VARCHAR(64) NULL DEFAULT NULL,
@@ -588,7 +594,7 @@ CREATE TABLE IF NOT EXISTS clips (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- v5: Meldungen auch für Wall-Beiträge, Feedback und AMA-Fragen.
-ALTER TABLE reports MODIFY target_type ENUM('profil', 'gaestebuch', 'wall', 'feedback', 'frage') NOT NULL;
+ALTER TABLE reports MODIFY target_type ENUM('profil', 'gaestebuch', 'wall', 'feedback', 'frage', 'forum_thema', 'forum_antwort', 'gruppe', 'nachricht', 'chat_nachricht', 'apk') NOT NULL;
 
 -- ================= v6.3 =================
 -- Link-Sicherheit: erlaubte/verbotene Domains (Verwaltung: admin/links-sicherheit.php).
@@ -927,8 +933,8 @@ CREATE TABLE IF NOT EXISTS announcements (
 
 -- v6.5: Benachrichtigungs-Typ für private Nachrichten + Link-Log-Quelle
 -- 'nachrichten' (Link-Sicherheit bei Nachrichten).
-ALTER TABLE notifications MODIFY type ENUM('friend_request', 'friend_accepted', 'wall_like', 'wall_repost', 'wall_comment', 'comment_like', 'profile_answer', 'feedback_status', 'private_message') NOT NULL DEFAULT 'wall_like';
-ALTER TABLE link_blocks MODIFY source ENUM('wall', 'clips', 'feedback', 'gaestebuch', 'nachrichten') NOT NULL DEFAULT 'wall';
+ALTER TABLE notifications MODIFY type ENUM('friend_request', 'friend_accepted', 'wall_like', 'wall_repost', 'wall_comment', 'comment_like', 'profile_answer', 'feedback_status', 'private_message', 'forum_reply', 'giveaway_win', 'poll', 'competition', 'badge', 'wheel', 'streak', 'group_message', 'event_reminder', 'event_waitlist', 'apk_approved', 'ticket_reply', 'quiz_approved') NOT NULL DEFAULT 'wall_like';
+ALTER TABLE link_blocks MODIFY source ENUM('wall', 'clips', 'feedback', 'gaestebuch', 'nachrichten', 'forum') NOT NULL DEFAULT 'wall';
 
 
 -- ============================================================
@@ -1016,10 +1022,10 @@ ALTER TABLE giveaway_entries ADD COLUMN IF NOT EXISTS member_id INT UNSIGNED NUL
 ALTER TABLE giveaway_entries ADD UNIQUE KEY IF NOT EXISTS uq_event_member (event_id, member_id);
 
 -- v6.7: Neue Benachrichtigungs-Typen (Forum-Antwort, Gewinnspiel-Gewinn).
-ALTER TABLE notifications MODIFY type ENUM('friend_request', 'friend_accepted', 'wall_like', 'wall_repost', 'wall_comment', 'comment_like', 'profile_answer', 'feedback_status', 'private_message', 'forum_reply', 'giveaway_win') NOT NULL DEFAULT 'wall_like';
+ALTER TABLE notifications MODIFY type ENUM('friend_request', 'friend_accepted', 'wall_like', 'wall_repost', 'wall_comment', 'comment_like', 'profile_answer', 'feedback_status', 'private_message', 'forum_reply', 'giveaway_win', 'poll', 'competition', 'badge', 'wheel', 'streak', 'group_message', 'event_reminder', 'event_waitlist', 'apk_approved', 'ticket_reply', 'quiz_approved') NOT NULL DEFAULT 'wall_like';
 
 -- v6.7: Meldungen auch für Forum-Themen und Forum-Antworten.
-ALTER TABLE reports MODIFY target_type ENUM('profil', 'gaestebuch', 'wall', 'feedback', 'frage', 'forum_thema', 'forum_antwort') NOT NULL;
+ALTER TABLE reports MODIFY target_type ENUM('profil', 'gaestebuch', 'wall', 'feedback', 'frage', 'forum_thema', 'forum_antwort', 'gruppe', 'nachricht', 'chat_nachricht', 'apk') NOT NULL;
 
 -- v6.7: Link-Sicherheit auch im Forum (Quelle 'forum').
 ALTER TABLE link_blocks MODIFY source ENUM('wall', 'clips', 'feedback', 'gaestebuch', 'nachrichten', 'forum') NOT NULL DEFAULT 'wall';
@@ -1099,7 +1105,7 @@ CREATE TABLE IF NOT EXISTS visitor_stats (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- v6.8: Meldungen auch für Gruppen/Squads und Private Nachrichten.
-ALTER TABLE reports MODIFY target_type ENUM('profil', 'gaestebuch', 'wall', 'feedback', 'frage', 'forum_thema', 'forum_antwort', 'gruppe', 'nachricht') NOT NULL;
+ALTER TABLE reports MODIFY target_type ENUM('profil', 'gaestebuch', 'wall', 'feedback', 'frage', 'forum_thema', 'forum_antwort', 'gruppe', 'nachricht', 'chat_nachricht', 'apk') NOT NULL;
 
 -- v6.8: Feinere Berechtigungs-Schlüssel — Admin + Mod: alle; VIP:
 -- content.* + special.vip_badge (keine Moderation, kein Admin);
@@ -1173,7 +1179,7 @@ ALTER TABLE clips ADD COLUMN IF NOT EXISTS `type` ENUM('link', 'upload') NOT NUL
 
 -- v7.0: Benachrichtigungs-Typen für Forum-Antworten, Umfragen,
 -- Wettbewerbe, Badges, Glücksrad und Streak.
-ALTER TABLE notifications MODIFY `type` ENUM('friend_request', 'friend_accepted', 'wall_like', 'wall_repost', 'wall_comment', 'comment_like', 'profile_answer', 'feedback_status', 'private_message', 'forum_reply', 'giveaway_win', 'poll', 'competition', 'badge', 'wheel', 'streak', 'group_message') NOT NULL DEFAULT 'wall_like';
+ALTER TABLE notifications MODIFY `type` ENUM('friend_request', 'friend_accepted', 'wall_like', 'wall_repost', 'wall_comment', 'comment_like', 'profile_answer', 'feedback_status', 'private_message', 'forum_reply', 'giveaway_win', 'poll', 'competition', 'badge', 'wheel', 'streak', 'group_message', 'event_reminder', 'event_waitlist', 'apk_approved', 'ticket_reply', 'quiz_approved') NOT NULL DEFAULT 'wall_like';
 
 -- ============================================================
 -- v7.0: Punkte-Shop
@@ -2079,7 +2085,7 @@ CREATE TABLE IF NOT EXISTS chat_channel_reads (
 -- chat_hidden_conversations: Chat-Tab löschen = nur eigene Ansicht der
 -- Unterhaltung entfernen (Nachrichten bleiben für den Partner sichtbar).
 -- Eine neue Nachricht nach dem Ausblenden zeigt den Chat wieder an.
-ALTER TABLE reports MODIFY target_type ENUM('profil', 'gaestebuch', 'wall', 'feedback', 'frage', 'forum_thema', 'forum_antwort', 'gruppe', 'nachricht', 'chat_nachricht') NOT NULL;
+ALTER TABLE reports MODIFY target_type ENUM('profil', 'gaestebuch', 'wall', 'feedback', 'frage', 'forum_thema', 'forum_antwort', 'gruppe', 'nachricht', 'chat_nachricht', 'apk') NOT NULL;
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS target_kind VARCHAR(20) NOT NULL DEFAULT '' AFTER target_id;
 
 CREATE TABLE IF NOT EXISTS chat_hidden_conversations (
@@ -2500,3 +2506,50 @@ INSERT IGNORE INTO settings (`key`, `value`) VALUES
   ('plugin_update_last_error', '');
 INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.5')
   ON DUPLICATE KEY UPDATE `value` = '7.5';
+
+-- ============================================================
+-- v7.6: E-Mail-Bestätigung, QR-Code für 2FA, Willkommens-Ablauf
+-- (gleicher Inhalt wie migrate-v7.5-to-v7.6.sql, idempotent —
+-- Repair vervollständigt halb aktualisierte Datenbanken.
+-- Bestandsschutz: email_confirmed_at-Standard CURRENT_TIMESTAMP
+-- bestätigt alle vorhandenen Mitglieder automatisch; das
+-- Grandfather-UPDATE läuft nur einmal, Flag
+-- v76_email_grandfather_done, damit ein späterer Repair keine echt
+-- unbestätigten Konten bestätigt. Keine ENUM-Verkleinerungen:
+-- alle Zwischen-MODIFYs (notifications/reports/link_blocks) stehen
+-- jetzt auf der finalen Obermenge, sonst brach der Repair mit
+-- vorhandenen Zeilen späterer Typen (z. B. badge) mit Warning 1265 ab.
+-- neue Tabelle email_confirmations = 110 Tabellen.)
+-- ============================================================
+ALTER TABLE members ADD COLUMN IF NOT EXISTS email_confirmed_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP AFTER email;
+ALTER TABLE members ADD COLUMN IF NOT EXISTS welcome_dismissed_at DATETIME NULL DEFAULT NULL AFTER email_confirmed_at;
+ALTER TABLE members ADD COLUMN IF NOT EXISTS welcome_completed_at DATETIME NULL DEFAULT NULL AFTER welcome_dismissed_at;
+
+CREATE TABLE IF NOT EXISTS email_confirmations (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  member_id INT UNSIGNED NOT NULL,
+  token_hash VARCHAR(64) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_member (member_id),
+  INDEX idx_hash (token_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+UPDATE members SET email_confirmed_at = NOW()
+WHERE email_confirmed_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM settings WHERE `key` = 'v76_email_grandfather_done');
+
+INSERT IGNORE INTO settings (`key`, `value`) VALUES
+  ('email_confirmation_enabled', '1'),
+  ('mail_from', ''),
+  ('welcome_enabled', '1'),
+  ('welcome_points', '50'),
+  ('v76_email_grandfather_done', '1');
+
+INSERT INTO changelog (title, `text`, version, `public`, created_at)
+SELECT 'v7.6 — E-Mail-Bestätigung, QR-Code für 2FA, Willkommens-Ablauf', 'E-Mail-Bestätigung bei der Registrierung (Standard an, im Admin unter System → Einstellungen abschaltbar): Neue Mitglieder bekommen eine Bestätigungsmail mit 48-Stunden-Link und können sich erst nach dem Bestätigen einloggen; „Bestätigungsmail erneut senden“ mit Rate-Limit, Admins sehen den Bestätigungs-Status in der Mitgliederliste und können manuell bestätigen. Bestehende Mitglieder sind automatisch bestätigt — niemand wird ausgesperrt. QR-Code für die 2FA-Einrichtung (Admin und Mitglieder): Der Code wird als Inline-SVG auf der Seite erzeugt, Secret und otpauth-URL bleiben als Fallback. Willkommens-Ablauf für neue Mitglieder: Checkliste (Profil mit Avatar und Bio, erster Wall-Beitrag, Freund hinzufügen, Squad, Forum-Vorstellung) auf Startseite, Profil und Wall, nur in den ersten 30 Tagen, ausblendbar, mit einmalig +50 Punkten und Benachrichtigung beim Abschluss (Punkte im Admin einstellbar).', '7.6', 1, NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '7.6');
+
+-- v7.6: Version zuletzt setzen (nie vor erfolgreicher Migration).
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.6')
+  ON DUPLICATE KEY UPDATE `value` = '7.6';

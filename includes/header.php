@@ -52,7 +52,7 @@ $navGroup = match ($navScript) {
     'clips.php', 'melden.php', 'shop.php', 'pets.php', 'rad.php', 'games.php', 'badges.php',
     'umfragen.php', 'wettbewerbe.php', 'neu.php', 'regeln.php' => 'community',
     'mein-profil.php', 'profil-bearbeiten.php', 'login.php', 'registrieren.php',
-    'passwort-vergessen.php', 'passwort-zuruecksetzen.php', 'notifications.php' => 'account',
+    'passwort-vergessen.php', 'passwort-zuruecksetzen.php', 'email-bestaetigen.php', 'notifications.php' => 'account',
     default => '',
 };
 ?>

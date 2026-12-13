@@ -1,5 +1,10 @@
 <?php
-// Registrierung für Mitglieder (v3). Nach Erfolg automatisch eingeloggt.
+// Registrierung für Mitglieder (v3).
+// v7.6: E-Mail-Bestätigung (Admin-Schalter, Standard AN): Das Konto wird
+// unbestätigt angelegt, eine Bestätigungsmail mit 48h-Link verschickt und
+// erst nach dem Bestätigen ist der Login möglich (kein Auto-Login).
+// Punkte (+10, Werber +25) gibt es dann erst nach dem Bestätigen.
+// Schalter AUS: wie bisher — sofort eingeloggt, Punkte sofort.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/email_blocklist.php';
@@ -7,6 +12,8 @@ $pageTitle = 'Registrieren';
 $pageDescription = 'Werde kostenlos Mitglied der rusher2510-Community: Gaming, Coding und Streaming mit Wall, Forum, Squads und Events.';
 $active = 'members';
 $errors = [];
+$success = '';
+$emailConfirmOn = emailConfirmationEnabled() && emailConfirmationColumnExists();
 $values = ['username' => '', 'email' => '', 'display_name' => '', 'bio' => '', 'favorite_game' => ''];
 // v6.8: Empfehlungsprogramm — ?ref=benutzername (auch als Hidden-Field im Formular).
 $refCode = trim((string) ($_POST['ref'] ?? $_GET['ref'] ?? ''));
@@ -79,8 +86,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = 'Benutzername oder E-Mail ist bereits vergeben.';
         } else {
             // v6.3: Neue Mitglieder bekommen die Standardgruppe (Member).
+            // v7.6: email_confirmed_at ausdrücklich NULL (Bestätigung
+            // ausstehend) oder NOW() (Schalter aus). Fehlt die Spalte
+            // (alte DB ohne Migration), wird sie weggelassen.
             $defaultGroup = defaultGroup();
-            $stmt = $pdo->prepare('INSERT INTO {members} (username, email, password_hash, display_name, bio, favorite_game, group_id) VALUES (:u, :e, :h, :d, :b, :g, :gid)');
+            $confirmCol = emailConfirmationColumnExists() ? ', email_confirmed_at' : '';
+            $confirmVal = emailConfirmationColumnExists() ? ($emailConfirmOn ? ', NULL' : ', NOW()') : '';
+            $stmt = $pdo->prepare('INSERT INTO {members} (username, email, password_hash, display_name, bio, favorite_game, group_id' . $confirmCol . ') VALUES (:u, :e, :h, :d, :b, :g, :gid' . $confirmVal . ')');
             $stmt->execute([
                 ':u' => $values['username'],
                 ':e' => $values['email'],
@@ -94,15 +106,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($member !== null) {
                 // v6.4: erfolgreiche Registrierung im Flood-Log vermerken.
                 floodRecord('registrierung', 'ip:' . visitorIp());
-                awardPoints((int) $member['id'], 'registrierung', 10, 'reg-' . (string) $member['id']);
-                // v6.8: Empfehlungsprogramm — Werber bekommt +25 Punkte.
+                // v6.8: Empfehlungsprogramm — Werber merken; die +25
+                // Punkte gibt es mit E-Mail-Bestätigung erst nach dem
+                // Bestätigen (awardRegistrationPoints), sonst sofort.
                 if ($referrer !== null && (int) $referrer['id'] !== (int) $member['id'] && memberColumnExists('referred_by')) {
                     $pdo->prepare('UPDATE {members} SET referred_by = :r WHERE id = :id')->execute([':r' => (int) $referrer['id'], ':id' => (int) $member['id']]);
-                    awardPoints((int) $referrer['id'], 'empfehlung', 25, 'ref-' . (string) $member['id']);
+                    $member['referred_by'] = (int) $referrer['id'];
                 }
-                memberLogin($member);
-                header('Location: mein-profil.php?welcome=1');
-                exit;
+                if ($emailConfirmOn) {
+                    // v7.6: Bestätigungsmail senden (zählt zum
+                    // Rate-Limit: max. 3/Stunde je Konto). Kein
+                    // Auto-Login, bis die E-Mail bestätigt ist.
+                    floodRecord('email_bestaetigung', 'member:' . (int) $member['id']);
+                    floodRecord('email_bestaetigung_ip', 'ip:' . visitorIp());
+                    $mailOk = sendEmailConfirmationMail($member);
+                    $success = $mailOk
+                        ? 'Fast geschafft! Wir haben eine Bestätigungsmail an ' . $values['email'] . ' geschickt. Bitte klicke auf den Link in der Mail (48 Stunden gültig) — danach kannst du dich einloggen. Keine Mail da? Schau im Spam-Ordner nach oder fordere sie auf der Seite „E-Mail bestätigen“ erneut an.'
+                        : 'Dein Konto wurde angelegt, aber die Bestätigungsmail konnte gerade nicht verschickt werden. Bitte fordere sie auf der Seite „E-Mail bestätigen“ erneut an oder melde dich über das Kontaktformular beim Admin, der dein Konto manuell bestätigen kann.';
+                    $values = ['username' => '', 'email' => '', 'display_name' => '', 'bio' => '', 'favorite_game' => ''];
+                } else {
+                    awardRegistrationPoints($member);
+                    memberLogin($member);
+                    header('Location: mein-profil.php?welcome=1');
+                    exit;
+                }
             }
             $errors[] = 'Registrierung fehlgeschlagen — bitte erneut versuchen.';
         }
@@ -114,7 +141,12 @@ include __DIR__ . '/includes/header.php';
   <div class="container narrow">
     <p class="eyebrow">Mitglieder</p>
     <h1>Registrieren</h1>
-    <p class="muted">Werde Mitglied der Community: Profil, Gästebuch mit deinem Namen und eigene Merkliste. Die E-Mail-Adresse ist Pflicht (Wegwerf-Adressen werden blockiert) — es wird aber <strong>keine Bestätigungs-Mail</strong> verschickt, du kannst dich direkt nach der Registrierung einloggen.</p>
+    <?php if ($emailConfirmOn): ?>
+    <p class="muted">Werde Mitglied der Community: Profil, Gästebuch mit deinem Namen und eigene Merkliste. Die E-Mail-Adresse ist Pflicht (Wegwerf-Adressen werden blockiert). Nach der Registrierung schicken wir dir eine <strong>Bestätigungsmail</strong> — erst nach dem Klick auf den Link in der Mail (48 Stunden gültig) kannst du dich einloggen.</p>
+    <?php else: ?>
+    <p class="muted">Werde Mitglied der Community: Profil, Gästebuch mit deinem Namen und eigene Merkliste. Die E-Mail-Adresse ist Pflicht (Wegwerf-Adressen werden blockiert) — du kannst dich direkt nach der Registrierung einloggen.</p>
+    <?php endif; ?>
+    <?php if ($success !== ''): ?><p class="alert"><?php echo e($success); ?></p><p><a class="btn btn-ghost" href="email-bestaetigen.php">E-Mail bestätigen / Mail erneut senden →</a> <a class="btn btn-ghost" href="login.php">Zum Login →</a></p><?php endif; ?>
     <?php foreach ($errors as $err): ?><p class="alert alert-error"><?php echo e($err); ?></p><?php endforeach; ?>
     <?php if ($referrer !== null): ?><p class="alert">Du wurdest von <strong><?php echo e((string) $referrer['display_name']); ?></strong> (@<?php echo e((string) $referrer['username']); ?>) eingeladen — <?php echo e((string) $referrer['display_name']); ?> bekommt für deine Anmeldung +25 Punkte.</p><?php endif; ?>
     <form method="post" action="registrieren.php" class="form-block">

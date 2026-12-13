@@ -110,7 +110,7 @@ if (!function_exists('seoRobotsContent')) {
     {
         $script = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
         // Login/Registrierung/Passwort-Reset: nicht indexieren, Links folgen.
-        if (in_array($script, ['login.php', 'login-2fa.php', 'registrieren.php', 'passwort-vergessen.php', 'passwort-zuruecksetzen.php'], true)) {
+        if (in_array($script, ['login.php', 'login-2fa.php', 'registrieren.php', 'passwort-vergessen.php', 'passwort-zuruecksetzen.php', 'email-bestaetigen.php', 'willkommen-ausblenden.php'], true)) {
             return 'noindex, follow';
         }
         // Mitglieder-Seiten für Gäste: kein Index, kein Follow (Inhalt ist
@@ -424,6 +424,8 @@ if (!function_exists('seoDefaultRobotsTxt')) {
             . "Disallow: /login.php\n"
             . "Disallow: /registrieren.php\n"
             . "Disallow: /passwort-vergessen.php\n"
+            . "Disallow: /email-bestaetigen.php\n"
+            . "Disallow: /willkommen-ausblenden.php\n"
             . "Disallow: /wall.php\n"
             . "Disallow: /mitglieder.php\n"
             . "Disallow: /profil.php\n"

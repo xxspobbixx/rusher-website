@@ -772,7 +772,7 @@ function v70OnboardingSteps(array $member): array
     } catch (Throwable $ex) {
     }
     try {
-        $hasFriend = (int) $pdo->query('SELECT COUNT(*) FROM {friends} WHERE (member_id = ' . $id . ' OR friend_id = ' . $id . ") AND status = 'accepted'")->fetchColumn() > 0;
+        $hasFriend = (int) $pdo->query('SELECT COUNT(*) FROM {friends} WHERE (requester_id = ' . $id . ' OR addressee_id = ' . $id . ") AND status = 'accepted'")->fetchColumn() > 0; // v7.6: Spalten heißen requester_id/addressee_id (vorher member_id/friend_id = nie erledigt)
     } catch (Throwable $ex) {
     }
     return [

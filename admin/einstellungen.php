@@ -41,6 +41,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach ($privacyKeys as $k => $label) {
         $stmt->execute([':k' => $k, ':v' => isset($_POST[$k]) && $_POST[$k] === '1' ? '1' : '0']);
     }
+    // v7.6: E-Mail-Bestätigung + Willkommens-Ablauf + Absender.
+    $stmt->execute([':k' => 'email_confirmation_enabled', ':v' => isset($_POST['email_confirmation_enabled']) && $_POST['email_confirmation_enabled'] === '1' ? '1' : '0']);
+    $mailFrom = trim((string) ($_POST['mail_from'] ?? ''));
+    if ($mailFrom !== '' && filter_var($mailFrom, FILTER_VALIDATE_EMAIL) === false) {
+        $mailFrom = '';
+    }
+    $stmt->execute([':k' => 'mail_from', ':v' => $mailFrom]);
+    $stmt->execute([':k' => 'welcome_enabled', ':v' => isset($_POST['welcome_enabled']) && $_POST['welcome_enabled'] === '1' ? '1' : '0']);
+    $stmt->execute([':k' => 'welcome_points', ':v' => (string) max(0, min(10000, (int) ($_POST['welcome_points'] ?? 50)))]);
     // v6.5: Wartungsmodus (Schalter + Nachricht).
     $stmt->execute([':k' => 'maintenance_mode', ':v' => isset($_POST['maintenance_mode']) && $_POST['maintenance_mode'] === '1' ? '1' : '0']);
     $stmt->execute([':k' => 'maintenance_message', ':v' => trim((string) ($_POST['maintenance_message'] ?? ''))]);
@@ -90,6 +99,17 @@ foreach ($pdo->query('SELECT `key`, `value` FROM {settings}')->fetchAll() as $ro
   </label>
   <label>Regeln-Text
     <textarea name="rules_text" rows="8"><?php echo e((string) ($values['rules_text'] ?? '')); ?></textarea>
+  </label>
+  <h2>Registrierung &amp; Willkommens-Ablauf (v7.6)</h2>
+  <p class="muted">E-Mail-Bestätigung: Neue Mitglieder müssen den Link in der Bestätigungsmail klicken (48 Stunden gültig), bevor sie sich einloggen können. Bestehende Mitglieder sind automatisch bestätigt. Versand über die SMTP-Einstellungen des Plugins „E-Mail-Benachrichtigungen“ (Plugin Manager), falls dort eingerichtet, sonst per PHP <code>mail()</code> — bitte nach dem Einschalten eine Test-Registrierung machen und auch im Spam-Ordner schauen. Kommt keine Mail an, kannst du Konten unter Community → Mitglieder manuell bestätigen oder den Schalter hier ausschalten (dann kommen auch unbestätigte Konten rein).</p>
+  <label class="check"><input type="checkbox" name="email_confirmation_enabled" value="1"<?php echo ((string) ($values['email_confirmation_enabled'] ?? '1')) === '1' ? ' checked' : ''; ?>> E-Mail-Bestätigung bei der Registrierung verlangen (Standard: AN)</label>
+  <label>Absender-E-Mail für System-Mails (leer = noreply@Seiten-Host bzw. Plugin-Absender)
+    <input type="email" name="mail_from" value="<?php echo e((string) ($values['mail_from'] ?? '')); ?>" placeholder="noreply@beispiel.de">
+  </label>
+  <p class="muted">Willkommens-Ablauf: Checkliste für neue Mitglieder (Profil, Wall, Freund, Squad, Forum) auf Startseite, Profil und Wall — nur in den ersten 30 Tagen, ausblendbar, mit einmaliger Punkte-Belohnung beim Abschluss.</p>
+  <label class="check"><input type="checkbox" name="welcome_enabled" value="1"<?php echo ((string) ($values['welcome_enabled'] ?? '1')) === '1' ? ' checked' : ''; ?>> Willkommens-Ablauf anzeigen (Standard: AN)</label>
+  <label>Punkte für den abgeschlossenen Willkommens-Ablauf (einmalig, Standard 50)
+    <input type="number" name="welcome_points" min="0" max="10000" value="<?php echo (int) ($values['welcome_points'] ?? 50); ?>">
   </label>
   <h2>Wartungsmodus</h2>
   <p class="muted">Wenn der Wartungsmodus an ist, sehen Mitglieder und Gäste nur die Wartungsseite (wartung.php). Panel-Admins kommen trotzdem rein, und der Admin-Login bleibt erreichbar.</p>

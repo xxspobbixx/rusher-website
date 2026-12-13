@@ -199,9 +199,10 @@ admin_page_start('Sicherheit', 'sicherheit', [
       <button class="btn" type="submit">2FA einrichten</button>
     </form>
     <?php else: ?>
+    <?php echo totpQrHtml(totpAuthUrl($setupSecret, (string) ($_SESSION['admin_user'] ?? 'admin'))); ?>
     <p><strong>Secret (manuell in der Authenticator-App eintragen):</strong> <code><?php echo e($setupSecret); ?></code></p>
     <p><strong>otpauth-URL (zum Kopieren):</strong><br><code style="word-break:break-all"><?php echo e(totpAuthUrl($setupSecret, (string) ($_SESSION['admin_user'] ?? 'admin'))); ?></code></p>
-    <p class="muted small">Hinweis: Einen QR-Code gibt es bewusst nicht — der bräuchte eine externe Bibliothek. Das Secret oben reicht für die manuelle Einrichtung in jeder Authenticator-App.</p>
+    <p class="muted small">Der QR-Code wird auf dieser Seite erzeugt (kein externer Dienst) — Secret/URL bleiben als Fallback.</p>
     <form method="post" action="sicherheit.php" class="form-block">
       <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
       <input type="hidden" name="action" value="setup_confirm">

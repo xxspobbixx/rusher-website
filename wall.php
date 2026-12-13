@@ -283,9 +283,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $showSaved = (string) ($_GET['gemerkt'] ?? '') === '1';
 $savedPosts = $showSaved ? v70MySavedPosts((int) $me['id']) : [];
 $stories = v70ActiveWallStories(20); // v7.0: Stories (24h)
-$onboarding = v70OnboardingSteps($me); // v7.0
-$onboardingDone = count(array_filter($onboarding, static fn(array $st): bool => $st['done']));
-$onboardingHidden = !empty($me['onboarding_hidden_until']) && strtotime((string) $me['onboarding_hidden_until']) >= strtotime(date('Y-m-d'));
+// v7.6: Willkommens-Ablauf ersetzt die alte v7.0-Onboarding-Liste.
 $quests = v70TodaysQuests((int) $me['id']); // v7.0: Tagesaufgaben
 $top5 = v70WeeklyTop5(); // v7.0: Wöchentliche Top 5
 $draft = v70LoadWallDraft((int) $me['id']); // v7.0: Entwurf
@@ -421,23 +419,8 @@ include __DIR__ . '/includes/header.php';
       <?php if ($stories === []): ?><p class="muted small">Noch keine Stories — poste die erste (oben), sie ist 24 Stunden sichtbar.</p><?php endif; ?>
     </div>
 
-    <!-- v7.0: Onboarding-Checkliste -->
-    <?php if (!$onboardingHidden && $onboardingDone < count($onboarding)): ?>
-      <div class="card">
-        <h2>Dein Start: <?php echo $onboardingDone; ?> von <?php echo count($onboarding); ?> erledigt</h2>
-        <div class="progress"><div class="progress-bar" style="width:<?php echo (int) round($onboardingDone / count($onboarding) * 100); ?>%"></div></div>
-        <ul class="news-list">
-          <?php foreach ($onboarding as $step): ?>
-            <li><?php echo $step['done'] ? '✅' : '⬜'; ?> <?php echo e($step['label']); ?><?php if (!$step['done']): ?> · <a href="<?php echo e($step['link']); ?>">Weiter →</a><?php endif; ?></li>
-          <?php endforeach; ?>
-        </ul>
-        <form method="post" action="wall.php" class="inline-form">
-          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-          <input type="hidden" name="action" value="onboarding_ausblenden">
-          <button class="btn btn-small btn-ghost" type="submit">Für 3 Tage ausblenden</button>
-        </form>
-      </div>
-    <?php endif; ?>
+    <!-- v7.6: Willkommens-Ablauf -->
+    <?php echo welcomeCardHtml($me, 'wall.php'); ?>
 
     <!-- v7.0: Tägliche Aufgaben + Wöchentliche Top 5 -->
     <div class="cards">

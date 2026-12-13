@@ -7,6 +7,8 @@ Disallow: /cache/
 Disallow: /login.php
 Disallow: /registrieren.php
 Disallow: /passwort-vergessen.php
+Disallow: /email-bestaetigen.php
+Disallow: /willkommen-ausblenden.php
 Disallow: /wall.php
 Disallow: /mitglieder.php
 Disallow: /profil.php

@@ -48,6 +48,11 @@ include __DIR__ . '/includes/header.php';
   </div>
 </section>
 
+<?php // v7.6: Willkommens-Ablauf (nur eingeloggt, neue Konten < 30 Tage). ?>
+<?php if ($indexLoggedIn): $indexMeWelcome = currentMember(); if ($indexMeWelcome !== null): ?>
+<section class="section"><div class="container"><?php echo welcomeCardHtml($indexMeWelcome, 'index.php'); ?></div></section>
+<?php endif; endif; ?>
+
 <?php // v7.3: Plugin Countdown — Countdown bis zum nächsten Event. ?>
 <?php if (function_exists('countdownHtml')): echo countdownHtml(); endif; ?>
 

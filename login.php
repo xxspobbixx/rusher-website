@@ -12,12 +12,16 @@
 // Mitglieder mit aktivierter 2FA bekommen nach dem Passwort den
 // 2FA-Zwischenschritt (login-2fa.php). Die Fehlermeldung verrät nicht,
 // ob Name oder Passwort falsch war.
+// v7.6: Unbestätigte E-Mail (email_confirmed_at leer + Schalter an)
+// blockiert den Login — aber erst NACH richtiger Passwortprüfung, mit
+// klarer Meldung + Link zum erneuten Senden der Bestätigungsmail.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 $pageTitle = 'Anmelden';
 $pageDescription = 'Melde dich bei der rusher2510-Community an: Wall, Forum, Squads, Shoutbox und Events warten auf dich.';
 $active = 'members';
 $error = '';
+$showResendLink = false;
 $notice = (string) ($_SESSION['login_notice'] ?? '');
 unset($_SESSION['login_notice']);
 $next = (string) ($_GET['next'] ?? '');
@@ -65,7 +69,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
             }
-            if ($loggedInMember !== null) {
+            if ($loggedInMember !== null && memberLoginBlockedByEmail($loggedInMember)) {
+                // v7.6: Passwort stimmt, aber E-Mail noch nicht bestätigt.
+                // Kein Fehlversuch im Brute-Force-Zähler (Passwort war
+                // richtig) — sonst wäre man nach dem Bestätigen evtl.
+                // erst mal 15 Minuten gesperrt.
+                $error = 'Deine E-Mail-Adresse ist noch nicht bestätigt. Bitte klicke auf den Link in der Bestätigungsmail (48 Stunden gültig) — danach kannst du dich einloggen.';
+                $showResendLink = true;
+            } elseif ($loggedInMember !== null) {
                 // v6.4: 2FA-Zwischenschritt, falls das Mitglied 2FA aktiviert hat.
                 if ((int) ($loggedInMember['totp_enabled'] ?? 0) === 1 && !empty($loggedInMember['totp_secret'])) {
                     $_SESSION['member_2fa_pending'] = [
@@ -82,11 +93,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 header('Location: ' . ($next !== '' ? $next : 'mein-profil.php'));
                 exit;
             }
-            recordLoginAttempt($username, false, 'member', $member ? (int) $member['id'] : null);
-            $lock = loginLockStatus($username);
-            $error = $lock['locked']
-                ? 'Zu viele Fehlversuche, bitte in 15 Minuten erneut versuchen.'
-                : 'Benutzername oder Passwort falsch.';
+            if (!$showResendLink) {
+                recordLoginAttempt($username, false, 'member', $member ? (int) $member['id'] : null);
+                $lock = loginLockStatus($username);
+                $error = $lock['locked']
+                    ? 'Zu viele Fehlversuche, bitte in 15 Minuten erneut versuchen.'
+                    : 'Benutzername oder Passwort falsch.';
+            }
         }
     }
 }
@@ -98,7 +111,7 @@ include __DIR__ . '/includes/header.php';
     <h1>Login</h1>
     <p class="muted">Melde dich mit deinem Mitglieder-Konto an. Der Admin-Login ist separat unter <a href="admin/login.php">admin/login.php</a>. Panel-Admins können sich hier mit ihren Admin-Zugangsdaten anmelden, sobald im Admin-Panel (Mitglieder → „Panel-Admin als Mitglied“) ein verknüpftes Mitgliedskonto für sie angelegt wurde.</p>
     <?php if ($notice !== ''): ?><p class="alert"><?php echo e($notice); ?></p><?php endif; ?>
-    <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
+    <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?><?php if ($showResendLink): ?><br><a href="email-bestaetigen.php">Bestätigungsmail erneut senden →</a><?php endif; ?></p><?php endif; ?>
     <form method="post" action="login.php<?php echo $next !== '' ? '?next=' . urlencode($next) : ''; ?>" class="form-block">
       <label>Benutzername
         <input type="text" name="username" required autocomplete="username" autofocus>
@@ -109,7 +122,7 @@ include __DIR__ . '/includes/header.php';
       <button class="btn" type="submit">Einloggen</button>
     </form>
     <p class="muted">Mit aktivierter 2FA folgt nach dem Passwort noch der 6-stellige Code aus deiner Authenticator-App.</p>
-    <p class="muted"><a href="passwort-vergessen.php">Passwort vergessen?</a> · Noch kein Konto? <a href="registrieren.php">Registrieren →</a></p>
+    <p class="muted"><a href="passwort-vergessen.php">Passwort vergessen?</a> · <a href="email-bestaetigen.php">Bestätigungsmail erneut senden</a> · Noch kein Konto? <a href="registrieren.php">Registrieren →</a></p>
   </div>
 </section>
 <?php include __DIR__ . '/includes/footer.php'; ?>

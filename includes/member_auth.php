@@ -11,6 +11,8 @@ require_once __DIR__ . '/security.php'; // v6.4: 2FA, Sitzungen, Flood-Schutz
 require_once __DIR__ . '/ip_bans.php'; // visitorIp() / isIpBanned() / ipBanCheck()
 require_once __DIR__ . '/permissions.php'; // Gruppen & Berechtigungen (v6.3)
 require_once __DIR__ . '/notifications.php'; // Benachrichtigungs-Glocke (v6.3)
+require_once __DIR__ . '/email_confirmation.php'; // v7.6: E-Mail-Bestätigung
+require_once __DIR__ . '/welcome.php'; // v7.6: Willkommens-Ablauf
 
 /** Aktuell eingeloggtes Mitglied (oder null). Lädt frisch aus der DB. */
 function currentMember(): ?array

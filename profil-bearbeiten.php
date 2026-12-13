@@ -120,8 +120,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ((int) $stmt->fetchColumn() > 0) {
                 $errors[] = 'Diese E-Mail-Adresse ist bereits vergeben.';
             } else {
-                $pdo->prepare('UPDATE {members} SET email = :e WHERE id = :id')->execute([':e' => $email, ':id' => (int) $member['id']]);
-                $msg = 'E-Mail-Adresse geändert.';
+                // v7.6: Neue Adresse muss erneut bestätigt werden
+                // (Schalter an) — Bestätigungsmail an die neue Adresse.
+                // Die aktuelle Sitzung bleibt bestehen, aber der nächste
+                // Login geht erst nach dem Bestätigen.
+                $reconfirm = emailConfirmationEnabled() && emailConfirmationColumnExists();
+                if ($reconfirm) {
+                    $pdo->prepare('UPDATE {members} SET email = :e, email_confirmed_at = NULL WHERE id = :id')->execute([':e' => $email, ':id' => (int) $member['id']]);
+                    $member['email'] = $email;
+                    $member['email_confirmed_at'] = null;
+                    $mailOk = sendEmailConfirmationMail($member);
+                    $msg = $mailOk
+                        ? 'E-Mail-Adresse geändert. Bitte bestätige die neue Adresse über den Link in der Bestätigungsmail (48 Stunden gültig) — sonst kannst du dich nach dem Abmelden nicht mehr einloggen.'
+                        : 'E-Mail-Adresse geändert, aber die Bestätigungsmail konnte nicht verschickt werden. Bitte fordere sie auf der Seite „E-Mail bestätigen“ erneut an oder melde dich beim Admin.';
+                } else {
+                    $pdo->prepare('UPDATE {members} SET email = :e WHERE id = :id')->execute([':e' => $email, ':id' => (int) $member['id']]);
+                    $msg = 'E-Mail-Adresse geändert.';
+                }
                 $member = currentMember();
             }
         } else {
@@ -226,6 +241,7 @@ include __DIR__ . '/includes/header.php';
       <label>Neue E-Mail-Adresse
         <input type="email" name="email" maxlength="255" value="<?php echo e($member['email']); ?>" required>
       </label>
+      <?php if (emailConfirmationEnabled()): ?><p class="muted small">Nach dem Ändern schicken wir eine Bestätigungsmail an die neue Adresse. Bitte den Link darin klicken (48 Stunden gültig), sonst ist der nächste Login blockiert.</p><?php endif; ?>
       <button class="btn btn-block" type="submit">E-Mail ändern</button>
     </form>
 
