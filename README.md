@@ -1,5 +1,9 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v7.9.3)
+# rusher2510 — Persönliche Website mit Admin-Panel (v7.9.4)
 
+
+**Neu in v7.9.4: Store-Redesign im Microsoft-Store-Stil** — Nur die Store-Seite angepasst: Verlauf-Hero mit Suchleiste, Kategorie-Chips, Empfohlen-Bereich, App-Karten mit „Kostenlos“ + Download-Knopf, Detailseite mit Kopfkarte, Statistik und Screenshot-Galerie. Die riesigen Such-/Filterfelder auf dem Handy sind gefixt (feste Feldhöhe). Eigenes `assets/css/store.css`, wird nur auf `store.php` geladen.
+
+**Update auf v7.9.4 (von v7.9.3, direkt auch von v7.9.2/v7.9.1):** Admin → System → Update (Ein-Klick). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1`. Danach hart neu laden (Strg+F5), CSS/JS tragen `?v=7.9.4`. Demo-Inhalte NICHT anhaken.
 **Neu in v7.9.3 (Hotfix): Store-Eintrag löschen** — Gelöschte Store-Einträge aus den APK-Downloads kamen immer wieder, weil `storeSyncApks()` sie bei jedem Aufruf neu angelegt hat. Neue Tombstone-Tabelle `store_sync_excluded` (114 → 115 Tabellen): gelöschte Einträge bleiben gelöscht, die APK selbst bleibt unter APK-Downloads bestehen (ihre Dateien werden nicht mitgelöscht). APK dort löschen entfernt auch den Store-Eintrag. Lösch-Fehler werden jetzt angezeigt statt still zu scheitern.
 
 **Update auf v7.9.3 (von v7.9.2, direkt auch von v7.9.1/v7.9):** Admin → System → Update (Ein-Klick). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1`. Danach hart neu laden (Strg+F5), CSS/JS tragen `?v=7.9.3`. Demo-Inhalte NICHT anhaken. Den hartnäckigen Eintrag nach dem Update einmal löschen — dann bleibt er weg.

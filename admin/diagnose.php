@@ -463,6 +463,16 @@ $addCheck('v7.9.3', 'Tabelle store_sync_excluded (gelöschte Store-Einträge ble
 $storePhp = (string) @file_get_contents(__DIR__ . '/../includes/store.php');
 $addCheck('v7.9.3', 'Store-Sync respektiert Tombstones', str_contains($storePhp, 'store_sync_excluded'), str_contains($storePhp, 'store_sync_excluded') ? '' : 'includes/store.php veraltet — v7.9.3-Dateien vollständig hochladen');
 
+// --- v7.9.4: Store-Redesign ---
+foreach (['assets/css/store.css', 'migrate-v7.9.3-to-v7.9.4.sql'] as $rel) {
+    $ok = is_file(__DIR__ . '/../' . $rel);
+    $addCheck('v7.9.4', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v7.9.4-Dateien vollständig hochladen');
+}
+$storePage = (string) @file_get_contents(__DIR__ . '/../store.php');
+$addCheck('v7.9.4', 'Store lädt store.css (nur Store-Seite)', str_contains($storePage, 'assets/css/store.css'), str_contains($storePage, 'assets/css/store.css') ? '' : 'store.php veraltet — v7.9.4-Dateien vollständig hochladen');
+$storeCss = (string) @file_get_contents(__DIR__ . '/../assets/css/store.css');
+$addCheck('v7.9.4', 'Store-Felder kompakt (feste Höhe, kein Riesen-Feld)', str_contains($storeCss, 'height: 44px') && str_contains($storeCss, '.store-page'), 'assets/css/store.css prüfen');
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;

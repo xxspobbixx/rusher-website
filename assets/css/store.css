@@ -1,0 +1,196 @@
+/* rusher2510 v7.9.4 — Store-Redesign im Microsoft-Store-Stil
+   (nur Design-Vorbild, frisch geschrieben). Alle Regeln sind auf
+   .store-page beschränkt, nutzen Theme-Variablen und werden nur
+   auf store.php geladen ($pageCss). Fix für die riesigen
+   Formularfelder aus v7.9: Die alte Toolbar nutzte
+   flex: 2 1 200px — in der mobilen Spalten-Anordnung wurde die
+   flex-basis (200px) zur Höhe. Hier haben alle Felder eine feste,
+   sinnvolle Höhe (48px) und flex-basis: auto. */
+
+.store-page { background: var(--bg, #f4f6fb); padding: 0 0 48px; }
+.store-container { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+
+/* ---------- Hero ---------- */
+.store-hero {
+  background: linear-gradient(120deg, #7c3aed, #2563eb 55%, #06b6d4);
+  color: #fff; border-radius: 0 0 28px 28px;
+  padding: 34px 0 30px; margin-bottom: 22px;
+  box-shadow: var(--shadow, 0 4px 24px rgba(15,23,42,.12));
+}
+.store-hero h1 { margin: 0; font-size: clamp(1.9rem, 5vw, 2.7rem); font-weight: 800; letter-spacing: -.02em; }
+.store-hero-sub { margin: 6px 0 18px; color: rgba(255,255,255,.88); max-width: 640px; }
+.store-hero-sub a { color: #fff; text-decoration: underline; }
+.store-search {
+  display: flex; gap: 8px; max-width: 640px;
+  background: #fff; border-radius: 999px; padding: 5px;
+  box-shadow: 0 8px 28px rgba(15,23,42,.22);
+}
+.store-search input[type="search"] {
+  flex: 1 1 auto; min-width: 0; height: 44px; border: 0; outline: none;
+  background: transparent; color: #0f172a; font: inherit;
+  padding: 0 16px; box-sizing: border-box;
+}
+.store-search button {
+  flex: 0 0 auto; height: 44px; border: 0; border-radius: 999px;
+  padding: 0 22px; font: inherit; font-weight: 700; cursor: pointer;
+  background: linear-gradient(120deg, #7c3aed, #2563eb); color: #fff;
+}
+.store-search button:hover { filter: brightness(1.1); }
+
+/* ---------- Kategorie-Chips + Sortierung ---------- */
+.store-bar { display: flex; align-items: center; gap: 12px; margin: 4px 0 18px; }
+.store-chips {
+  display: flex; gap: 8px; overflow-x: auto; flex: 1 1 auto; min-width: 0;
+  padding: 4px 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.store-chips::-webkit-scrollbar { display: none; }
+.store-chip {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px;
+  height: 40px; padding: 0 16px; border-radius: 999px;
+  background: var(--card, #fff); color: var(--text); border: 1px solid var(--line);
+  font-weight: 600; font-size: .93rem; text-decoration: none; white-space: nowrap;
+}
+.store-chip:hover { border-color: var(--accent, #2563eb); text-decoration: none; }
+.store-chip.active {
+  background: linear-gradient(120deg, #7c3aed, #2563eb); color: #fff; border-color: transparent;
+}
+.store-sort { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
+.store-sort label { color: var(--muted); font-size: .9rem; font-weight: 600; }
+.store-sort select {
+  height: 40px; box-sizing: border-box; font: inherit; font-size: .93rem;
+  background: var(--input-bg, var(--card, #fff)); color: var(--text);
+  border: 1px solid var(--line); border-radius: 999px; padding: 0 34px 0 14px;
+  appearance: none; -webkit-appearance: none; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 14px center;
+}
+.store-upload-row { margin: 0 0 16px; }
+
+/* ---------- Abschnitte ---------- */
+.store-section-title { font-size: 1.35rem; font-weight: 800; margin: 26px 0 14px; letter-spacing: -.01em; }
+
+/* ---------- Empfohlen (große Karten) ---------- */
+.store-featured { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.store-feature-card {
+  display: flex; gap: 16px; align-items: center; padding: 20px;
+  background: var(--card, #fff); border: 1px solid var(--line); border-radius: 20px;
+  box-shadow: var(--shadow-sm, 0 1px 3px rgba(15,23,42,.06)); min-width: 0;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.store-feature-card:hover { transform: translateY(-2px); box-shadow: var(--shadow, 0 8px 28px rgba(15,23,42,.12)); }
+.store-feature-card .store-app-icon { width: 88px; height: 88px; font-size: 2.6rem; border-radius: 22px; }
+.store-feature-main { min-width: 0; flex: 1 1 auto; }
+.store-feature-main h3 { margin: 0 0 2px; font-size: 1.15rem; }
+.store-feature-main h3 a { color: var(--text); }
+.store-feature-main h3 a:hover { color: var(--accent, #2563eb); text-decoration: none; }
+
+/* ---------- App-Karten (Grid) ---------- */
+.store-grid {
+  display: grid; gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+.store-app-card {
+  display: flex; flex-direction: column; gap: 8px; padding: 18px;
+  background: var(--card, #fff); border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: var(--shadow-sm, 0 1px 3px rgba(15,23,42,.06)); min-width: 0;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.store-app-card:hover { transform: translateY(-2px); box-shadow: var(--shadow, 0 8px 28px rgba(15,23,42,.12)); }
+.store-app-icon {
+  width: 72px; height: 72px; border-radius: 18px; object-fit: cover; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center; font-size: 2.1rem;
+  background: linear-gradient(135deg, var(--accent-soft, rgba(37,99,235,.12)), var(--info-soft, rgba(6,182,212,.14)));
+}
+.store-app-card h3 {
+  margin: 2px 0 0; font-size: 1.02rem; line-height: 1.3;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.store-app-card h3 a { color: var(--text); }
+.store-app-card h3 a:hover { color: var(--accent, #2563eb); text-decoration: none; }
+.store-app-cat { color: var(--muted); font-size: .86rem; margin: 0; }
+.store-app-desc {
+  color: var(--muted); font-size: .9rem; margin: 0; flex: 1 1 auto;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.store-app-meta { color: var(--muted); font-size: .84rem; margin: 0; }
+.store-app-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
+.store-free { font-weight: 700; color: var(--text); font-size: .92rem; }
+.store-get {
+  display: inline-flex; align-items: center; height: 38px; padding: 0 20px;
+  border-radius: 999px; font-weight: 700; font-size: .92rem; text-decoration: none;
+  background: linear-gradient(120deg, #7c3aed, #2563eb); color: #fff; white-space: nowrap;
+}
+.store-get:hover { filter: brightness(1.1); text-decoration: none; color: #fff; }
+.store-badge {
+  display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .78rem;
+  font-weight: 700; background: var(--accent-soft, rgba(37,99,235,.1)); color: var(--accent, #2563eb);
+}
+.store-badge-featured { background: #fef3c7; color: #92400e; }
+.store-badge-lock { background: var(--bg2, #e0e7ff); color: var(--muted); }
+
+/* ---------- Leerzustand ---------- */
+.store-empty {
+  text-align: center; padding: 56px 20px; background: var(--card, #fff);
+  border: 1px dashed var(--line-strong, var(--line)); border-radius: 20px; color: var(--muted);
+}
+.store-empty-icon { font-size: 3rem; display: block; margin-bottom: 10px; }
+.store-empty h2 { color: var(--text); margin: 0 0 6px; font-size: 1.25rem; }
+
+/* ---------- Detailseite ---------- */
+.store-back { display: inline-block; margin: 18px 0 14px; font-weight: 600; }
+.store-detail-hero {
+  display: flex; gap: 22px; align-items: center; flex-wrap: wrap;
+  background: var(--card, #fff); border: 1px solid var(--line); border-radius: 24px;
+  padding: 26px; box-shadow: var(--shadow-sm, 0 1px 3px rgba(15,23,42,.06));
+}
+.store-detail-hero .store-app-icon { width: 128px; height: 128px; border-radius: 30px; font-size: 3.6rem; }
+.store-detail-main { flex: 1 1 260px; min-width: 0; }
+.store-detail-main h1 { margin: 0 0 4px; font-size: clamp(1.6rem, 4vw, 2.2rem); letter-spacing: -.02em; }
+.store-detail-cat { color: var(--muted); margin: 0 0 14px; }
+.store-get-big { height: 50px; padding: 0 34px; font-size: 1.02rem; }
+.store-stats {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin: 18px 0;
+}
+.store-stat {
+  background: var(--card, #fff); border: 1px solid var(--line); border-radius: 16px;
+  padding: 14px 16px; text-align: center;
+}
+.store-stat strong { display: block; font-size: 1.12rem; }
+.store-stat span { color: var(--muted); font-size: .84rem; }
+.store-panel {
+  background: var(--card, #fff); border: 1px solid var(--line); border-radius: 20px;
+  padding: 22px; margin: 18px 0; box-shadow: var(--shadow-sm, 0 1px 3px rgba(15,23,42,.06));
+}
+.store-panel h2 { margin-top: 0; font-size: 1.2rem; }
+.store-shots { display: flex; gap: 14px; overflow-x: auto; padding: 4px 2px 12px; -webkit-overflow-scrolling: touch; }
+.store-shots a { flex: 0 0 auto; }
+.store-shots img { max-height: 340px; border-radius: 16px; border: 1px solid var(--line); display: block; }
+.store-fileinfo { margin: 0; padding-left: 18px; }
+.store-sha { overflow-wrap: anywhere; font-size: .82rem; }
+.store-versions { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.store-versions li { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.store-warn {
+  background: #fffbeb; border: 1px solid #fde68a; color: #92400e;
+  border-radius: 16px; padding: 16px 18px; margin: 18px 0;
+}
+
+/* ---------- Mobil ---------- */
+@media (max-width: 640px) {
+  .store-hero { padding: 26px 0 24px; border-radius: 0 0 22px 22px; }
+  .store-bar { flex-wrap: wrap; }
+  .store-chips { flex: 1 1 100%; order: 1; }
+  .store-sort { order: 2; margin-left: auto; }
+  .store-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .store-app-card { padding: 14px; border-radius: 16px; }
+  .store-app-icon { width: 56px; height: 56px; border-radius: 14px; font-size: 1.7rem; }
+  .store-app-desc { display: none; }
+  .store-featured { grid-template-columns: 1fr; }
+  .store-feature-card .store-app-icon { width: 72px; height: 72px; }
+  .store-detail-hero { padding: 20px; gap: 16px; }
+  .store-detail-hero .store-app-icon { width: 96px; height: 96px; border-radius: 24px; font-size: 2.8rem; }
+  .store-get-big { width: 100%; justify-content: center; }
+}
+@media (max-width: 360px) {
+  .store-grid { grid-template-columns: 1fr; }
+  .store-app-desc { display: -webkit-box; }
+}
