@@ -4,6 +4,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/gamification.php'; // v7.0: Streak, Haustier, Badges, Export, Regeln
 require_once __DIR__ . '/includes/community.php'; // getProfileGallery() (v6.3)
+require_once __DIR__ . '/includes/profile_v8.php'; // v8.0: Discord-Style-Profil
+$pageCss = ['assets/css/profile.css'];
 requireMemberLogin();
 $member = currentMember();
 if ($member === null) {
@@ -42,24 +44,36 @@ function shortUserAgent72(string $ua): string
     elseif (stripos($ua, 'Safari/') !== false) { $browser = 'Safari'; }
     return $os . ' · ' . $browser;
 }
+// v8.0: Discord-Style-Daten für die eigene Vorschau.
+$profileExtras = profileV8GetExtras((int) $member['id'], (string) ($member['frame_style'] ?? 'none'));
+$profileStats = profileV8Stats((int) $member['id']);
+$myBadgesAll = function_exists('v70MyBadges') ? v70MyBadges((int) $member['id']) : [];
+[$pinnedBadges, $restBadges] = profileV8SortBadges($myBadgesAll, $profileExtras);
+$favoriteGames = profileV8FavoriteGames($profileExtras, $member);
+$memberPoints = (int) ($member['points'] ?? 0);
+$memberLvl = memberLevel($memberPoints);
 include __DIR__ . '/includes/header.php';
 ?>
-<section class="section">
-  <div class="container narrow">
+<section class="section profile-page">
+  <div class="container narrow profile-container">
     <p class="eyebrow">Mitglieder</p>
     <div class="profile-hero">
       <?php $shopBgMe = v70ShopDisplay((int) $member['id']); ?>
-      <?php if (!empty($member['cover_image'] ?? '')): ?>
+      <?php if (!empty($profileExtras['banner_url'])): ?>
+        <div class="profile-hero-cover"><img src="<?php echo e($profileExtras['banner_url']); ?>" alt="Dein Profil-Banner"></div>
+      <?php elseif (!empty($member['cover_image'] ?? '')): ?>
         <div class="profile-hero-cover"><img src="<?php echo e($member['cover_image']); ?>" alt="Dein Cover-Bild"></div>
+      <?php elseif (($profileExtras['banner_preset'] ?? 'verlauf') !== 'verlauf'): ?>
+        <div class="profile-hero-cover profile-banner-<?php echo e($profileExtras['banner_preset']); ?>" aria-hidden="true"></div>
       <?php elseif (!empty($shopBgMe['background'])): ?>
         <div class="profile-hero-cover" style="background: <?php echo e($shopBgMe['background']); ?>"></div>
       <?php elseif (!empty($member['cover_color'] ?? '')): ?>
         <div class="profile-hero-cover" style="background: <?php echo e($member['cover_color']); ?>"></div>
       <?php else: ?>
-        <div class="profile-hero-cover" aria-hidden="true"></div>
+        <div class="profile-hero-cover profile-banner-verlauf" aria-hidden="true"></div>
       <?php endif; ?>
       <div class="profile-hero-body">
-        <div class="profile-hero-avatar">
+        <div class="profile-hero-avatar <?php echo e(profileV8FrameClass($profileExtras)); ?>">
           <?php if (!empty($member['avatar_url'])): ?>
             <img class="avatar avatar-xl" src="<?php echo e($member['avatar_url']); ?>" alt="Dein Avatar">
           <?php else: ?>
@@ -70,7 +84,8 @@ include __DIR__ . '/includes/header.php';
           <h1 class="profile-hero-name">Willkommen, <?php echo e($member['display_name']); ?>!</h1>
           <?php if (!empty($member['profile_title'] ?? '')): ?><p class="profile-hero-status">💬 <?php echo e($member['profile_title']); ?></p><?php endif; ?>
           <p class="profile-hero-meta">@<?php echo e($member['username']); ?> · <?php echo e(profileVisibilityLabel($member)); ?></p>
-          <div class="profile-hero-badges"><?php echo groupBadgeHtml($member); ?></div>
+          <div class="profile-hero-badges"><?php echo groupBadgeHtml($member); ?> <?php echo levelBadgeHtml($memberPoints); ?></div>
+          <?php $streamPill = profileV8StreamPillHtml($member, $profileExtras); if ($streamPill !== ''): ?><p><?php echo $streamPill; ?></p><?php endif; ?>
           <div class="profile-hero-actions profile-hero-actions--stack">
             <a class="btn" href="profil-bearbeiten.php">✏️ Profil bearbeiten</a>
             <a class="btn btn-ghost" href="profil-bearbeiten.php">✏️ Einstellungen</a>
@@ -78,7 +93,30 @@ include __DIR__ . '/includes/header.php';
           </div>
         </div>
       </div>
+      <div class="profile-stats" aria-label="Meine Profil-Statistik">
+        <div class="profile-stat"><strong><?php echo $memberPoints; ?></strong><span>Punkte</span></div>
+        <div class="profile-stat"><strong>Level <?php echo $memberLvl; ?></strong><span><?php echo e(levelName($memberLvl)); ?></span></div>
+        <div class="profile-stat"><strong><?php echo (int) $profileStats['wall_posts']; ?></strong><span>Wall-Beiträge</span></div>
+        <div class="profile-stat"><strong><?php echo (int) $profileStats['friends']; ?></strong><span>Freunde</span></div>
+        <div class="profile-stat"><strong><?php echo e(formatDate($member['created_at'])); ?></strong><span>Dabei seit</span></div>
+      </div>
     </div>
+    <?php if ($pinnedBadges !== [] || $favoriteGames !== []): ?>
+    <div class="profile-card">
+      <h2>🎨 Mein Discord-Profil</h2>
+      <?php if ($pinnedBadges !== []): ?>
+      <div class="profile-badge-grid">
+        <?php foreach ($pinnedBadges as $b): ?>
+        <div class="profile-badge-card is-pinned"><span class="profile-badge-icon" aria-hidden="true"><?php echo e((string) $b['icon']); ?></span><span><strong><?php echo e((string) $b['name']); ?></strong><small>📌 Angepinnt</small></span></div>
+        <?php endforeach; ?>
+      </div>
+      <?php endif; ?>
+      <?php if ($favoriteGames !== []): ?><p class="profile-chips" style="margin-top:12px"><?php foreach ($favoriteGames as $game): ?><span class="profile-chip">🎮 <?php echo e($game); ?></span><?php endforeach; ?></p><?php endif; ?>
+      <p class="muted small">Banner, Rahmen, angepinnte Badges, Lieblingsspiele und Stream-Status: <a href="profil-bearbeiten.php#discord-profil">Profil gestalten →</a></p>
+    </div>
+    <?php else: ?>
+    <p class="muted">🎨 Neu: <a href="profil-bearbeiten.php#discord-profil">Discord-Style-Profil gestalten</a> — Banner, Avatar-Rahmen, angepinnte Badges, Lieblingsspiele und Stream-Status.</p>
+    <?php endif; ?>
     <?php // v7.6: Willkommens-Ablauf (neue Konten < 30 Tage). ?>
     <?php echo welcomeCardHtml($member, 'mein-profil.php'); ?>
     <?php if (!empty($member['bio'])): ?>

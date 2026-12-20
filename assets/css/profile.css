@@ -1,0 +1,166 @@
+/* rusher2510 v8.0 — Discord-Style-Profile.
+   Alle Regeln auf .profile-page beschränkt (profil.php, mein-profil.php,
+   profil-bearbeiten.php), Theme-Variablen wie wall.css, damit helle und
+   dunkle Themes lesbar bleiben. Wird nur auf den Profilseiten geladen. */
+
+.profile-page { --profile-card: var(--card, #fff); --profile-line: var(--line, #e2e8f0); }
+[data-color-mode="dark"] .profile-page,
+[data-theme="dark"] .profile-page {
+  --profile-card: var(--card, #1e1f22);
+  --profile-line: var(--line, #3f4147);
+}
+.profile-page .profile-container { max-width: 860px; }
+.profile-page img { max-width: 100%; }
+
+/* ---------- Hero / Banner ---------- */
+.profile-page .profile-hero {
+  background: var(--profile-card); border: 1px solid var(--profile-line);
+  border-radius: 20px; overflow: hidden; box-shadow: var(--shadow-sm, 0 2px 10px rgba(15,23,42,.08));
+  margin-bottom: 18px;
+}
+.profile-page .profile-hero-cover { height: 180px; background: linear-gradient(120deg, #6366f1, #06b6d4); }
+.profile-page .profile-hero-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.profile-page .profile-banner-verlauf { background: linear-gradient(120deg, #6366f1, #06b6d4); }
+.profile-page .profile-banner-violett { background: linear-gradient(120deg, #7c3aed, #db2777); }
+.profile-page .profile-banner-tuerkis { background: linear-gradient(120deg, #0d9488, #22d3ee); }
+.profile-page .profile-banner-sonnenuntergang { background: linear-gradient(120deg, #f59e0b, #ef4444, #8b5cf6); }
+.profile-page .profile-banner-nacht { background: linear-gradient(120deg, #0f172a, #312e81, #0ea5e9); }
+.profile-page .profile-banner-wald { background: linear-gradient(120deg, #14532d, #22c55e); }
+.profile-page .profile-banner-rose { background: linear-gradient(120deg, #fb7185, #f9a8d4); }
+.profile-page .profile-hero-body {
+  display: flex; gap: 18px; align-items: flex-end; flex-wrap: wrap;
+  padding: 0 22px 18px;
+}
+.profile-page .profile-hero-avatar { position: relative; margin-top: -52px; flex: 0 0 auto; }
+.profile-page .profile-hero-avatar .avatar-xl {
+  width: 112px; height: 112px; font-size: 2.4rem;
+  border: 5px solid var(--profile-card); box-sizing: border-box;
+}
+.profile-page .profile-hero-avatar .online-dot {
+  position: absolute; right: 8px; bottom: 8px; width: 20px; height: 20px;
+  border-radius: 50%; background: #22c55e; border: 4px solid var(--profile-card);
+  box-sizing: border-box;
+}
+.profile-page .profile-hero-info { flex: 1 1 260px; min-width: 0; padding-top: 12px; }
+.profile-page .profile-hero-name { margin: 0; overflow-wrap: anywhere; }
+.profile-page .profile-hero-meta, .profile-page .profile-hero-status { margin: 4px 0; color: var(--muted, #5b6b82); overflow-wrap: anywhere; }
+.profile-page .profile-hero-badges { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.profile-page .profile-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.profile-page .profile-hero-extra { padding: 0 22px 18px; }
+.profile-page .profile-hero-extra p { margin: 6px 0; }
+
+/* ---------- Avatar-Rahmen ---------- */
+.profile-page .profile-frame-none .avatar-xl { border-color: var(--profile-card); background-image: none; box-shadow: none; }
+.profile-page .profile-frame-minimal .avatar-xl { border-color: var(--profile-line); box-shadow: 0 0 0 2px var(--profile-card); }
+.profile-page .profile-frame-gold .avatar-xl { border-color: #f59e0b; box-shadow: 0 0 0 3px #fde68a, 0 8px 24px rgba(245,158,11,.45); }
+.profile-page .profile-frame-neon .avatar-xl { border-color: #22d3ee; box-shadow: 0 0 0 3px rgba(34,211,238,.35), 0 0 22px rgba(34,211,238,.8); }
+.profile-page .profile-frame-violett .avatar-xl { border-color: #8b5cf6; box-shadow: 0 0 0 3px rgba(139,92,246,.35), 0 8px 24px rgba(139,92,246,.5); }
+.profile-page .profile-frame-tuerkis .avatar-xl { border-color: #14b8a6; box-shadow: 0 0 0 3px rgba(20,184,166,.35), 0 8px 24px rgba(20,184,166,.5); }
+.profile-page .profile-frame-regenbogen .avatar-xl {
+  border-color: transparent;
+  background: linear-gradient(var(--profile-card), var(--profile-card)) padding-box,
+    linear-gradient(135deg, #ef4444, #f59e0b, #22c55e, #06b6d4, #8b5cf6) border-box;
+  box-shadow: 0 8px 28px rgba(139,92,246,.45);
+}
+.profile-page .profile-frame-diamant .avatar-xl {
+  border-color: transparent;
+  background: linear-gradient(var(--profile-card), var(--profile-card)) padding-box,
+    linear-gradient(135deg, #e0f2fe, #7dd3fc, #fff, #a5b4fc, #e0f2fe) border-box;
+  box-shadow: 0 0 0 2px rgba(125,211,252,.5), 0 0 26px rgba(125,211,252,.85);
+}
+
+/* ---------- Stream-Pille ---------- */
+.profile-page .profile-stream-pill {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 100%;
+  padding: 5px 12px; border-radius: 999px; font-size: .88rem; font-weight: 600;
+  background: var(--accent-soft, rgba(37,99,235,.1)); color: var(--text, #0f172a);
+  border: 1px solid var(--profile-line); overflow-wrap: anywhere;
+}
+.profile-page .profile-stream-pill.is-live { background: rgba(239,68,68,.12); border-color: rgba(239,68,68,.55); }
+.profile-page .profile-live-dot {
+  flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; background: #ef4444;
+  animation: profile-live-pulse 1.6s ease-in-out infinite;
+}
+@keyframes profile-live-pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+
+/* ---------- Statistik-Zeile ---------- */
+.profile-page .profile-stats {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px;
+  padding: 0 22px 20px;
+}
+.profile-page .profile-stat {
+  background: var(--bg, #f4f6fb); border: 1px solid var(--profile-line);
+  border-radius: 14px; padding: 10px 6px; text-align: center; min-width: 0;
+}
+[data-color-mode="dark"] .profile-page .profile-stat,
+[data-theme="dark"] .profile-page .profile-stat { background: var(--bg2, #2b2d31); }
+.profile-page .profile-stat strong { display: block; font-size: 1.15rem; overflow-wrap: anywhere; }
+.profile-page .profile-stat span { font-size: .78rem; color: var(--muted, #5b6b82); }
+
+/* ---------- Karten, Chips, Badges ---------- */
+.profile-page .profile-card {
+  background: var(--profile-card); border: 1px solid var(--profile-line);
+  border-radius: 16px; padding: 18px 20px; margin-bottom: 16px;
+  box-shadow: var(--shadow-sm, 0 2px 10px rgba(15,23,42,.06));
+}
+.profile-page .profile-card h2 { margin-top: 0; }
+.profile-page .profile-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.profile-page .profile-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  padding: 6px 12px; border-radius: 999px; font-weight: 600; font-size: .9rem;
+  background: var(--accent-soft, rgba(37,99,235,.1)); color: var(--text, #0f172a);
+  border: 1px solid var(--profile-line); overflow-wrap: anywhere;
+}
+.profile-page .profile-badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.profile-page .profile-badge-card {
+  display: flex; gap: 10px; align-items: center; min-width: 0;
+  border: 1px solid var(--profile-line); border-radius: 14px; padding: 10px 12px;
+  background: var(--bg, #f4f6fb);
+}
+[data-color-mode="dark"] .profile-page .profile-badge-card,
+[data-theme="dark"] .profile-page .profile-badge-card { background: var(--bg2, #2b2d31); }
+.profile-page .profile-badge-card.is-pinned { border-color: #f59e0b; box-shadow: 0 0 0 1px rgba(245,158,11,.4); }
+.profile-page .profile-badge-icon { font-size: 1.7rem; flex: 0 0 auto; }
+.profile-page .profile-badge-card strong { display: block; overflow-wrap: anywhere; }
+.profile-page .profile-badge-card small { color: var(--muted, #5b6b82); overflow-wrap: anywhere; }
+.profile-page .profile-social { display: flex; flex-wrap: wrap; gap: 8px; }
+.profile-page .profile-friend-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.profile-page .profile-friend-list a { overflow-wrap: anywhere; }
+
+/* ---------- Bearbeiten-Formular ---------- */
+.profile-page .profile-edit-fieldset {
+  border: 1px solid var(--profile-line); border-radius: 16px;
+  padding: 16px; margin: 18px 0; min-width: 0;
+  background: var(--profile-card);
+}
+.profile-page .profile-edit-fieldset legend { font-weight: 800; padding: 0 8px; }
+.profile-page .profile-preset-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.profile-page .profile-preset {
+  display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+  border: 1px solid var(--profile-line); border-radius: 999px; padding: 6px 12px 6px 6px;
+  font-weight: 600; font-size: .9rem;
+}
+.profile-page .profile-preset-swatch { width: 34px; height: 20px; border-radius: 999px; flex: 0 0 auto; }
+.profile-page .profile-banner-preview { width: 100%; height: 110px; object-fit: cover; border-radius: 12px; display: block; margin-top: 8px; }
+.profile-page .profile-badge-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.profile-page .profile-badge-check {
+  display: flex; gap: 8px; align-items: center; min-width: 0;
+  border: 1px solid var(--profile-line); border-radius: 12px; padding: 8px 10px; font-weight: 600;
+}
+.profile-page .profile-badge-check input { width: auto; flex: 0 0 auto; }
+.profile-page .profile-badge-check span { overflow-wrap: anywhere; }
+
+/* ---------- Mobil (390px: kein Überlauf) ---------- */
+@media (max-width: 560px) {
+  .profile-page .profile-hero-cover { height: 130px; }
+  .profile-page .profile-hero-body { padding: 0 16px 14px; gap: 12px; }
+  .profile-page .profile-hero-avatar { margin-top: -40px; }
+  .profile-page .profile-hero-avatar .avatar-xl { width: 88px; height: 88px; font-size: 1.9rem; }
+  .profile-page .profile-hero-info { flex-basis: 100%; padding-top: 0; }
+  .profile-page .profile-hero-extra { padding: 0 16px 14px; }
+  .profile-page .profile-stats { grid-template-columns: repeat(3, 1fr); padding: 0 16px 16px; }
+  .profile-page .profile-badge-grid { grid-template-columns: 1fr 1fr; }
+  .profile-page .profile-badge-checks { grid-template-columns: 1fr; }
+  .profile-page .profile-card { padding: 14px 16px; }
+  .profile-page .profile-hero-actions .btn { flex: 1 1 auto; }
+}

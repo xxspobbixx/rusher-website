@@ -38,6 +38,15 @@ if ($headerMember !== null && !in_array(basename((string) ($_SERVER['SCRIPT_NAME
 }
 $headerLoggedIn = $headerMember !== null;
 $headerIsPanelAdmin = isPanelAdmin();
+// v8.0: Farbmodus (auto/light/dark). Mitgliedswert (members.color_mode,
+// Spalte darf noch fehlen) schlägt das Cookie; Cookie wird bei Bedarf
+// auf den Mitgliedswert synchronisiert (anderes Gerät / Login).
+$colorModeMemberPref = memberColorMode($headerMember);
+$colorModePref = currentColorModePreference($headerMember);
+if ($colorModeMemberPref !== null
+    && normalizeColorMode($_COOKIE[colorModeCookieName()] ?? null) !== $colorModeMemberPref) {
+    setColorModeCookie($colorModeMemberPref);
+}
 // Aktive Gruppe aus der aktuellen Datei ableiten (robust gegen $active-Werte
 // der einzelnen Seiten): 'home' | 'content' | 'community' | 'account' | 'about' | 'search' | ''.
 $navScript = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
@@ -58,16 +67,21 @@ $navGroup = match ($navScript) {
 };
 ?>
 <!DOCTYPE html>
-<html lang="de" class="<?php echo e(themeClass()); ?>">
+<html lang="de" class="<?php echo e(themeClass()); ?>" data-color-mode="light" data-color-mode-pref="<?php echo e($colorModePref); ?>">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+<?php // v8.0: Farbmodus VOR dem CSS setzen (kein Hell-Blitz im Dark Mode). ?>
+<?php echo colorModeHeadScript($colorModeMemberPref); ?>
 <title><?php echo e($title); ?></title>
 <?php echo seoHeadTags($title, $description, $seoOgType ?? 'website', $seoJsonLd ?? ''); ?>
 <link rel="stylesheet" href="<?php echo e(themeCssUrl('frontend')); ?>">
 <?php if ($headerLoggedIn): ?><link rel="stylesheet" href="<?php echo e(asset('assets/css/chatbar.css')); ?>"><?php endif; ?>
 <?php // v7.8: Seiten-spezifisches CSS (z. B. wall.css nur auf der Wall) — die Seite setzt $pageCss vor dem Include, Cache-Busting über asset(). ?>
 <?php foreach ((array) ($pageCss ?? []) as $pageCssFile): ?><link rel="stylesheet" href="<?php echo e(asset((string) $pageCssFile)); ?>"><?php endforeach; ?>
+<?php // v8.0: Einheitliches Design-System + Dark-Palette — bewusst NACH Theme- und Seiten-CSS, damit Buttons/Karten/Felder überall gleich aussehen; Admin-Custom-CSS (customCssHtml) gewinnt weiterhin. ?>
+<link rel="stylesheet" href="<?php echo e(asset('assets/css/design.css')); ?>">
 <?php
 // v7.3: Emoji-Pack aus dem Shop — Flag für assets/js/emoji-picker.js.
 if ($headerMember !== null) {
@@ -141,6 +155,13 @@ if ($headerMember !== null) {
         <?php endforeach; ?>
       </ul>
     </nav>
+    <?php // v8.0: Farbmodus-Umschalter (Automatisch -> Hell -> Dunkel). Gäste + Mitglieder; JS (app.js) schaltet sofort um und speichert per fetch, ohne JS postet das Formular an farbe-modus.php und lädt neu. ?>
+    <form class="color-mode-form" method="post" action="farbe-modus.php">
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="mode" id="colorModeNext" value="<?php echo e(nextColorMode($colorModePref)); ?>">
+      <input type="hidden" name="return" value="<?php echo e($navScript !== '' ? $navScript : 'index.php'); ?>">
+      <button type="submit" class="color-mode-toggle" id="colorModeToggle" data-color-mode-pref="<?php echo e($colorModePref); ?>" aria-label="Farbmodus: <?php echo e(colorModeLabel($colorModePref)); ?>. Klicken zum Wechseln" title="Farbmodus: <?php echo e(colorModeLabel($colorModePref)); ?> (klicken zum Wechseln)"><span id="colorModeIcon" aria-hidden="true"><?php echo e(colorModeIcon($colorModePref)); ?></span></button>
+    </form>
     <?php if ($headerLoggedIn): ?>
     <?php $headerUnread = unreadNotificationCount((int) $headerMember['id']); $headerNotes = getNotifications((int) $headerMember['id'], 5); ?>
     <div class="notif-bell-wrap">

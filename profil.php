@@ -8,6 +8,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/gamification.php'; // v7.0: Shop-Style, Haustier, Streak, Badges
 require_once __DIR__ . '/includes/community.php';
+require_once __DIR__ . '/includes/profile_v8.php'; // v8.0: Discord-Style-Profil
+$pageCss = ['assets/css/profile.css'];
 $username = trim((string) ($_GET['user'] ?? ''));
 $viewer = currentMember();
 // Gäste: immer Login-Hinweis — keine Unterscheidung existiert / existiert nicht.
@@ -134,24 +136,36 @@ $links = [
     'Discord' => $member['discord_url'],
     'GitHub' => $member['github_url'],
 ];
+// v8.0: Discord-Style-Daten (Extras, Statistik, Badges, Spiele).
+$profileExtras = profileV8GetExtras((int) $member['id'], (string) ($member['frame_style'] ?? 'none'));
+$profileStats = profileV8Stats((int) $member['id']);
+$memberBadgesAll = function_exists('v70MyBadges') ? v70MyBadges((int) $member['id']) : [];
+[$pinnedBadges, $restBadges] = profileV8SortBadges($memberBadgesAll, $profileExtras);
+$favoriteGames = profileV8FavoriteGames($profileExtras, $member);
+$memberPoints = (int) ($member['points'] ?? 0);
+$memberLvl = memberLevel($memberPoints);
 include __DIR__ . '/includes/header.php';
 ?>
-<section class="section">
-  <div class="container narrow">
+<section class="section profile-page">
+  <div class="container narrow profile-container">
     <p class="eyebrow"><a href="mitglieder.php">← Mitglieder</a></p>
     <div class="profile-hero">
       <?php $shopBgOther = v70ShopDisplay((int) $member['id']); ?>
-      <?php if (!empty($member['cover_image'])): ?>
+      <?php if (!empty($profileExtras['banner_url'])): ?>
+        <div class="profile-hero-cover"><img src="<?php echo e($profileExtras['banner_url']); ?>" alt="Banner von <?php echo e($member['display_name']); ?>"></div>
+      <?php elseif (!empty($member['cover_image'])): ?>
         <div class="profile-hero-cover"><img src="<?php echo e($member['cover_image']); ?>" alt="Cover-Bild von <?php echo e($member['display_name']); ?>"></div>
+      <?php elseif (($profileExtras['banner_preset'] ?? 'verlauf') !== 'verlauf'): ?>
+        <div class="profile-hero-cover profile-banner-<?php echo e($profileExtras['banner_preset']); ?>" aria-hidden="true"></div>
       <?php elseif (!empty($shopBgOther['background'])): ?>
         <div class="profile-hero-cover" style="background: <?php echo e($shopBgOther['background']); ?>"></div>
       <?php elseif (!empty($member['cover_color'])): ?>
         <div class="profile-hero-cover" style="background: <?php echo e($member['cover_color']); ?>"></div>
       <?php else: ?>
-        <div class="profile-hero-cover" aria-hidden="true"></div>
+        <div class="profile-hero-cover profile-banner-verlauf" aria-hidden="true"></div>
       <?php endif; ?>
       <div class="profile-hero-body">
-        <div class="profile-hero-avatar">
+        <div class="profile-hero-avatar <?php echo e(profileV8FrameClass($profileExtras)); ?>">
           <?php if (!empty($member['avatar_url'])): ?>
             <img class="avatar avatar-xl" src="<?php echo e($member['avatar_url']); ?>" alt="Avatar von <?php echo e($member['display_name']); ?>">
           <?php else: ?>
@@ -162,8 +176,9 @@ include __DIR__ . '/includes/header.php';
         <div class="profile-hero-info">
           <h1 class="profile-hero-name"><?php echo e($member['display_name']); ?></h1>
           <?php if (!empty($member['profile_title'])): ?><p class="profile-hero-status">💬 <?php echo e($member['profile_title']); ?></p><?php endif; ?>
-          <p class="profile-hero-meta">@<?php echo e($member['username']); ?><?php if (memberIsOnline($member['last_activity'], (bool) ($member['invisible_mode'] ?? 0))): ?> · <span class="online-text">online</span><?php endif; ?></p>
-          <div class="profile-hero-badges"><?php echo verifiedBadgeHtml($member); ?> <?php echo groupBadgeHtml($member); ?> <?php echo levelBadgeHtml((int) ($member['points'] ?? 0)); ?></div>
+          <p class="profile-hero-meta">@<?php echo e($member['username']); ?> · <?php echo e(memberRoleLabel((string) ($member['role'] ?? 'member'))); ?><?php if (memberIsOnline($member['last_activity'], (bool) ($member['invisible_mode'] ?? 0))): ?> · <span class="online-text">online</span><?php endif; ?></p>
+          <div class="profile-hero-badges"><?php echo verifiedBadgeHtml($member); ?> <?php echo groupBadgeHtml($member); ?> <?php echo levelBadgeHtml($memberPoints); ?></div>
+          <?php $streamPill = profileV8StreamPillHtml($member, $profileExtras); if ($streamPill !== ''): ?><p><?php echo $streamPill; ?></p><?php endif; ?>
           <?php if ($isOwner): ?>
           <div class="profile-hero-actions profile-hero-actions--stack">
             <a class="btn" href="profil-bearbeiten.php">✏️ Profil bearbeiten</a>
@@ -196,16 +211,53 @@ include __DIR__ . '/includes/header.php';
       </div>
       <div class="profile-hero-extra">
 
-        <?php $shopStyle = v70ShopDisplay((int) $member['id']); $activePet = v70ActivePet((int) $member['id']); $memberBadges = v70MyBadges((int) $member['id']); ?>
+        <?php $shopStyle = v70ShopDisplay((int) $member['id']); $activePet = v70ActivePet((int) $member['id']); ?>
         <?php if ($shopStyle['title'] !== ''): ?><p class="muted">🏷️ Shop-Titel: <strong><?php echo e($shopStyle['title']); ?></strong></p><?php endif; ?>
         <?php if ($activePet !== null): ?><p class="muted"><?php echo e((string) $activePet['emoji']); ?> <?php echo e((string) $activePet['name']); ?> Lv.<?php echo (int) $activePet['level']; ?> <span class="muted small">(+<?php echo (int) $activePet['bonus_percent']; ?>% Punkte-Bonus)</span></p><?php endif; ?>
         <?php if ((int) ($member['login_streak'] ?? 0) > 0): ?><p class="muted">🔥 Login-Streak: <strong><?php echo (int) $member['login_streak']; ?> Tage</strong><?php echo (int) ($member['streak_freezer'] ?? 0) > 0 ? ' · ❄️ ' . (int) $member['streak_freezer'] . ' Streak-Freezer' : ''; ?></p><?php endif; ?>
-        <?php if ($memberBadges !== []): ?><p class="muted">🏅 Badges (<?php echo count($memberBadges); ?>): <?php foreach (array_slice($memberBadges, 0, 8) as $b): ?><span title="<?php echo e((string) $b['name']); ?>"><?php echo e((string) $b['icon']); ?></span> <?php endforeach; ?><a href="badges.php">Alle Badges →</a></p><?php endif; ?>
         <?php if (!empty($member['profile_song'])): ?><p class="muted">🎵 Profil-Song: <a href="<?php echo e($member['profile_song']); ?>" target="_blank" rel="noopener">Anhören ↗</a> (kein Autoplay)</p><?php endif; ?>
         <?php if (!empty($member['signature'])): ?><p class="muted">✒️ Signatur: <em><?php echo e($member['signature']); ?></em></p><?php endif; ?>
         <?php if ($ownHidden): ?><p class="alert">Dein Profil ist versteckt — nur du siehst diese Seite. Ändern unter <a href="profil-bearbeiten.php">Profil bearbeiten</a>.</p><?php endif; ?>
       </div>
+      <div class="profile-stats" aria-label="Profil-Statistik">
+        <div class="profile-stat"><strong><?php echo $memberPoints; ?></strong><span>Punkte</span></div>
+        <div class="profile-stat"><strong>Level <?php echo $memberLvl; ?></strong><span><?php echo e(levelName($memberLvl)); ?></span></div>
+        <?php if ($viewer !== null): ?>
+        <div class="profile-stat"><strong><?php echo (int) $profileStats['wall_posts']; ?></strong><span>Wall-Beiträge</span></div>
+        <div class="profile-stat"><strong><?php echo (int) $profileStats['friends']; ?></strong><span>Freunde</span></div>
+        <?php endif; ?>
+        <div class="profile-stat"><strong><?php echo e(formatDate($member['created_at'])); ?></strong><span>Dabei seit</span></div>
+      </div>
     </div>
+
+    <?php if ($pinnedBadges !== [] || $restBadges !== []): ?>
+    <div class="profile-card">
+      <h2>🏅 Badges (<?php echo count($pinnedBadges) + count($restBadges); ?>)</h2>
+      <?php if ($pinnedBadges !== []): ?>
+      <div class="profile-badge-grid">
+        <?php foreach ($pinnedBadges as $b): ?>
+        <div class="profile-badge-card is-pinned" title="<?php echo e((string) ($b['description'] ?? '')); ?>">
+          <span class="profile-badge-icon" aria-hidden="true"><?php echo e((string) $b['icon']); ?></span>
+          <span><strong><?php echo e((string) $b['name']); ?></strong><small>📌 Angepinnt<?php echo !empty($b['description']) ? ' · ' . e((string) $b['description']) : ''; ?></small></span>
+        </div>
+        <?php endforeach; ?>
+      </div>
+      <?php endif; ?>
+      <?php if ($restBadges !== []): ?>
+      <p class="profile-chips"<?php echo $pinnedBadges !== [] ? ' style="margin-top:12px"' : ''; ?>>
+        <?php foreach ($restBadges as $b): ?><span class="profile-chip" title="<?php echo e((string) ($b['description'] ?? '')); ?>"><?php echo e((string) $b['icon']); ?> <?php echo e((string) $b['name']); ?></span><?php endforeach; ?>
+      </p>
+      <?php endif; ?>
+      <p class="muted small"><a href="badges.php">Alle Badges ansehen →</a></p>
+    </div>
+    <?php endif; ?>
+
+    <?php if ($favoriteGames !== []): ?>
+    <div class="profile-card">
+      <h2>🎮 Lieblingsspiele</h2>
+      <p class="profile-chips"><?php foreach ($favoriteGames as $game): ?><span class="profile-chip">🎮 <?php echo e($game); ?></span><?php endforeach; ?></p>
+    </div>
+    <?php endif; ?>
     <?php if (!empty($member['bio'])): ?>
     <div class="card details-card">
       <h2>Über mich</h2>
@@ -228,7 +280,7 @@ include __DIR__ . '/includes/header.php';
     <?php $shownLinks = array_filter($links, static fn($u) => trim((string) $u) !== ''); ?>
     <?php if ($shownLinks !== []): ?>
       <h2>Links</h2>
-      <p>
+      <p class="profile-social">
         <?php foreach ($shownLinks as $label => $url): ?>
           <a class="btn btn-small btn-ghost" href="<?php echo e($url); ?>" target="_blank" rel="noopener"><?php echo e($label); ?> ↗</a>
         <?php endforeach; ?>
@@ -240,14 +292,19 @@ include __DIR__ . '/includes/header.php';
       // eingeloggte Mitglieder — nie für Gäste, nie E-Mails).
       $friendsList = [];
       try {
-          $stmt = getPDO()->prepare("SELECT m.username, m.display_name FROM {friends} f JOIN {members} m ON m.id = CASE WHEN f.requester_id = :me THEN f.addressee_id ELSE f.requester_id END WHERE f.status = 'accepted' AND (f.requester_id = :me2 OR f.addressee_id = :me3) AND m.status = 'active' AND m.is_public = 1 ORDER BY m.display_name ASC LIMIT 20");
+          $stmt = getPDO()->prepare("SELECT m.username, m.display_name, m.avatar_url FROM {friends} f JOIN {members} m ON m.id = CASE WHEN f.requester_id = :me THEN f.addressee_id ELSE f.requester_id END WHERE f.status = 'accepted' AND (f.requester_id = :me2 OR f.addressee_id = :me3) AND m.status = 'active' AND m.is_public = 1 ORDER BY m.display_name ASC LIMIT 20");
           $stmt->execute([':me' => (int) $member['id'], ':me2' => (int) $member['id'], ':me3' => (int) $member['id']]);
           $friendsList = $stmt->fetchAll();
       } catch (Throwable $ex) { $friendsList = []; }
     ?>
-    <?php if ($friendsList !== []): ?>
+    <?php if ($viewer !== null && $friendsList !== []): ?>
       <h2>Freunde</h2>
-      <p><?php foreach ($friendsList as $fr): ?><a class="btn btn-small btn-ghost" href="profil.php?user=<?php echo urlencode((string) $fr['username']); ?>"><?php echo e($fr['display_name']); ?></a> <?php endforeach; ?></p>
+      <p class="profile-friend-list"><?php foreach ($friendsList as $fr): ?><a class="btn btn-small btn-ghost" href="profil.php?user=<?php echo urlencode((string) $fr['username']); ?>"><?php echo e($fr['display_name']); ?></a><?php endforeach; ?></p>
+    <?php endif; ?>
+
+    <?php if ($viewer !== null && $profileStats['squads'] !== []): ?>
+      <h2>Squads</h2>
+      <p class="profile-friend-list"><?php foreach ($profileStats['squads'] as $sq): ?><a class="btn btn-small btn-ghost" href="squad-detail.php?id=<?php echo (int) $sq['id']; ?>">🛡️ <?php echo e((string) $sq['name']); ?><?php echo !empty($sq['game']) ? ' · ' . e((string) $sq['game']) : ''; ?><?php echo ($sq['role'] ?? '') === 'leader' ? ' · Leader' : ''; ?></a><?php endforeach; ?></p>
     <?php endif; ?>
 
     <?php if ($viewer !== null): ?>

@@ -1,5 +1,8 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v7.9.4)
+# rusher2510 — Persönliche Website mit Admin-Panel (v8.0)
 
+**Neu in v8.0: Großes Update** — 1) Einheitliches neues Design für die ganze Seite (Design-System `assets/css/design.css`, Primetime-Look, Karten Radius 16–18, Verlauf Violett→Blau→Türkis, kompakte Formularfelder, kein Überlauf auf dem Handy; Store-Download-Knöpfe bleiben in der Karte). 2) Dark Mode Hell/Dunkel/Automatisch (Handy-Einstellung), Umschalter im Kopfbereich, für Mitglieder gespeichert (`members.color_mode`), Gäste per Cookie, ohne Flackern. 3) Discord-Profile: Banner (Upload oder Verlauf), Avatar-Rahmen (levelgebunden), Abzeichen-Vitrine (angepinnt), Lieblingsspiele, Stream-Status/Live-Pille, Statistik. 5) Chat-App (`chat.php`) wie WhatsApp: private + Gruppen-Chats, Bilder, Sprachnachrichten (Aufnahme im Browser), Emoji, Reaktionen, Antworten, Melden, Tipp-/Leseanzeige, Push über Benachrichtigungen. 13) Store groß: Bewertungen + Kommentare, Folgen mit Update-Hinweisen, Entwickler-Seiten (`entwickler.php`), Meine Downloads (`meine-downloads.php`). 119 Tabellen.
+
+**Update auf v8.0 (von v7.9.4, direkt auch von v7.9.3/v7.9.2/v7.9.1):** Admin → System → Update (Ein-Klick). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1`. Danach hart neu laden (Strg+F5), CSS/JS tragen `?v=8.0`. Demo-Inhalte NICHT anhaken.
 
 **Neu in v7.9.4: Store-Redesign im Microsoft-Store-Stil** — Nur die Store-Seite angepasst: Verlauf-Hero mit Suchleiste, Kategorie-Chips, Empfohlen-Bereich, App-Karten mit „Kostenlos“ + Download-Knopf, Detailseite mit Kopfkarte, Statistik und Screenshot-Galerie. Die riesigen Such-/Filterfelder auf dem Handy sind gefixt (feste Feldhöhe). Eigenes `assets/css/store.css`, wird nur auf `store.php` geladen.
 

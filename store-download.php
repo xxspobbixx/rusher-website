@@ -3,8 +3,10 @@
 // Dateiname), prüft vorher die Sichtbarkeit des Eintrags (öffentlich /
 // nur Mitglieder / versteckt). Die Dateien selbst liegen mit
 // Zufallsnamen in uploads/store/ bzw. uploads/apk/ und sind nicht
-// direkt verlinkt. Es wird nur ein Zähler erhöht — keine IP-Adresse,
-// kein Mitglied gespeichert.
+// direkt verlinkt. Es wird nur ein Zähler erhöht — keine IP-Adresse.
+// v8.0: Eingeloggte Mitglieder bekommen zusätzlich einen Eintrag in
+// store_downloads_log (eigener Verlauf „Meine Downloads“ + Update-
+// Hinweise bei neuen Versionen). Gäste werden nie gespeichert.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/store.php';
@@ -63,6 +65,14 @@ if (!$allowed || !is_file($real)) {
     exit;
 }
 storeRecordDownload($fileId, (int) $file['item_id']);
+// v8.0: Nur Mitglieder protokollieren (Verlauf/Update-Hinweise),
+// Gäste bleiben anonym. Guard in storeLogDownload (Tabelle optional).
+if ($loggedIn) {
+    $downloader = currentMember();
+    if ($downloader !== null) {
+        storeLogDownload((int) $file['item_id'], $fileId, (int) $downloader['id']);
+    }
+}
 $mime = match ((string) $file['file_ext']) {
     'apk' => 'application/vnd.android.package-archive',
     'zip', 'jar' => 'application/zip',

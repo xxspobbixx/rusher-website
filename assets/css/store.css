@@ -194,3 +194,169 @@
   .store-grid { grid-template-columns: 1fr; }
   .store-app-desc { display: -webkit-box; }
 }
+
+/* ---------- v8.0: Download-Buttons dürfen nie aus der Karte laufen ----------
+   Mobil stehen 2 Karten nebeneinander (~174px bei 390px Breite):
+   "Kostenlos" + "Download" passten nicht in eine Zeile und der Button
+   ragte über den Kartenrand. Jetzt: Fußzeile bricht um, mobil steht
+   der Button in voller Kartenbreite unter dem Preis. */
+.store-app-foot { flex-wrap: wrap; min-width: 0; }
+.store-free { flex: 0 1 auto; min-width: 0; }
+.store-get {
+  flex: 0 1 auto; min-width: 0; max-width: 100%; box-sizing: border-box;
+  justify-content: center; overflow: hidden; text-overflow: ellipsis;
+}
+.store-feature-main { min-width: 0; }
+.store-get-big { max-width: 100%; box-sizing: border-box; }
+@media (max-width: 640px) {
+  .store-app-card .store-app-foot { flex-direction: column; align-items: stretch; gap: 8px; }
+  .store-app-card .store-get { width: 100%; padding: 0 12px; }
+  .store-feature-card .store-get { padding: 0 16px; }
+  .store-search button { padding: 0 16px; }
+  .store-detail-main .store-get-big { width: 100%; }
+}
+
+/* ---------- v8.0: Dark Mode (hartcodierte helle Farben) ---------- */
+html[data-color-mode="dark"] .store-search { background: var(--input-bg, #0F1930); }
+html[data-color-mode="dark"] .store-search input[type="search"] { color: var(--text, #E8EEF9); }
+html[data-color-mode="dark"] .store-badge-featured { background: #3A2E0E; color: #FCD34D; }
+html[data-color-mode="dark"] .store-warn {
+  background: #2A2110; border-color: #6B5310; color: #FCD34D;
+}
+
+/* =====================================================================
+   v8.0 Store-Erweiterungen (Bewertungen, Folgen, Entwickler,
+   Meine Downloads) — eigener Block am Dateiende.
+   ===================================================================== */
+
+/* Sterne + Bewertungs-/Entwickler-Zeilen auf Karten & Detail */
+.store-stars { color: #f59e0b; letter-spacing: 1px; white-space: nowrap; }
+.store-rating-text { color: var(--muted); font-size: .86rem; font-weight: 600; }
+.store-rating-line { margin: 2px 0 0; font-size: .92rem; }
+.store-rating-line a { text-decoration: none; }
+.store-rating-line a:hover { text-decoration: underline; }
+.store-dev-line { margin: 2px 0 0; font-size: .86rem; color: var(--muted); }
+.store-dev-line a { font-weight: 600; }
+
+/* Detail-Aktionen: Download + Folgen nebeneinander, mobil gestapelt */
+.store-detail-actions {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 8px;
+}
+.store-follow-form { display: inline-flex; margin: 0; }
+.store-follow-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 0 20px; border-radius: 999px; box-sizing: border-box;
+  border: 1px solid var(--line); background: var(--card, #fff); color: var(--text);
+  font: inherit; font-weight: 700; font-size: .95rem; cursor: pointer;
+  text-decoration: none; white-space: nowrap; max-width: 100%;
+}
+.store-follow-btn:hover { border-color: var(--accent, #2563eb); text-decoration: none; }
+.store-follow-btn.active {
+  background: var(--accent-soft, rgba(37,99,235,.12));
+  border-color: var(--accent, #2563eb); color: var(--accent, #2563eb);
+}
+.store-follow-count { font-weight: 600; color: var(--muted); }
+.store-follow-btn.active .store-follow-count { color: inherit; }
+
+/* Bewertungen: Formular */
+.store-review-form { display: grid; gap: 12px; margin: 0 0 18px; }
+.store-review-form-title { margin: 0; font-weight: 700; }
+.store-review-form label { display: grid; gap: 6px; font-weight: 600; font-size: .92rem; }
+.store-input {
+  width: 100%; box-sizing: border-box; font: inherit; color: var(--text);
+  background: var(--input-bg, var(--card, #fff));
+  border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px;
+}
+.store-input:focus { outline: 2px solid var(--accent, #2563eb); outline-offset: 1px; }
+textarea.store-input { resize: vertical; }
+.store-review-form .store-get { justify-self: start; border: 0; cursor: pointer; font: inherit; }
+
+/* Sterne-Eingabe: Radios 5→1, Zeile umgedreht (Hover füllt links) */
+.store-star-input {
+  border: 0; margin: 0; padding: 0;
+  display: inline-flex; flex-direction: row-reverse; justify-content: flex-end; gap: 2px;
+}
+.store-star-input legend { font-weight: 600; font-size: .92rem; padding: 0; margin-bottom: 4px; }
+.store-star-input input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.store-star-input label {
+  font-size: 2rem; line-height: 1; cursor: pointer; color: var(--line-strong, #cbd5e1);
+  padding: 2px; display: block;
+}
+.store-star-input label:hover,
+.store-star-input label:hover ~ label,
+.store-star-input input:checked ~ label { color: #f59e0b; }
+.store-star-input input:focus-visible + label {
+  outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; border-radius: 6px;
+}
+
+/* Bewertungen: Liste */
+.store-reviews { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 14px; }
+.store-review {
+  border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px;
+  background: var(--card, #fff);
+}
+.store-review-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.store-avatar {
+  width: 44px; height: 44px; border-radius: 50%; object-fit: cover; flex: 0 0 auto;
+  border: 1px solid var(--line);
+}
+.store-avatar-fallback {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(120deg, #7c3aed, #2563eb); color: #fff;
+  font-weight: 800; font-size: 1.1rem;
+}
+.store-review-meta { display: grid; gap: 1px; min-width: 0; }
+.store-review-title { margin: 10px 0 4px; font-weight: 700; }
+.store-review-body { margin: 4px 0 0; overflow-wrap: anywhere; }
+.store-review-report { margin-top: 10px; }
+.store-review-report summary {
+  cursor: pointer; color: var(--muted); font-size: .88rem; font-weight: 600;
+}
+.store-review-report form { display: grid; gap: 10px; margin-top: 10px; }
+.store-review-report label { display: grid; gap: 6px; font-weight: 600; font-size: .92rem; }
+.store-review-report .store-get { justify-self: start; border: 0; cursor: pointer; font: inherit; }
+.store-review-delete { margin-top: 10px; }
+.store-link-btn {
+  background: none; border: 0; padding: 4px 0; font: inherit; font-size: .9rem;
+  font-weight: 600; cursor: pointer; color: var(--muted);
+}
+.store-link-btn:hover { text-decoration: underline; }
+.store-link-danger { color: #dc2626; }
+html[data-color-mode="dark"] .store-link-danger { color: #f87171; }
+
+/* Entwickler-Seite */
+.store-dev-avatar {
+  width: 128px; height: 128px; border-radius: 30px; object-fit: cover; flex: 0 0 auto;
+  border: 1px solid var(--line);
+}
+span.store-dev-avatar { font-size: 3.4rem; }
+.store-dev-bio { margin: 0 0 10px; overflow-wrap: anywhere; }
+
+/* Meine Downloads */
+.store-my-title { margin: 0 0 6px; font-size: clamp(1.6rem, 4vw, 2.2rem); letter-spacing: -.02em; }
+.store-my-list { list-style: none; margin: 18px 0; padding: 0; display: grid; gap: 12px; }
+.store-my-item {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  background: var(--card, #fff); border: 1px solid var(--line); border-radius: 18px;
+  padding: 16px 18px; box-shadow: var(--shadow-sm, 0 1px 3px rgba(15,23,42,.06));
+}
+.store-my-icon { width: 64px; height: 64px; border-radius: 16px; font-size: 1.9rem; flex: 0 0 auto; }
+.store-my-main { flex: 1 1 240px; min-width: 0; }
+.store-my-main h3 { margin: 0 0 4px; font-size: 1.05rem; }
+.store-my-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.store-badge-update { background: #dcfce7; color: #166534; vertical-align: middle; }
+html[data-color-mode="dark"] .store-badge-update { background: #123524; color: #86efac; }
+.store-my-clear { margin: 6px 0 0; }
+
+/* v8.0 mobil */
+@media (max-width: 640px) {
+  .store-detail-actions { flex-direction: column; align-items: stretch; }
+  .store-detail-actions .store-free { text-align: center; }
+  .store-follow-form, .store-follow-btn { width: 100%; }
+  .store-dev-avatar { width: 96px; height: 96px; border-radius: 24px; }
+  span.store-dev-avatar { font-size: 2.6rem; }
+  .store-my-item { align-items: flex-start; }
+  .store-my-actions { flex: 1 1 100%; }
+  .store-my-actions .store-get { flex: 1 1 auto; }
+  .store-review-form .store-get { width: 100%; justify-content: center; }
+}

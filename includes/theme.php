@@ -185,3 +185,133 @@ function themeScreenshotUrl(string $slug): string
     $rel = 'themes/' . $slug . '/screenshot.png';
     return is_file(__DIR__ . '/../' . $rel) ? url($rel) . '?v=' . ASSET_VERSION : '';
 }
+
+/* ---------------------------------------------------------------------
+ * v8.0: Farbmodus (Dark Mode) — Punkte 1+2.
+ * Einstellung: 'auto' (System), 'light' (hell) oder 'dark' (dunkel).
+ * Mitglieder: members.color_mode (Migration v8.0; Code ist gegen eine
+ * fehlende Spalte abgesichert, falls das Update halb durch ist).
+ * Gäste: Cookie + localStorage (assets/js/app.js). Der effektive Modus
+ * steht als data-color-mode="light|dark" (+ Klasse .dark) am <html>,
+ * die Einstellung als data-color-mode-pref="auto|light|dark".
+ * Die dunkle Palette selbst steht in assets/css/design.css.
+ * ------------------------------------------------------------------- */
+
+/** Cookie-Name für die Farbmodus-Einstellung (auch localStorage-Key). */
+function colorModeCookieName(): string
+{
+    return 'r2510_color_mode';
+}
+
+/** Gültige Farbmodus-Einstellungen. */
+function colorModes(): array
+{
+    return ['auto', 'light', 'dark'];
+}
+
+/** Einstellung normalisieren (ungültig/leer -> null). */
+function normalizeColorMode(?string $mode): ?string
+{
+    $mode = strtolower(trim((string) $mode));
+    return in_array($mode, colorModes(), true) ? $mode : null;
+}
+
+/**
+ * Gespeicherte Einstellung eines Mitglieds oder null.
+ * Null auch, wenn die Spalte members.color_mode (noch) fehlt —
+ * currentMember() lädt SELECT *, der Key existiert dann einfach nicht.
+ */
+function memberColorMode(?array $member): ?string
+{
+    if ($member === null || !array_key_exists('color_mode', $member)) {
+        return null;
+    }
+    return normalizeColorMode((string) $member['color_mode']);
+}
+
+/**
+ * Aktuelle Einstellung für die Anzeige: Mitgliedswert schlägt Cookie,
+ * sonst 'auto'. $member = currentMember() oder null (Gast).
+ */
+function currentColorModePreference(?array $member = null): string
+{
+    $fromMember = memberColorMode($member);
+    if ($fromMember !== null) {
+        return $fromMember;
+    }
+    return normalizeColorMode($_COOKIE[colorModeCookieName()] ?? null) ?? 'auto';
+}
+
+/** Nächste Einstellung im Header-Umschalter: auto -> light -> dark -> auto. */
+function nextColorMode(string $mode): string
+{
+    return match (normalizeColorMode($mode) ?? 'auto') {
+        'auto' => 'light',
+        'light' => 'dark',
+        default => 'auto',
+    };
+}
+
+/** Deutsches Label + Icon einer Einstellung (Header-Button). */
+function colorModeLabel(string $mode): string
+{
+    return match (normalizeColorMode($mode) ?? 'auto') {
+        'light' => 'Hell',
+        'dark' => 'Dunkel',
+        default => 'Automatisch',
+    };
+}
+
+function colorModeIcon(string $mode): string
+{
+    return match (normalizeColorMode($mode) ?? 'auto') {
+        'light' => '☀️',
+        'dark' => '🌙',
+        default => '🌓',
+    };
+}
+
+/** Farbmodus-Cookie setzen (1 Jahr, ganze Seite, SameSite=Lax). */
+function setColorModeCookie(string $mode): void
+{
+    $mode = normalizeColorMode($mode);
+    if ($mode === null || headers_sent()) {
+        return;
+    }
+    setcookie(colorModeCookieName(), $mode, [
+        'expires' => time() + 365 * 24 * 60 * 60,
+        'path' => '/',
+        'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
+        'httponly' => false, // JS (Anti-Flash + Umschalter) liest/schreibt mit.
+        'samesite' => 'Lax',
+    ]);
+    $_COOKIE[colorModeCookieName()] = $mode;
+}
+
+/**
+ * Anti-Flash-Script für den <head> (VOR dem CSS): liest Einstellung
+ * (Mitgliedswert vom Server > localStorage > Cookie > auto), löst
+ * 'auto' über prefers-color-scheme auf und setzt data-color-mode /
+ * data-color-mode-pref / .dark am <html>, bevor die Seite malt.
+ * $serverPref = Mitgliedswert oder null (Gast: nur Cookie/localStorage).
+ */
+function colorModeHeadScript(?string $serverPref): string
+{
+    $server = normalizeColorMode($serverPref);
+    $serverJs = $server === null ? 'null' : "'" . $server . "'";
+    return '<script>(function(){'
+        . 'var pref=' . $serverJs . ';'
+        . 'try{'
+        . 'if(!pref){pref=window.localStorage.getItem(\'r2510_color_mode\');}'
+        . 'if(!pref){var m=document.cookie.match(/(?:^|;\\s*)r2510_color_mode=(auto|light|dark)/);pref=m?m[1]:null;}'
+        . '}catch(e){}'
+        . 'if(pref!==\'auto\'&&pref!==\'light\'&&pref!==\'dark\'){pref=\'auto\';}'
+        . 'var dark=pref===\'dark\'||(pref===\'auto\'&&window.matchMedia&&window.matchMedia(\'(prefers-color-scheme: dark)\').matches);'
+        . 'var d=document.documentElement;'
+        . 'd.setAttribute(\'data-color-mode\',dark?\'dark\':\'light\');'
+        . 'd.setAttribute(\'data-color-mode-pref\',pref);'
+        . 'd.classList.toggle(\'dark\',dark);'
+        . 'd.style.colorScheme=dark?\'dark\':\'light\';'
+        . 'window.R2510_COLOR_MODE_PREF=pref;'
+        . '})();</script>';
+}

@@ -276,3 +276,18 @@
   .wall-btn-comment { padding: 9px 13px; }
   .wall-composer-foot { align-items: flex-start; }
 }
+
+/* ---------- v8.0: Dark Mode + Mobil-Feinschliff ----------
+   Karten/Felder nutzen Theme-Variablen (design.css schaltet sie dunkel);
+   hier nur die hartcodierten hellen Farben + Umbruch-Sicherheit. */
+html[data-color-mode="dark"] .wall-badge-pinned {
+  background: #3A2E0E; color: #FCD34D; border-color: #6B5310;
+}
+.wall-composer textarea, .wall-comment-form input[type="text"] { max-width: 100%; box-sizing: border-box; }
+.wall-comment-form input[type="text"] { height: 44px; }
+.wall-actions, .wall-composer-foot, .wall-toolbar { flex-wrap: wrap; min-width: 0; }
+.wall-head, .wall-author { min-width: 0; }
+@media (max-width: 560px) {
+  .wall-comment-form { gap: 8px; }
+  .wall-story { width: 76px; }
+}

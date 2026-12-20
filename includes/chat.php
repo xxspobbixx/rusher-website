@@ -18,6 +18,9 @@ require_once __DIR__ . '/functions.php';
 // übersprungen). chat.php lädt gamification.php jetzt selbst — kein Zyklus
 // (gamification.php braucht nur functions.php + points.php).
 require_once __DIR__ . '/gamification.php';
+// v8.0-BUGFIX: linkCheckText() liegt in link_security.php — chat-api.php
+// lädt community.php nicht, Senden brach dort mit Fatal ab.
+require_once __DIR__ . '/link_security.php';
 
 /** Shoutbox-Kanäle der Chat-Leiste. */
 function chatChannels(): array
@@ -38,17 +41,35 @@ function chatChannelLabel(string $channel): string
     return chatChannels()[$channel] ?? 'Allgemein';
 }
 
-/** Bild-Anhang für Chats (JPG/PNG/GIF/WebP, max. 2 MB — Härtung wie Wall). */
+/** Upload-Ordner uploads/chat/ anlegen + Skript-/Listing-Schutz (v8.0). */
+function chatEnsureUploadDir(): ?string
+{
+    $dir = __DIR__ . '/../uploads/chat';
+    if (!is_dir($dir) && !@mkdir($dir, 0755, true)) {
+        return null;
+    }
+    if (!is_file($dir . '/.htaccess')) {
+        @file_put_contents($dir . '/.htaccess', "# v8.0: Chat-Uploads (Bilder + Sprachnachrichten) — keine Skripte ausführen.\n"
+            . "php_flag engine off\nOptions -ExecCGI -Indexes\n"
+            . "<FilesMatch \"\\.(php[0-9]*|phtml|phar|cgi|pl|py|rb|sh|html?|js|shtml|exe|com|bat|htaccess)$\">\n  Require all denied\n</FilesMatch>\n");
+    }
+    if (!is_file($dir . '/index.html')) {
+        @file_put_contents($dir . '/index.html', '');
+    }
+    return $dir;
+}
+
+/** Bild-Anhang für Chats (JPG/PNG/GIF/WebP, max. 8 MB — v8.0). */
 function chatHandleImageUpload(array $file, int $memberId): array
 {
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
         return ['ok' => true, 'path' => ''];
     }
     if (($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
-        return ['ok' => false, 'error' => 'Der Bild-Upload ist fehlgeschlagen.'];
+        return ['ok' => false, 'error' => 'Der Bild-Upload ist fehlgeschlagen (Datei evtl. zu groß).'];
     }
-    if ((int) ($file['size'] ?? 0) > 2 * 1024 * 1024) {
-        return ['ok' => false, 'error' => 'Das Bild darf höchstens 2 MB groß sein.'];
+    if ((int) ($file['size'] ?? 0) > 8 * 1024 * 1024) {
+        return ['ok' => false, 'error' => 'Das Bild darf höchstens 8 MB groß sein.'];
     }
     $tmp = (string) ($file['tmp_name'] ?? '');
     if ($tmp === '' || !is_uploaded_file($tmp)) {
@@ -59,8 +80,8 @@ function chatHandleImageUpload(array $file, int $memberId): array
     if ($info === false || !isset($allowed[$info['mime']])) {
         return ['ok' => false, 'error' => 'Nur Bilder als JPG, PNG, GIF oder WebP sind erlaubt.'];
     }
-    $dir = __DIR__ . '/../uploads/chat';
-    if (!is_dir($dir) && !@mkdir($dir, 0755, true)) {
+    $dir = chatEnsureUploadDir();
+    if ($dir === null) {
         return ['ok' => false, 'error' => 'Der Upload-Ordner konnte nicht angelegt werden.'];
     }
     $name = 'chat_' . $memberId . '_' . bin2hex(random_bytes(8)) . '.' . $allowed[$info['mime']];
@@ -70,17 +91,78 @@ function chatHandleImageUpload(array $file, int $memberId): array
     return ['ok' => true, 'path' => 'uploads/chat/' . $name];
 }
 
+/**
+ * Sprachnachricht-Upload (v8.0): WebM/Ogg/MP3/M4A/MP4 (MediaRecorder
+ * liefert je nach Browser webm/ogg/mp4), max. 10 MB. Endung UND
+ * MIME-Typ (finfo) werden geprüft, Dateiname ist zufällig.
+ */
+function chatHandleVoiceUpload(array $file, int $memberId): array
+{
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return ['ok' => true, 'path' => ''];
+    }
+    if (($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+        return ['ok' => false, 'error' => 'Der Sprach-Upload ist fehlgeschlagen (Datei evtl. zu groß).'];
+    }
+    if ((int) ($file['size'] ?? 0) > 10 * 1024 * 1024) {
+        return ['ok' => false, 'error' => 'Die Sprachnachricht darf höchstens 10 MB groß sein (max. ca. 2 Minuten).'];
+    }
+    $tmp = (string) ($file['tmp_name'] ?? '');
+    if ($tmp === '' || !is_uploaded_file($tmp)) {
+        return ['ok' => false, 'error' => 'Der Sprach-Upload ist fehlgeschlagen.'];
+    }
+    $ext = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
+    $allowed = [
+        'webm' => ['audio/webm', 'video/webm'],
+        'ogg' => ['audio/ogg', 'application/ogg'],
+        'mp3' => ['audio/mpeg'],
+        'm4a' => ['audio/x-m4a', 'audio/mp4'],
+        'mp4' => ['audio/mp4', 'video/mp4'],
+    ];
+    if (!isset($allowed[$ext])) {
+        return ['ok' => false, 'error' => 'Nur Sprachnachrichten als WebM, Ogg, MP3, M4A oder MP4 sind erlaubt.'];
+    }
+    $mime = '';
+    if (function_exists('finfo_open')) {
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo !== false) {
+            $mime = (string) finfo_file($finfo, $tmp);
+        }
+    }
+    if ($mime !== '' && !in_array($mime, $allowed[$ext], true)) {
+        return ['ok' => false, 'error' => 'Diese Datei ist keine gültige Sprachnachricht (' . $ext . ').'];
+    }
+    $dir = chatEnsureUploadDir();
+    if ($dir === null) {
+        return ['ok' => false, 'error' => 'Der Upload-Ordner konnte nicht angelegt werden.'];
+    }
+    $name = 'voice_' . $memberId . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
+    if (!@move_uploaded_file($tmp, $dir . '/' . $name)) {
+        return ['ok' => false, 'error' => 'Die Sprachnachricht konnte nicht gespeichert werden.'];
+    }
+    return ['ok' => true, 'path' => 'uploads/chat/' . $name];
+}
+
+/** Hat die Tabelle die v8.0-Spalte voice_path? (Migration evtl. noch offen.) */
+function chatHasVoiceColumn(string $table): bool
+{
+    return function_exists('v70ColumnExists') && v70ColumnExists($table, 'voice_path');
+}
+
 /* ================= Private 1-zu-1-Chats ================= */
 
 /** Private Nachricht senden (max. 2000 Zeichen, optional Antwort + Bild). */
-function chatSendPrivate(int $senderId, array $recipient, string $text, ?int $replyTo = null, string $imagePath = ''): array
+function chatSendPrivate(int $senderId, array $recipient, string $text, ?int $replyTo = null, string $imagePath = '', string $voicePath = ''): array
 {
     if (!canSendMessage($senderId, $recipient)) {
         return ['ok' => false, 'error' => 'Du kannst diesem Mitglied keine Nachricht schicken (blockiert oder gesperrt).'];
     }
     $text = trim($text);
-    if ($text === '' && $imagePath === '') {
-        return ['ok' => false, 'error' => 'Bitte einen Text eingeben oder ein Bild anhängen.'];
+    if ($text === '' && $imagePath === '' && $voicePath === '') {
+        return ['ok' => false, 'error' => 'Bitte einen Text eingeben, ein Bild anhängen oder eine Sprachnachricht aufnehmen.'];
+    }
+    if ($voicePath !== '' && !chatHasVoiceColumn('private_messages')) {
+        return ['ok' => false, 'error' => 'Sprachnachrichten sind noch nicht eingerichtet (Migration fehlt).'];
     }
     if (mb_strlen($text) > 2000) {
         return ['ok' => false, 'error' => 'Die Nachricht darf höchstens 2000 Zeichen lang sein.'];
@@ -106,6 +188,11 @@ function chatSendPrivate(int $senderId, array $recipient, string $text, ?int $re
         $vals .= ', :img';
         $params[':img'] = $imagePath;
     }
+    if ($voicePath !== '') {
+        $cols .= ', voice_path';
+        $vals .= ', :voice';
+        $params[':voice'] = $voicePath;
+    }
     $pdo->prepare('INSERT INTO {private_messages} (' . $cols . ') VALUES (' . $vals . ')')->execute($params);
     $id = (int) $pdo->lastInsertId();
     // v7.0: War der Chat-Tab beim Empfänger (oder Sender) gelöscht, zeigt
@@ -130,7 +217,7 @@ function chatSendPrivate(int $senderId, array $recipient, string $text, ?int $re
         }
         notifyMember((int) $recipient['id'], 'private_message', $senderId, $id,
             $senderName . ' hat dir eine Nachricht geschrieben.',
-            'nachrichten.php?mit=' . urlencode($senderUsername));
+            'chat.php?chat=user:' . $senderId);
     }
     return ['ok' => true, 'id' => $id, 'msg' => 'Nachricht gesendet.'];
 }
@@ -613,14 +700,17 @@ function chatGroupRemoveMember(int $actorId, int $groupId, int $removeId): array
 }
 
 /** Gruppen-Nachricht senden. */
-function chatSendGroupMessage(int $senderId, int $groupId, string $text, ?int $replyTo = null, string $imagePath = ''): array
+function chatSendGroupMessage(int $senderId, int $groupId, string $text, ?int $replyTo = null, string $imagePath = '', string $voicePath = ''): array
 {
     if (!chatIsGroupMember($senderId, $groupId)) {
         return ['ok' => false, 'error' => 'Du bist kein Mitglied dieser Gruppe.'];
     }
     $text = trim($text);
-    if ($text === '' && $imagePath === '') {
-        return ['ok' => false, 'error' => 'Bitte einen Text eingeben oder ein Bild anhängen.'];
+    if ($text === '' && $imagePath === '' && $voicePath === '') {
+        return ['ok' => false, 'error' => 'Bitte einen Text eingeben, ein Bild anhängen oder eine Sprachnachricht aufnehmen.'];
+    }
+    if ($voicePath !== '' && !chatHasVoiceColumn('chat_group_messages')) {
+        return ['ok' => false, 'error' => 'Sprachnachrichten sind noch nicht eingerichtet (Migration fehlt).'];
     }
     if (mb_strlen($text) > 2000) {
         return ['ok' => false, 'error' => 'Die Nachricht darf höchstens 2000 Zeichen lang sein.'];
@@ -633,16 +723,22 @@ function chatSendGroupMessage(int $senderId, int $groupId, string $text, ?int $r
         return ['ok' => false, 'error' => 'Dieser Link ist nicht erlaubt: ' . $linkCheck['domain']];
     }
     $pdo = getPDO();
-    $pdo->prepare('INSERT INTO {chat_group_messages} (group_id, sender_id, message, image_path, reply_to) VALUES (:g, :s, :m, :i, :r)')->execute([
-        ':g' => $groupId, ':s' => $senderId, ':m' => $text, ':i' => $imagePath, ':r' => $replyTo,
-    ]);
+    if ($voicePath !== '') {
+        $pdo->prepare('INSERT INTO {chat_group_messages} (group_id, sender_id, message, image_path, reply_to, voice_path) VALUES (:g, :s, :m, :i, :r, :v)')->execute([
+            ':g' => $groupId, ':s' => $senderId, ':m' => $text, ':i' => $imagePath, ':r' => $replyTo, ':v' => $voicePath,
+        ]);
+    } else {
+        $pdo->prepare('INSERT INTO {chat_group_messages} (group_id, sender_id, message, image_path, reply_to) VALUES (:g, :s, :m, :i, :r)')->execute([
+            ':g' => $groupId, ':s' => $senderId, ':m' => $text, ':i' => $imagePath, ':r' => $replyTo,
+        ]);
+    }
     $id = (int) $pdo->lastInsertId();
     // Benachrichtigung an alle anderen Mitglieder (außer Stummgeschaltete).
     if (function_exists('notifyMember')) {
         foreach (chatGroupMembers($groupId) as $member) {
             $mid = (int) $member['id'];
             if ($mid !== $senderId && !chatIsMuted($mid, null, $groupId)) {
-                notifyMember($mid, 'group_message', $senderId, $id, 'Neue Nachricht im Gruppen-Chat.', 'nachrichten.php?gruppe=' . $groupId);
+                notifyMember($mid, 'group_message', $senderId, $id, 'Neue Nachricht im Gruppen-Chat.', 'chat.php?chat=group:' . $groupId);
             }
         }
     }
@@ -683,6 +779,9 @@ function chatDeleteGroupMessage(?array $member, int $messageId): array
 {
     if ($member === null || !memberCan($member, 'moderate.delete')) {
         return ['ok' => false, 'error' => 'Nur Moderatoren/Admins dürfen Nachrichten in Gruppen-Chats löschen.'];
+    }
+    if (chatHasOpenReport('group', $messageId)) {
+        return ['ok' => false, 'error' => 'Diese Nachricht wurde gemeldet und kann erst nach der Moderation gelöscht werden.'];
     }
     $stmt = getPDO()->prepare('DELETE FROM {chat_group_messages} WHERE id = :id');
     $stmt->execute([':id' => $messageId]);

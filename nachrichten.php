@@ -252,6 +252,7 @@ include __DIR__ . '/includes/header.php';
     <p class="eyebrow">Community · Nur für Mitglieder</p>
     <h1>Nachrichten</h1>
     <p class="muted">Private Chats und Gruppen — schreib jemandem direkt oder starte unten eine Gruppe. 👋</p>
+    <p class="alert">💬 Neu: die <a href="chat.php"><strong>Chat-App</strong></a> im WhatsApp-Stil — mit Chat-Liste, Sprachnachrichten, Bildern, Reaktionen und Lesebestätigung. Diese klassische Ansicht bleibt weiter nutzbar.</p>
     <details class="hint-details"><summary>ℹ️ Wie funktionieren die Chats?</summary><p>Private Chats mit Verlauf, Lesebestätigung, Tipp-Anzeige, Reaktionen, Antworten, Bearbeiten (5 Min) und Bild-Anhang. Einzelne Nachrichten können in privaten Chats <strong>nicht</strong> gelöscht werden — nur der ganze Chat-Tab für dich. In Gruppen-Chats löschen/bearbeiten nur Mods/Admins.</p></details>
     <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
     <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>

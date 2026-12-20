@@ -1,4 +1,6 @@
 <?php
+// v8.0: Chat-App (chat.php) — list/messages/send (Text/Bild/Sprache),
+// create_group, search_members, group_members, delete (Regeln s. unten).
 // v7.0 Paket C: Chat-API (JSON) für die Chat-Leiste + Nachrichten-Seite.
 // Polling alle 5 s (neue Nachrichten, ungelesene Zähler, Online-Liste),
 // Tipp-Anzeige alle 3 s, Senden, Reagieren, Bearbeiten, Melden,
@@ -68,7 +70,7 @@ try {
                 } else {
                     if (chatIsGroupMember($meId, $id)) {
                         $msgs = chatGroupMessages($id, 50, $after);
-                        $out['messages'][$key] = chatApiFormatMessages($msgs, $meId, 'group');
+                        $out['messages'][$key] = chatApiFormatMessages($msgs, $meId, 'group', $id);
                         $typing = chatTypingUsers($meId, 'group', $id);
                         if ($typing !== []) {
                             $out['typing'][$key] = implode(', ', array_column($typing, 'display_name')) . ' schreibt…';
@@ -89,45 +91,83 @@ try {
             break;
 
         case 'typing':
-            $target = (string) ($_POST['target'] ?? '');
-            if (preg_match('/^([ug]):(\d+)$/', $target, $m)) {
-                if ($m[1] === 'u') {
-                    chatSetTyping($meId, 'user', (int) $m[2]);
-                } else {
-                    chatSetTyping($meId, 'group', (int) $m[2]);
+            $parsed = chatApiParseTarget((string) ($_POST['target'] ?? ''));
+            if ($parsed !== null) {
+                [$tKind, $tId] = $parsed;
+                if ($tKind === 'group' && !chatIsGroupMember($meId, $tId)) {
+                    break;
                 }
+                chatSetTyping($meId, $tKind, $tId);
             }
             break;
 
         case 'send':
-            $target = (string) ($_POST['target'] ?? '');
-            $text = trim((string) ($_POST['text'] ?? ''));
-            $replyTo = (int) ($_POST['reply_to'] ?? 0) ?: null;
-            $imagePath = '';
-            if (!empty($_FILES['bild']['name'] ?? '')) {
-                $up = chatHandleImageUpload($_FILES['bild'], $meId);
-                if (!$up['ok']) {
-                    throw new RuntimeException($up['error']);
-                }
-                $imagePath = $up['path'];
-            }
-            if (!preg_match('/^([ug]):(\d+)$/', $target, $m)) {
+            // v8.0: target = user:ID | group:ID (alt: u:ID | g:ID),
+            // Dateien: bild/image (max. 8 MB), voice/sprache (max. 10 MB).
+            // Benachrichtigung macht der bestehende Sendepfad
+            // (chatSendPrivate/chatSendGroupMessage → notifyMember,
+            // Stumm wird dort beachtet) — hier KEINE zweite Glocke.
+            $parsed = chatApiParseTarget((string) ($_POST['target'] ?? ''));
+            if ($parsed === null) {
                 throw new RuntimeException('Unbekanntes Chat-Ziel.');
             }
-            if ($m[1] === 'u') {
-                $to = getMemberById((int) $m[2]);
-                if ($to === null) {
+            [$tKind, $tId] = $parsed;
+            $text = trim((string) ($_POST['text'] ?? ''));
+            $replyTo = (int) ($_POST['reply_to'] ?? 0) ?: null;
+            $to = null;
+            if ($tKind === 'user') {
+                $to = getMemberById($tId);
+                if ($to === null || $tId === $meId) {
                     throw new RuntimeException('Mitglied nicht gefunden.');
                 }
-                $res = chatSendPrivate($meId, $to, $text, $replyTo, $imagePath);
-            } else {
-                $res = chatSendGroupMessage($meId, (int) $m[2], $text, $replyTo, $imagePath);
+            } elseif (!chatIsGroupMember($meId, $tId)) {
+                throw new RuntimeException('Du bist kein Mitglied dieser Gruppe.');
             }
-            if (!$res['ok']) {
-                throw new RuntimeException($res['error']);
+            $imageFile = $_FILES['bild'] ?? ($_FILES['image'] ?? null);
+            $voiceFile = $_FILES['voice'] ?? ($_FILES['sprache'] ?? null);
+            $hasVoice = is_array($voiceFile) && !empty($voiceFile['name'] ?? '');
+            if ($hasVoice && !chatHasVoiceColumn($tKind === 'user' ? 'private_messages' : 'chat_group_messages')) {
+                throw new RuntimeException('Sprachnachrichten sind noch nicht eingerichtet (Migration fehlt).');
+            }
+            $imagePath = '';
+            $voicePath = '';
+            try {
+                if (is_array($imageFile) && !empty($imageFile['name'] ?? '')) {
+                    $up = chatHandleImageUpload($imageFile, $meId);
+                    if (!$up['ok']) {
+                        throw new RuntimeException($up['error']);
+                    }
+                    $imagePath = $up['path'];
+                }
+                if ($hasVoice) {
+                    $up = chatHandleVoiceUpload($voiceFile, $meId);
+                    if (!$up['ok']) {
+                        throw new RuntimeException($up['error']);
+                    }
+                    $voicePath = $up['path'];
+                }
+                $res = $tKind === 'user'
+                    ? chatSendPrivate($meId, $to, $text, $replyTo, $imagePath, $voicePath)
+                    : chatSendGroupMessage($meId, $tId, $text, $replyTo, $imagePath, $voicePath);
+                if (!$res['ok']) {
+                    throw new RuntimeException($res['error']);
+                }
+            } catch (Throwable $sendEx) {
+                // Fehlgeschlagen (z. B. Flood/Link): Uploads nicht liegen lassen.
+                foreach ([$imagePath, $voicePath] as $orphan) {
+                    if ($orphan !== '' && str_starts_with($orphan, 'uploads/chat/')) {
+                        @unlink(__DIR__ . '/' . $orphan);
+                    }
+                }
+                throw $sendEx;
             }
             $out['id'] = $res['id'];
             $out['msg'] = 'Gesendet.';
+            $fresh = $tKind === 'user'
+                ? chatConversation($meId, $tId, 1, (int) $res['id'] - 1)
+                : chatGroupMessages($tId, 1, (int) $res['id'] - 1);
+            $formatted = chatApiFormatMessages($fresh, $meId, $tKind === 'user' ? 'private' : 'group', $tKind === 'group' ? $tId : 0);
+            $out['message'] = $formatted[0] ?? null;
             break;
 
         case 'channel_send':
@@ -145,7 +185,7 @@ try {
             if ($kind === 'group') {
                 throw new RuntimeException('Reaktionen gibt es nur in privaten Chats.');
             }
-            $res = chatReactToMessage($meId, $messageId, (string) ($_POST['reaktion'] ?? ''));
+            $res = chatReactToMessage($meId, $messageId, (string) ($_POST['reaktion'] ?? ($_POST['reaction'] ?? '')));
             if (!$res['ok']) {
                 throw new RuntimeException($res['error']);
             }
@@ -168,7 +208,7 @@ try {
 
         case 'report':
             $kind = (string) ($_POST['kind'] ?? 'private');
-            $res = chatReportMessage($meId, $kind, (int) ($_POST['id'] ?? 0), (string) ($_POST['grund'] ?? ''));
+            $res = chatReportMessage($meId, $kind, (int) ($_POST['id'] ?? 0), (string) ($_POST['grund'] ?? ($_POST['reason'] ?? '')));
             if (!$res['ok']) {
                 throw new RuntimeException($res['error']);
             }
@@ -221,12 +261,12 @@ try {
             break;
 
         case 'mark_read':
-            $target = (string) ($_POST['target'] ?? '');
-            if (preg_match('/^([ug]):(\d+)$/', $target, $m)) {
-                if ($m[1] === 'u') {
-                    chatMarkRead($meId, (int) $m[2]);
+            $parsed = chatApiParseTarget((string) ($_POST['target'] ?? ''));
+            if ($parsed !== null) {
+                if ($parsed[0] === 'user') {
+                    chatMarkRead($meId, $parsed[1]);
                 } else {
-                    chatMarkGroupRead($meId, (int) $m[2]);
+                    chatMarkGroupRead($meId, $parsed[1]);
                 }
             }
             break;
@@ -248,6 +288,170 @@ try {
             }, array_slice($rows, 0, 20));
             break;
 
+        case 'list':
+            // v8.0 Chat-App: private Chats + Gruppen gemischt, neueste zuerst.
+            $out['chats'] = chatApiChatList($meId);
+            $out['counts'] = chatUnreadCounts($meId);
+            break;
+
+        case 'messages':
+            // v8.0: Verlauf (after_id = nur neue) + Tipp-Status + Meta.
+            // Markiert die Unterhaltung als gelesen (Lesebestätigung).
+            $parsed = chatApiParseTarget((string) ($_GET['target'] ?? ''));
+            if ($parsed === null) {
+                throw new RuntimeException('Unbekanntes Chat-Ziel.');
+            }
+            [$tKind, $tId] = $parsed;
+            $afterId = max(0, (int) ($_GET['after_id'] ?? 0));
+            if ($tKind === 'user') {
+                $partner = getMemberById($tId);
+                if ($partner === null || $tId === $meId) {
+                    throw new RuntimeException('Mitglied nicht gefunden.');
+                }
+                $msgs = chatConversation($meId, $tId, $afterId > 0 ? 100 : 200, $afterId);
+                chatMarkRead($meId, $tId);
+                $out['messages'] = chatApiFormatMessages($msgs, $meId, 'private');
+                $typing = chatTypingUsers($meId, 'user', $tId);
+                $out['typing'] = $typing !== [] ? $typing[0]['display_name'] . ' schreibt…' : '';
+                $status = chatMemberOnlineStatus($partner);
+                $out['meta'] = [
+                    'kind' => 'user', 'id' => $tId,
+                    'title' => (string) $partner['display_name'],
+                    'username' => (string) $partner['username'],
+                    'avatar' => (string) ($partner['avatar_url'] ?? ''),
+                    'online' => $status['online'],
+                    'subtitle' => $status['online'] ? 'online' : 'zuletzt online: ' . formatDate((string) $status['last_activity']),
+                    'muted' => chatIsMuted($meId, $tId, null),
+                    'can_delete_messages' => false, // privat: nur Chat ausblenden
+                ];
+                // Lesebestätigung für eigene Nachrichten (✓✓ bis zu dieser ID).
+                try {
+                    $rStmt = getPDO()->prepare('SELECT COALESCE(MAX(id), 0) FROM {private_messages} WHERE sender_id = :me AND recipient_id = :p AND is_read = 1');
+                    $rStmt->execute([':me' => $meId, ':p' => $tId]);
+                    $out['read_up_to'] = (int) $rStmt->fetchColumn();
+                } catch (Throwable $ex) {
+                    $out['read_up_to'] = 0;
+                }
+            } else {
+                if (!chatIsGroupMember($meId, $tId)) {
+                    throw new RuntimeException('Du bist kein Mitglied dieser Gruppe.');
+                }
+                $gStmt = getPDO()->prepare('SELECT * FROM {chat_groups} WHERE id = :id LIMIT 1');
+                $gStmt->execute([':id' => $tId]);
+                $group = $gStmt->fetch();
+                if ($group === false) {
+                    throw new RuntimeException('Gruppe nicht gefunden.');
+                }
+                $msgs = chatGroupMessages($tId, $afterId > 0 ? 100 : 200, $afterId);
+                chatMarkGroupRead($meId, $tId);
+                $out['messages'] = chatApiFormatMessages($msgs, $meId, 'group', $tId);
+                $typing = chatTypingUsers($meId, 'group', $tId);
+                $out['typing'] = $typing !== [] ? implode(', ', array_column($typing, 'display_name')) . ' schreibt…' : '';
+                $members = chatGroupMembers($tId);
+                $out['meta'] = [
+                    'kind' => 'group', 'id' => $tId,
+                    'title' => (string) $group['name'],
+                    'avatar' => (string) ($group['image_path'] ?? ''),
+                    'subtitle' => count($members) . ' Mitglieder',
+                    'muted' => chatIsMuted($meId, null, $tId),
+                    // Eigene Gruppen-Nachrichten löschen: nur Mod/Admin.
+                    'can_delete_messages' => memberCan($me, 'moderate.delete'),
+                    'members' => array_map(static fn(array $m): array => [
+                        'id' => (int) $m['id'], 'username' => (string) $m['username'],
+                        'display_name' => (string) $m['display_name'],
+                        'avatar' => (string) ($m['avatar_url'] ?? ''),
+                        'role' => (string) ($m['role'] ?? 'member'),
+                        'online' => chatMemberOnlineStatus($m)['online'],
+                    ], $members),
+                ];
+                $out['read_up_to'] = 0;
+            }
+            break;
+
+        case 'search_members':
+            // v8.0: Mitgliedersuche für neuen Chat / Gruppe (nur aktive,
+            // ohne mich, ohne Blockierte).
+            $q = trim((string) ($_GET['q'] ?? ''));
+            $out['members'] = [];
+            if (mb_strlen($q) >= 2) {
+                $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
+                $stmt = getPDO()->prepare("SELECT id, username, display_name, avatar_url, last_activity FROM {members} WHERE status = 'active' AND id != :me AND (username LIKE :q OR display_name LIKE :q2) ORDER BY display_name ASC LIMIT 20");
+                $stmt->execute([':me' => $meId, ':q' => $like, ':q2' => $like]);
+                foreach ($stmt->fetchAll() as $row) {
+                    if (isBlockedBetween($meId, (int) $row['id'])) {
+                        continue;
+                    }
+                    $out['members'][] = [
+                        'id' => (int) $row['id'], 'username' => (string) $row['username'],
+                        'display_name' => (string) $row['display_name'],
+                        'avatar' => (string) ($row['avatar_url'] ?? ''),
+                        'online' => chatMemberOnlineStatus($row)['online'],
+                    ];
+                }
+            }
+            break;
+
+        case 'create_group':
+            // v8.0: Gruppe ohne Mitglieder-Limit (chatCreateGroup prüft
+            // aktiv/blockiert serverseitig).
+            if (!memberCan($me, 'chat_gruppen')) {
+                throw new RuntimeException(memberCanError($me, 'chat_gruppen'));
+            }
+            if (!floodCheck('chat_gruppe_erstellen', 'member:' . $meId, 60, 3)) {
+                throw new RuntimeException('Bitte kurz warten, bevor du die nächste Gruppe erstellst.');
+            }
+            $memberIds = $_POST['member_ids'] ?? [];
+            if (is_string($memberIds)) {
+                $memberIds = array_filter(array_map('intval', explode(',', $memberIds)));
+            }
+            $res = chatCreateGroup($meId, (string) ($_POST['name'] ?? ''), is_array($memberIds) ? $memberIds : []);
+            if (!$res['ok']) {
+                throw new RuntimeException($res['error']);
+            }
+            $out['id'] = $res['id'];
+            $out['msg'] = $res['msg'];
+            $out['target'] = 'group:' . (int) $res['id'];
+            break;
+
+        case 'group_members':
+            $groupId = (int) ($_GET['group_id'] ?? 0);
+            if (!chatIsGroupMember($meId, $groupId)) {
+                throw new RuntimeException('Du bist kein Mitglied dieser Gruppe.');
+            }
+            $out['members'] = array_map(static fn(array $m): array => [
+                'id' => (int) $m['id'], 'username' => (string) $m['username'],
+                'display_name' => (string) $m['display_name'],
+                'avatar' => (string) ($m['avatar_url'] ?? ''),
+                'role' => (string) ($m['role'] ?? 'member'),
+                'online' => chatMemberOnlineStatus($m)['online'],
+            ], chatGroupMembers($groupId));
+            break;
+
+        case 'delete':
+        case 'delete_message':
+            // v8.0 Lösch-Regeln (serverseitig erzwungen):
+            // - privat: einzelne Nachrichten NIE löschen, nur die ganze
+            //   Unterhaltung für mich ausblenden (target=user:ID).
+            // - Gruppe: eigene Nachrichten dürfen Nutzer NICHT löschen,
+            //   nur Mod/Admin (moderate.delete); gemeldete Nachrichten
+            //   sind bis zur Moderation gesperrt (chatDeleteGroupMessage).
+            $parsed = chatApiParseTarget((string) ($_POST['target'] ?? ''));
+            $kind = (string) ($_POST['kind'] ?? '');
+            if ($parsed !== null && $parsed[0] === 'user') {
+                $res = chatDeleteChatTab($meId, $parsed[1]);
+            } elseif ($kind === 'group' || ($parsed !== null && $parsed[0] === 'group')) {
+                $res = chatDeleteGroupMessage($me, (int) ($_POST['id'] ?? 0));
+            } elseif ($kind === 'private') {
+                throw new RuntimeException('Einzelne Nachrichten können in privaten Chats nicht gelöscht werden — du kannst nur den ganzen Chat für dich ausblenden.');
+            } else {
+                throw new RuntimeException('Unbekanntes Lösch-Ziel.');
+            }
+            if (!$res['ok']) {
+                throw new RuntimeException($res['error']);
+            }
+            $out['msg'] = $res['msg'];
+            break;
+
         default:
             throw new RuntimeException('Unbekannte Aktion.');
     }
@@ -258,7 +462,7 @@ try {
 echo json_encode($out);
 
 /** Nachrichten für die Chat-Fenster formatieren (JSON). */
-function chatApiFormatMessages(array $msgs, int $meId, string $kind): array
+function chatApiFormatMessages(array $msgs, int $meId, string $kind, int $groupId = 0): array
 {
     $out = [];
     // v7.3: Chat-Farben aus dem Shop für alle Absender.
@@ -273,28 +477,201 @@ function chatApiFormatMessages(array $msgs, int $meId, string $kind): array
         } catch (Throwable $ex) {
         }
     }
+    // v8.0: Antwort-Zitate auflösen (nur innerhalb derselben Unterhaltung).
+    $quotes = [];
+    $replyIds = [];
+    foreach ($msgs as $m) {
+        if (!empty($m['reply_to'])) {
+            $replyIds[] = (int) $m['reply_to'];
+        }
+    }
+    if ($replyIds !== []) {
+        try {
+            $placeholders = implode(',', array_fill(0, count($replyIds), '?'));
+            if ($kind === 'private') {
+                $stmt = getPDO()->prepare('SELECT pm.id, pm.message, pm.image_path, '
+                    . (chatHasVoiceColumn('private_messages') ? 'pm.voice_path, ' : "'' AS voice_path, ")
+                    . 's.display_name AS sender_display FROM {private_messages} pm JOIN {members} s ON s.id = pm.sender_id '
+                    . 'WHERE pm.id IN (' . $placeholders . ') AND (pm.sender_id = ? OR pm.recipient_id = ?)');
+                $stmt->execute([...$replyIds, $meId, $meId]);
+            } elseif ($groupId > 0) {
+                $stmt = getPDO()->prepare('SELECT gm.id, gm.message, gm.image_path, '
+                    . (chatHasVoiceColumn('chat_group_messages') ? 'gm.voice_path, ' : "'' AS voice_path, ")
+                    . 's.display_name AS sender_display FROM {chat_group_messages} gm JOIN {members} s ON s.id = gm.sender_id '
+                    . 'WHERE gm.id IN (' . $placeholders . ') AND gm.group_id = ?');
+                $stmt->execute([...$replyIds, $groupId]);
+            } else {
+                $stmt = null;
+            }
+            if ($stmt !== null) {
+                foreach ($stmt->fetchAll() as $q) {
+                    $qText = trim((string) $q['message']);
+                    if ($qText === '' && !empty($q['voice_path'])) {
+                        $qText = '🎤 Sprachnachricht';
+                    } elseif ($qText === '' && !empty($q['image_path'])) {
+                        $qText = '📷 Bild';
+                    }
+                    $quotes[(int) $q['id']] = [
+                        'sender' => (string) $q['sender_display'],
+                        'text' => mb_strlen($qText) > 120 ? mb_substr($qText, 0, 117) . '…' : $qText,
+                    ];
+                }
+            }
+        } catch (Throwable $ex) {
+        }
+    }
+    // v8.0: Reaktionen gesammelt laden (privat, 6 Emojis) + meine eigene.
+    $reactionsByMsg = [];
+    $myReactionByMsg = [];
+    if ($kind === 'private' && $msgs !== []) {
+        try {
+            $msgIds = array_map(static fn(array $m): int => (int) $m['id'], $msgs);
+            $placeholders = implode(',', array_fill(0, count($msgIds), '?'));
+            $stmt = getPDO()->prepare('SELECT message_id, member_id, reaction FROM {message_reactions} WHERE message_id IN (' . $placeholders . ')');
+            $stmt->execute($msgIds);
+            foreach ($stmt->fetchAll() as $r) {
+                $mid = (int) $r['message_id'];
+                $reactionsByMsg[$mid][(string) $r['reaction']] = ($reactionsByMsg[$mid][(string) $r['reaction']] ?? 0) + 1;
+                if ((int) $r['member_id'] === $meId) {
+                    $myReactionByMsg[$mid] = (string) $r['reaction'];
+                }
+            }
+        } catch (Throwable $ex) {
+        }
+    }
     foreach ($msgs as $m) {
         $item = [
             'id' => (int) $m['id'],
             'mine' => (int) $m['sender_id'] === $meId,
+            'sender_id' => (int) $m['sender_id'],
             'sender' => $m['sender_display'],
             'chat_color' => $chatColors[(int) $m['sender_id']] ?? '',
             'avatar' => (string) ($m['sender_avatar'] ?? ''),
             'text' => $m['message'],
             // v7.1: deutsches Datum + Uhrzeit ("10.12.2026, 03:06"), kein ISO.
             'at' => date('d.m.Y, H:i', strtotime((string) $m['created_at'])),
+            'time' => date('H:i', strtotime((string) $m['created_at'])),
+            'ts' => strtotime((string) $m['created_at']),
             'edited' => !empty($m['edited_at']),
             'image' => $m['image_path'] ?? '',
+            // v8.0: Sprachnachricht (Spalte kann vor der Migration fehlen).
+            'voice' => (string) ($m['voice_path'] ?? ''),
             'reply_to' => (int) ($m['reply_to'] ?? 0),
+            'quote' => $quotes[(int) ($m['reply_to'] ?? 0)] ?? null,
         ];
         if ($kind === 'private') {
             $item['read'] = (int) ($m['is_read'] ?? 0) === 1;
             $item['read_at'] = !empty($m['read_at']) ? date('H:i', strtotime((string) $m['read_at'])) : null;
-            $item['reactions'] = chatMessageReactions((int) $m['id']);
+            $item['reactions'] = $reactionsByMsg[(int) $m['id']] ?? [];
+            $item['my_reaction'] = $myReactionByMsg[(int) $m['id']] ?? '';
         }
         $out[] = $item;
     }
     return $out;
+}
+
+/** v8.0: Ziel parsen — user:ID | group:ID (alt u:ID | g:ID). */
+function chatApiParseTarget(string $target): ?array
+{
+    if (preg_match('/^(user|group|u|g):(\d+)$/', trim($target), $m)) {
+        return [($m[1] === 'user' || $m[1] === 'u') ? 'user' : 'group', (int) $m[2]];
+    }
+    return null;
+}
+
+/** v8.0: Vorschau-Text einer Nachricht (Bild/Sprache statt leerem Text). */
+function chatApiPreview(array $row): string
+{
+    $text = trim((string) ($row['message'] ?? ''));
+    if ($text !== '') {
+        return mb_strlen($text) > 80 ? mb_substr($text, 0, 77) . '…' : $text;
+    }
+    if (!empty($row['voice_path'])) {
+        return '🎤 Sprachnachricht';
+    }
+    if (!empty($row['image_path'])) {
+        return '📷 Bild';
+    }
+    return '';
+}
+
+/** v8.0: Listen-Zeit — heute Uhrzeit, gestern „Gestern“, sonst Datum. */
+function chatApiListTime(string $createdAt): string
+{
+    $ts = strtotime($createdAt);
+    if ($ts === false) {
+        return '';
+    }
+    if (date('Y-m-d', $ts) === date('Y-m-d')) {
+        return date('H:i', $ts);
+    }
+    if (date('Y-m-d', $ts) === date('Y-m-d', strtotime('-1 day'))) {
+        return 'Gestern';
+    }
+    return date('d.m.Y', $ts);
+}
+
+/** v8.0: Chat-Liste der Chat-App (privat + Gruppen gemischt). */
+function chatApiChatList(int $meId): array
+{
+    $list = [];
+    foreach (chatInbox($meId) as $conv) {
+        $last = $conv['last'];
+        $preview = chatApiPreview($last);
+        if ((int) $last['sender_id'] === $meId && $preview !== '') {
+            $preview = 'Du: ' . $preview;
+        }
+        $list[] = [
+            'kind' => 'user',
+            'id' => (int) $conv['partner_id'],
+            'target' => 'user:' . (int) $conv['partner_id'],
+            'title' => (string) $conv['display_name'],
+            'username' => (string) $conv['username'],
+            'avatar' => (string) ($conv['avatar_url'] ?? ''),
+            'preview' => $preview,
+            'time' => chatApiListTime((string) $last['created_at']),
+            'ts' => strtotime((string) $last['created_at']),
+            'unread' => (int) $conv['unread'],
+            'muted' => (bool) $conv['muted'],
+            'archived' => (bool) $conv['archived'],
+        ];
+    }
+    foreach (chatMyGroups($meId) as $group) {
+        $groupId = (int) $group['id'];
+        $preview = (int) $group['member_count'] . ' Mitglieder';
+        $ts = strtotime((string) $group['created_at']);
+        $unread = 0;
+        try {
+            $stmt = getPDO()->prepare('SELECT gm.*, s.display_name AS sender_display FROM {chat_group_messages} gm JOIN {members} s ON s.id = gm.sender_id WHERE gm.group_id = :g ORDER BY gm.created_at DESC, gm.id DESC LIMIT 1');
+            $stmt->execute([':g' => $groupId]);
+            $last = $stmt->fetch();
+            if ($last !== false) {
+                $preview = ((int) $last['sender_id'] === $meId ? 'Du' : (string) $last['sender_display']) . ': ' . chatApiPreview($last);
+                $ts = strtotime((string) $last['created_at']);
+            }
+            $uStmt = getPDO()->prepare('SELECT COUNT(*) FROM {chat_group_messages} WHERE group_id = :g AND sender_id != :m AND id > (SELECT COALESCE(MAX(last_read_message_id), 0) FROM {chat_group_reads} WHERE member_id = :m2 AND group_id = :g2)');
+            $uStmt->execute([':g' => $groupId, ':m' => $meId, ':m2' => $meId, ':g2' => $groupId]);
+            $unread = (int) $uStmt->fetchColumn();
+        } catch (Throwable $ex) {
+        }
+        $list[] = [
+            'kind' => 'group',
+            'id' => $groupId,
+            'target' => 'group:' . $groupId,
+            'title' => (string) $group['name'],
+            'username' => '',
+            'avatar' => (string) ($group['image_path'] ?? ''),
+            'preview' => $preview,
+            'time' => $ts !== false ? chatApiListTime(date('Y-m-d H:i:s', $ts)) : '',
+            'ts' => $ts,
+            'unread' => $unread,
+            'muted' => chatIsMuted($meId, null, $groupId),
+            'archived' => chatIsArchived($meId, null, $groupId),
+            'member_count' => (int) $group['member_count'],
+        ];
+    }
+    usort($list, static fn(array $a, array $b): int => ((int) $b['ts']) <=> ((int) $a['ts']));
+    return $list;
 }
 
 /** Mitglied per ID laden (für API-Ziele). */

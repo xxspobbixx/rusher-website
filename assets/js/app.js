@@ -283,3 +283,99 @@
   tick();
   setInterval(tick, 60000);
 })();
+
+// v8.0: Farbmodus (Dark Mode) — Header-Button 🌓/☀️/🌙.
+// Einstellung auto -> light -> dark -> auto. Das Inline-Script im
+// <head> (includes/theme.php: colorModeHeadScript) hat data-color-mode
+// schon vor dem ersten Paint gesetzt; hier wird nur noch umgeschaltet,
+// gespeichert (localStorage + Cookie + farbe-modus.php per fetch, dort
+// für Mitglieder in members.color_mode) und bei "Automatisch" auf
+// Systemwechsel reagiert. Ohne JS postet das Formular normal.
+(function () {
+  'use strict';
+  var KEY = 'r2510_color_mode';
+  var ORDER = ['auto', 'light', 'dark'];
+  var ICONS = { auto: '🌓', light: '☀️', dark: '🌙' };
+  var LABELS = { auto: 'Automatisch', light: 'Hell', dark: 'Dunkel' };
+  var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+  function valid(mode) { return ORDER.indexOf(mode) !== -1 ? mode : null; }
+  function storedPref() {
+    var pref = valid(window.R2510_COLOR_MODE_PREF)
+      || valid(document.documentElement.getAttribute('data-color-mode-pref'));
+    if (!pref) {
+      try { pref = valid(window.localStorage.getItem(KEY)); } catch (e) { pref = null; }
+    }
+    if (!pref) {
+      var m = document.cookie.match(/(?:^|;\s*)r2510_color_mode=(auto|light|dark)/);
+      pref = m ? m[1] : null;
+    }
+    return pref || 'auto';
+  }
+  var pref = storedPref();
+
+  function apply() {
+    var dark = pref === 'dark' || (pref === 'auto' && media && media.matches);
+    var root = document.documentElement;
+    root.setAttribute('data-color-mode', dark ? 'dark' : 'light');
+    root.setAttribute('data-color-mode-pref', pref);
+    root.classList.toggle('dark', dark);
+    root.style.colorScheme = dark ? 'dark' : 'light';
+    window.R2510_COLOR_MODE_PREF = pref;
+    var btn = document.getElementById('colorModeToggle');
+    if (btn) {
+      btn.setAttribute('data-color-mode-pref', pref);
+      btn.setAttribute('aria-label', 'Farbmodus: ' + LABELS[pref] + '. Klicken zum Wechseln');
+      btn.title = 'Farbmodus: ' + LABELS[pref] + ' (klicken zum Wechseln)';
+      var icon = document.getElementById('colorModeIcon');
+      if (icon) icon.textContent = ICONS[pref];
+    }
+    var next = document.getElementById('colorModeNext');
+    if (next) next.value = ORDER[(ORDER.indexOf(pref) + 1) % ORDER.length];
+  }
+
+  function persist() {
+    try { window.localStorage.setItem(KEY, pref); } catch (e) {}
+    document.cookie = KEY + '=' + pref + '; Max-Age=' + (365 * 24 * 60 * 60)
+      + '; Path=/; SameSite=Lax' + (window.location.protocol === 'https:' ? '; Secure' : '');
+    var form = document.querySelector('.color-mode-form');
+    var csrf = form ? form.querySelector('input[name="csrf_token"]') : null;
+    if (!window.fetch || !csrf) return;
+    var data = new FormData();
+    data.append('csrf_token', csrf.value);
+    data.append('mode', pref);
+    data.append('ajax', '1');
+    fetch('farbe-modus.php', {
+      method: 'POST',
+      body: data,
+      credentials: 'same-origin',
+      headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+    }).catch(function () { /* Cookie/localStorage gelten trotzdem. */ });
+  }
+
+  var toggleBtn = document.getElementById('colorModeToggle');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      pref = ORDER[(ORDER.indexOf(pref) + 1) % ORDER.length];
+      apply();
+      persist();
+    });
+  }
+
+  // "Automatisch": Systemwechsel (z. B. Handy schaltet abends um) live folgen.
+  if (media) {
+    var onSystemChange = function () { if (pref === 'auto') apply(); };
+    if (media.addEventListener) media.addEventListener('change', onSystemChange);
+    else if (media.addListener) media.addListener(onSystemChange);
+  }
+  // Andere Tabs synchron halten.
+  window.addEventListener('storage', function (ev) {
+    if (ev.key === KEY && valid(ev.newValue) && ev.newValue !== pref) {
+      pref = ev.newValue;
+      apply();
+    }
+  });
+
+  apply();
+})();

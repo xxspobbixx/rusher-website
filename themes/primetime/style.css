@@ -864,3 +864,37 @@ input[type="file"]::file-selector-button, input[type="file"]::-webkit-file-uploa
   .store-toolbar { flex-direction: column; }
   .store-toolbar .btn { width: 100%; }
 }
+
+/* ---------- v8.0: Dark Mode (Farbmodus Dunkel/Automatisch) ----------
+   Die vollständige Palette + das einheitliche Design-System stehen in
+   assets/css/design.css (wird nach diesem Theme-CSS geladen). Die
+   Kern-Variablen stehen hier zusätzlich, damit das Theme auch ohne
+   design.css dunkel lesbar bleibt. Werte identisch zu design.css. */
+html[data-color-mode="dark"] {
+  color-scheme: dark;
+  --bg: #0B1120;
+  --bg2: #16213B;
+  --card: #131C31;
+  --card-hover: #1A2742;
+  --line: #26334F;
+  --line-strong: #3B4C6E;
+  --text: #E8EEF9;
+  --muted: #9FB0C9;
+  --accent: #5B9BFF;
+  --accent-hover: #93C5FD;
+  --accent-soft: rgba(96, 165, 250, .16);
+  --accent2: #22D3EE;
+  --danger: #F87171;
+  --warn: #FBBF24;
+  --ok: #4ADE80;
+  --header-bg: rgba(11, 17, 32, .92);
+  --input-bg: #0F1930;
+  --focus: rgba(96, 165, 250, .45);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .35);
+  --shadow: 0 4px 24px rgba(0, 0, 0, .40);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, .50);
+  --info: #22D3EE;
+  --info-soft: rgba(34, 211, 238, .14);
+  --footer-bg: #070D1A;
+  --chatbar-bg: #0A1222;
+}

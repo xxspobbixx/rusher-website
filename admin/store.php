@@ -7,8 +7,12 @@
 // Hotlink-Schutz). Nur Panel-Admins. Die bisherigen APK-Downloads
 // erscheinen hier automatisch (storeSyncApks) und bleiben zusätzlich
 // unter Community → APK-Downloads moderierbar.
+// v8.0: Entwickler-Zuordnung je Eintrag (Mitglied, für entwickler.php)
+// und Update-Benachrichtigung an Follower + frühere Downloader, wenn
+// eine neue Version hochgeladen wird (storeNotifyItemUpdate).
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/notifications.php'; // v8.0: notifyMember für Update-Hinweise
 require_once __DIR__ . '/../includes/store.php';
 require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
@@ -44,6 +48,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'featured' => isset($_POST['featured']) && $_POST['featured'] === '1',
                 'icon_path' => '',
             ];
+            // v8.0: Entwickler-Zuordnung (nur wenn Feld gesendet wurde,
+            // damit Speichern ohne Feld nichts zurücksetzt).
+            if (isset($_POST['developer_id'])) {
+                $data['developer_id'] = (int) $_POST['developer_id'];
+            }
             $itemId = $action === 'speichern' ? (int) ($_POST['id'] ?? 0) : 0;
             $existing = $itemId > 0 ? storeGetItem($itemId) : null;
             if ($action === 'speichern' && $existing === null) {
@@ -81,10 +90,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$stored['ok']) {
                     throw new RuntimeException('Eintrag gespeichert, aber Datei abgelehnt: ' . (string) $stored['error']);
                 }
-                storeAddFile($itemId, trim((string) ($_POST['version'] ?? '1.0.0')), trim((string) ($_POST['changelog'] ?? '')), $stored);
+                $versionLabel = trim((string) ($_POST['version'] ?? '1.0.0'));
+                storeAddFile($itemId, $versionLabel, trim((string) ($_POST['changelog'] ?? '')), $stored);
                 $msg .= ' Datei „' . (string) $stored['original_name'] . '“ hochgeladen.'
                     . (!empty($stored['warning']) ? ' ' . (string) $stored['warning'] : '')
                     . ($data['visibility'] === 'hidden' ? ' Achtung: Sichtbarkeit ist „Versteckt“ — der Eintrag erscheint so nicht im Store.' : '');
+                // v8.0: Neue Version bei bestehendem Eintrag →
+                // Follower + frühere Downloader benachrichtigen.
+                if ($action === 'speichern') {
+                    $notified = storeNotifyItemUpdate($itemId, $versionLabel !== '' ? $versionLabel : '1.0.0');
+                    if ($notified > 0) {
+                        $msg .= ' ' . $notified . ' ' . ($notified === 1 ? 'Mitglied wurde' : 'Mitglieder wurden') . ' über die neue Version benachrichtigt.';
+                    }
+                }
             }
             // Screenshots (mehrere möglich).
             if (!empty($_FILES['screenshots']['name'][0])) {
@@ -120,8 +138,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$stored['ok']) {
                 throw new RuntimeException((string) $stored['error']);
             }
-            storeAddFile($itemId, trim((string) ($_POST['version'] ?? '1.0.0')), trim((string) ($_POST['changelog'] ?? '')), $stored);
-            $msg = 'Neue Version v' . trim((string) ($_POST['version'] ?? '1.0.0')) . ' für „' . (string) $item['name'] . '“ hochgeladen.';
+            $versionLabel = trim((string) ($_POST['version'] ?? '1.0.0'));
+            storeAddFile($itemId, $versionLabel, trim((string) ($_POST['changelog'] ?? '')), $stored);
+            $msg = 'Neue Version v' . ($versionLabel !== '' ? $versionLabel : '1.0.0') . ' für „' . (string) $item['name'] . '“ hochgeladen.';
+            // v8.0: Follower + frühere Downloader benachrichtigen.
+            $notified = storeNotifyItemUpdate($itemId, $versionLabel !== '' ? $versionLabel : '1.0.0');
+            if ($notified > 0) {
+                $msg .= ' ' . $notified . ' ' . ($notified === 1 ? 'Mitglied wurde' : 'Mitglieder wurden') . ' über die neue Version benachrichtigt.';
+            }
             auditLog('store_version', 'Store: neue Version für „' . (string) $item['name'] . '“ (ID ' . $itemId . ') hochgeladen.');
             $editId = $itemId;
         } elseif ($action === 'datei_loeschen') {
@@ -177,6 +201,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $items = storeListAll();
 $edit = $editId > 0 ? storeGetItem($editId) : null;
+// v8.0: Mitglieder für die Entwickler-Zuordnung (nur wenn die
+// developer_id-Spalte schon migriert ist).
+$devMembers = [];
+if (storeDeveloperColumnExists()) {
+    try {
+        $devMembers = $pdo->query("SELECT id, username, display_name FROM {members} WHERE status = 'active' ORDER BY display_name ASC, username ASC LIMIT 500")->fetchAll();
+    } catch (Throwable $ex) {
+        $devMembers = [];
+    }
+}
 $editFiles = $edit !== null ? storeItemFiles((int) $edit['id']) : [];
 $editShots = $edit !== null ? storeItemScreenshots((int) $edit['id']) : [];
 $totalDownloads = array_sum(array_map(static fn(array $i): int => (int) $i['downloads'], $items));
@@ -190,7 +224,7 @@ admin_page_start('Store / Downloads', 'store', [
 <div class="card">
   <h2>Statistik</h2>
   <p><?php echo count($items); ?> Einträge · <?php echo $totalDownloads; ?> Downloads gesamt · <a href="../store.php" target="_blank" rel="noopener">Store ansehen ↗</a></p>
-  <p class="muted small">Downloads zählen nur einen Zähler — es wird keine IP-Adresse und kein Mitglied gespeichert. Bestehende APK-Downloads erscheinen hier automatisch (Sichtbarkeit „Nur Mitglieder“ wie bisher) und bleiben zusätzlich unter APK-Downloads moderierbar. Mitglieder-Uploads landen erst nach Freigabe im Store.</p>
+  <p class="muted small">Downloads zählen einen Zähler, es wird keine IP-Adresse gespeichert. Eingeloggte Mitglieder bekommen seit v8.0 einen eigenen Download-Verlauf („Meine Downloads“) und Update-Hinweise bei neuen Versionen; Gäste werden nicht protokolliert. Bestehende APK-Downloads erscheinen hier automatisch (Sichtbarkeit „Nur Mitglieder“ wie bisher) und bleiben zusätzlich unter APK-Downloads moderierbar. Mitglieder-Uploads landen erst nach Freigabe im Store.</p>
 </div>
 
 <div class="card">
@@ -226,6 +260,16 @@ admin_page_start('Store / Downloads', 'store', [
       </select>
     </label>
     <label class="check"><input type="checkbox" name="featured" value="1"<?php echo !empty($edit['featured']) ? ' checked' : ''; ?>> ⭐ Empfohlen (steht im Store oben)</label>
+    <?php if (storeDeveloperColumnExists()): ?>
+    <label>Entwickler (Mitglied — erscheint als „von …“ mit Entwickler-Seite; leer = bei APKs automatisch der Uploader)
+      <select name="developer_id">
+        <option value="0">— kein Entwickler / automatisch —</option>
+        <?php foreach ($devMembers as $devMember): ?>
+        <option value="<?php echo (int) $devMember['id']; ?>"<?php echo (int) ($edit['developer_id'] ?? 0) === (int) $devMember['id'] ? ' selected' : ''; ?>><?php echo e((string) ($devMember['display_name'] !== '' ? $devMember['display_name'] : $devMember['username'])); ?> (@<?php echo e((string) $devMember['username']); ?>)</option>
+        <?php endforeach; ?>
+      </select>
+    </label>
+    <?php endif; ?>
     <label>Icon (JPG/PNG/WebP, max. 4 MB)<?php if (!empty($edit['icon_path'])): ?> <span class="muted small">— aktuelles Icon bleibt, wenn leer</span><?php endif; ?>
       <input type="file" name="icon" accept=".jpg,.jpeg,.png,.webp,image/*">
     </label>
@@ -309,7 +353,7 @@ admin_page_start('Store / Downloads', 'store', [
     <tbody>
     <?php foreach ($items as $item): ?>
       <tr>
-        <td><strong><?php echo e((string) $item['name']); ?></strong><?php if (!empty($item['featured'])): ?> ⭐<?php endif; ?><?php if (!empty($item['apk_id'])): ?><br><span class="muted small">aus APK-Downloads übernommen</span><?php endif; ?></td>
+        <td><strong><?php echo e((string) $item['name']); ?></strong><?php if (!empty($item['featured'])): ?> ⭐<?php endif; ?><?php if (!empty($item['rating_count'])): ?><br><span class="muted small">★ <?php echo e(number_format((float) $item['rating_avg'], 1, ',', '.')); ?> (<?php echo (int) $item['rating_count']; ?> <?php echo (int) $item['rating_count'] === 1 ? 'Bewertung' : 'Bewertungen'; ?>)</span><?php endif; ?><?php if (!empty($item['apk_id'])): ?><br><span class="muted small">aus APK-Downloads übernommen</span><?php endif; ?></td>
         <td><?php echo e((string) $item['category']); ?></td>
         <td><?php echo e(storeVisibilityLabel((string) $item['visibility'])); ?></td>
         <td><?php echo (int) $item['file_count']; ?></td>

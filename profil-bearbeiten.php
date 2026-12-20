@@ -6,6 +6,8 @@ require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/email_blocklist.php';
 require_once __DIR__ . '/includes/gamification.php'; // v7.0: Cover-Bild, Profilfarbe, Song, Signatur
 require_once __DIR__ . '/includes/community.php'; // v7.0: handleWallImageUpload() für Cover-Bild
+require_once __DIR__ . '/includes/profile_v8.php'; // v8.0: Discord-Style-Profil
+$pageCss = ['assets/css/profile.css'];
 requireMemberLogin();
 $member = currentMember();
 if ($member === null) {
@@ -66,7 +68,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$shopStyleNow['custom_title'] && $profileTitle !== (string) ($member['profile_title'] ?? '')) {
             $profileTitle = (string) ($member['profile_title'] ?? '');
         }
-        $frameStyle = (string) ($_POST['frame_style'] ?? 'none');
+        // v8.0: Discord-Style-Extras (Banner, Rahmen, Pins, Spiele, Stream).
+        $extrasNow = profileV8GetExtras((int) $member['id'], (string) ($member['frame_style'] ?? 'none'));
+        $avatarFrame = (string) ($_POST['avatar_frame'] ?? $extrasNow['avatar_frame']);
+        if (!isset(profileV8Frames()[$avatarFrame])) {
+            $errors[] = 'Ungültiger Avatar-Rahmen.';
+            $avatarFrame = 'none';
+        } elseif (!profileV8FrameAllowed($avatarFrame, (int) ($member['points'] ?? 0))) {
+            $frameInfo = profileV8Frames()[$avatarFrame];
+            $errors[] = 'Der Rahmen „' . $frameInfo[0] . '" ist erst ab Level ' . (int) $frameInfo[1] . ' (' . levelName((int) $frameInfo[1]) . ') verfügbar — du bist Level ' . memberLevel((int) ($member['points'] ?? 0)) . '.';
+        }
+        // Legacy-Spalte synchron halten (neue Rahmen kennt sie nicht).
+        $frameStyle = in_array($avatarFrame, ['none', 'gold', 'neon', 'minimal'], true) ? $avatarFrame : 'none';
+        $bannerPreset = (string) ($_POST['banner_preset'] ?? 'verlauf');
+        if (!isset(profileV8BannerPresets()[$bannerPreset])) {
+            $bannerPreset = 'verlauf';
+        }
+        $bannerUrl = (string) $extrasNow['banner_url'];
+        if ((int) ($_POST['banner_entfernen'] ?? 0) === 1) {
+            $bannerUrl = '';
+        }
+        if (!empty($_FILES['banner_bild']['name'] ?? '')) {
+            $upBanner = profileV8HandleBannerUpload($_FILES['banner_bild'], (int) $member['id']);
+            if (!$upBanner['ok']) { $errors[] = $upBanner['error']; } else { $bannerUrl = $upBanner['path']; }
+        }
+        // Angepinnte Badges: nur eigene, max. 6.
+        $ownBadgeIds = array_map(static fn($b) => (int) $b['id'], function_exists('v70MyBadges') ? v70MyBadges((int) $member['id']) : []);
+        $pinnedBadges = [];
+        foreach ((array) ($_POST['pinned_badges'] ?? []) as $bid) {
+            $bid = (int) $bid;
+            if (in_array($bid, $ownBadgeIds, true) && !in_array($bid, $pinnedBadges, true)) {
+                $pinnedBadges[] = $bid;
+            }
+        }
+        if (count($pinnedBadges) > 6) {
+            $errors[] = 'Du kannst höchstens 6 Badges anpinnen.';
+            $pinnedBadges = array_slice($pinnedBadges, 0, 6);
+        }
+        // Lieblingsspiele: Komma-Liste, max. 8, je max. 50 Zeichen.
+        $favoriteGames = [];
+        foreach (explode(',', (string) ($_POST['favorite_games'] ?? '')) as $g) {
+            $g = trim($g);
+            if ($g === '') { continue; }
+            if (mb_strlen($g) > 50) { $errors[] = 'Jedes Lieblingsspiel darf höchstens 50 Zeichen lang sein.'; break; }
+            if (!in_array($g, $favoriteGames, true)) { $favoriteGames[] = $g; }
+        }
+        if (count($favoriteGames) > 8) {
+            $errors[] = 'Du kannst höchstens 8 Lieblingsspiele eintragen.';
+            $favoriteGames = array_slice($favoriteGames, 0, 8);
+        }
+        $streamStatusText = trim((string) ($_POST['stream_status_text'] ?? ''));
+        if (mb_strlen($streamStatusText) > 120) {
+            $errors[] = 'Der Stream-Status darf höchstens 120 Zeichen lang sein.';
+        }
+        $streamLive = (int) ($_POST['stream_live'] ?? 0) === 1 ? 1 : 0;
         $invisible = (int) ($_POST['invisible_mode'] ?? 0) === 1 ? 1 : 0;
         if (!isValidCoverColor($coverColor)) {
             $errors[] = 'Cover-Farbe: bitte eine Farbe im Format #rrggbb angeben (oder leer lassen).';
@@ -104,7 +159,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ':p' => $isPublic, ':v' => $visibility, ':c' => $coverColor, ':ti' => $profileTitle,
                 ':f' => $frameStyle, ':inv' => $invisible, ':id' => (int) $member['id'],
             ], $extraParams));
-            $msg = 'Profil gespeichert.';
+            $extrasSaved = profileV8SaveExtras((int) $member['id'], [
+                'banner_url' => $bannerUrl,
+                'banner_preset' => $bannerPreset,
+                'avatar_frame' => $avatarFrame,
+                'pinned_badges' => json_encode($pinnedBadges),
+                'favorite_games' => json_encode($favoriteGames, JSON_UNESCAPED_UNICODE),
+                'stream_status_text' => $streamStatusText,
+                'stream_live' => $streamLive,
+            ]);
+            $msg = $extrasSaved
+                ? 'Profil gespeichert.'
+                : 'Profil gespeichert. Hinweis: Banner/Rahmen/Stream-Status konnten noch nicht gespeichert werden (v8.0-Tabelle fehlt) — bitte später erneut versuchen.';
             $member = currentMember();
         }
     } elseif ($section === 'email') {
@@ -161,10 +227,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
+$profileExtras = profileV8GetExtras((int) $member['id'], (string) ($member['frame_style'] ?? 'none'));
+$myBadges = function_exists('v70MyBadges') ? v70MyBadges((int) $member['id']) : [];
+$pinnedIds = array_map('intval', profileV8ParseList((string) $profileExtras['pinned_badges']));
+$myLevel = memberLevel((int) ($member['points'] ?? 0));
 include __DIR__ . '/includes/header.php';
 ?>
-<section class="section">
-  <div class="container narrow">
+<section class="section profile-page">
+  <div class="container narrow profile-container">
     <p class="eyebrow"><a href="mein-profil.php">← Mein Profil</a></p>
     <h1>Profil bearbeiten</h1>
     <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
@@ -219,14 +289,56 @@ include __DIR__ . '/includes/header.php';
       <label>Cover-Farbe <span class="muted small">optional, z. B. #22c55e</span>
         <input type="color" name="cover_color" value="<?php echo e(((string) ($member['cover_color'] ?? '') !== '') ? (string) $member['cover_color'] : '#22c55e'); ?>">
       </label>
-      <label>Rahmen
-        <select name="frame_style">
-          <option value="none"<?php echo (($member['frame_style'] ?? 'none') === 'none') ? ' selected' : ''; ?>>Kein Rahmen</option>
-          <option value="gold"<?php echo (($member['frame_style'] ?? '') === 'gold') ? ' selected' : ''; ?>>Gold</option>
-          <option value="neon"<?php echo (($member['frame_style'] ?? '') === 'neon') ? ' selected' : ''; ?>>Neon</option>
-          <option value="minimal"<?php echo (($member['frame_style'] ?? '') === 'minimal') ? ' selected' : ''; ?>>Minimal</option>
-        </select>
-      </label>
+      <fieldset class="profile-edit-fieldset" id="discord-profil">
+        <legend>🎨 Discord-Style-Profil</legend>
+        <label>Profil-Banner <span class="muted small">optional, 1600x400 empfohlen, JPG/PNG/GIF/WebP, max. 5 MB — hat Vorrang vor Cover-Bild und Verlauf</span>
+          <input type="file" name="banner_bild" accept="image/jpeg,image/png,image/gif,image/webp">
+          <?php if (!empty($profileExtras['banner_url'])): ?><img src="<?php echo e($profileExtras['banner_url']); ?>" alt="Aktuelles Profil-Banner" class="profile-banner-preview"><?php endif; ?>
+        </label>
+        <?php if (!empty($profileExtras['banner_url'])): ?>
+        <label class="check" style="display:flex;gap:8px;align-items:center;font-weight:400;">
+          <input type="checkbox" name="banner_entfernen" value="1" style="width:auto;"> Banner-Bild entfernen (dann gilt der Verlauf unten)
+        </label>
+        <?php endif; ?>
+        <p style="margin:12px 0 6px"><strong>Banner-Verlauf</strong> <span class="muted small">wird gezeigt, wenn kein Banner-/Cover-Bild gesetzt ist</span></p>
+        <div class="profile-preset-row">
+          <?php foreach (profileV8BannerPresets() as $presetKey => $presetLabel): ?>
+          <label class="profile-preset">
+            <input type="radio" name="banner_preset" value="<?php echo e($presetKey); ?>"<?php echo ($profileExtras['banner_preset'] === $presetKey) ? ' checked' : ''; ?> style="width:auto;">
+            <span class="profile-preset-swatch profile-banner-<?php echo e($presetKey); ?>" aria-hidden="true"></span><?php echo e($presetLabel); ?>
+          </label>
+          <?php endforeach; ?>
+        </div>
+        <label style="margin-top:14px">Avatar-Rahmen <span class="muted small">du bist Level <?php echo $myLevel; ?> (<?php echo e(levelName($myLevel)); ?>) — höhere Rahmen schalten sich mit dem Level frei</span>
+          <select name="avatar_frame">
+            <?php foreach (profileV8Frames() as $frameKey => [$frameLabel, $frameMinLevel]): $frameLocked = $myLevel < (int) $frameMinLevel; ?>
+            <option value="<?php echo e($frameKey); ?>"<?php echo ($profileExtras['avatar_frame'] === $frameKey) ? ' selected' : ''; ?><?php echo $frameLocked ? ' disabled' : ''; ?>><?php echo e($frameLabel); ?><?php echo $frameLocked ? ' 🔒 ab Level ' . (int) $frameMinLevel . ' (' . e(levelName((int) $frameMinLevel)) . ')' : ''; ?></option>
+            <?php endforeach; ?>
+          </select>
+        </label>
+        <p style="margin:14px 0 6px"><strong>Angepinnte Badges</strong> <span class="muted small">max. 6 — stehen oben in deinem Profil</span></p>
+        <?php if ($myBadges === []): ?>
+          <p class="muted small">Du hast noch keine Badges. <a href="badges.php">So bekommst du Badges →</a></p>
+        <?php else: ?>
+          <div class="profile-badge-checks">
+            <?php foreach ($myBadges as $b): ?>
+            <label class="profile-badge-check">
+              <input type="checkbox" name="pinned_badges[]" value="<?php echo (int) $b['id']; ?>"<?php echo in_array((int) $b['id'], $pinnedIds, true) ? ' checked' : ''; ?>>
+              <span><?php echo e((string) $b['icon']); ?> <?php echo e((string) $b['name']); ?></span>
+            </label>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+        <label style="margin-top:14px">Lieblingsspiele <span class="muted small">mit Komma trennen, max. 8 — leer = dein Lieblingsspiel von oben</span>
+          <input type="text" name="favorite_games" maxlength="420" value="<?php echo e(implode(', ', profileV8ParseList((string) $profileExtras['favorite_games']))); ?>" placeholder="z. B. Minecraft, Valorant, Rocket League">
+        </label>
+        <label>Stream-Status <span class="muted small">max. 120 Zeichen, steht als Pille in deinem Profil</span>
+          <input type="text" name="stream_status_text" maxlength="120" value="<?php echo e((string) $profileExtras['stream_status_text']); ?>" placeholder="z. B. Ranked-Grind bis Mitternacht">
+        </label>
+        <label class="check" style="display:flex;gap:8px;align-items:center;font-weight:400;">
+          <input type="checkbox" name="stream_live" value="1"<?php echo (int) $profileExtras['stream_live'] === 1 ? ' checked' : ''; ?> style="width:auto;"> 🔴 Ich bin gerade live (roter Live-Punkt im Profil<?php echo !empty($member['twitch_url']) ? ', verlinkt auf deinen Twitch-Kanal' : ' — trag oben deine Twitch-URL ein, damit die Pille verlinkt'; ?>)
+        </label>
+      </fieldset>
       <label class="check" style="display:flex;gap:8px;align-items:center;font-weight:400;">
         <input type="checkbox" name="invisible_mode" value="1"<?php echo (bool) ($member['invisible_mode'] ?? 0) ? ' checked' : ''; ?> style="width:auto;"> Unsichtbar sein (kein Online-Status, keine „Zuletzt online"-Zeit, nicht im Online-Zähler)
       </label>

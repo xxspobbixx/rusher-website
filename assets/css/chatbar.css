@@ -258,3 +258,19 @@ body { padding-bottom: 72px; }
 /* v7.2: Anti-Überlappung — lange Chat-Texte und Namen brechen um. */
 #chatbar, .chatbar-panel, .chatwin, .chatwin-body, .chatmsg { min-width: 0; overflow-wrap: break-word; }
 .chatmsg p, .chatbar-chat-main { overflow-wrap: anywhere; }
+
+/* ---------- v8.0: Dark Mode + einheitliche Feldhöhe ----------
+   Leiste/Panels nutzen Theme-Variablen (design.css schaltet sie
+   dunkel); hier nur Kontrast-Fixes: Kopfzeile + eigene Blasen als
+   Verlauf (weißer Text bleibt lesbar), Eingabefeld 44px Pille. */
+.chatwin-head { background: linear-gradient(120deg, #7C3AED, #2563EB 55%, #06B6D4); }
+.chatmsg-mine .chatmsg-bubble p {
+  background: linear-gradient(120deg, #6D28D9, #1D4ED8);
+  border-color: transparent;
+}
+.chatwin-form input[type="text"] { height: 44px; border-radius: 999px; box-sizing: border-box; }
+.chatbar-panel .form-block input { height: 44px; box-sizing: border-box; }
+html[data-color-mode="dark"] #chatbar button { background: rgba(255, 255, 255, .07); }
+html[data-color-mode="dark"] .chatbar-channel-tabs button.active {
+  background: linear-gradient(120deg, #7C3AED, #2563EB); border-color: transparent;
+}

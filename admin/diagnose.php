@@ -17,10 +17,10 @@ require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
 
-/** Alle Tabellen, die v7.9.3 erwartet (115 Tabellen: 114 bis v7.9.2 + store_sync_excluded). */
+/** Alle Tabellen, die v8.0 erwartet (119 Tabellen: 115 bis v7.9.4 + member_profile_extras, store_reviews, store_follows, store_downloads_log). */
 function diagnoseExpectedTables(): array
 {
-    return ['admin_audit_log', 'advent_opens', 'announcements', 'apk_downloads', 'apk_versions', 'apks', 'articles', 'badges', 'ban_appeals', 'banned_ips', 'blocks', 'changelog', 'chat_channel_reads', 'chat_group_members', 'chat_group_messages', 'chat_group_reads', 'chat_groups', 'chat_hidden_conversations', 'chat_mutes', 'chat_typing', 'clip_comments', 'clip_likes', 'clips', 'competition_entries', 'competitions', 'contact_messages', 'content_revisions', 'daily_answers', 'daily_questions', 'email_blocklist', 'email_confirmations', 'email_blocks_log', 'error_log', 'event_registrations', 'events', 'faq', 'feedback_likes', 'feedback_posts', 'flood_log', 'forum_attachments', 'forum_categories', 'forum_post_votes', 'forum_posts', 'forum_subscriptions', 'forum_topic_reads', 'forum_topics', 'friends', 'game_scores', 'giveaway_entries', 'group_permissions', 'guestbook', 'integrations', 'ip_ban_hits', 'lfg_posts', 'link_blocks', 'link_domains', 'links', 'login_attempts', 'login_history', 'member_badges', 'member_daily_quests', 'member_favorites', 'member_groups', 'member_inventory', 'member_pets', 'member_notify_prefs', 'member_quiz_questions', 'member_quizzes', 'members', 'message_reactions', 'news_posts', 'newsletter_subscribers', 'notifications', 'password_resets', 'permission_meta', 'pets', 'points_log', 'poll_votes', 'polls', 'private_messages', 'profile_questions', 'profile_visitors', 'projects', 'quiz_questions', 'reports', 'rss_feeds', 'settings', 'shop_items', 'shoutbox', 'squad_members', 'squad_memberships', 'squad_posts', 'squad_search', 'squads', 'stories', 'store_files', 'store_items', 'store_screenshots', 'store_sync_excluded', 'menu_items', 'support_tickets', 'ticket_replies', 'user_sessions', 'users', 'visitor_stats', 'wall_comment_likes', 'wall_comments', 'wall_drafts', 'wall_likes', 'wall_posts', 'wall_reactions', 'wall_reposts', 'wall_saved', 'wall_stories', 'wheel_spins'];
+    return ['admin_audit_log', 'advent_opens', 'announcements', 'apk_downloads', 'apk_versions', 'apks', 'articles', 'badges', 'ban_appeals', 'banned_ips', 'blocks', 'changelog', 'chat_channel_reads', 'chat_group_members', 'chat_group_messages', 'chat_group_reads', 'chat_groups', 'chat_hidden_conversations', 'chat_mutes', 'chat_typing', 'clip_comments', 'clip_likes', 'clips', 'competition_entries', 'competitions', 'contact_messages', 'content_revisions', 'daily_answers', 'daily_questions', 'email_blocklist', 'email_confirmations', 'email_blocks_log', 'error_log', 'event_registrations', 'events', 'faq', 'feedback_likes', 'feedback_posts', 'flood_log', 'forum_attachments', 'forum_categories', 'forum_post_votes', 'forum_posts', 'forum_subscriptions', 'forum_topic_reads', 'forum_topics', 'friends', 'game_scores', 'giveaway_entries', 'group_permissions', 'guestbook', 'integrations', 'ip_ban_hits', 'lfg_posts', 'link_blocks', 'link_domains', 'links', 'login_attempts', 'login_history', 'member_badges', 'member_daily_quests', 'member_favorites', 'member_groups', 'member_inventory', 'member_pets', 'member_notify_prefs', 'member_quiz_questions', 'member_quizzes', 'members', 'message_reactions', 'news_posts', 'newsletter_subscribers', 'notifications', 'password_resets', 'permission_meta', 'pets', 'points_log', 'poll_votes', 'polls', 'private_messages', 'profile_questions', 'profile_visitors', 'projects', 'quiz_questions', 'reports', 'rss_feeds', 'settings', 'shop_items', 'shoutbox', 'squad_members', 'squad_memberships', 'squad_posts', 'squad_search', 'squads', 'stories', 'store_files', 'store_items', 'store_screenshots', 'store_sync_excluded', 'menu_items', 'member_profile_extras', 'store_downloads_log', 'store_follows', 'store_reviews', 'support_tickets', 'ticket_replies', 'user_sessions', 'users', 'visitor_stats', 'wall_comment_likes', 'wall_comments', 'wall_drafts', 'wall_likes', 'wall_posts', 'wall_reactions', 'wall_reposts', 'wall_saved', 'wall_stories', 'wheel_spins'];
 }
 
 $checks = []; // ['gruppe', 'label', ok(bool), 'detail']
@@ -472,6 +472,24 @@ $storePage = (string) @file_get_contents(__DIR__ . '/../store.php');
 $addCheck('v7.9.4', 'Store lädt store.css (nur Store-Seite)', str_contains($storePage, 'assets/css/store.css'), str_contains($storePage, 'assets/css/store.css') ? '' : 'store.php veraltet — v7.9.4-Dateien vollständig hochladen');
 $storeCss = (string) @file_get_contents(__DIR__ . '/../assets/css/store.css');
 $addCheck('v7.9.4', 'Store-Felder kompakt (feste Höhe, kein Riesen-Feld)', str_contains($storeCss, 'height: 44px') && str_contains($storeCss, '.store-page'), 'assets/css/store.css prüfen');
+
+// --- v8.0: Design, Dark Mode, Profile, Chat-App, Store groß ---
+foreach (['assets/css/design.css','assets/css/profile.css','assets/css/chat.css','assets/js/chat.js','chat.php','farbe-modus.php','entwickler.php','meine-downloads.php','includes/profile_v8.php','migrate-v7.9.4-to-v8.0.sql'] as $rel) {
+    $ok = is_file(__DIR__ . '/../' . $rel);
+    $addCheck('v8.0', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v8.0-Dateien vollständig hochladen');
+}
+foreach (['member_profile_extras','store_reviews','store_follows','store_downloads_log'] as $t) {
+    $ok = in_array(R2510PDO::rewriteSql('{' . $t . '}'), $existingTables, true);
+    $addCheck('v8.0', 'Tabelle ' . $t, $ok, $ok ? '' : 'fehlt — Repair-Modus ausführen');
+}
+$addCheck('v8.0', 'Spalte members.color_mode (Dark Mode)', $colExists('members','color_mode'), $colExists('members','color_mode') ? '' : 'fehlt — Repair-Modus ausführen');
+$addCheck('v8.0', 'Spalte private_messages.voice_path (Sprachnachrichten)', $colExists('private_messages','voice_path'), $colExists('private_messages','voice_path') ? '' : 'fehlt — Repair-Modus ausführen');
+$addCheck('v8.0', 'Spalte store_items.developer_id (Entwickler-Seiten)', $colExists('store_items','developer_id'), $colExists('store_items','developer_id') ? '' : 'fehlt — Repair-Modus ausführen');
+$headerPhp = (string) @file_get_contents(__DIR__ . '/../includes/header.php');
+$addCheck('v8.0', 'Design-System + Dark-Mode-Skript im Header', str_contains($headerPhp, 'design.css') && str_contains($headerPhp, 'colorMode'), 'includes/header.php prüfen');
+$addCheck('v8.0', 'Mobiles Menü weiter ausserhalb von <header>', strpos($headerPhp, '</header>') !== false && strpos($headerPhp, 'id="mobileMenu"') > strpos($headerPhp, '</header>'), 'Overlay muss Vollbild bleiben');
+$storeCssV8 = (string) @file_get_contents(__DIR__ . '/../assets/css/store.css');
+$addCheck('v8.0', 'Store-Karten: Download-Knopf bleibt in der Karte', str_contains($storeCssV8, 'box-sizing') && str_contains($storeCssV8, 'max-width: 100%'), 'assets/css/store.css prüfen');
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
