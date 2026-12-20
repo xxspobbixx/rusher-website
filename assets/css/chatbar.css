@@ -273,3 +273,6 @@ body:has(#chatbar) { padding-bottom: calc(58px + env(safe-area-inset-bottom, 0px
 .chatbar-msg-media { position:relative; display:inline-block; }
 .chatbar-msg-image.is-gif { max-width:260px; border-radius:14px; }
 .chatbar-gif-badge { position:absolute; left:6px; bottom:6px; background:rgba(0,0,0,.65); color:#fff; font-size:10px; font-weight:800; padding:2px 6px; border-radius:6px; letter-spacing:.5px; }
+.chatbar-file-card { display:flex; gap:10px; align-items:center; text-decoration:none; color:inherit; background:var(--bg2,#f3f4f6); border:1px solid var(--line,#e5e7eb); border-radius:12px; padding:8px 10px; margin:4px 0; max-width:280px; word-break:break-all; }
+.chatbar-composer { flex-wrap:nowrap; }
+.chatbar-composer textarea { min-width:0; flex:1; }

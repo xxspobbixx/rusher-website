@@ -170,6 +170,13 @@
       canWrite: c.can_write !== undefined ? !!c.can_write : null
     };
   }
+  function fmtSize(n) {
+    n = parseInt(n, 10) || 0;
+    if (!n) return 'Datei';
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
+    return (n / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB';
+  }
   function normMsg(m) {
     var sender = m.sender || {};
     var sid = parseInt(sender.id || m.sender_id || 0, 10);
@@ -184,6 +191,7 @@
       body: m.body != null ? m.body : (m.message != null ? m.message : (m.text || '')),
       image: m.image_url || m.image || '',
       voice: m.voice_url || m.voice || m.audio_url || '',
+      file: m.file_url || '', fileName: m.file_name || '', fileSize: m.file_size || 0,
       reply: reply ? { id: parseInt(reply.id, 10), name: reply.sender_name || reply.display_name || '', body: reply.body || reply.message || '' } : null,
       reactions: asList(m.reactions),
       edited: !!(m.edited || m.is_edited),
@@ -518,11 +526,11 @@
       '<div class="chatbar-gif-grid" data-w="gifGrid"></div>' +
       '<p class="chatbar-gif-credit">Powered by GIPHY</p></div>' +
       '<form class="chatbar-composer" data-w="composer">' +
+      '<label class="chatbar-icon-btn" title="Datei oder Bild anhängen" aria-label="Datei oder Bild anhängen">📎<input type="file" data-w="imageInput" accept="image/*,.pdf,.zip,.txt,.md,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.mp3" hidden></label>' +
+      '<button type="button" class="chatbar-icon-btn" data-w="micBtn" title="Sprachnachricht" aria-label="Sprachnachricht">🎤</button>' +
+      '<button type="button" class="chatbar-icon-btn chatbar-gif-btn" data-w="gifBtn" title="GIF senden" aria-label="GIF senden">GIF</button>' +
       '<div class="chatbar-emoji-wrap"><button type="button" class="chatbar-icon-btn" data-w="emojiBtn" title="Emoji einfügen" aria-label="Emoji einfügen">😊</button>' +
       '<div class="chatbar-emoji-panel" data-w="emojiPanel" hidden></div></div>' +
-      '<label class="chatbar-icon-btn" title="Bild anhängen" aria-label="Bild anhängen">📷<input type="file" data-w="imageInput" accept="image/*" hidden></label>' +
-      '<button type="button" class="chatbar-icon-btn chatbar-gif-btn" data-w="gifBtn" title="GIF senden" aria-label="GIF senden">GIF</button>' +
-      '<button type="button" class="chatbar-icon-btn" data-w="micBtn" title="Sprachnachricht" aria-label="Sprachnachricht">🎤</button>' +
       '<input type="file" data-w="audioInput" accept="audio/*" hidden>' +
       '<textarea data-w="input" rows="1" maxlength="4000" placeholder="Nachricht schreiben …" aria-label="Nachricht schreiben"></textarea>' +
       '<button type="submit" class="btn btn-small chatbar-send" data-w="sendBtn">Senden</button>' +
@@ -699,6 +707,7 @@
       }
       if (m.image) { var isGif = /\.gif(\?|$)/i.test(m.image); html += '<a class="chatbar-msg-media" href="' + esc(m.image) + '" target="_blank" rel="noopener"><img class="chatbar-msg-image' + (isGif ? ' is-gif' : '') + '" src="' + esc(m.image) + '" alt="' + (isGif ? 'GIF' : 'Bild') + '" loading="lazy">' + (isGif ? '<span class="chatbar-gif-badge">GIF</span>' : '') + '</a>'; }
       if (m.voice) html += '<audio controls preload="metadata" src="' + esc(m.voice) + '"></audio>';
+      if (m.file) html += '<a class="chatbar-file-card" href="' + esc(m.file) + '" download="' + esc(m.fileName || 'Datei') + '"><span>📎</span><span><strong>' + esc(m.fileName || 'Datei') + '</strong><br><small>' + esc(fmtSize(m.fileSize)) + ' · Herunterladen</small></span></a>';
       if (m.body) html += bodyHtml(m.body);
       html += '<div class="chatbar-meta"><span>' + esc(fmtTime(m.createdAt)) + '</span>' +
         (m.edited ? '<span>(bearbeitet)</span>' : '');
@@ -794,7 +803,7 @@
     fd.append('conv', win.conv.conv);
     fd.append('body', text);
     if (win.replyTo) fd.append('reply_to', win.replyTo.id);
-    if (win.imageFile) fd.append('image', win.imageFile);
+    if (win.imageFile) fd.append(win.imageFile.type.indexOf('image/') === 0 ? 'image' : 'file', win.imageFile);
     win.els.sendBtn.disabled = true;
     apiPost('send', fd).then(function (data) {
       win.els.input.value = '';
@@ -985,7 +994,7 @@
     grid.innerHTML = '<p class="chatbar-gif-state">GIFs werden geladen …</p>';
     apiGet('gifs', q ? { q: q } : {}).then(function (data) {
       if (!data.configured) {
-        grid.innerHTML = '<p class="chatbar-gif-state">GIFs sind noch nicht eingerichtet. Du kannst eine GIF-Datei über den Bild-Anhang 📷 hochladen.</p>';
+        grid.innerHTML = '<p class="chatbar-gif-state">GIFs sind noch nicht eingerichtet. Du kannst eine GIF-Datei über den Anhang 📎 hochladen.</p>';
         return;
       }
       var list = asList(data.results);
@@ -1122,11 +1131,11 @@
     e.imageInput.addEventListener('change', function () {
       var file = this.files && this.files[0];
       if (!file) return;
-      if (file.type.indexOf('image/') !== 0) { toast('Bitte eine Bilddatei wählen.'); this.value = ''; return; }
-      if (file.size > 10 * 1024 * 1024) { toast('Das Bild ist zu groß (max. 10 MB).'); this.value = ''; return; }
+      if (file.size > 20 * 1024 * 1024) { toast('Die Datei ist zu groß (max. 20 MB).'); this.value = ''; return; }
       win.imageFile = file;
       e.attachName.textContent = file.name;
-      e.attachPreview.src = URL.createObjectURL(file);
+      if (file.type.indexOf('image/') === 0) { e.attachPreview.src = URL.createObjectURL(file); e.attachPreview.hidden = false; }
+      else { e.attachPreview.removeAttribute('src'); e.attachPreview.hidden = true; }
       e.attachBar.hidden = false;
       e.input.focus();
     });

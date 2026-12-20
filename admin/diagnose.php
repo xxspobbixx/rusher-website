@@ -608,6 +608,8 @@ $chatCore813 = (string) @file_get_contents(__DIR__ . '/../includes/chat.php');
 $chatApi813 = (string) @file_get_contents(__DIR__ . '/../chat-api.php');
 $addCheck('v8.1.3', 'GIFs: Giphy-Proxy + Whitelist media*.giphy.com', str_contains($chatCore813, 'chatGifValidateUrl') && str_contains($chatCore813, 'chatGiphyFetch') && str_contains($chatApi813, "'gifs'"), 'includes/chat.php/chat-api.php veraltet');
 $addCheck('v8.1.3', 'GIF-Knopf in Chat-Leiste und Chat-Seite', str_contains($chatbarJs813, 'gifBtn') && str_contains($chatPhp813, 'chatGifBtn'), 'JS/chat.php veraltet');
+$addCheck('v8.1.3', 'Composer nur 📎 🎤 GIF 😊 + Senden (kein Kamera-Knopf)', str_contains($chatbarJs813, 'Datei oder Bild anhängen') && str_contains($chatPhp813, 'Datei oder Bild anhängen') && !str_contains($chatbarJs813, 'Bild anhängen\">📷') && !str_contains($chatPhp813, '📷'), 'Composer veraltet');
+$addCheck('v8.1.3', 'Datei-Anhang: Whitelist-Handler vorhanden', str_contains($chatCore813, 'chatHandleFileUpload'), 'includes/chat.php veraltet');
 $addCheck('v8.1.3', 'site_version steht auf 8.1.3', setting('site_version', '') === '8.1.3', 'aktuell: ' . setting('site_version', '(leer)'));
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));

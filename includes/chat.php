@@ -382,6 +382,67 @@ function chatHandleImageUpload(array $file, int $memberId): array
     return ['ok' => true, 'path' => 'uploads/chat/' . $name];
 }
 
+
+/** Datei-Anhang über die Klammer 📎 (PDF/ZIP/TXT/Dokumente, max. 20 MB).
+ *  Keine Skripte/ausführbaren Dateien; Zufallsname auf dem Server. */
+function chatHandleFileUpload(array $file, int $memberId): array
+{
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return ['ok' => true, 'path' => '', 'name' => '', 'size' => 0];
+    }
+    if (($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+        return ['ok' => false, 'error' => 'Der Datei-Upload ist fehlgeschlagen (Datei evtl. zu groß).'];
+    }
+    $size = (int) ($file['size'] ?? 0);
+    if ($size > 20 * 1024 * 1024) {
+        return ['ok' => false, 'error' => 'Die Datei darf höchstens 20 MB groß sein.'];
+    }
+    $tmp = (string) ($file['tmp_name'] ?? '');
+    if ($tmp === '' || !is_uploaded_file($tmp)) {
+        return ['ok' => false, 'error' => 'Der Datei-Upload ist fehlgeschlagen.'];
+    }
+    $orig = basename((string) ($file['name'] ?? 'datei'));
+    $ext = strtolower(pathinfo($orig, PATHINFO_EXTENSION));
+    $allowed = [
+        'pdf' => ['application/pdf'],
+        'zip' => ['application/zip', 'application/x-zip-compressed'],
+        'txt' => ['text/plain'],
+        'md' => ['text/plain', 'text/markdown'],
+        'csv' => ['text/csv', 'text/plain'],
+        'doc' => ['application/msword'],
+        'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip'],
+        'xls' => ['application/vnd.ms-excel'],
+        'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/zip'],
+        'ppt' => ['application/vnd.ms-powerpoint'],
+        'pptx' => ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/zip'],
+        'odt' => ['application/vnd.oasis.opendocument.text', 'application/zip'],
+        'mp3' => ['audio/mpeg'],
+    ];
+    if (!isset($allowed[$ext])) {
+        return ['ok' => false, 'error' => 'Dieser Dateityp ist im Chat nicht erlaubt. Erlaubt: Bilder, GIF, PDF, ZIP, TXT, MD, CSV und Office-Dokumente.'];
+    }
+    $mime = '';
+    if (function_exists('finfo_open')) {
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo !== false) {
+            $mime = (string) finfo_file($finfo, $tmp);
+        }
+    }
+    if ($mime !== '' && !in_array($mime, $allowed[$ext], true) && $mime !== 'application/octet-stream') {
+        return ['ok' => false, 'error' => 'Diese Datei ist keine gültige ' . strtoupper($ext) . '-Datei.'];
+    }
+    $dir = chatEnsureUploadDir();
+    if ($dir === null) {
+        return ['ok' => false, 'error' => 'Der Upload-Ordner konnte nicht angelegt werden.'];
+    }
+    $name = 'file_' . $memberId . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
+    if (!@move_uploaded_file($tmp, $dir . '/' . $name)) {
+        return ['ok' => false, 'error' => 'Die Datei konnte nicht gespeichert werden.'];
+    }
+    $safeOrig = mb_substr(preg_replace('/[^\p{L}\p{N}._ -]+/u', '_', $orig) ?: 'datei.' . $ext, 0, 120);
+    return ['ok' => true, 'path' => 'uploads/chat/' . $name, 'name' => $safeOrig, 'size' => $size];
+}
+
 /** Sprachnachricht (WebM/Ogg/MP3/M4A/MP4, max. 10 MB, Endung + MIME). */
 function chatHandleVoiceUpload(array $file, int $memberId): array
 {
@@ -690,6 +751,9 @@ function chatFormatMessages(array $rows, int $meId, string $myUsername = ''): ar
             'body' => $deleted ? '' : (string) $r['body'],
             'image_url' => $deleted ? '' : chatFileUrl((string) ($r['image_path'] ?? '')),
             'voice_url' => $deleted ? '' : chatFileUrl((string) ($r['voice_path'] ?? '')),
+            'file_url' => $deleted ? '' : chatFileUrl((string) ($r['file_path'] ?? '')),
+            'file_name' => $deleted ? '' : (string) ($r['file_name'] ?? ''),
+            'file_size' => $deleted ? 0 : (int) ($r['file_size'] ?? 0),
             'reply_to' => !empty($r['reply_to']) ? ($replies[(int) $r['reply_to']] ?? null) : null,
             'reactions' => array_values($reactions[(int) $r['id']] ?? []),
             'edited' => (int) ($r['is_edited'] ?? 0) === 1,
@@ -1207,7 +1271,7 @@ function chatMentionNotify(array $ctx): void
  * oder ['ok'=>false,'error'=>'Deutsch'].
  * $imagePath/$voicePath = bereits validierte Upload-Pfade (chatHandle*Upload).
  */
-function chatSendMessage(array|int $me, string $convKey, string $text, ?int $replyTo = null, string $imagePath = '', string $voicePath = ''): array
+function chatSendMessage(array|int $me, string $convKey, string $text, ?int $replyTo = null, string $imagePath = '', string $voicePath = '', string $filePath = '', string $fileName = '', int $fileSize = 0): array
 {
     $senderId = chatMeId($me);
     $parsed = chatParseConv($convKey);
@@ -1219,7 +1283,7 @@ function chatSendMessage(array|int $me, string $convKey, string $text, ?int $rep
         return ['ok' => false, 'error' => 'Bitte einloggen.'];
     }
     $text = trim($text);
-    if ($text === '' && $imagePath === '' && $voicePath === '') {
+    if ($text === '' && $imagePath === '' && $voicePath === '' && $filePath === '') {
         return ['ok' => false, 'error' => 'Bitte einen Text eingeben, ein Bild anhängen oder eine Sprachnachricht aufnehmen.'];
     }
     if (mb_strlen($text) > 2000) {
@@ -1317,12 +1381,12 @@ function chatSendMessage(array|int $me, string $convKey, string $text, ?int $rep
     }
     try {
         $pdo = getPDO();
-        $pdo->prepare('INSERT INTO {chat_messages} (room_id, recipient_id, sender_id, body, image_path, voice_path, reply_to) VALUES (:room, :recip, :sender, :body, :img, :voice, :reply)')
+        $pdo->prepare('INSERT INTO {chat_messages} (room_id, recipient_id, sender_id, body, image_path, voice_path, file_path, file_name, file_size, reply_to) VALUES (:room, :recip, :sender, :body, :img, :voice, :file, :fname, :fsize, :reply)')
             ->execute([
                 ':room' => $parsed['kind'] === 'room' ? $parsed['id'] : null,
                 ':recip' => $parsed['kind'] === 'private' ? $parsed['id'] : null,
                 ':sender' => $senderId, ':body' => $text,
-                ':img' => $imagePath, ':voice' => $voicePath, ':reply' => $replyTo,
+                ':img' => $imagePath, ':voice' => $voicePath, ':file' => $filePath, ':fname' => $fileName, ':fsize' => $fileSize, ':reply' => $replyTo,
             ]);
         $id = (int) $pdo->lastInsertId();
     } catch (Throwable $ex) {

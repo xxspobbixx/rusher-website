@@ -282,3 +282,6 @@
 .chat-msg-media { position:relative; display:inline-block; }
 .chat-msg-image.is-gif { max-width:320px; border-radius:16px; }
 .chat-gif-badge { position:absolute; left:8px; bottom:8px; background:rgba(0,0,0,.65); color:#fff; font-size:10px; font-weight:800; padding:2px 6px; border-radius:6px; letter-spacing:.5px; }
+.chat-file-card { display:flex; gap:10px; align-items:center; text-decoration:none; color:inherit; background:var(--bg2,#f3f4f6); border:1px solid var(--line,#e5e7eb); border-radius:12px; padding:10px 12px; margin:4px 0; max-width:340px; word-break:break-all; }
+.chat-composer { flex-wrap:nowrap; }
+.chat-composer textarea { min-width:0; flex:1; }

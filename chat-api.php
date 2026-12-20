@@ -206,6 +206,19 @@ try {
                 }
                 $voicePath = (string) $up['path'];
             }
+            $filePath = '';
+            $fileName = '';
+            $fileSize = 0;
+            $attachFile = $_FILES['file'] ?? ($_FILES['datei'] ?? null);
+            if (is_array($attachFile)) {
+                $up = chatHandleFileUpload($attachFile, $meId);
+                if (!($up['ok'] ?? false)) {
+                    chatApiError((string) $up['error'], 422);
+                }
+                $filePath = (string) $up['path'];
+                $fileName = (string) $up['name'];
+                $fileSize = (int) $up['size'];
+            }
             $gifUrl = trim((string) ($_POST['gif_url'] ?? ''));
             if ($gifUrl !== '') {
                 if (!chatGifValidateUrl($gifUrl)) {
@@ -215,7 +228,7 @@ try {
             }
             $body = (string) ($_POST['body'] ?? ($_POST['text'] ?? ($_POST['message'] ?? '')));
             $replyTo = (int) ($_POST['reply_to'] ?? 0) ?: null;
-            $result = chatSendMessage($me, $parsed['key'], $body, $replyTo, $imagePath, $voicePath);
+            $result = chatSendMessage($me, $parsed['key'], $body, $replyTo, $imagePath, $voicePath, $filePath, $fileName, $fileSize);
             if (!($result['ok'] ?? false)) {
                 // Hochgeladene Dateien nicht verwaist liegen lassen.
                 if ($imagePath !== '') {
@@ -223,6 +236,9 @@ try {
                 }
                 if ($voicePath !== '') {
                     @unlink(__DIR__ . '/' . $voicePath);
+                }
+                if ($filePath !== '') {
+                    @unlink(__DIR__ . '/' . $filePath);
                 }
                 chatApiError((string) ($result['error'] ?? 'Senden fehlgeschlagen.'), 422);
             }
