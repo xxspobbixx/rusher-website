@@ -557,7 +557,7 @@ try {
     $oldMenu810 = -1;
 }
 $addCheck('v8.1.0', 'Menü ohne Shoutbox-/Nachrichten-Punkte', $oldMenu810 === 0, $oldMenu810 === 0 ? '' : 'alte Menüpunkte noch vorhanden — Migration ausführen');
-$addCheck('v8.1.0', 'site_version steht auf 8.1.0 oder neuer (8.1.1)', in_array(setting('site_version', ''), ['8.1.0', '8.1.1'], true), 'aktuell: ' . setting('site_version', '(leer)'));
+$addCheck('v8.1.0', 'site_version steht auf 8.1.0 oder neuer (8.1.1)', in_array(setting('site_version', ''), ['8.1.0', '8.1.1', '8.1.2'], true), 'aktuell: ' . setting('site_version', '(leer)'));
 
 // --- v8.1.1: Hotfix Chat-Leiste + Raum-Duplikate ---
 foreach (['migrate-v8.1.0-to-v8.1.1.sql','migrate-v8.0.2-to-v8.1.1.sql'] as $rel) {
@@ -568,14 +568,29 @@ $chatbarJs811 = (string) @file_get_contents(__DIR__ . '/../assets/js/chatbar.js'
 $chatJs811 = (string) @file_get_contents(__DIR__ . '/../assets/js/chat.js');
 $addCheck('v8.1.1', 'Chat-Leiste normalisiert API-Listen (asList/convList)', str_contains($chatbarJs811, 'function asList') && str_contains($chatbarJs811, 'convList(data)'), 'assets/js/chatbar.js veraltet');
 $addCheck('v8.1.1', 'Chat-Seite normalisiert API-Listen (asList/convList)', str_contains($chatJs811, 'function asList') && str_contains($chatJs811, 'convList(data)'), 'assets/js/chat.js veraltet');
-$addCheck('v8.1.1', 'Kein rohes convs.forEach auf API-Objekt mehr', !str_contains($chatbarJs811, 'data.conversations || data.chats') && !str_contains($chatJs811, 'data.conversations || data.chats'), 'JS veraltet');
+$addCheck('v8.1.1', 'convs wird nur normalisiert iteriert (convs = convList(data))', str_contains($chatbarJs811, 'var convs = convList(data);') && str_contains($chatJs811, 'var convs = convList(data);') && str_contains($chatbarJs811, 'function convList') && str_contains($chatJs811, 'function convList'), 'JS veraltet');
 $chatApi811 = (string) @file_get_contents(__DIR__ . '/../chat-api.php');
 $addCheck('v8.1.1', 'API liefert conversations_all als flache Liste', str_contains($chatApi811, 'conversations_all'), 'chat-api.php veraltet');
 $chatCore811 = (string) @file_get_contents(__DIR__ . '/../includes/chat.php');
 $addCheck('v8.1.1', 'Standard-Räume: Namens-Dedupe (LOWER(TRIM(name)))', str_contains($chatCore811, 'LOWER(TRIM(name))'), 'includes/chat.php veraltet');
 $adminRooms811 = (string) @file_get_contents(__DIR__ . '/../admin/chat-raeume.php');
 $addCheck('v8.1.1', 'Raum löschen ohne Browser-Dialog (Zwei-Schritt)', !str_contains($adminRooms811, 'confirm(') && str_contains($adminRooms811, 'Ja, endgültig löschen'), 'admin/chat-raeume.php veraltet');
-$addCheck('v8.1.1', 'site_version steht auf 8.1.1', setting('site_version', '') === '8.1.1', 'aktuell: ' . setting('site_version', '(leer)'));
+$addCheck('v8.1.1', 'site_version steht auf 8.1.1 oder neuer (8.1.2)', in_array(setting('site_version', ''), ['8.1.1', '8.1.2'], true), 'aktuell: ' . setting('site_version', '(leer)'));
+
+// --- v8.1.2: Diagnose-Fehlalarm behoben ---
+foreach (['migrate-v8.1.1-to-v8.1.2.sql','migrate-v8.1.0-to-v8.1.2.sql'] as $rel) {
+    $ok = is_file(__DIR__ . '/../' . $rel);
+    $addCheck('v8.1.2', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v8.1.2-Dateien vollständig hochladen');
+}
+$chatbarJs812 = (string) @file_get_contents(__DIR__ . '/../assets/js/chatbar.js');
+$chatJs812 = (string) @file_get_contents(__DIR__ . '/../assets/js/chat.js');
+foreach (['Chat-Leiste' => $chatbarJs812, 'Chat-Seite' => $chatJs812] as $label812 => $js812) {
+    $addCheck('v8.1.2', $label812 . ': asList/convList definiert, convs = convList(data)',
+        str_contains($js812, 'function asList') && str_contains($js812, 'function convList')
+        && str_contains($js812, 'var convs = convList(data);'),
+        'JS veraltet');
+}
+$addCheck('v8.1.2', 'site_version steht auf 8.1.2', setting('site_version', '') === '8.1.2', 'aktuell: ' . setting('site_version', '(leer)'));
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);

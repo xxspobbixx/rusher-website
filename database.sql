@@ -2908,5 +2908,9 @@ INSERT INTO changelog (title, `text`, version, `public`, created_at)
 SELECT 'v8.1.1 — Hotfix: Chat-Leiste lädt wieder, keine Raum-Duplikate', 'Die Chat-Leiste zeigte „Chats konnten nicht geladen werden: convs.forEach is not a function“ und leere Raum-Listen, weil die API die Unterhaltungen als Objekt statt als Liste lieferte. Chat-Leiste und Chat-Seite normalisieren API-Listen jetzt robust, die API liefert zusätzlich eine flache Liste. Standard-Räume werden jetzt auch übersprungen, wenn ein Raum mit gleichem Namen schon existiert (keine Duplikate mehr), und das Löschen von Räumen im Admin-Panel nutzt eine Zwei-Schritt-Bestätigung in der Seite statt eines Browser-Dialogs.', '8.1.1', 1, NOW()
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '8.1.1');
 
-INSERT INTO settings (`key`, `value`) VALUES ('site_version', '8.1.1')
-  ON DUPLICATE KEY UPDATE `value` = '8.1.1';
+INSERT INTO changelog (title, `text`, version, `public`, created_at)
+SELECT 'v8.1.2 — Hotfix: Diagnose-Fehlalarm behoben', 'Die Diagnose meldete einen Fehler bei der Chat-Leiste, obwohl der Chat korrekt lud: Die Prüfung verbot ein Muster, das in der Normalisierungs-Funktion selbst steht. Die Prüfung kontrolliert jetzt, dass die Unterhaltungs-Liste vor dem Iterieren normalisiert wird. Kein Funktionswechsel am Chat.', '8.1.2', 1, NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '8.1.2');
+
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '8.1.2')
+  ON DUPLICATE KEY UPDATE `value` = '8.1.2';

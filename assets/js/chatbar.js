@@ -18,7 +18,7 @@
   function $(id) { return document.getElementById(id); }
   /* v8.1.1: API-Listen robust normalisieren. Die Bootstrap-API liefert
      conversations als Objekt {rooms, privates, all} (kein Array!) —
-     convs.forEach knallte deshalb in Chat-Leiste UND Chat-Seite.
+     das Iterieren über die Liste knallte deshalb in Chat-Leiste UND Chat-Seite.
      asList akzeptiert Array, {all|items|results:[...]}, {rooms,privates}
      und ID-gekeyte Objekte; alles andere wird []. */
   function asList(v) {
