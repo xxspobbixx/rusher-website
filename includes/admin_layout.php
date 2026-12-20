@@ -50,9 +50,8 @@ function adminNavGroups(): array
             'wettbewerbe' => ['wettbewerbe.php', 'Wettbewerbe', '🏆'],
             'changelog'  => ['changelog.php', 'Changelog', '📰'],
             'export'     => ['export.php', 'Export & Backup', '⇩'],
-            'shoutbox'   => ['shoutbox.php', 'Shoutbox', '»'],
-            // v8.0.2: Chat-Räume legt nur der Panel-Admin an.
-            'chat-raeume' => ['chat-raeume.php', 'Chat-Räume', '🚪'],
+            // v8.1.0: Neues Chat-System — Räume legt nur der Panel-Admin an.
+            'chat-raeume' => ['chat-raeume.php', 'Chat-Räume', '💬'],
             'newsletter' => ['newsletter.php', 'Newsletter', '✉︎'],
             'links-sicherheit' => ['links-sicherheit.php', 'Link-Sicherheit', '⛓'],
             'email-sperrliste' => ['email-sperrliste.php', 'E-Mail-Sperrliste', '⊘'],
@@ -90,7 +89,7 @@ function adminNavBadges(): array
     if ($badges !== null) {
         return $badges;
     }
-    $badges = ['gaestebuch' => 0, 'meldungen' => 0, 'feedback' => 0, 'moderation' => 0, 'kontakt' => 0, 'einsprueche' => 0];
+    $badges = ['gaestebuch' => 0, 'meldungen' => 0, 'feedback' => 0, 'moderation' => 0, 'kontakt' => 0, 'einsprueche' => 0, 'chat-raeume' => 0];
     try {
         $pdo = getPDO();
         $badges['gaestebuch'] = (int) $pdo->query('SELECT COUNT(*) FROM {guestbook} WHERE approved = 0')->fetchColumn();
@@ -99,6 +98,8 @@ function adminNavBadges(): array
         // v7.4.2: neue Kontaktanfragen + offene Einsprüche.
         $badges['kontakt'] = (int) $pdo->query("SELECT COUNT(*) FROM {contact_messages} WHERE status = 'neu'")->fetchColumn();
         $badges['einsprueche'] = (int) $pdo->query("SELECT COUNT(*) FROM {ban_appeals} WHERE status = 'offen'")->fetchColumn();
+        // v8.1.0: Offene Chat-Meldungen als Badge bei Chat-Räume.
+        try { $badges['chat-raeume'] = (int) $pdo->query("SELECT COUNT(*) FROM {chat_reports} WHERE status = 'open'")->fetchColumn(); } catch (Throwable $ex) {}
         // v6.5: Zentrale Moderations-Queue — Summe der offenen Einträge.
         $badges['moderation'] = $badges['gaestebuch'] + $badges['meldungen'] + $badges['feedback'] + $badges['kontakt'] + $badges['einsprueche'];
     } catch (Throwable $ex) {

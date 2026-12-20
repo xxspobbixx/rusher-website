@@ -56,9 +56,9 @@ $navGroup = match ($navScript) {
     'suche.php' => 'search',
     'projekte.php', 'artikel.php', 'artikel-detail.php', 'news.php', 'streams.php',
     'quiz.php', 'events.php', 'faq.php', 'store.php' => 'content',
-    'wall.php', 'forum.php', 'forum-kategorie.php', 'forum-thema.php', 'forum-suche.php', 'mitglieder.php', 'profil.php', 'freunde.php', 'shoutbox.php',
+    'wall.php', 'forum.php', 'forum-kategorie.php', 'forum-thema.php', 'forum-suche.php', 'mitglieder.php', 'profil.php', 'freunde.php', 'chat.php',
     'punkte.php', 'squad.php', 'squad-suche.php', 'squads.php', 'squad-detail.php',
-    'gaestebuch.php', 'feedback.php', 'nachrichten.php', 'neuigkeiten.php',
+    'gaestebuch.php', 'feedback.php', 'neuigkeiten.php',
     'clips.php', 'melden.php', 'shop.php', 'pets.php', 'rad.php', 'games.php', 'badges.php',
     'umfragen.php', 'wettbewerbe.php', 'neu.php', 'regeln.php' => 'community',
     'mein-profil.php', 'profil-bearbeiten.php', 'login.php', 'registrieren.php',
@@ -77,6 +77,7 @@ $navGroup = match ($navScript) {
 <title><?php echo e($title); ?></title>
 <?php echo seoHeadTags($title, $description, $seoOgType ?? 'website', $seoJsonLd ?? ''); ?>
 <link rel="stylesheet" href="<?php echo e(themeCssUrl('frontend')); ?>">
+<?php // v8.1: Chat-Leiste (chatbar.css) nur für Mitglieder; chat.css lädt chat.php über $pageCss. ?>
 <?php if ($headerLoggedIn): ?><link rel="stylesheet" href="<?php echo e(asset('assets/css/chatbar.css')); ?>"><?php endif; ?>
 <?php // v7.8: Seiten-spezifisches CSS (z. B. wall.css nur auf der Wall) — die Seite setzt $pageCss vor dem Include, Cache-Busting über asset(). ?>
 <?php foreach ((array) ($pageCss ?? []) as $pageCssFile): ?><link rel="stylesheet" href="<?php echo e(asset((string) $pageCssFile)); ?>"><?php endforeach; ?>
@@ -118,7 +119,7 @@ if ($headerMember !== null) {
         if ((string) $item['item_key'] === 'logout' && $headerMember !== null) {
             $label .= ' (' . (string) $headerMember['username'] . ')';
         }
-        if ((string) $item['item_key'] === 'nachrichten' && $headerMember !== null) {
+        if (((string) $item['item_key'] === 'chat' || (string) $item['url'] === 'chat.php') && $headerMember !== null) {
             $unread = unreadMessageCount((int) $headerMember['id']);
             if ($unread > 0) { $label .= ' (' . $unread . ' neu)'; }
         }
@@ -207,7 +208,7 @@ if ($headerLoggedIn) {
     $mobileShortcuts = [
         ['wall.php', 'Wall', '🧱'],
         ['forum.php', 'Forum', '💬'],
-        ['nachrichten.php', 'Nachrichten', '✉️'],
+        ['chat.php', 'Chat', '💬'],
         ['store.php', 'Store', '🛍️'],
         ['mein-profil.php', 'Profil', '👤'],
     ];
@@ -253,7 +254,7 @@ $mobileUnreadNotes = $headerLoggedIn ? unreadNotificationCount((int) $headerMemb
       <a class="mobile-tile mobile-tile-shortcut<?php echo $navScript === basename($href) ? ' active' : ''; ?>" href="<?php echo e($href); ?>" data-menu-label="<?php echo e(mb_strtolower($label)); ?>">
         <span class="mobile-tile-icon" aria-hidden="true"><?php echo e($icon); ?></span>
         <span class="mobile-tile-label"><?php echo e($label); ?></span>
-        <?php if ($href === 'nachrichten.php' && $mobileUnreadMsg > 0): ?><span class="mobile-tile-badge"><?php echo $mobileUnreadMsg; ?></span><?php endif; ?>
+        <?php if ($href === 'chat.php' && $mobileUnreadMsg > 0): ?><span class="mobile-tile-badge"><?php echo $mobileUnreadMsg; ?></span><?php endif; ?>
       </a>
       <?php endforeach; ?>
     </div>
@@ -267,7 +268,7 @@ $mobileUnreadNotes = $headerLoggedIn ? unreadNotificationCount((int) $headerMemb
         <a class="mobile-tile<?php echo $navScript === basename(strtok($href, '?#')) ? ' active' : ''; ?>" href="<?php echo e($href); ?>" data-menu-label="<?php echo e(mb_strtolower($label . ' ' . $groupName)); ?>">
           <span class="mobile-tile-icon" aria-hidden="true"><?php echo e($icon); ?></span>
           <span class="mobile-tile-label"><?php echo e($label); ?></span>
-          <?php if ($href === 'nachrichten.php' && $mobileUnreadMsg > 0): ?><span class="mobile-tile-badge"><?php echo $mobileUnreadMsg; ?></span><?php endif; ?>
+          <?php if ($href === 'chat.php' && $mobileUnreadMsg > 0): ?><span class="mobile-tile-badge"><?php echo $mobileUnreadMsg; ?></span><?php endif; ?>
           <?php if ($href === 'notifications.php' && $mobileUnreadNotes > 0): ?><span class="mobile-tile-badge"><?php echo $mobileUnreadNotes; ?></span><?php endif; ?>
         </a>
         <?php endforeach; ?>

@@ -17,10 +17,10 @@ require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
 
-/** Alle Tabellen, die v8.0.1 erwartet (120 Tabellen: 119 bis v8.0 + chat_group_message_reactions). */
+/** Alle Tabellen, die v8.1.0 erwartet (118: 120 bis v8.0.2 - 12 alte Chat-/Shoutbox-Tabellen + 10 neue Chat-Tabellen). */
 function diagnoseExpectedTables(): array
 {
-    return ['admin_audit_log', 'advent_opens', 'announcements', 'apk_downloads', 'apk_versions', 'apks', 'articles', 'badges', 'ban_appeals', 'banned_ips', 'blocks', 'changelog', 'chat_channel_reads', 'chat_group_members', 'chat_group_message_reactions', 'chat_group_messages', 'chat_group_reads', 'chat_groups', 'chat_hidden_conversations', 'chat_mutes', 'chat_typing', 'clip_comments', 'clip_likes', 'clips', 'competition_entries', 'competitions', 'contact_messages', 'content_revisions', 'daily_answers', 'daily_questions', 'email_blocklist', 'email_confirmations', 'email_blocks_log', 'error_log', 'event_registrations', 'events', 'faq', 'feedback_likes', 'feedback_posts', 'flood_log', 'forum_attachments', 'forum_categories', 'forum_post_votes', 'forum_posts', 'forum_subscriptions', 'forum_topic_reads', 'forum_topics', 'friends', 'game_scores', 'giveaway_entries', 'group_permissions', 'guestbook', 'integrations', 'ip_ban_hits', 'lfg_posts', 'link_blocks', 'link_domains', 'links', 'login_attempts', 'login_history', 'member_badges', 'member_daily_quests', 'member_favorites', 'member_groups', 'member_inventory', 'member_pets', 'member_notify_prefs', 'member_quiz_questions', 'member_quizzes', 'members', 'message_reactions', 'news_posts', 'newsletter_subscribers', 'notifications', 'password_resets', 'permission_meta', 'pets', 'points_log', 'poll_votes', 'polls', 'private_messages', 'profile_questions', 'profile_visitors', 'projects', 'quiz_questions', 'reports', 'rss_feeds', 'settings', 'shop_items', 'shoutbox', 'squad_members', 'squad_memberships', 'squad_posts', 'squad_search', 'squads', 'stories', 'store_files', 'store_items', 'store_screenshots', 'store_sync_excluded', 'menu_items', 'member_profile_extras', 'store_downloads_log', 'store_follows', 'store_reviews', 'support_tickets', 'ticket_replies', 'user_sessions', 'users', 'visitor_stats', 'wall_comment_likes', 'wall_comments', 'wall_drafts', 'wall_likes', 'wall_posts', 'wall_reactions', 'wall_reposts', 'wall_saved', 'wall_stories', 'wheel_spins'];
+    return ['admin_audit_log', 'advent_opens', 'announcements', 'apk_downloads', 'apk_versions', 'apks', 'articles', 'badges', 'ban_appeals', 'banned_ips', 'blocks', 'changelog', 'chat_bot_log', 'chat_messages', 'chat_prefs', 'chat_reactions', 'chat_reads', 'chat_reports', 'chat_room_members', 'chat_rooms', 'chat_sanctions', 'chat_typing', 'clip_comments', 'clip_likes', 'clips', 'competition_entries', 'competitions', 'contact_messages', 'content_revisions', 'daily_answers', 'daily_questions', 'email_blocklist', 'email_blocks_log', 'email_confirmations', 'error_log', 'event_registrations', 'events', 'faq', 'feedback_likes', 'feedback_posts', 'flood_log', 'forum_attachments', 'forum_categories', 'forum_post_votes', 'forum_posts', 'forum_subscriptions', 'forum_topic_reads', 'forum_topics', 'friends', 'game_scores', 'giveaway_entries', 'group_permissions', 'guestbook', 'integrations', 'ip_ban_hits', 'lfg_posts', 'link_blocks', 'link_domains', 'links', 'login_attempts', 'login_history', 'member_badges', 'member_daily_quests', 'member_favorites', 'member_groups', 'member_inventory', 'member_notify_prefs', 'member_pets', 'member_profile_extras', 'member_quiz_questions', 'member_quizzes', 'members', 'menu_items', 'news_posts', 'newsletter_subscribers', 'notifications', 'password_resets', 'permission_meta', 'pets', 'points_log', 'poll_votes', 'polls', 'profile_questions', 'profile_visitors', 'projects', 'quiz_questions', 'reports', 'rss_feeds', 'settings', 'shop_items', 'squad_members', 'squad_memberships', 'squad_posts', 'squad_search', 'squads', 'store_downloads_log', 'store_files', 'store_follows', 'store_items', 'store_reviews', 'store_screenshots', 'store_sync_excluded', 'stories', 'support_tickets', 'ticket_replies', 'user_sessions', 'users', 'visitor_stats', 'wall_comment_likes', 'wall_comments', 'wall_drafts', 'wall_likes', 'wall_posts', 'wall_reactions', 'wall_reposts', 'wall_saved', 'wall_stories', 'wheel_spins'];
 }
 
 $checks = []; // ['gruppe', 'label', ok(bool), 'detail']
@@ -66,7 +66,7 @@ foreach ([
     ['members', 'points'], ['members', 'login_streak'], ['members', 'streak_last_date'],
     ['members', 'totp_enabled'], ['members', 'invisible_mode'], ['members', 'last_activity'], ['members', 'status'],
     ['wall_posts', 'image_path'], ['wall_posts', 'anonymous'], ['wall_posts', 'status'],
-    ['shoutbox', 'channel'], ['chat_group_messages', 'reply_to'], ['chat_group_messages', 'image_path'],
+    ['chat_messages', 'room_id'], ['chat_messages', 'recipient_id'], ['chat_messages', 'reply_to'], ['chat_rooms', 'slug'], ['chat_rooms', 'slowmode_seconds'], ['chat_rooms', 'is_locked'],
     ['member_badges', 'awarded_at'], ['integrations', 'status'],
     // v7.6: E-Mail-Bestätigung + Willkommens-Ablauf.
     ['members', 'email_confirmed_at'], ['members', 'welcome_dismissed_at'],
@@ -93,7 +93,7 @@ foreach ([
     ['Mitglieder zählen', 'SELECT COUNT(*) FROM {members}'],
     ['Wall-Beiträge zählen', 'SELECT COUNT(*) FROM {wall_posts}'],
     ['Forum-Themen zählen', 'SELECT COUNT(*) FROM {forum_topics}'],
-    ['Shoutbox zählen', 'SELECT COUNT(*) FROM {shoutbox}'],
+    ['Chat-Nachrichten zählen', 'SELECT COUNT(*) FROM {chat_messages}'],
     ['Meldungen zählen', 'SELECT COUNT(*) FROM {reports}'],
     ['Einstellungen lesen', 'SELECT COUNT(*) FROM {settings}'],
     ['Gruppen + Berechtigungen lesen', 'SELECT COUNT(*) FROM {member_groups} g JOIN {group_permissions} p ON p.group_id = g.id'],
@@ -103,7 +103,7 @@ foreach ([
     ['Gesamt-Punkte aller Mitglieder', 'SELECT COALESCE(SUM(points), 0) FROM {members}'],
     ['Badges vergeben (member_badges)', 'SELECT COUNT(*) FROM {member_badges}'],
     ['Shadow-Ban-Liste (gesperrte Sichtbarkeit)', 'SELECT COUNT(*) FROM {members} WHERE shadow_banned = 1'],
-    ['Gemeldete Chat-Nachrichten (reports, Typ chat_nachricht)', "SELECT COUNT(*) FROM {reports} WHERE target_type = 'chat_nachricht'"],
+    ['Gemeldete Chat-Nachrichten (chat_reports)', "SELECT COUNT(*) FROM {chat_reports} WHERE status = 'open'"],
 ] as [$label, $sql]) {
     try {
         $n = (int) $pdo->query($sql)->fetchColumn();
@@ -183,7 +183,7 @@ try {
         'shop' => ['Punkte-Shop', 'shop.php'],
         'pets' => ['Haustiere', 'pets.php'],
         'spiele' => ['Mini-Spiele', 'games.php'],
-        'chat' => ['Private Chats & Chat-Leiste', 'nachrichten.php'],
+        'chat' => ['Chat (Räume, privat, Leiste)', 'chat.php'],
         'wall' => ['Wall', 'wall.php'],
     ] as $intId => [$intName, $href]) {
         $entry = $integrationListAll[$intId] ?? null;
@@ -483,7 +483,7 @@ foreach (['member_profile_extras','store_reviews','store_follows','store_downloa
     $addCheck('v8.0', 'Tabelle ' . $t, $ok, $ok ? '' : 'fehlt — Repair-Modus ausführen');
 }
 $addCheck('v8.0', 'Spalte members.color_mode (Dark Mode)', $colExists('members','color_mode'), $colExists('members','color_mode') ? '' : 'fehlt — Repair-Modus ausführen');
-$addCheck('v8.0', 'Spalte private_messages.voice_path (Sprachnachrichten)', $colExists('private_messages','voice_path'), $colExists('private_messages','voice_path') ? '' : 'fehlt — Repair-Modus ausführen');
+$addCheck('v8.0', 'Spalte chat_messages.voice_path (Sprachnachrichten)', $colExists('chat_messages','voice_path'), $colExists('chat_messages','voice_path') ? '' : 'fehlt — Repair-Modus ausführen');
 $addCheck('v8.0', 'Spalte store_items.developer_id (Entwickler-Seiten)', $colExists('store_items','developer_id'), $colExists('store_items','developer_id') ? '' : 'fehlt — Repair-Modus ausführen');
 $headerPhp = (string) @file_get_contents(__DIR__ . '/../includes/header.php');
 $addCheck('v8.0', 'Design-System + Dark-Mode-Skript im Header', str_contains($headerPhp, 'design.css') && str_contains($headerPhp, 'colorMode'), 'includes/header.php prüfen');
@@ -496,25 +496,16 @@ foreach (['migrate-v8.0-to-v8.0.1.sql','migrate-v7.9.4-to-v8.0.1.sql'] as $rel) 
     $ok = is_file(__DIR__ . '/../' . $rel);
     $addCheck('v8.0.1', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v8.0.1-Dateien vollständig hochladen');
 }
-$reactionsOk = in_array(R2510PDO::rewriteSql('{chat_group_message_reactions}'), $existingTables, true);
-$addCheck('v8.0.1', 'Tabelle chat_group_message_reactions (Gruppen-Reaktionen)', $reactionsOk, $reactionsOk ? '' : 'fehlt — Repair-Modus ausführen');
-$addCheck('v8.0.1', 'Funktion shoutboxEnabled() (Shoutbox-Schalter)', function_exists('shoutboxEnabled'), 'includes/functions.php veraltet');
+$reactionsOk = in_array(R2510PDO::rewriteSql('{chat_reactions}'), $existingTables, true);
+$addCheck('v8.0.1', 'Tabelle chat_reactions (Chat-Reaktionen, seit v8.1.0)', $reactionsOk, $reactionsOk ? '' : 'fehlt — Repair-Modus ausführen');
 $chatPhp801 = (string) @file_get_contents(__DIR__ . '/../includes/chat.php');
 $addCheck('v8.0.1', 'Bot-Hooks im Chat-Kern (hilfeBotChatModerate/Message)', str_contains($chatPhp801, 'hilfeBotChatModerate') && str_contains($chatPhp801, 'hilfeBotChatMessage'), 'includes/chat.php veraltet');
 $menuPhp801 = (string) @file_get_contents(__DIR__ . '/../includes/menu.php');
-$addCheck('v8.0.1', 'Menü blendet Shoutbox bei AUS aus', str_contains($menuPhp801, 'shoutboxEnabled'), 'includes/menu.php veraltet');
+$addCheck('v8.0.1', 'Menü ohne Shoutbox-Punkt (seit v8.1.0)', !str_contains($menuPhp801, 'shoutbox.php'), 'includes/menu.php veraltet');
 $chatbarCss801 = (string) @file_get_contents(__DIR__ . '/../assets/css/chatbar.css');
 $addCheck('v8.0.1', 'Chat-Leiste unter mobilem Menü (z-index 900 < 1000) + Safe-Area', str_contains($chatbarCss801, 'z-index: 900;') && str_contains($chatbarCss801, 'safe-area-inset-bottom'), 'assets/css/chatbar.css prüfen');
 $designCss801 = (string) @file_get_contents(__DIR__ . '/../assets/css/design.css');
 $addCheck('v8.0.1', 'Discord-Karte Dark Mode (design.css .dw-widget)', str_contains($designCss801, 'html[data-color-mode="dark"] .dw-widget'), 'assets/css/design.css prüfen');
-$shoutboxSettingOk = false;
-try {
-    $stmt801 = $pdo->prepare("SELECT COUNT(*) FROM {settings} WHERE `key` = 'shoutbox_enabled'");
-    $stmt801->execute();
-    $shoutboxSettingOk = (int) $stmt801->fetchColumn() > 0;
-} catch (Throwable $ex) {
-}
-$addCheck('v8.0.1', 'Einstellung shoutbox_enabled vorhanden (Standard aus)', $shoutboxSettingOk, $shoutboxSettingOk ? '' : 'fehlt — Repair-Modus ausführen');
 
 
 // --- v8.0.2: Chat-Räume nur über das Admin-Panel ---
@@ -523,7 +514,7 @@ foreach (['migrate-v8.0.1-to-v8.0.2.sql','migrate-v8.0-to-v8.0.2.sql','admin/cha
     $addCheck('v8.0.2', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v8.0.2-Dateien vollständig hochladen');
 }
 foreach (['description','icon','is_public','created_by_admin'] as $col) {
-    $addCheck('v8.0.2', 'Spalte chat_groups.' . $col . ' (Admin-Räume)', $colExists('chat_groups', $col), $colExists('chat_groups', $col) ? '' : 'fehlt — Repair-Modus ausführen');
+    $addCheck('v8.0.2', 'Spalte chat_rooms.' . $col . ' (Admin-Räume, seit v8.1.0)', $colExists('chat_rooms', $col), $colExists('chat_rooms', $col) ? '' : 'fehlt — Repair-Modus ausführen');
 }
 $chatApi802 = (string) @file_get_contents(__DIR__ . '/../chat-api.php');
 $addCheck('v8.0.2', 'API lehnt Raum-Erstellung durch Mitglieder ab (403)', str_contains($chatApi802, 'chatRoomCreateDeniedMessage(), 403'), 'chat-api.php veraltet');
@@ -533,6 +524,40 @@ $adminLayout802 = (string) @file_get_contents(__DIR__ . '/../includes/admin_layo
 $addCheck('v8.0.2', 'Admin-Menü: Community → Chat-Räume', str_contains($adminLayout802, 'chat-raeume.php'), 'includes/admin_layout.php veraltet');
 $chatCore802 = (string) @file_get_contents(__DIR__ . '/../includes/chat.php');
 $addCheck('v8.0.2', 'Raum-Funktionen im Kern (chatAdminCreateRoom/chatJoinPublicRoom)', str_contains($chatCore802, 'function chatAdminCreateRoom') && str_contains($chatCore802, 'function chatJoinPublicRoom'), 'includes/chat.php veraltet');
+
+// --- v8.1.0: Neues Chat-System (Räume + privat, Shoutbox weg) ---
+foreach (['migrate-v8.0.2-to-v8.1.0.sql','migrate-v8.0.1-to-v8.1.0.sql','migrate-v8.0-to-v8.1.0.sql','migrate-v7.9.4-to-v8.1.0.sql'] as $rel) {
+    $ok = is_file(__DIR__ . '/../' . $rel);
+    $addCheck('v8.1.0', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v8.1.0-Dateien vollständig hochladen');
+}
+foreach (['chat_rooms','chat_room_members','chat_messages','chat_reactions','chat_reads','chat_typing','chat_sanctions','chat_reports','chat_bot_log','chat_prefs'] as $t) {
+    $ok = in_array(R2510PDO::rewriteSql('{' . $t . '}'), $existingTables, true);
+    $addCheck('v8.1.0', 'Neue Tabelle ' . $t, $ok, $ok ? '' : 'fehlt — Migration/Repair ausführen');
+}
+foreach (['shoutbox','private_messages','chat_groups','chat_group_members','chat_group_messages','chat_group_reads','chat_channel_reads','chat_hidden_conversations','message_reactions','chat_group_message_reactions','chat_mutes'] as $t) {
+    $gone = !in_array(R2510PDO::rewriteSql('{' . $t . '}'), $existingTables, true);
+    $addCheck('v8.1.0', 'Alte Tabelle ' . $t . ' entfernt', $gone, $gone ? '' : 'noch vorhanden — v8.1.0-Migration ausführen');
+}
+foreach ([['chat_rooms','slug'],['chat_rooms','slowmode_seconds'],['chat_rooms','is_locked'],['chat_messages','is_deleted'],['chat_messages','voice_path'],['chat_sanctions','kind'],['chat_reports','status'],['chat_prefs','hidden_at']] as [$t, $c]) {
+    $addCheck('v8.1.0', 'Spalte ' . $t . '.' . $c, $colExists($t, $c), $colExists($t, $c) ? '' : 'fehlt — Migration/Repair ausführen');
+}
+$chatCore810 = (string) @file_get_contents(__DIR__ . '/../includes/chat.php');
+foreach (['chatSendMessage','chatMessages','chatConversations','chatUnreadCounts','chatSanctionCheck','chatBotSend','chatAdminCreateDefaultRooms','hilfeBotChatModerate','hilfeBotRoomJoined'] as $fn) {
+    $addCheck('v8.1.0', 'Chat-Kern enthält ' . $fn . '()', str_contains($chatCore810, $fn), 'includes/chat.php veraltet');
+}
+$chatApi810 = (string) @file_get_contents(__DIR__ . '/../chat-api.php');
+foreach (['bootstrap','search_messages','mute_pref','create_room'] as $act) {
+    $addCheck('v8.1.0', 'Chat-API kennt action=' . $act, str_contains($chatApi810, "'" . $act . "'"), 'chat-api.php veraltet');
+}
+try {
+    $stmt810 = $pdo->prepare("SELECT COUNT(*) FROM {menu_items} WHERE item_key IN ('shoutbox', 'nachrichten', 'nachrichten-konto')");
+    $stmt810->execute();
+    $oldMenu810 = (int) $stmt810->fetchColumn();
+} catch (Throwable $ex) {
+    $oldMenu810 = -1;
+}
+$addCheck('v8.1.0', 'Menü ohne Shoutbox-/Nachrichten-Punkte', $oldMenu810 === 0, $oldMenu810 === 0 ? '' : 'alte Menüpunkte noch vorhanden — Migration ausführen');
+$addCheck('v8.1.0', 'site_version steht auf 8.1.0', setting('site_version', '') === '8.1.0', 'aktuell: ' . setting('site_version', '(leer)'));
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);

@@ -1,16 +1,15 @@
 <?php
-// v8.0 Punkt 5: Chat-App im WhatsApp-Stil (chat.php) — zwei Bereiche
-// (Chat-Liste links, Unterhaltung rechts), auf dem Handy ein Bereich
-// mit Zurück-Knopf. Öffnen per chat.php?chat=user:ID bzw. group:ID.
-// Daten/Aktionen laufen über chat-api.php (list/messages/send/typing/
-// react/report/delete/create_group/search_members), Regeln und Tabellen
-// wie bisher (includes/chat.php): privat nur Chat ausblenden, Gruppen-
-// Nachrichten löschen nur Mod/Admin, gemeldete Nachrichten gesperrt,
-// Gruppen ohne Mitglieder-Limit. Nur für eingeloggte Mitglieder.
+// v8.1: Neuer Chat (chat.php) — Räume + private Chats links,
+// Unterhaltung in der Mitte, Mitglieder rechts (Handy: umschaltbar).
+// Daten/Aktionen laufen über chat-api.php (bootstrap/messages/send/
+// edit/delete/react/typing/read/join/leave/report/mute_pref/archive/
+// hide/search_members/search_messages/members/badges), Regeln in
+// includes/chat.php. Nur für eingeloggte Mitglieder.
+// Öffnen per chat.php?chat=room:ID bzw. user:ID; alte Links
+// (?chat=group:ID / g-ID / u-ID, ?mit=name, ?gruppe=ID) werden auf
+// das neue Format abgebildet.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
-require_once __DIR__ . '/includes/gamification.php';
-require_once __DIR__ . '/includes/chat.php';
 requireMemberLogin('Bitte einloggen, um den Chat zu sehen.');
 $me = currentMember();
 if ($me === null) {
@@ -18,148 +17,162 @@ if ($me === null) {
     exit;
 }
 $pageTitle = 'Chat';
-$pageDescription = 'Private Chats und Gruppen-Chats mit Bildern, Sprachnachrichten, Reaktionen und Lesebestätigung — nur für Mitglieder.';
-$active = 'members';
+$pageDescription = 'Räume und private Chats mit Bildern, Sprachaufnahmen, Reaktionen und Lesebestätigung — nur für Mitglieder.';
+$active = 'community';
 $pageCss = ['assets/css/chat.css'];
-if (!memberCan($me, 'nachrichten')) {
-    include __DIR__ . '/includes/header.php';
-    echo '<section class="section"><div class="container narrow"><h1>Chat</h1><p class="alert alert-error">' . e(memberCanError($me, 'nachrichten')) . '</p></div></section>';
-    include __DIR__ . '/includes/footer.php';
-    exit;
-}
-// Start-Chat aus der URL: ?chat=user:ID|group:ID (alt: ?mit=name, ?gruppe=ID).
+
 $initialChat = '';
 $chatParam = trim((string) ($_GET['chat'] ?? ''));
-if (preg_match('/^(user|group):(\d+)$/', $chatParam, $m) && (int) $m[2] > 0) {
+if (preg_match('/^(room|user):(\d+)$/', $chatParam, $m) && (int) $m[2] > 0) {
     $initialChat = $m[1] . ':' . (int) $m[2];
+} elseif (preg_match('/^group:(\d+)$/', $chatParam, $m) && (int) $m[1] > 0) {
+    $initialChat = 'room:' . (int) $m[1];
 } elseif (preg_match('/^([ug])-(\d+)$/', $chatParam, $m) && (int) $m[2] > 0) {
-    // v8.0.1: Deep-Link aus der Chat-Leiste (chat.php?chat=u-ID / g-ID).
-    $initialChat = ($m[1] === 'u' ? 'user' : 'group') . ':' . (int) $m[2];
+    $initialChat = ($m[1] === 'u' ? 'user' : 'room') . ':' . (int) $m[2];
 } elseif (trim((string) ($_GET['mit'] ?? '')) !== '') {
     $partner = getMemberByUsername(trim((string) $_GET['mit']));
     if ($partner !== null && (int) $partner['id'] !== (int) $me['id']) {
         $initialChat = 'user:' . (int) $partner['id'];
     }
 } elseif ((int) ($_GET['gruppe'] ?? 0) > 0) {
-    $initialChat = 'group:' . (int) $_GET['gruppe'];
+    $initialChat = 'room:' . (int) $_GET['gruppe'];
 }
-// v8.0.2: Räume legt nur der Admin im Admin-Panel an — kein Erstellen-Button für Mitglieder/Mods.
 include __DIR__ . '/includes/header.php';
 ?>
 <section class="section chat-section">
   <div class="container chat-container">
-    <?php if ((string) ($_GET['hinweis'] ?? '') === 'shoutbox-aus'): ?>
-    <p class="alert">Die Shoutbox ist deaktiviert — hier im Chat (und in der Chat-Leiste unten, synchron) geht es weiter. 💬</p>
-    <?php endif; ?>
     <div class="chat-app" id="chatApp"
          data-csrf="<?php echo e(csrf_token()); ?>"
          data-me="<?php echo (int) $me['id']; ?>"
-         data-initial="<?php echo e($initialChat); ?>"
-         data-can-group="0">
+         data-me-name="<?php echo e((string) ($me['username'] ?? '')); ?>"
+         data-initial="<?php echo e($initialChat); ?>">
 
       <aside class="chat-list-pane" aria-label="Chat-Liste">
         <div class="chat-list-head">
           <h1>💬 Chats</h1>
-          <div class="chat-list-actions">
-            <button type="button" class="chat-icon-btn" id="chatNewBtn" title="Neuer privater Chat" aria-label="Neuer privater Chat">✉️</button>
+          <span class="chat-total-badge" id="chatTotalBadge" hidden></span>
+          <button type="button" class="chat-icon-btn" id="chatNewBtn" title="Neuer privater Chat" aria-label="Neuer privater Chat">✉️</button>
+        </div>
+        <div class="chat-search-row">
+          <label class="chat-search">
+            <span aria-hidden="true">🔎</span>
+            <input type="search" id="chatSearch" placeholder="Chats, Mitglieder, Texte suchen …" maxlength="80" autocomplete="off" aria-label="Suchen">
+          </label>
+        </div>
+        <div class="chat-search-tabs" id="chatSearchTabs" hidden>
+          <button type="button" data-search-tab="chats" class="active">Chats</button>
+          <button type="button" data-search-tab="members">Mitglieder</button>
+          <button type="button" data-search-tab="messages">Texte</button>
+        </div>
+        <p class="chat-list-status" id="chatListStatus" role="status">Chats werden geladen …</p>
+        <div class="chat-list-scroll" id="chatListScroll">
+          <div id="chatConvWrap">
+            <h2 class="chat-section-title" id="chatRoomsTitle" hidden>🚪 Räume</h2>
+            <ul class="chat-list" id="chatRoomList"></ul>
+            <h2 class="chat-section-title" id="chatPrivateTitle" hidden>✉️ Privat</h2>
+            <ul class="chat-list" id="chatPrivateList"></ul>
+            <h2 class="chat-section-title" id="chatPublicTitle" hidden>🌐 Öffentliche Räume</h2>
+            <ul class="chat-list" id="chatPublicList"></ul>
+            <h2 class="chat-section-title" id="chatArchivedTitle" hidden>🗄️ Archiviert</h2>
+            <ul class="chat-list" id="chatArchivedList"></ul>
           </div>
+          <div id="chatSearchResults" hidden></div>
         </div>
-        <label class="chat-search">
-          <span aria-hidden="true">🔎</span>
-          <input type="search" id="chatSearch" placeholder="Chats suchen …" maxlength="60" autocomplete="off">
-        </label>
-        <p class="chat-list-status" id="chatListStatus">Chats werden geladen …</p>
-        <ul class="chat-list" id="chatList"></ul>
-        <div class="chat-rooms" id="chatRooms" hidden>
-          <h2 class="chat-rooms-title">🚪 Öffentliche Räume</h2>
-          <ul class="chat-list" id="chatRoomsList"></ul>
-        </div>
-        <p class="chat-list-foot">Neue Räume erstellt der Admin. · <a href="nachrichten.php">Klassische Nachrichten-Ansicht →</a></p>
+        <p class="chat-list-foot">Neue Räume erstellt der Admin im Panel.</p>
       </aside>
 
       <main class="chat-conv-pane" aria-label="Unterhaltung">
         <div class="chat-placeholder" id="chatPlaceholder">
-          <div class="chat-placeholder-icon" aria-hidden="true">💬</div>
-          <h2>Wähle einen Chat</h2>
-          <p>Private Chats und Räume links auswählen — oder oben rechts einen neuen privaten Chat starten. Neue Räume erstellt der Admin. Mit Bildern, Sprachnachrichten, Reaktionen und Lesebestätigung. 👋</p>
+          <p class="chat-placeholder-icon" aria-hidden="true">💬</p>
+          <p><strong>Wähle links einen Raum oder Chat</strong><br>
+          oder starte über ✉️ einen neuen privaten Chat.</p>
         </div>
 
         <div class="chat-conv" id="chatConv" hidden>
           <div class="chat-conv-head">
-            <button type="button" class="chat-icon-btn chat-back-btn" id="chatBackBtn" aria-label="Zurück zur Chat-Liste">←</button>
-            <span class="chat-avatar" id="chatConvAvatar" aria-hidden="true">?</span>
-            <div class="chat-conv-title">
+            <button type="button" class="chat-icon-btn chat-back" id="chatBackBtn" aria-label="Zurück zur Chat-Liste">←</button>
+            <span class="chat-conv-avatar" id="chatConvAvatar" aria-hidden="true">💬</span>
+            <div class="chat-conv-titles">
               <strong id="chatConvTitle">Chat</strong>
-              <span id="chatConvSubtitle"></span>
+              <span class="chat-conv-sub" id="chatConvSub"></span>
             </div>
-            <button type="button" class="chat-icon-btn" id="chatMembersBtn" title="Gruppen-Mitglieder" aria-label="Gruppen-Mitglieder anzeigen" hidden>👥</button>
-            <button type="button" class="chat-icon-btn" id="chatMuteBtn" title="Stummschalten" aria-label="Chat stummschalten">🔕</button>
-            <button type="button" class="chat-icon-btn" id="chatHideBtn" title="Chat für mich ausblenden" aria-label="Chat für mich ausblenden" hidden>🗑️</button>
+            <button type="button" class="chat-icon-btn" id="chatMembersBtn" title="Mitglieder anzeigen" aria-label="Mitglieder anzeigen" aria-expanded="false">👥</button>
+            <div class="chat-menu-wrap">
+              <button type="button" class="chat-icon-btn" id="chatConvMenuBtn" title="Chat-Optionen" aria-label="Chat-Optionen" aria-haspopup="true" aria-expanded="false">⋯</button>
+              <div class="chat-menu" id="chatConvMenu" hidden role="menu"></div>
+            </div>
           </div>
 
-          <div class="chat-members-panel" id="chatMembersPanel" hidden>
-            <h3>Mitglieder</h3>
-            <ul id="chatMembersList"></ul>
+          <div class="chat-join-banner" id="chatJoinBanner" hidden>
+            <p>Du bist noch nicht in diesem Raum. Tritt bei, um mitzuschreiben.</p>
+            <button type="button" class="btn btn-small" id="chatJoinBtn">Raum beitreten</button>
           </div>
+          <p class="chat-locked-banner" id="chatLockedBanner" hidden>🔒 Dieser Raum ist gesperrt — nur Moderatoren und Admins können schreiben.</p>
 
-          <p class="chat-error" id="chatError" role="alert" hidden></p>
-          <div class="chat-messages" id="chatMessages" aria-live="polite"></div>
-          <p class="chat-typing" id="chatTyping" hidden></p>
+          <div class="chat-messages" id="chatMessages" aria-live="polite">
+            <button type="button" class="chat-older" id="chatOlderBtn" hidden>Ältere Einträge laden</button>
+            <div class="chat-loading" id="chatLoading" hidden><span class="chat-spinner" aria-hidden="true"></span> Verlauf wird geladen …</div>
+            <div id="chatMessageList"></div>
+          </div>
+          <p class="chat-typing" id="chatTyping" aria-live="polite"></p>
 
           <div class="chat-reply-bar" id="chatReplyBar" hidden>
-            <div><strong id="chatReplyTitle">Antwort</strong><span id="chatReplyText"></span></div>
+            <div><strong>Antwort an <span id="chatReplyName"></span></strong><br><span id="chatReplyText"></span></div>
             <button type="button" class="chat-icon-btn" id="chatReplyCancel" aria-label="Antwort abbrechen">✕</button>
           </div>
           <div class="chat-attach-bar" id="chatAttachBar" hidden>
+            <img id="chatAttachPreview" alt="Bildvorschau">
             <span id="chatAttachName"></span>
-            <button type="button" class="chat-icon-btn" id="chatAttachCancel" aria-label="Anhang entfernen">✕</button>
+            <button type="button" class="chat-icon-btn" id="chatAttachRemove" aria-label="Bild entfernen">✕</button>
           </div>
           <div class="chat-record-bar" id="chatRecordBar" hidden>
-            <span class="chat-record-dot" id="chatRecordDot" aria-hidden="true"></span>
-            <span id="chatRecordLabel">Aufnahme läuft … 0:00</span>
-            <audio id="chatRecordPreview" controls preload="metadata" hidden></audio>
-            <button type="button" class="btn btn-small" id="chatRecordSend" hidden>Senden</button>
-            <button type="button" class="btn btn-small btn-ghost" id="chatRecordDiscard">Verwerfen</button>
+            <span class="chat-record-dot" aria-hidden="true"></span>
+            <span>Aufnahme läuft … <strong id="chatRecordTime">0:00</strong></span>
+            <button type="button" class="btn btn-small btn-ghost" id="chatRecordCancel">Abbrechen</button>
+            <button type="button" class="btn btn-small" id="chatRecordSend">Senden</button>
           </div>
-          <div class="chat-emoji-picker" id="chatEmojiPicker" hidden aria-label="Emoji auswählen"></div>
 
           <form class="chat-composer" id="chatComposer">
-            <button type="button" class="chat-icon-btn" id="chatEmojiBtn" title="Emoji einfügen" aria-label="Emoji einfügen">😊</button>
-            <button type="button" class="chat-icon-btn" id="chatImageBtn" title="Bild anhängen (max. 8 MB)" aria-label="Bild anhängen">📷</button>
-            <input type="file" id="chatImageInput" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
-            <textarea id="chatInput" rows="1" maxlength="2000" placeholder="Nachricht schreiben …" aria-label="Nachricht schreiben"></textarea>
-            <button type="button" class="chat-icon-btn" id="chatMicBtn" title="Sprachnachricht aufnehmen (max. 2 Minuten)" aria-label="Sprachnachricht aufnehmen">🎤</button>
-            <input type="file" id="chatAudioInput" accept="audio/*,.webm,.ogg,.mp3,.m4a,.mp4" hidden>
-            <button type="submit" class="chat-send-btn" id="chatSendBtn" title="Senden" aria-label="Nachricht senden">➤</button>
+            <div class="chat-emoji-wrap">
+              <button type="button" class="chat-icon-btn" id="chatEmojiBtn" title="Emoji einfügen" aria-label="Emoji einfügen" aria-expanded="false">😊</button>
+              <div class="chat-emoji-panel" id="chatEmojiPanel" hidden></div>
+            </div>
+            <label class="chat-icon-btn" title="Bild anhängen" aria-label="Bild anhängen">📷
+              <input type="file" id="chatImageInput" accept="image/*" hidden>
+            </label>
+            <button type="button" class="chat-icon-btn" id="chatMicBtn" title="Sprachnachricht aufnehmen" aria-label="Sprachnachricht aufnehmen">🎙️</button>
+            <label class="chat-icon-btn" title="Audiodatei hochladen" aria-label="Audiodatei hochladen">🎵
+              <input type="file" id="chatAudioInput" accept="audio/*" hidden>
+            </label>
+            <textarea id="chatInput" rows="1" maxlength="4000" placeholder="Nachricht schreiben … (@Name erwähnt ein Mitglied)" aria-label="Nachricht schreiben"></textarea>
+            <button type="submit" class="btn btn-small chat-send" id="chatSendBtn">Senden</button>
           </form>
-          <p class="chat-composer-hint">Enter = senden · Shift+Enter = neue Zeile · Bild max. 8 MB · Sprache max. 10 MB / ca. 2 Minuten</p>
+          <p class="chat-composer-hint">Enter sendet · Shift+Enter = neue Zeile</p>
         </div>
       </main>
 
-      <div class="chat-modal" id="chatNewModal" hidden role="dialog" aria-modal="true" aria-label="Neuer privater Chat">
-        <div class="chat-modal-card">
-          <div class="chat-modal-head"><h2>Neuer Chat</h2><button type="button" class="chat-icon-btn" data-close-modal aria-label="Schließen">✕</button></div>
-          <label>Mitglied suchen
-            <input type="search" id="chatNewSearch" placeholder="Name oder Benutzername (mind. 2 Zeichen) …" maxlength="60" autocomplete="off">
-          </label>
-          <ul class="chat-member-results" id="chatNewResults"></ul>
+      <aside class="chat-members-pane" id="chatMembersPane" aria-label="Mitglieder" hidden>
+        <div class="chat-members-head">
+          <h2 id="chatMembersTitle">👥 Mitglieder</h2>
+          <button type="button" class="chat-icon-btn chat-members-close" id="chatMembersClose" aria-label="Mitglieder schließen">✕</button>
         </div>
-      </div>
-
-      <div class="chat-modal" id="chatReportModal" hidden role="dialog" aria-modal="true" aria-label="Nachricht melden">
-        <div class="chat-modal-card">
-          <div class="chat-modal-head"><h2>Nachricht melden</h2><button type="button" class="chat-icon-btn" data-close-modal aria-label="Schließen">✕</button></div>
-          <p class="muted small">Die Meldung geht an die Moderation. Die Nachricht kann danach nicht gelöscht oder bearbeitet werden, bis sie geprüft wurde.</p>
-          <label>Grund (5–500 Zeichen)
-            <textarea id="chatReportReason" rows="3" maxlength="500" placeholder="Warum meldest du diese Nachricht?"></textarea>
-          </label>
-          <button type="button" class="btn" id="chatReportSend">Meldung senden</button>
-        </div>
-      </div>
-
+        <label class="chat-search">
+          <span aria-hidden="true">🔎</span>
+          <input type="search" id="chatMemberSearch" placeholder="Mitglied suchen …" maxlength="60" autocomplete="off" aria-label="Mitglied suchen">
+        </label>
+        <p class="chat-list-status" id="chatMembersStatus"></p>
+        <ul class="chat-member-list" id="chatMemberList"></ul>
+      </aside>
     </div>
-    <noscript><p class="alert">Die Chat-App braucht JavaScript — die <a href="nachrichten.php">klassische Nachrichten-Ansicht</a> geht auch ohne.</p></noscript>
   </div>
 </section>
+
+<div class="chat-modal-backdrop" id="chatModalBackdrop" hidden>
+  <div class="chat-modal" role="dialog" aria-modal="true" aria-labelledby="chatModalTitle">
+    <h2 id="chatModalTitle">Hinweis</h2>
+    <div id="chatModalBody"></div>
+    <div class="chat-modal-actions" id="chatModalActions"></div>
+  </div>
+</div>
 <script src="<?php echo e(asset('assets/js/chat.js')); ?>"></script>
 <?php include __DIR__ . '/includes/footer.php'; ?>

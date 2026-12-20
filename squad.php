@@ -102,7 +102,7 @@ include __DIR__ . '/includes/header.php';
                   <button class="link-danger" type="submit">Schließen</button>
                 </form>
               <?php else: ?>
-                <a class="btn btn-small" href="nachrichten.php?mit=<?php echo urlencode((string) $lfg['username']); ?>">Anschreiben →</a>
+                <a class="btn btn-small" href="chat.php?mit=<?php echo urlencode((string) $lfg['username']); ?>">Anschreiben →</a>
               <?php endif; ?>
             </li>
           <?php endforeach; ?>

@@ -137,89 +137,70 @@ if (!empty($_SESSION['r2510_level_up'])):
 </script>
 <?php endif; ?>
 <?php
-// v7.0 Paket C: Chat-Leiste unten auf jeder Seite — NUR für eingeloggte
-// Mitglieder (serverseitig, Gäste sehen sie nicht). Chats mit ungelesenen
-// Zählern, Channels (Shoutbox-Kanäle), Online-Liste, Sound-Schalter,
-// Alle-als-gelesen. Fenster: assets/js/chatbar.js (Polling alle 5 s).
-if ($footerLoggedIn):
+// v8.1: Chat-Leiste unten auf jeder Seite — NUR für eingeloggte
+// Mitglieder (serverseitig, Gäste sehen sie nicht), nicht auf der
+// Chat-Seite selbst (dort ist der Chat schon offen). Räume + private
+// Chats, Online-Liste, neuer Chat; Fenster synchron zur Chat-Seite
+// über dieselbe API (assets/js/chatbar.js, Polling 3 s / 10 s).
+if ($footerLoggedIn && basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')) !== 'chat.php'):
     $chatbarMember = currentMember();
     if ($chatbarMember !== null):
         require_once __DIR__ . '/chatbar.php';
         $chatbar = chatbarData((int) $chatbarMember['id']);
 ?>
-<div id="chatbar" data-csrf="<?php echo e(csrf_token()); ?>" data-me="<?php echo (int) $chatbarMember['id']; ?>" data-unread="<?php echo (int) $chatbar['unread_total']; ?>" data-channel="allgemein" data-shoutbox="<?php echo !empty($chatbar['shoutbox_enabled']) ? '1' : '0'; ?>">
-  <button type="button" id="chatbarChatsBtn">💬 <span class="chatbar-label">Chats</span><span class="chatbar-badge" id="chatbarChatsBadge"<?php echo (int) $chatbar['unread_private'] === 0 ? ' hidden' : ''; ?>><?php echo (int) $chatbar['unread_private'] > 0 ? (int) $chatbar['unread_private'] : ''; ?></span></button>
-  <?php if (!empty($chatbar['shoutbox_enabled'])): ?>
-  <button type="button" id="chatbarChannelsBtn">📢 <span class="chatbar-label">Channels</span><span class="chatbar-badge"<?php echo array_sum($chatbar['unread_channels']) === 0 ? ' hidden' : ''; ?>><?php echo array_sum($chatbar['unread_channels']) > 0 ? (int) array_sum($chatbar['unread_channels']) : ''; ?></span></button>
-  <?php endif; ?>
-  <a id="chatbarPageBtn" href="chat.php" title="Chat-Seite öffnen (synchron mit dieser Leiste)">↗ <span class="chatbar-label">Chat-Seite öffnen</span></a>
-  <button type="button" id="chatbarOnlineBtn">🟢 <span class="chatbar-label">Online (<?php echo count($chatbar['online']); ?>)</span></button>
+<div id="chatbar" data-csrf="<?php echo e(csrf_token()); ?>" data-me="<?php echo (int) $chatbarMember['id']; ?>" data-me-name="<?php echo e((string) ($chatbarMember['username'] ?? '')); ?>" data-unread="<?php echo (int) $chatbar['unread_total']; ?>">
+  <button type="button" id="chatbarChatsBtn" aria-expanded="false" aria-controls="chatbarPanel">💬 <span class="chatbar-label">Chats</span><span class="chatbar-badge" id="chatbarBadge"<?php echo (int) $chatbar['unread_total'] === 0 ? ' hidden' : ''; ?>><?php echo (int) $chatbar['unread_total'] > 0 ? (int) $chatbar['unread_total'] : ''; ?></span><span class="chatbar-badge chatbar-badge-mention" id="chatbarMentionBadge"<?php echo (int) $chatbar['unread_mentions'] === 0 ? ' hidden' : ''; ?> title="Erwähnungen"><?php echo (int) $chatbar['unread_mentions'] > 0 ? '@' . (int) $chatbar['unread_mentions'] : ''; ?></span></button>
+  <a id="chatbarPageBtn" href="chat.php" title="Chat-Seite öffnen (synchron mit dieser Leiste)">↗ <span class="chatbar-label">Chat-Seite</span></a>
+  <button type="button" id="chatbarOnlineBtn">🟢 <span class="chatbar-label">Online (<span id="chatbarOnlineCount"><?php echo (int) $chatbar['online_count']; ?></span>)</span></button>
   <button type="button" id="chatbarNewBtn">✉️ <span class="chatbar-label">Neuer Chat</span></button>
   <span class="chatbar-spacer"></span>
-  <button type="button" id="chatbarSoundBtn">🔔 <span class="chatbar-label">Sound an</span></button>
-  <button type="button" id="chatbarReadAllBtn">✓ <span class="chatbar-label">Alle gelesen</span></button>
-  <span class="chatbar-badge" id="chatbarTotalBadge"<?php echo (int) $chatbar['unread_total'] === 0 ? ' hidden' : ''; ?>><?php echo (int) $chatbar['unread_total'] > 0 ? (int) $chatbar['unread_total'] : ''; ?></span>
+  <span class="chatbar-hint">Räume &amp; private Chats — synchron zur Chat-Seite</span>
 </div>
-<button type="button" id="chatbarFab" aria-label="Chat öffnen">💬</button>
-<div class="chatbar-panel" id="chatbarChatsPanel" hidden>
-  <h3>Chats</h3>
-  <?php if ($chatbar['chats'] === [] && $chatbar['groups'] === []): ?>
-    <p class="muted small">Noch keine Chats — starte unten einen neuen Chat oder schau, wer online ist.</p>
-  <?php else: ?>
-    <ul>
-      <?php foreach ($chatbar['chats'] as $c): ?>
-        <li>
-          <?php if (!empty($c['avatar_url'])): ?><img class="chatbar-avatar" src="<?php echo e((string) $c['avatar_url']); ?>" alt="Avatar von <?php echo e((string) $c['display_name']); ?>"><?php else: ?><span class="chatbar-avatar" aria-hidden="true"><?php echo e(memberInitials($c)); ?></span><?php endif; ?>
-          <div class="chatbar-chat-main"><a href="#" data-chat-open data-chat-kind="u" data-chat-id="<?php echo (int) $c['partner_id']; ?>" data-chat-title="<?php echo e((string) $c['display_name']); ?>"><?php echo e((string) $c['display_name']); ?></a>
-          <?php if ((int) $c['unread'] > 0): ?><span class="chatbar-badge"><?php echo (int) $c['unread']; ?></span><?php endif; ?>
-          <span class="chatbar-chat-preview"><?php echo e(chatbarPreview((string) $c['last']['message'])); ?></span></div></li>
-      <?php endforeach; ?>
-      <?php foreach ($chatbar['groups'] as $g): ?>
-        <li>👥 <div class="chatbar-chat-main"><a href="#" data-chat-open data-chat-kind="g" data-chat-id="<?php echo (int) $g['id']; ?>" data-chat-title="<?php echo e((string) $g['name']); ?>"><?php echo e((string) $g['name']); ?></a>
-          <?php if (!empty($chatbar['unread_groups'][(int) $g['id']])): ?><span class="chatbar-badge"><?php echo (int) $chatbar['unread_groups'][(int) $g['id']]; ?></span><?php endif; ?>
-          <span class="chatbar-chat-preview"><?php echo (int) $g['member_count']; ?> Mitglieder</span></div></li>
-      <?php endforeach; ?>
-    </ul>
-  <?php endif; ?>
-  <p><a href="chat.php">Chat-Seite öffnen →</a></p>
-</div>
-<?php if (!empty($chatbar['shoutbox_enabled'])): ?>
-<div class="chatbar-panel" id="chatbarChannelsPanel" hidden>
-  <h3>Channels</h3>
-  <div class="chatbar-channel-tabs">
-    <?php foreach ($chatbar['channels'] as $ch): ?>
-      <button type="button" data-channel-tab="<?php echo e($ch['key']); ?>"<?php echo $ch['key'] === 'allgemein' ? ' class="active"' : ''; ?>><?php echo e($ch['label']); ?><?php echo (int) $ch['unread'] > 0 ? ' (' . (int) $ch['unread'] . ')' : ''; ?></button>
-    <?php endforeach; ?>
+<div class="chatbar-panel" id="chatbarPanel" hidden>
+  <div class="chatbar-panel-head">
+    <div class="chatbar-tabs" role="tablist" aria-label="Chat-Leiste">
+      <button type="button" data-chatbar-tab="chats" class="active">💬 Chats</button>
+      <button type="button" data-chatbar-tab="rooms">🚪 Räume</button>
+      <button type="button" data-chatbar-tab="online">🟢 Online</button>
+      <button type="button" data-chatbar-tab="new">✉️ Neu</button>
+    </div>
+    <button type="button" class="chatbar-icon-btn" id="chatbarPanelClose" aria-label="Chat-Leiste schließen">✕</button>
   </div>
-  <ul id="chatbarChannelList"></ul>
-  <form id="chatbarChannelForm" class="form-block">
-    <input type="text" name="text" maxlength="200" placeholder="In den Kanal schreiben … (max. 200 Zeichen)" required>
-    <button class="btn btn-small" type="submit">Senden</button>
-  </form>
-  <p class="muted small"><a href="chat.php">Zur Chat-Seite →</a></p>
-</div>
-<?php endif; ?>
-<div class="chatbar-panel" id="chatbarOnlinePanel" hidden>
-  <h3>Gerade online</h3>
-  <ul id="chatbarOnlineList">
-    <?php if ($chatbar['online'] === []): ?><li class="muted small">Gerade niemand online.</li>
-    <?php else: foreach ($chatbar['online'] as $o): ?>
-      <li>
-        <?php if (!empty($o['avatar_url'])): ?><img class="chatbar-avatar" src="<?php echo e((string) $o['avatar_url']); ?>" alt="Avatar von <?php echo e((string) $o['display_name']); ?>"><?php else: ?><span class="chatbar-avatar" aria-hidden="true"><?php echo e(memberInitials($o)); ?></span><?php endif; ?>
-        <div class="chatbar-chat-main"><a href="#" data-chat-open data-chat-kind="u" data-chat-id="<?php echo (int) $o['id']; ?>" data-chat-title="<?php echo e((string) $o['display_name']); ?>"><span class="online-dot"></span> <?php echo e((string) $o['display_name']); ?></a></div></li>
-    <?php endforeach; endif; ?>
-  </ul>
-</div>
-<div class="chatbar-panel" id="chatbarNewPanel" hidden>
-  <h3>Neuer Chat</h3>
-  <form id="chatbarNewForm" class="form-block">
-    <label>Mitglied suchen (Benutzername)
-      <input type="text" name="username" maxlength="20" required placeholder="z. B. codekatze">
-    </label>
-    <button class="btn btn-small" type="submit">Chat starten →</button>
-  </form>
+  <label class="chatbar-search">
+    <span aria-hidden="true">🔎</span>
+    <input type="search" id="chatbarSearch" placeholder="Chats, Mitglieder, Texte suchen …" maxlength="80" autocomplete="off" aria-label="Suchen">
+  </label>
+  <div class="chatbar-search-tabs" id="chatbarSearchTabs" hidden>
+    <button type="button" data-chatbar-search-tab="chats" class="active">Chats</button>
+    <button type="button" data-chatbar-search-tab="members">Mitglieder</button>
+    <button type="button" data-chatbar-search-tab="messages">Texte</button>
+  </div>
+  <p class="chatbar-status" id="chatbarStatus" role="status">Chats werden geladen …</p>
+  <div class="chatbar-panel-scroll" id="chatbarPanelScroll">
+    <div id="chatbarTabChats"><ul class="chatbar-list" id="chatbarChatList"></ul></div>
+    <div id="chatbarTabRooms" hidden>
+      <h3 class="chatbar-section-title">Meine Räume</h3>
+      <ul class="chatbar-list" id="chatbarRoomList"></ul>
+      <h3 class="chatbar-section-title">🌐 Öffentliche Räume</h3>
+      <ul class="chatbar-list" id="chatbarPublicList"></ul>
+    </div>
+    <div id="chatbarTabOnline" hidden><ul class="chatbar-list" id="chatbarOnlineList"></ul></div>
+    <div id="chatbarTabNew" hidden>
+      <p class="chatbar-status">Mitglied suchen und privaten Chat starten:</p>
+      <ul class="chatbar-list" id="chatbarNewList"></ul>
+    </div>
+    <div id="chatbarSearchResults" hidden></div>
+  </div>
+  <p class="chatbar-panel-foot"><a href="chat.php">Chat-Seite öffnen →</a></p>
 </div>
 <div id="chatbarWindows"></div>
+<div class="chatbar-modal-backdrop" id="chatbarModalBackdrop" hidden>
+  <div class="chatbar-modal" role="dialog" aria-modal="true" aria-labelledby="chatbarModalTitle">
+    <h2 id="chatbarModalTitle">Hinweis</h2>
+    <div id="chatbarModalBody"></div>
+    <div class="chatbar-modal-actions" id="chatbarModalActions"></div>
+  </div>
+</div>
 <script src="<?php echo e(asset('assets/js/chatbar.js')); ?>"></script>
 <?php
     endif;

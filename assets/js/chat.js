@@ -1,763 +1,1181 @@
-/* v8.0 Punkt 5: Chat-App (chat.php) — WhatsApp-Stil.
-   Liste + Unterhaltung, Polling alle 4 s (neue Nachrichten, Tipp-Status,
-   Lesebestätigung, Liste), Senden per fetch an chat-api.php (Text, Bild,
-   Sprachnachricht per MediaRecorder mit Datei-Fallback), Emoji-Picker,
-   Reaktionen (6, privat), Antworten, Melden, Löschen nach den Regeln
-   (privat nur ausblenden, Gruppe nur Mod/Admin — serverseitig erzwungen).
-   Alle Nutzer-Texte werden per textContent gesetzt (kein innerHTML-XSS). */
+/* v8.1: Chat-Seite — Räume + private Chats, synchron zur Chat-Leiste
+   über dieselbe API (chat-api.php). Unterhaltungs-Wechsel leert die
+   Liste, zeigt einen Lade-Spinner und verwirft verspätete Antworten
+   des alten Chats über ein Request-Token (plus AbortController) —
+   der alte „Einträge aus dem vorherigen Chat“-Fehler ist damit
+   ausgeschlossen. Polling: offene Unterhaltung 3 s, Liste/Badges 10 s. */
 (function () {
   'use strict';
   var app = document.getElementById('chatApp');
   if (!app) return;
-  var csrf = app.dataset.csrf || '';
-  var meId = parseInt(app.dataset.me || '0', 10);
-  var REACTIONS = [
-    ['like', '👍'], ['liebe', '❤️'], ['haha', '😂'],
-    ['wow', '😮'], ['traurig', '😢'], ['wuetend', '😡']
-  ];
-  var EMOJIS = ['😀','😂','🤣','😊','😍','😘','😎','🤔','😴','😢','😭','😡','🥳','😱','🙄','😏','👍','👎','👏','🙏','💪','🔥','❤️','💯','🎉','🎮','🏆','⚽','🍕','🍔','☕','🍺','🚀','⭐','✅','❌','❓','💬','👀','🤝','🎧','📷','🐶','🐱','🌞','🌙','💤','🤖'];
+  var CSRF = app.getAttribute('data-csrf') || '';
+  var ME = parseInt(app.getAttribute('data-me') || '0', 10);
+  var ME_NAME = app.getAttribute('data-me-name') || '';
+  var INITIAL = app.getAttribute('data-initial') || '';
+  var EMOJIS = ['😀','😂','🤣','😊','😍','😎','🤔','😅','😴','🤯','🥳','😭','😡','👍','👎','👏','🙏','💪','🔥','❤️','💯','🎉','🎮','🏆','⚽','🍕','☕','🚀','⭐','💡','✅','❌','👀','🙌','🤝','💬','📸','🎵','🌙','☀️','🐱','🐶','🦊','🐼','🍀','💎','🛡️','⚔️','🎯','🧠','👑','💥','🌈','🍔','🍺','🎁','📌','🔔','⏰','📅','💻','📱','🎧','🕹️'];
+  var REACTIONS = ['❤️','👍','😂','😮','😢','🔥','🎉'];
 
-  var els = {};
-  ['chatList','chatListStatus','chatSearch','chatPlaceholder','chatConv','chatConvAvatar',
-   'chatConvTitle','chatConvSubtitle','chatMessages','chatTyping','chatError','chatComposer',
-   'chatInput','chatSendBtn','chatEmojiBtn','chatEmojiPicker','chatImageBtn','chatImageInput',
-   'chatMicBtn','chatAudioInput','chatReplyBar','chatReplyTitle','chatReplyText','chatReplyCancel',
-   'chatAttachBar','chatAttachName','chatAttachCancel','chatRecordBar','chatRecordDot',
-   'chatRecordLabel','chatRecordPreview','chatRecordSend','chatRecordDiscard','chatBackBtn',
-   'chatMembersBtn','chatMembersPanel','chatMembersList','chatMuteBtn','chatHideBtn',
-   'chatNewBtn','chatNewModal','chatNewSearch','chatNewResults','chatRooms','chatRoomsList',
-   'chatReportModal','chatReportReason','chatReportSend'
-  ].forEach(function (id) { els[id] = document.getElementById(id); });
-
-  var state = {
-    chats: [], openTarget: '', openKind: '', openId: 0, meta: null,
-    lastId: 0, readUpTo: 0, replyTo: null, imageFile: null,
-    voiceBlob: null, voiceName: '', reportTarget: null,
-    sending: false, lastTypingSent: 0, pollTimer: null
-  };
-
+  function $(id) { return document.getElementById(id); }
   function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function toast(msg) {
+    var old = document.querySelector('.chat-toast');
+    if (old) old.remove();
+    var el = document.createElement('div');
+    el.className = 'chat-toast';
+    el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(function () { el.remove(); }, 4200);
+  }
+  function parseDate(s) {
+    if (!s) return null;
+    var d = new Date(String(s).replace(' ', 'T'));
+    return isNaN(d.getTime()) ? null : d;
+  }
+  function fmtTime(s) {
+    var d = parseDate(s);
+    return d ? d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+  }
+  function fmtListTime(s) {
+    var d = parseDate(s);
+    if (!d) return '';
+    var now = new Date();
+    if (d.toDateString() === now.toDateString()) return fmtTime(s);
+    var y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return 'Gestern';
+    return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+  }
+  function dayLabel(s) {
+    var d = parseDate(s);
+    if (!d) return '';
+    var now = new Date();
+    if (d.toDateString() === now.toDateString()) return 'Heute';
+    var y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return 'Gestern';
+    return d.toLocaleDateString('de-DE', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
   }
   function initials(name) {
-    var parts = String(name || '?').trim().split(/[\s\-_]+/).filter(Boolean);
-    var out = '';
-    for (var i = 0; i < parts.length && out.length < 2; i++) out += parts[i].charAt(0).toUpperCase();
-    return out || '?';
+    var parts = String(name || '?').trim().split(/\s+/);
+    return ((parts[0] || '?').charAt(0) + (parts[1] ? parts[1].charAt(0) : '')).toUpperCase();
   }
-  function avatarEl(url, name, group) {
-    if (url) {
-      var img = document.createElement('img');
-      img.className = 'chat-avatar'; img.src = url; img.alt = '';
-      img.loading = 'lazy';
-      img.onerror = function () { img.replaceWith(avatarEl('', name, group)); };
-      return img;
-    }
-    var span = document.createElement('span');
-    span.className = 'chat-avatar'; span.setAttribute('aria-hidden', 'true');
-    span.textContent = group ? '👥' : initials(name);
-    return span;
+  function avatarHtml(url, name, icon, online) {
+    var inner = url ? '<img src="' + esc(url) + '" alt="">' : esc(icon || initials(name));
+    return '<span class="chat-avatar">' + inner + (online ? '<span class="chat-online-dot"></span>' : '') + '</span>';
   }
-  function showError(msg) {
-    if (!msg) { els.chatError.hidden = true; els.chatError.textContent = ''; return; }
-    els.chatError.textContent = msg;
-    els.chatError.hidden = false;
+  function bodyHtml(text) {
+    var html = esc(text);
+    html = html.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+    html = html.replace(/@([\p{L}\p{N}_.\-]{2,32})/gu, '<span class="chat-mention">@$1</span>');
+    return html;
   }
 
-  function apiGet(action, params) {
-    var qs = new URLSearchParams(Object.assign({ action: action }, params || {}));
-    return fetch('chat-api.php?' + qs.toString(), { credentials: 'same-origin' })
-      .then(parseResponse);
+  /* ---------- API ---------- */
+  function apiGet(action, params, signal) {
+    var qs = new URLSearchParams(params || {});
+    qs.set('action', action);
+    return fetch('chat-api.php?' + qs.toString(), {
+      credentials: 'same-origin', signal: signal,
+      headers: { 'Accept': 'application/json' }
+    }).then(readJson);
   }
-  function apiPost(action, fields, files) {
-    var fd = new FormData();
-    fd.append('csrf_token', csrf);
+  function apiPost(action, fields) {
+    var fd;
+    if (fields instanceof FormData) { fd = fields; }
+    else {
+      fd = new FormData();
+      Object.keys(fields || {}).forEach(function (k) {
+        if (fields[k] !== undefined && fields[k] !== null) fd.append(k, fields[k]);
+      });
+    }
     fd.append('action', action);
-    Object.keys(fields || {}).forEach(function (k) {
-      var v = fields[k];
-      if (Array.isArray(v)) v.forEach(function (item) { fd.append(k + '[]', item); });
-      else if (v != null) fd.append(k, v);
-    });
-    Object.keys(files || {}).forEach(function (k) {
-      if (files[k]) fd.append(k, files[k].blob || files[k], files[k].name || undefined);
-    });
-    return fetch('chat-api.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-      .then(parseResponse);
+    fd.append('csrf_token', CSRF);
+    return fetch('chat-api.php', {
+      method: 'POST', credentials: 'same-origin', body: fd,
+      headers: { 'Accept': 'application/json', 'X-CSRF-Token': CSRF }
+    }).then(readJson);
   }
-  function parseResponse(res) {
-    return res.text().then(function (text) {
-      var data = null;
-      try { data = JSON.parse(text); } catch (e) { /* z. B. CSRF-Text */ }
-      if (!res.ok || !data || data.ok === false) {
-        throw new Error((data && data.error) || text.trim() || ('Fehler ' + res.status));
-      }
-      return data;
-    });
-  }
-
-  /* ---------- Chat-Liste ---------- */
-  function renderList() {
-    var q = (els.chatSearch.value || '').trim().toLowerCase();
-    els.chatList.innerHTML = '';
-    var visible = state.chats.filter(function (c) {
-      return !q || c.title.toLowerCase().indexOf(q) !== -1 ||
-        (c.preview || '').toLowerCase().indexOf(q) !== -1;
-    });
-    els.chatListStatus.textContent = state.chats.length === 0
-      ? 'Noch keine Chats — starte oben rechts einen neuen privaten Chat. 👋'
-      : (visible.length === 0 ? 'Kein Chat passt zur Suche.' : '');
-    els.chatListStatus.hidden = els.chatListStatus.textContent === '';
-    visible.forEach(function (c) {
-      var li = document.createElement('li');
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'chat-list-item' + (c.target === state.openTarget ? ' active' : '');
-      btn.appendChild(avatarEl(c.avatar, c.title, c.kind === 'group'));
-      var main = document.createElement('span'); main.className = 'chat-list-main';
-      var top = document.createElement('span'); top.className = 'chat-list-top';
-      var title = document.createElement('span'); title.className = 'chat-list-title';
-      title.textContent = (c.kind === 'group' ? ((c.icon || '👥') + ' ') : '') + c.title + (c.muted ? ' 🔕' : '');
-      var time = document.createElement('span');
-      time.className = 'chat-list-time' + (c.unread > 0 ? ' unread' : '');
-      time.textContent = c.time || '';
-      top.appendChild(title); top.appendChild(time);
-      var bottom = document.createElement('span'); bottom.className = 'chat-list-bottom';
-      var preview = document.createElement('span'); preview.className = 'chat-list-preview';
-      preview.textContent = c.preview || '';
-      bottom.appendChild(preview);
-      if (c.unread > 0) {
-        var badge = document.createElement('span');
-        badge.className = 'chat-unread-badge' + (c.muted ? ' muted' : '');
-        badge.textContent = c.unread > 99 ? '99+' : String(c.unread);
-        bottom.appendChild(badge);
-      }
-      main.appendChild(top); main.appendChild(bottom);
-      btn.appendChild(main);
-      btn.addEventListener('click', function () { openChat(c.target, c); });
-      li.appendChild(btn);
-      els.chatList.appendChild(li);
-    });
-  }
-  function renderRooms(rooms) {
-    if (!els.chatRooms || !els.chatRoomsList) return;
-    els.chatRooms.hidden = !rooms || rooms.length === 0;
-    els.chatRoomsList.innerHTML = '';
-    (rooms || []).forEach(function (r) {
-      var li = document.createElement('li');
-      var row = document.createElement('div');
-      row.className = 'chat-list-item chat-room-item';
-      var main = document.createElement('span'); main.className = 'chat-list-main';
-      var title = document.createElement('span'); title.className = 'chat-list-title';
-      title.textContent = (r.icon || '🚪') + ' ' + r.name;
-      var preview = document.createElement('span'); preview.className = 'chat-list-preview';
-      preview.textContent = (r.description ? r.description + ' · ' : '') + r.member_count + ' Mitglieder';
-      main.appendChild(title); main.appendChild(preview);
-      var join = document.createElement('button');
-      join.type = 'button'; join.className = 'btn btn-small'; join.textContent = 'Beitreten';
-      join.addEventListener('click', function () {
-        join.disabled = true;
-        apiPost('join_room', { group_id: r.id }).then(function (data) {
-          refreshList().then(function () { openChat(data.target, { title: r.name, avatar: '' }); });
-        }).catch(function (e) { alert(e.message); join.disabled = false; });
-      });
-      row.appendChild(main); row.appendChild(join);
-      li.appendChild(row);
-      els.chatRoomsList.appendChild(li);
-    });
-  }
-  function refreshList() {
-    return apiGet('list').then(function (data) {
-      state.chats = data.chats || [];
-      renderList();
-      renderRooms(data.rooms || []);
-    }).catch(function () { /* Polling versucht es erneut */ });
-  }
-  els.chatSearch.addEventListener('input', renderList);
-
-  /* ---------- Unterhaltung öffnen ---------- */
-  function setUrl(target) {
-    try {
-      var url = target ? 'chat.php?chat=' + encodeURIComponent(target) : 'chat.php';
-      history.replaceState(null, '', url);
-    } catch (e) { /* egal */ }
-  }
-  function openChat(target, hint) {
-    var m = /^(user|group):(\d+)$/.exec(target || '');
-    if (!m) return;
-    state.openTarget = target;
-    state.openKind = m[1];
-    state.openId = parseInt(m[2], 10);
-    state.lastId = 0; state.readUpTo = 0; state.meta = null;
-    clearReply(); clearImage(); discardVoice();
-    app.classList.add('has-open');
-    els.chatPlaceholder.hidden = true;
-    els.chatConv.hidden = false;
-    els.chatMessages.innerHTML = '';
-    els.chatTyping.hidden = true;
-    showError('');
-    els.chatConvTitle.textContent = hint ? hint.title : 'Chat wird geladen …';
-    els.chatConvSubtitle.textContent = '';
-    els.chatConvAvatar.replaceWith(avatarEl(hint ? hint.avatar : '', hint ? hint.title : '?', state.openKind === 'group'));
-    els.chatConvAvatar = els.chatConv.querySelector('.chat-avatar');
-    els.chatMembersBtn.hidden = state.openKind !== 'group';
-    els.chatHideBtn.hidden = state.openKind !== 'user';
-    els.chatMembersPanel.hidden = true;
-    setUrl(target);
-    renderList();
-    loadMessages(true);
-    els.chatInput.focus();
-  }
-  function closeChat() {
-    state.openTarget = ''; state.openKind = ''; state.openId = 0; state.meta = null;
-    app.classList.remove('has-open');
-    els.chatConv.hidden = true;
-    els.chatPlaceholder.hidden = false;
-    setUrl('');
-    renderList();
-    refreshList();
-  }
-  els.chatBackBtn.addEventListener('click', closeChat);
-
-  function applyMeta(meta) {
-    if (!meta) return;
-    state.meta = meta;
-    els.chatConvTitle.textContent = meta.title;
-    if (!els.chatTyping.hidden && els.chatTyping.textContent) {
-      els.chatConvSubtitle.textContent = els.chatTyping.textContent;
-    } else {
-      els.chatConvSubtitle.textContent = meta.subtitle || '';
-    }
-    var av = avatarEl(meta.avatar, meta.title, meta.kind === 'group');
-    av.id = 'chatConvAvatar';
-    els.chatConvAvatar.replaceWith(av);
-    els.chatConvAvatar = av;
-    els.chatMuteBtn.textContent = meta.muted ? '🔔' : '🔕';
-    els.chatMuteBtn.title = meta.muted ? 'Stummschalten aufheben' : 'Stummschalten (keine Glocke)';
-    if (meta.kind === 'group' && meta.members) renderMembers(meta.members);
-  }
-  function renderMembers(members) {
-    els.chatMembersList.innerHTML = '';
-    members.forEach(function (m) {
-      var li = document.createElement('li');
-      li.appendChild(avatarEl(m.avatar, m.display_name, false));
-      var name = document.createElement('span');
-      name.textContent = m.display_name + (m.id === meId ? ' (du)' : '');
-      li.appendChild(name);
-      if (m.online) {
-        var dot = document.createElement('span');
-        dot.className = 'chat-online-dot'; dot.title = 'Online';
-        li.appendChild(dot);
-      }
-      var role = document.createElement('span');
-      role.className = 'chat-member-role';
-      role.textContent = '@' + m.username + (m.role === 'admin' ? ' · Gruppen-Admin' : '');
-      li.appendChild(role);
-      els.chatMembersList.appendChild(li);
-    });
-  }
-  els.chatMembersBtn.addEventListener('click', function () {
-    els.chatMembersPanel.hidden = !els.chatMembersPanel.hidden;
-  });
-  els.chatMuteBtn.addEventListener('click', function () {
-    if (!state.openTarget) return;
-    var fields = state.openKind === 'user' ? { partner_id: state.openId } : { group_id: state.openId };
-    apiPost('mute', fields).then(function (data) {
-      if (state.meta) { state.meta.muted = !!data.on; applyMeta(state.meta); }
-      refreshList();
-    }).catch(function (e) { showError(e.message); });
-  });
-  els.chatHideBtn.addEventListener('click', function () {
-    if (state.openKind !== 'user') return;
-    if (!confirm('Chat für dich ausblenden? Die Nachrichten bleiben für dein Gegenüber sichtbar.')) return;
-    apiPost('delete', { target: state.openTarget }).then(function () {
-      closeChat();
-    }).catch(function (e) { showError(e.message); });
-  });
-
-  /* ---------- Nachrichten rendern ---------- */
-  var lastDateLabel = '';
-  function dateLabel(ts) {
-    var d = new Date(ts * 1000);
-    var today = new Date(); var yest = new Date(Date.now() - 86400000);
-    var same = function (a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); };
-    if (same(d, today)) return 'Heute';
-    if (same(d, yest)) return 'Gestern';
-    return d.toLocaleDateString('de-DE');
-  }
-  function reactionChips(msg, container) {
-    container.innerHTML = '';
-    var reactions = msg.reactions || {};
-    REACTIONS.forEach(function (r) {
-      var count = reactions[r[0]] || 0;
-      if (!count) return;
-      var chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'chat-reaction-chip' + (msg.my_reaction === r[0] ? ' mine' : '');
-      chip.textContent = r[1] + ' ' + count;
-      chip.title = 'Reaktion ' + r[1] + (msg.my_reaction === r[0] ? ' (deine — antippen zum Zurücknehmen)' : '');
-      chip.addEventListener('click', function () { react(msg, r[0], container); });
-      container.appendChild(chip);
-    });
-    container.hidden = container.children.length === 0;
-  }
-  function react(msg, reaction, container) {
-    apiPost('react', { kind: state.openKind === 'group' ? 'group' : 'private', id: msg.id, reaktion: reaction }).then(function (data) {
-      msg.my_reaction = msg.my_reaction === reaction ? '' : reaction;
-      msg.reactions = data.reactions || {};
-      reactionChips(msg, container);
-    }).catch(function (e) { showError(e.message); });
-  }
-  function appendMessage(msg) {
-    if (document.getElementById('chat-msg-' + msg.id + '-' + state.openKind)) return;
-    var label = dateLabel(msg.ts || Math.floor(Date.now() / 1000));
-    if (label !== lastDateLabel) {
-      lastDateLabel = label;
-      var sep = document.createElement('div');
-      sep.className = 'chat-date-sep'; sep.textContent = label;
-      els.chatMessages.appendChild(sep);
-    }
-    var row = document.createElement('div');
-    row.className = 'chat-msg-row' + (msg.mine ? ' mine' : '');
-    row.id = 'chat-msg-' + msg.id + '-' + state.openKind;
-    if (!msg.mine && state.openKind === 'group') row.appendChild(avatarEl(msg.avatar, msg.sender, false));
-
-    var bubble = document.createElement('div'); bubble.className = 'chat-bubble';
-    if (msg.chat_color) bubble.style.borderColor = msg.chat_color;
-    if (!msg.mine && state.openKind === 'group') {
-      var sender = document.createElement('span');
-      sender.className = 'chat-bubble-sender'; sender.textContent = msg.sender;
-      bubble.appendChild(sender);
-    }
-    if (msg.quote) {
-      var quote = document.createElement('div'); quote.className = 'chat-bubble-quote';
-      var qName = document.createElement('strong'); qName.textContent = msg.quote.sender;
-      var qText = document.createElement('span'); qText.textContent = msg.quote.text;
-      quote.appendChild(qName); quote.appendChild(qText);
-      bubble.appendChild(quote);
-    }
-    if (msg.image) {
-      var link = document.createElement('a');
-      link.href = msg.image; link.target = '_blank'; link.rel = 'noopener';
-      var img = document.createElement('img');
-      img.className = 'chat-bubble-img'; img.src = msg.image;
-      img.alt = 'Bild von ' + msg.sender; img.loading = 'lazy';
-      link.appendChild(img); bubble.appendChild(link);
-    }
-    if (msg.voice) {
-      var audio = document.createElement('audio');
-      audio.controls = true; audio.preload = 'metadata'; audio.src = msg.voice;
-      bubble.appendChild(audio);
-    }
-    if (msg.text) {
-      var text = document.createElement('div');
-      text.className = 'chat-bubble-text'; text.textContent = msg.text;
-      bubble.appendChild(text);
-    }
-    var chips = document.createElement('div'); chips.className = 'chat-reactions';
-    reactionChips(msg, chips); bubble.appendChild(chips); // v8.0.1: privat + Gruppe
-
-    var meta = document.createElement('div'); meta.className = 'chat-bubble-meta';
-    if (msg.edited) {
-      var ed = document.createElement('span'); ed.textContent = 'bearbeitet';
-      meta.appendChild(ed);
-    }
-    var time = document.createElement('span'); time.textContent = msg.time || '';
-    time.title = msg.at || '';
-    meta.appendChild(time);
-    if (msg.mine && state.openKind === 'user') {
-      var ticks = document.createElement('span');
-      ticks.className = 'chat-ticks';
-      ticks.dataset.msgId = msg.id;
-      var read = msg.read || msg.id <= state.readUpTo;
-      ticks.textContent = read ? '✓✓' : '✓';
-      if (read) ticks.classList.add('read');
-      ticks.title = read ? ('Gelesen' + (msg.read_at ? ' um ' + msg.read_at : '')) : 'Gesendet';
-      meta.appendChild(ticks);
-    }
-    bubble.appendChild(meta);
-
-    var actions = document.createElement('div'); actions.className = 'chat-msg-actions';
-    var replyBtn = document.createElement('button');
-    replyBtn.type = 'button'; replyBtn.textContent = '↩ Antworten';
-    replyBtn.addEventListener('click', function () { setReply(msg); });
-    actions.appendChild(replyBtn);
-    {
-      var reactBtn = document.createElement('button');
-      reactBtn.type = 'button'; reactBtn.textContent = '😊';
-      reactBtn.title = 'Reagieren';
-      reactBtn.addEventListener('click', function () {
-        var old = bubble.querySelector('.chat-reaction-picker');
-        if (old) { old.remove(); return; }
-        var picker = document.createElement('div'); picker.className = 'chat-reaction-picker';
-        REACTIONS.forEach(function (r) {
-          var b = document.createElement('button');
-          b.type = 'button'; b.textContent = r[1]; b.title = r[0];
-          b.addEventListener('click', function () { picker.remove(); react(msg, r[0], chips); });
-          picker.appendChild(b);
-        });
-        bubble.appendChild(picker);
-      });
-      actions.appendChild(reactBtn);
-    }
-    if (!msg.mine) {
-      var reportBtn = document.createElement('button');
-      reportBtn.type = 'button'; reportBtn.textContent = '⚑ Melden';
-      reportBtn.addEventListener('click', function () {
-        state.reportTarget = { kind: state.openKind === 'user' ? 'private' : 'group', id: msg.id };
-        els.chatReportReason.value = '';
-        openModal(els.chatReportModal);
-        els.chatReportReason.focus();
-      });
-      actions.appendChild(reportBtn);
-    }
-    if (state.openKind === 'group' && state.meta && state.meta.can_delete_messages) {
-      var delBtn = document.createElement('button');
-      delBtn.type = 'button'; delBtn.textContent = '🗑️ Löschen';
-      delBtn.title = 'Nur Moderation: Gruppen-Nachricht löschen';
-      delBtn.addEventListener('click', function () {
-        if (!confirm('Diese Gruppen-Nachricht als Moderation löschen?')) return;
-        apiPost('delete', { kind: 'group', id: msg.id }).then(function () {
-          row.remove(); refreshList();
-        }).catch(function (e) { showError(e.message); });
-      });
-      actions.appendChild(delBtn);
-    }
-    bubble.appendChild(actions);
-    row.appendChild(bubble);
-    els.chatMessages.appendChild(row);
-    if (msg.id > state.lastId) state.lastId = msg.id;
-  }
-  function scrollToBottom() { els.chatMessages.scrollTop = els.chatMessages.scrollHeight; }
-  function nearBottom() {
-    return els.chatMessages.scrollHeight - els.chatMessages.scrollTop - els.chatMessages.clientHeight < 160;
-  }
-  function updateTicks() {
-    els.chatMessages.querySelectorAll('.chat-ticks').forEach(function (t) {
-      if (parseInt(t.dataset.msgId, 10) <= state.readUpTo) {
-        t.textContent = '✓✓'; t.classList.add('read'); t.title = 'Gelesen';
-      }
-    });
-  }
-  function loadMessages(initial) {
-    if (!state.openTarget) return Promise.resolve();
-    var target = state.openTarget;
-    return apiGet('messages', { target: target, after_id: initial ? 0 : state.lastId })
+  function readJson(res) {
+    return res.json().catch(function () { return { ok: false, error: 'Server-Antwort konnte nicht gelesen werden.' }; })
       .then(function (data) {
-        if (state.openTarget !== target) return;
-        if (initial) { els.chatMessages.innerHTML = ''; lastDateLabel = ''; state.lastId = 0; }
-        if (typeof data.read_up_to === 'number') state.readUpTo = data.read_up_to;
-        var stick = initial || nearBottom();
-        (data.messages || []).forEach(appendMessage);
-        if ((data.messages || []).length === 0 && initial) {
-          var empty = document.createElement('p');
-          empty.className = 'chat-date-sep';
-          empty.textContent = 'Noch keine Nachrichten — schreib die erste! 👋';
-          empty.id = 'chatEmptyHint';
-          els.chatMessages.appendChild(empty);
-        } else {
-          var hint = document.getElementById('chatEmptyHint');
-          if (hint) hint.remove();
+        if (!res.ok || data.ok === false) {
+          throw new Error(data.error || ('Fehler (' + res.status + ')'));
         }
-        updateTicks();
-        els.chatTyping.textContent = data.typing || '';
-        els.chatTyping.hidden = !data.typing;
-        applyMeta(data.meta);
-        if (stick) scrollToBottom();
-        showError('');
-      })
-      .catch(function (e) { if (initial) showError(e.message); });
+        return data;
+      });
   }
 
-  /* ---------- Senden ---------- */
-  function setReply(msg) {
-    state.replyTo = msg.id;
-    els.chatReplyTitle.textContent = 'Antwort an ' + msg.sender;
-    els.chatReplyText.textContent = msg.text || (msg.voice ? '🎤 Sprachnachricht' : '📷 Bild');
-    els.chatReplyBar.hidden = false;
-    els.chatInput.focus();
-  }
-  function clearReply() { state.replyTo = null; els.chatReplyBar.hidden = true; }
-  els.chatReplyCancel.addEventListener('click', clearReply);
-  function clearImage() {
-    state.imageFile = null;
-    els.chatImageInput.value = '';
-    els.chatAttachBar.hidden = true;
-  }
-  els.chatAttachCancel.addEventListener('click', clearImage);
-  els.chatImageBtn.addEventListener('click', function () { els.chatImageInput.click(); });
-  els.chatImageInput.addEventListener('change', function () {
-    var file = els.chatImageInput.files && els.chatImageInput.files[0];
-    if (!file) return;
-    if (file.size > 8 * 1024 * 1024) { showError('Das Bild darf höchstens 8 MB groß sein.'); clearImage(); return; }
-    state.imageFile = file;
-    els.chatAttachName.textContent = '📷 ' + file.name;
-    els.chatAttachBar.hidden = false;
-    els.chatInput.focus();
-  });
-
-  function sendMessage(extraFiles) {
-    if (!state.openTarget || state.sending) return Promise.resolve();
-    var text = els.chatInput.value.trim();
-    var files = extraFiles || {};
-    if (!text && !state.imageFile && !files.voice) return Promise.resolve();
-    state.sending = true;
-    els.chatSendBtn.disabled = true;
-    showError('');
-    var fields = { target: state.openTarget, text: text };
-    if (state.replyTo) fields.reply_to = state.replyTo;
-    if (state.imageFile) files.bild = state.imageFile;
-    return apiPost('send', fields, files).then(function (data) {
-      els.chatInput.value = '';
-      autoGrow();
-      clearReply(); clearImage();
-      if (data.message) {
-        var hint = document.getElementById('chatEmptyHint');
-        if (hint) hint.remove();
-        appendMessage(data.message);
-        scrollToBottom();
-      } else {
-        loadMessages(false);
-      }
-      refreshList();
-    }).catch(function (e) {
-      showError(e.message);
-    }).then(function () {
-      state.sending = false;
-      els.chatSendBtn.disabled = false;
-      els.chatInput.focus();
-    });
-  }
-  els.chatComposer.addEventListener('submit', function (ev) {
-    ev.preventDefault();
-    sendMessage();
-  });
-  function autoGrow() {
-    els.chatInput.style.height = 'auto';
-    els.chatInput.style.height = Math.min(els.chatInput.scrollHeight, 130) + 'px';
-  }
-  els.chatInput.addEventListener('input', function () {
-    autoGrow();
-    var now = Date.now();
-    if (state.openTarget && now - state.lastTypingSent > 2500) {
-      state.lastTypingSent = now;
-      apiPost('typing', { target: state.openTarget }).catch(function () {});
-    }
-  });
-  els.chatInput.addEventListener('keydown', function (ev) {
-    if (ev.key === 'Enter' && !ev.shiftKey) {
-      ev.preventDefault();
-      sendMessage();
-    }
-  });
-
-  /* ---------- Emoji-Picker ---------- */
-  EMOJIS.forEach(function (emoji) {
-    var b = document.createElement('button');
-    b.type = 'button'; b.textContent = emoji;
-    b.addEventListener('click', function () {
-      var input = els.chatInput;
-      var start = input.selectionStart || input.value.length;
-      input.value = input.value.slice(0, start) + emoji + input.value.slice(input.selectionEnd || start);
-      input.focus();
-      input.selectionStart = input.selectionEnd = start + emoji.length;
-      autoGrow();
-    });
-    els.chatEmojiPicker.appendChild(b);
-  });
-  els.chatEmojiBtn.addEventListener('click', function () {
-    els.chatEmojiPicker.hidden = !els.chatEmojiPicker.hidden;
-  });
-
-  /* ---------- Sprachnachrichten ---------- */
-  var recorder = null, recordChunks = [], recordStream = null, recordTimer = null, recordStarted = 0;
-  function recordSupported() {
-    return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
-  }
-  function pickMime() {
-    var candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/mpeg'];
-    for (var i = 0; i < candidates.length; i++) {
-      if (window.MediaRecorder && MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
-    }
+  /* ---------- Normalisierung (Contract + tolerante Varianten) ---------- */
+  function convKeyOf(c) {
+    if (!c) return '';
+    var k = c.conv || c.key || c.conv_key || '';
+    if (/^(room|user):\d+$/.test(k)) return k;
+    if (c.room_id) return 'room:' + parseInt(c.room_id, 10);
+    if (c.partner_id) return 'user:' + parseInt(c.partner_id, 10);
+    if (c.user_id) return 'user:' + parseInt(c.user_id, 10);
+    if ((c.kind === 'room' || c.type === 'room') && c.id) return 'room:' + parseInt(c.id, 10);
+    if ((c.kind === 'user' || c.kind === 'private' || c.type === 'private') && c.id) return 'user:' + parseInt(c.id, 10);
     return '';
   }
-  function extForMime(mime) {
-    if (mime.indexOf('ogg') !== -1) return 'ogg';
-    if (mime.indexOf('mp4') !== -1) return 'm4a';
-    if (mime.indexOf('mpeg') !== -1) return 'mp3';
-    return 'webm';
+  function normConv(c, joinedDefault) {
+    var key = convKeyOf(c);
+    if (!key) return null;
+    var kind = key.split(':')[0];
+    var partner = c.partner || c.member || c.user || {};
+    var last = c.last || c.last_message || {};
+    if (typeof last === 'string') last = { body: last };
+    var title = c.title || c.name || c.display_name || partner.display_name || partner.username || c.username || (kind === 'room' ? 'Raum' : 'Chat');
+    return {
+      conv: key, kind: kind, id: parseInt(key.split(':')[1], 10),
+      title: title,
+      subtitle: c.description || c.subtitle || (partner.username ? '@' + partner.username : ''),
+      icon: c.icon || (kind === 'room' ? '💬' : ''),
+      avatar: c.avatar_url || c.avatar || partner.avatar_url || '',
+      username: c.username || partner.username || '',
+      unread: parseInt(c.unread || 0, 10) || 0,
+      mentions: parseInt(c.mentions || c.mention_count || c.unread_mentions || 0, 10) || 0,
+      lastBody: last.body || last.message || last.preview || last.text || c.preview || '',
+      lastAt: last.created_at || c.last_at || c.updated_at || '',
+      lastMine: !!(last.mine || (last.sender_id && parseInt(last.sender_id, 10) === ME)),
+      online: !!(c.online || partner.online),
+      joined: c.joined !== undefined ? !!c.joined : (c.is_member !== undefined ? !!c.is_member : !!joinedDefault),
+      isPublic: !!(c.is_public || c.public),
+      memberCount: parseInt(c.member_count || c.members_count || 0, 10) || 0,
+      muted: !!c.muted, archived: !!c.archived,
+      locked: !!(c.is_locked || c.locked),
+      slowmode: parseInt(c.slowmode_seconds || c.slowmode || 0, 10) || 0,
+      myRole: c.my_role || c.role || '',
+      canWrite: c.can_write !== undefined ? !!c.can_write : null
+    };
   }
-  function fmtSecs(s) { return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
-  function stopStream() {
-    if (recordStream) { recordStream.getTracks().forEach(function (t) { t.stop(); }); recordStream = null; }
-    if (recordTimer) { clearInterval(recordTimer); recordTimer = null; }
-    els.chatMicBtn.classList.remove('chat-mic-recording');
-    els.chatMicBtn.textContent = '🎤';
+  function normMsg(m) {
+    var sender = m.sender || {};
+    var sid = parseInt(sender.id || m.sender_id || 0, 10);
+    var reply = m.reply_to || null;
+    if (reply && typeof reply !== 'object') reply = { id: reply, sender_name: '', body: '' };
+    return {
+      id: parseInt(m.id, 10),
+      conv: m.conv || '',
+      senderId: sid,
+      senderName: sender.display_name || sender.username || m.sender_name || m.display_name || m.username || 'Mitglied',
+      senderUsername: sender.username || m.username || '',
+      senderAvatar: sender.avatar_url || m.avatar_url || '',
+      senderRole: sender.role || m.role || '',
+      body: m.body != null ? m.body : (m.message != null ? m.message : (m.text || '')),
+      image: m.image_url || m.image || '',
+      voice: m.voice_url || m.voice || m.audio_url || '',
+      reply: reply ? { id: parseInt(reply.id, 10), name: reply.sender_name || reply.display_name || '', body: reply.body || reply.message || '' } : null,
+      reactions: Array.isArray(m.reactions) ? m.reactions : [],
+      edited: !!(m.edited || m.is_edited),
+      deleted: !!(m.deleted || m.is_deleted),
+      mine: m.mine !== undefined ? !!m.mine : sid === ME,
+      createdAt: m.created_at || '',
+      mentionsMe: !!(m.mentions_me || (ME_NAME && String(m.body || '').indexOf('@' + ME_NAME) !== -1)),
+      canEdit: m.can_edit, canDelete: m.can_delete,
+      reported: !!(m.reported || m.is_reported),
+      read: !!(m.read || m.seen || m.is_read)
+    };
   }
-  function showVoicePreview(blob, name) {
-    state.voiceBlob = blob; state.voiceName = name;
-    els.chatRecordBar.hidden = false;
-    els.chatRecordDot.hidden = true;
-    els.chatRecordLabel.textContent = '🎤 Sprachnachricht bereit (' + Math.max(1, Math.round(blob.size / 1024)) + ' KB)';
-    els.chatRecordPreview.src = URL.createObjectURL(blob);
-    els.chatRecordPreview.hidden = false;
-    els.chatRecordSend.hidden = false;
+  function normMember(m) {
+    return {
+      id: parseInt(m.id || m.member_id, 10),
+      username: m.username || '',
+      name: m.display_name || m.username || 'Mitglied',
+      avatar: m.avatar_url || m.avatar || '',
+      role: m.role || '',
+      online: !!m.online
+    };
   }
-  function discardVoice() {
-    state.voiceBlob = null; state.voiceName = '';
-    els.chatRecordBar.hidden = true;
-    els.chatRecordPreview.hidden = true;
-    els.chatRecordPreview.removeAttribute('src');
-    els.chatRecordSend.hidden = true;
-    els.chatAudioInput.value = '';
+
+  /* ---------- Zustand ---------- */
+  var state = {
+    convs: [], publicRooms: [], online: [], meInfo: {},
+    current: null, messages: [], readUpTo: 0, typing: [],
+    token: 0, abort: null, membersToken: 0,
+    replyTo: null, imageFile: null, searchTab: 'chats', searchQ: '',
+    members: [], highlightId: 0, hasMore: false, loadingOlder: false
+  };
+  var els = {
+    listStatus: $('chatListStatus'), roomList: $('chatRoomList'), privateList: $('chatPrivateList'),
+    publicList: $('chatPublicList'), archivedList: $('chatArchivedList'),
+    roomsTitle: $('chatRoomsTitle'), privateTitle: $('chatPrivateTitle'),
+    publicTitle: $('chatPublicTitle'), archivedTitle: $('chatArchivedTitle'),
+    convWrap: $('chatConvWrap'), searchResults: $('chatSearchResults'),
+    search: $('chatSearch'), searchTabs: $('chatSearchTabs'), totalBadge: $('chatTotalBadge'),
+    placeholder: $('chatPlaceholder'), conv: $('chatConv'),
+    convAvatar: $('chatConvAvatar'), convTitle: $('chatConvTitle'), convSub: $('chatConvSub'),
+    joinBanner: $('chatJoinBanner'), lockedBanner: $('chatLockedBanner'),
+    messagesBox: $('chatMessages'), messageList: $('chatMessageList'),
+    loading: $('chatLoading'), olderBtn: $('chatOlderBtn'), typing: $('chatTyping'),
+    input: $('chatInput'), composer: $('chatComposer'), sendBtn: $('chatSendBtn'),
+    replyBar: $('chatReplyBar'), replyName: $('chatReplyName'), replyText: $('chatReplyText'),
+    attachBar: $('chatAttachBar'), attachPreview: $('chatAttachPreview'), attachName: $('chatAttachName'),
+    recordBar: $('chatRecordBar'), recordTime: $('chatRecordTime'),
+    emojiPanel: $('chatEmojiPanel'), convMenu: $('chatConvMenu'),
+    membersPane: $('chatMembersPane'), memberList: $('chatMemberList'),
+    membersStatus: $('chatMembersStatus'), memberSearch: $('chatMemberSearch'),
+    membersTitle: $('chatMembersTitle')
+  };
+
+  /* ---------- Modal ---------- */
+  function showModal(title, bodyHtml, actions) {
+    $('chatModalTitle').textContent = title;
+    $('chatModalBody').innerHTML = bodyHtml;
+    var box = $('chatModalActions');
+    box.innerHTML = '';
+    (actions || [{ label: 'OK', primary: true }]).forEach(function (a) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn btn-small' + (a.primary ? '' : ' btn-ghost');
+      b.textContent = a.label;
+      b.addEventListener('click', function () {
+        if (!a.keepOpen) closeModal();
+        if (a.onClick) a.onClick();
+      });
+      box.appendChild(b);
+    });
+    $('chatModalBackdrop').hidden = false;
+    var first = box.querySelector('button');
+    if (first) first.focus();
   }
-  els.chatRecordDiscard.addEventListener('click', function () {
-    if (recorder && recorder.state === 'recording') { recorder.onstop = null; recorder.stop(); }
-    stopStream();
-    discardVoice();
+  function closeModal() { $('chatModalBackdrop').hidden = true; }
+  $('chatModalBackdrop').addEventListener('click', function (ev) {
+    if (ev.target === this) closeModal();
   });
-  els.chatRecordSend.addEventListener('click', function () {
-    if (!state.voiceBlob) return;
-    var voice = { blob: state.voiceBlob, name: state.voiceName || 'sprachnachricht.webm' };
-    discardVoice();
-    sendMessage({ voice: voice });
+
+  /* ---------- Liste ---------- */
+  function findConv(key) {
+    return state.convs.concat(state.publicRooms).filter(function (c) { return c.conv === key; })[0] || null;
+  }
+  function convItemHtml(c) {
+    var preview = c.lastBody ? (c.lastMine ? 'Du: ' : '') + c.lastBody
+      : (c.kind === 'room'
+        ? (c.subtitle || (c.memberCount ? c.memberCount + ' Mitglieder' : 'Raum'))
+        : (c.online ? '🟢 Online' : 'Privater Chat'));
+    var badges = '';
+    if (c.mentions > 0) badges += '<span class="chat-mention-badge" title="Erwähnungen">@' + c.mentions + '</span>';
+    if (c.unread > 0) badges += '<span class="chat-badge">' + c.unread + '</span>';
+    var flags = (c.muted ? ' 🔕' : '') + (c.locked ? ' 🔒' : '');
+    return '<li><button type="button" class="chat-item' +
+      (state.current && state.current.conv === c.conv ? ' active' : '') +
+      (c.archived ? ' archived' : '') + '" data-conv="' + esc(c.conv) + '">' +
+      avatarHtml(c.avatar, c.title, c.kind === 'room' ? c.icon : '', c.online) +
+      '<span class="chat-item-main"><span class="chat-item-top">' +
+      '<span class="chat-item-title">' + esc(c.title) + flags + '</span>' +
+      '<span class="chat-item-time">' + esc(fmtListTime(c.lastAt)) + '</span></span>' +
+      '<span class="chat-item-preview">' + esc(preview) + '</span></span>' +
+      (badges ? '<span class="chat-item-badges">' + badges + '</span>' : '') +
+      '</button></li>';
+  }
+  function renderList() {
+    var q = state.searchTab === 'chats' ? state.searchQ.toLowerCase() : '';
+    function match(c) {
+      return !q || c.title.toLowerCase().indexOf(q) !== -1 ||
+        c.username.toLowerCase().indexOf(q) !== -1 ||
+        String(c.lastBody).toLowerCase().indexOf(q) !== -1;
+    }
+    var rooms = state.convs.filter(function (c) { return c.kind === 'room' && !c.archived && match(c); });
+    var privates = state.convs.filter(function (c) { return c.kind === 'user' && !c.archived && match(c); });
+    var archived = state.convs.filter(function (c) { return c.archived && match(c); });
+    var joinedKeys = {};
+    state.convs.forEach(function (c) { joinedKeys[c.conv] = true; });
+    var pub = state.publicRooms.filter(function (c) { return !joinedKeys[c.conv] && match(c); });
+    els.roomList.innerHTML = rooms.map(convItemHtml).join('');
+    els.privateList.innerHTML = privates.map(convItemHtml).join('');
+    els.archivedList.innerHTML = archived.map(convItemHtml).join('');
+    els.publicList.innerHTML = pub.map(function (c) {
+      return '<li><button type="button" class="chat-item" data-conv="' + esc(c.conv) + '">' +
+        avatarHtml(c.avatar, c.title, c.icon, false) +
+        '<span class="chat-item-main"><span class="chat-item-top"><span class="chat-item-title">' +
+        esc(c.title) + (c.locked ? ' 🔒' : '') + '</span></span>' +
+        '<span class="chat-item-preview">' + esc(c.subtitle || (c.memberCount ? c.memberCount + ' Mitglieder' : 'Öffentlicher Raum')) + '</span></span>' +
+        '<span class="btn btn-small chat-join-btn" data-join="' + esc(c.conv) + '">Beitreten</span></button></li>';
+    }).join('');
+    els.roomsTitle.hidden = rooms.length === 0;
+    els.privateTitle.hidden = privates.length === 0;
+    els.archivedTitle.hidden = archived.length === 0;
+    els.publicTitle.hidden = pub.length === 0;
+    if (!rooms.length && !privates.length && !pub.length && !archived.length) {
+      els.listStatus.textContent = q ? 'Kein Chat gefunden.' :
+        'Noch keine Chats — tritt einem öffentlichen Raum bei oder starte einen privaten Chat über ✉️.';
+    } else {
+      els.listStatus.textContent = '';
+    }
+    var total = state.convs.reduce(function (s, c) { return s + c.unread; }, 0);
+    var mentions = state.convs.reduce(function (s, c) { return s + c.mentions; }, 0);
+    els.totalBadge.hidden = total === 0;
+    els.totalBadge.textContent = total > 0 ? total + (mentions ? ' · @' + mentions : '') : '';
+    document.title = (total > 0 ? '(' + total + ') ' : '') + 'Chat | rusher2510';
+  }
+  function applyBootstrap(data) {
+    if (data.me) state.meInfo = data.me;
+    var convs = data.conversations || data.chats || data.items || [];
+    var rooms = data.rooms || data.my_rooms || [];
+    var pub = data.public_rooms || data.publicRooms || data.discover || [];
+    var byKey = {};
+    convs.forEach(function (c) { var n = normConv(c, true); if (n) byKey[n.conv] = n; });
+    rooms.forEach(function (c) {
+      var n = normConv(c, true);
+      if (n && !byKey[n.conv]) byKey[n.conv] = n;
+      else if (n) byKey[n.conv].joined = true;
+    });
+    state.convs = Object.keys(byKey).map(function (k) { return byKey[k]; })
+      .sort(function (a, b) { return String(b.lastAt).localeCompare(String(a.lastAt)); });
+    state.publicRooms = pub.map(function (c) { return normConv(c, false); }).filter(Boolean);
+    var online = data.online || data.online_members || [];
+    state.online = (Array.isArray(online) ? online : []).map(normMember).filter(function (m) { return m.id && m.id !== ME; });
+    // Offene Unterhaltung mit frischen Daten abgleichen (Titel, Sperre …).
+    if (state.current) {
+      var fresh = findConv(state.current.conv);
+      if (fresh) { state.current = fresh; renderConvHead(); }
+    }
+    renderList();
+  }
+  function loadBootstrap() {
+    return apiGet('bootstrap').then(applyBootstrap).catch(function (err) {
+      els.listStatus.textContent = 'Chats konnten nicht geladen werden: ' + err.message;
+    });
+  }
+
+  /* ---------- Unterhaltung öffnen / wechseln ---------- */
+  function placeholderConv(key, title, avatar, username) {
+    var kind = key.split(':')[0];
+    return {
+      conv: key, kind: kind, id: parseInt(key.split(':')[1], 10),
+      title: title || (kind === 'room' ? 'Raum' : 'Chat'), subtitle: username ? '@' + username : '',
+      icon: kind === 'room' ? '💬' : '', avatar: avatar || '', username: username || '',
+      unread: 0, mentions: 0, lastBody: '', lastAt: '', lastMine: false,
+      online: false, joined: kind === 'user', isPublic: false, memberCount: 0,
+      muted: false, archived: false, locked: false, slowmode: 0, myRole: '', canWrite: null
+    };
+  }
+  function canWrite(c) {
+    if (!c) return false;
+    if (c.canWrite !== null && c.canWrite !== undefined) return c.canWrite;
+    if (c.kind === 'room' && !c.joined) return false;
+    if (c.locked && !(state.meInfo.is_admin || state.meInfo.is_mod ||
+        c.myRole === 'moderator' || c.myRole === 'owner')) return false;
+    return true;
+  }
+  function renderConvHead() {
+    var c = state.current;
+    if (!c) return;
+    els.convTitle.textContent = c.title;
+    els.convAvatar.innerHTML = c.avatar
+      ? '<img src="' + esc(c.avatar) + '" alt="">'
+      : esc(c.kind === 'room' ? (c.icon || '💬') : initials(c.title));
+    var sub = '';
+    if (state.typing.length) {
+      sub = state.typing.map(function (t) { return t.name; }).join(', ') + ' schreibt …';
+    } else if (c.kind === 'room') {
+      sub = (c.memberCount ? c.memberCount + ' Mitglieder' : 'Raum') +
+        (c.slowmode ? ' · Slowmode ' + c.slowmode + ' s' : '') +
+        (c.locked ? ' · 🔒 gesperrt' : '') + (c.muted ? ' · 🔕 stumm' : '');
+    } else {
+      sub = c.online ? '🟢 Online' : (c.username ? '@' + c.username : 'Privater Chat');
+    }
+    els.convSub.textContent = sub;
+    els.joinBanner.hidden = !(c.kind === 'room' && !c.joined);
+    els.lockedBanner.hidden = !(c.locked && !canWrite(c) && c.joined);
+    var writable = canWrite(c);
+    els.input.disabled = !writable;
+    els.sendBtn.disabled = !writable;
+    els.input.placeholder = !c.joined && c.kind === 'room'
+      ? 'Tritt dem Raum bei, um zu schreiben …'
+      : (writable ? 'Nachricht schreiben … (@Name erwähnt ein Mitglied)' : 'Hier kannst du gerade nicht schreiben.');
+  }
+  function openConv(key, opts) {
+    opts = opts || {};
+    var conv = findConv(key) || placeholderConv(key, opts.title, opts.avatar, opts.username);
+    // Wechsel: Token erhöhen + laufende Anfrage abbrechen, Liste leeren,
+    // Lade-Spinner zeigen — Antworten des alten Chats werden verworfen.
+    state.token++;
+    var token = state.token;
+    if (state.abort) state.abort.abort();
+    state.abort = window.AbortController ? new AbortController() : null;
+    state.current = conv;
+    state.messages = [];
+    state.readUpTo = 0;
+    state.typing = [];
+    state.hasMore = false;
+    state.highlightId = opts.highlightId || 0;
+    clearReply();
+    clearImage();
+    els.messageList.innerHTML = '';
+    els.olderBtn.hidden = true;
+    els.loading.hidden = false;
+    els.typing.textContent = '';
+    els.placeholder.hidden = true;
+    els.conv.hidden = false;
+    app.classList.add('show-conv');
+    renderConvHead();
+    renderList();
+    try {
+      history.replaceState(null, '', 'chat.php?chat=' + encodeURIComponent(key));
+    } catch (e) { /* egal */ }
+    loadMessages(token, true);
+    if (app.classList.contains('show-members')) loadMembers();
+  }
+  function closeConvMobile() {
+    app.classList.remove('show-conv');
+  }
+  function applyConvInfo(data) {
+    var info = data.conv_info || data.conversation || data.room || data.partner || null;
+    if (!info || !state.current) return;
+    var n = normConv(info, state.current.joined);
+    if (n && n.conv === state.current.conv) {
+      // Platzhalter-Titel/-Avatar durch echte Daten ersetzen.
+      Object.keys(n).forEach(function (k) {
+        if (n[k] !== '' && n[k] !== 0 && n[k] !== false && n[k] !== null) state.current[k] = n[k];
+      });
+      if (info.joined !== undefined || info.is_member !== undefined) state.current.joined = n.joined;
+      renderConvHead();
+    } else if (info.display_name || info.username) {
+      state.current.title = info.display_name || info.username;
+      state.current.username = info.username || state.current.username;
+      state.current.avatar = info.avatar_url || state.current.avatar;
+      state.current.online = !!info.online;
+      renderConvHead();
+    }
+  }
+  function loadMessages(token, initial) {
+    var conv = state.current;
+    if (!conv) return Promise.resolve();
+    var signal = state.abort ? state.abort.signal : undefined;
+    return apiGet('messages', { conv: conv.conv }, signal).then(function (data) {
+      if (token !== state.token || !state.current || state.current.conv !== conv.conv) return; // veraltet
+      applyConvInfo(data);
+      var msgs = (data.messages || data.items || []).map(normMsg).filter(function (m) { return m.id; });
+      // Ältere, bereits geladene Einträge behalten, Rest frisch mergen
+      // (so kommen auch Reaktionen/Bearbeitungen/Löschungen an).
+      var freshIds = {};
+      msgs.forEach(function (m) { freshIds[m.id] = true; });
+      var minFresh = msgs.length ? Math.min.apply(null, msgs.map(function (m) { return m.id; })) : Infinity;
+      var older = state.messages.filter(function (m) { return m.id < minFresh && !freshIds[m.id]; });
+      state.messages = older.concat(msgs).sort(function (a, b) { return a.id - b.id; });
+      state.hasMore = data.has_more !== undefined ? !!data.has_more : msgs.length >= 50;
+      state.readUpTo = parseInt(data.read_up_to || data.partner_last_read_id || data.last_read_id || state.readUpTo || 0, 10) || 0;
+      setTyping(data.typing || []);
+      els.loading.hidden = true;
+      renderMessages(initial);
+      markRead();
+    }).catch(function (err) {
+      if (token !== state.token || (err && err.name === 'AbortError')) return;
+      els.loading.hidden = true;
+      if (initial) {
+        els.messageList.innerHTML = '<p class="chat-empty">Verlauf konnte nicht geladen werden: ' + esc(err.message) + '</p>';
+      }
+    });
+  }
+  function setTyping(list) {
+    state.typing = (Array.isArray(list) ? list : []).map(function (t) {
+      if (typeof t === 'string') return { id: 0, name: t };
+      return { id: parseInt(t.id || t.member_id || 0, 10), name: t.display_name || t.username || 'Jemand' };
+    }).filter(function (t) { return t.id !== ME; });
+    els.typing.textContent = state.typing.length
+      ? state.typing.map(function (t) { return t.name; }).join(', ') + ' schreibt …' : '';
+    renderConvHead();
+  }
+  var lastReadSent = {};
+  function markRead() {
+    var c = state.current;
+    if (!c || !state.messages.length) return;
+    var lastId = state.messages[state.messages.length - 1].id;
+    if (lastReadSent[c.conv] === lastId) return;
+    lastReadSent[c.conv] = lastId;
+    apiPost('read', { conv: c.conv, message_id: lastId }).then(function () {
+      c.unread = 0; c.mentions = 0; renderList();
+    }).catch(function () { /* still */ });
+  }
+
+  /* ---------- Verlauf rendern ---------- */
+  function canEdit(m) {
+    if (m.canEdit !== undefined && m.canEdit !== null) return !!m.canEdit;
+    if (!m.mine || m.deleted) return false;
+    var d = parseDate(m.createdAt);
+    return d ? (Date.now() - d.getTime() < 15 * 60 * 1000) : true;
+  }
+  function canDelete(m) {
+    if (m.canDelete !== undefined && m.canDelete !== null) return !!m.canDelete;
+    if (m.deleted) return false;
+    if (m.mine && m.reported) return false; // gemeldet = für Autor gesperrt
+    if (state.current && state.current.kind === 'user') return m.mine;
+    // Raum: nur Mod/Admin (bzw. Raum-Moderator/Besitzer).
+    return !!(state.meInfo.is_admin || state.meInfo.is_mod ||
+      (state.current && (state.current.myRole === 'moderator' || state.current.myRole === 'owner')));
+  }
+  function msgHtml(m, grouped) {
+    var isRoom = state.current && state.current.kind === 'room';
+    var html = '<div class="chat-msg' + (m.mine ? ' mine' : '') + (grouped ? ' grouped' : '') +
+      (m.mentionsMe && !m.mine ? ' mentions-me' : '') +
+      (state.highlightId === m.id ? ' highlight' : '') + '" data-msg="' + m.id + '">';
+    html += '<span class="chat-msg-avatar">' +
+      (m.senderAvatar ? '<img src="' + esc(m.senderAvatar) + '" alt="">' : esc(initials(m.senderName))) + '</span>';
+    html += '<div class="chat-bubble-wrap">';
+    if (!m.mine && isRoom && !grouped) {
+      html += '<p class="chat-msg-name">' + esc(m.senderName) +
+        (m.senderRole && m.senderRole !== 'member' ? ' <span class="chat-role">· ' + esc(m.senderRole === 'owner' ? 'Besitzer' : m.senderRole === 'moderator' ? 'Moderator' : m.senderRole) + '</span>' : '') + '</p>';
+    }
+    html += '<div class="chat-bubble">';
+    if (m.deleted) {
+      html += '<span class="chat-deleted">🚫 Diese Nachricht wurde gelöscht.</span>';
+    } else {
+      if (m.reply && (m.reply.body || m.reply.name)) {
+        html += '<div class="chat-quote"><strong>' + esc(m.reply.name || 'Antwort') + '</strong><br>' +
+          esc(String(m.reply.body).slice(0, 160)) + '</div>';
+      }
+      if (m.image) html += '<a href="' + esc(m.image) + '" target="_blank" rel="noopener"><img class="chat-msg-image" src="' + esc(m.image) + '" alt="Bild" loading="lazy"></a>';
+      if (m.voice) html += '<audio controls preload="metadata" src="' + esc(m.voice) + '"></audio>';
+      if (m.body) html += bodyHtml(m.body);
+      html += '<div class="chat-meta"><span>' + esc(fmtTime(m.createdAt)) + '</span>' +
+        (m.edited ? '<span>(bearbeitet)</span>' : '');
+      if (m.mine && state.current && state.current.kind === 'user') {
+        var seen = m.read || (state.readUpTo && m.id <= state.readUpTo);
+        html += '<span class="chat-read" title="' + (seen ? 'Gelesen' : 'Gesendet') + '">' + (seen ? '✓✓ gelesen' : '✓') + '</span>';
+      }
+      html += '</div>';
+    }
+    html += '</div>';
+    if (!m.deleted && m.reactions.length) {
+      html += '<div class="chat-reactions">' + m.reactions.map(function (r) {
+        return '<button type="button" class="chat-reaction' + (r.mine ? ' mine' : '') +
+          '" data-react="' + esc(r.emoji) + '" data-msg-id="' + m.id + '" title="Reaktion umschalten">' +
+          esc(r.emoji) + ' ' + (parseInt(r.count, 10) || 1) + '</button>';
+      }).join('') + '</div>';
+    }
+    html += '<div class="chat-react-bar" hidden data-react-bar="' + m.id + '">' +
+      REACTIONS.map(function (e) {
+        return '<button type="button" data-react="' + e + '" data-msg-id="' + m.id + '" aria-label="Mit ' + e + ' reagieren">' + e + '</button>';
+      }).join('') + '</div>';
+    html += '</div>';
+    if (!m.deleted) {
+      html += '<div class="chat-msg-actions">' +
+        '<button type="button" data-act="react" data-msg-id="' + m.id + '" title="Reagieren" aria-label="Reagieren">😊</button>' +
+        '<button type="button" data-act="reply" data-msg-id="' + m.id + '" title="Antworten" aria-label="Antworten">↩️</button>' +
+        '<button type="button" data-act="menu" data-msg-id="' + m.id + '" title="Mehr" aria-label="Mehr Aktionen">⋯</button>' +
+        '</div>';
+    }
+    return html + '</div>';
+  }
+  function renderMessages(scrollBottom) {
+    var box = els.messagesBox;
+    var wasBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+    var oldHeight = box.scrollHeight;
+    var html = '';
+    var lastDay = '';
+    var prev = null;
+    if (!state.messages.length) {
+      html = '<p class="chat-empty">Noch keine Einträge hier — schreib die erste Nachricht! 💬</p>';
+    }
+    state.messages.forEach(function (m) {
+      var day = dayLabel(m.createdAt);
+      if (day && day !== lastDay) {
+        html += '<div class="chat-day"><span>' + esc(day) + '</span></div>';
+        lastDay = day;
+        prev = null;
+      }
+      var grouped = !!(prev && prev.senderId === m.senderId &&
+        parseDate(m.createdAt) && parseDate(prev.createdAt) &&
+        (parseDate(m.createdAt) - parseDate(prev.createdAt)) < 5 * 60 * 1000);
+      html += msgHtml(m, grouped);
+      prev = m;
+    });
+    els.messageList.innerHTML = html;
+    els.olderBtn.hidden = !state.hasMore || !state.messages.length;
+    if (scrollBottom || wasBottom) {
+      box.scrollTop = box.scrollHeight;
+    } else if (state.loadingOlder) {
+      box.scrollTop += box.scrollHeight - oldHeight;
+    }
+    if (state.highlightId) {
+      var target = els.messageList.querySelector('[data-msg="' + state.highlightId + '"]');
+      if (target) target.scrollIntoView({ block: 'center' });
+    }
+  }
+  els.olderBtn.addEventListener('click', function () {
+    if (!state.current || !state.messages.length || state.loadingOlder) return;
+    var token = state.token;
+    var conv = state.current;
+    var before = state.messages[0].id;
+    state.loadingOlder = true;
+    els.olderBtn.textContent = 'Wird geladen …';
+    apiGet('messages', { conv: conv.conv, before: before }).then(function (data) {
+      if (token !== state.token) return;
+      var msgs = (data.messages || []).map(normMsg).filter(function (m) { return m.id; });
+      var known = {};
+      state.messages.forEach(function (m) { known[m.id] = true; });
+      state.messages = msgs.filter(function (m) { return !known[m.id]; })
+        .concat(state.messages).sort(function (a, b) { return a.id - b.id; });
+      state.hasMore = data.has_more !== undefined ? !!data.has_more : msgs.length >= 50;
+      renderMessages(false);
+    }).catch(function (err) { toast(err.message); })
+      .then(function () {
+        state.loadingOlder = false;
+        els.olderBtn.textContent = 'Ältere Einträge laden';
+      });
   });
-  els.chatMicBtn.addEventListener('click', function () {
-    if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
-    if (!recordSupported()) {
-      showError('Aufnehmen geht in diesem Browser nicht — bitte eine Audio-Datei wählen (WebM, Ogg, MP3, M4A, MP4, max. 10 MB).');
-      els.chatAudioInput.click();
+
+  /* ---------- Aktionen an einer Nachricht ---------- */
+  function findMsg(id) {
+    return state.messages.filter(function (m) { return m.id === id; })[0] || null;
+  }
+  function doReact(id, emoji) {
+    apiPost('react', { message_id: id, id: id, emoji: emoji, reaction: emoji })
+      .then(function () { loadMessages(state.token, false); })
+      .catch(function (err) { toast(err.message); });
+  }
+  function msgMenu(m) {
+    var actions = [];
+    actions.push({ label: '↩️ Antworten', onClick: function () { startReply(m); } });
+    if (canEdit(m)) actions.push({ label: '✏️ Bearbeiten', onClick: function () { editMsg(m); } });
+    if (canDelete(m)) actions.push({ label: '🗑️ Löschen', onClick: function () { deleteMsg(m); } });
+    else if (m.mine && state.current && state.current.kind === 'room') {
+      actions.push({ label: 'ℹ️ Löschen im Raum nur durch Mod/Admin', onClick: function () {
+        toast('Raum-Einträge löschen nur Moderatoren und Admins.');
+      } });
+    }
+    if (!m.mine) actions.push({ label: '🚩 Melden', onClick: function () { reportMsg(m); } });
+    actions.push({ label: 'Abbrechen' });
+    showModal('Nachricht', '<p>' + esc(String(m.body || (m.image ? '📷 Bild' : m.voice ? '🎙️ Sprachnachricht' : '')).slice(0, 200)) + '</p>', actions);
+  }
+  function editMsg(m) {
+    showModal('Nachricht bearbeiten',
+      '<textarea id="chatEditText" rows="4" maxlength="4000">' + esc(m.body) + '</textarea>' +
+      '<p class="chat-list-status" style="padding:6px 0 0">Bearbeiten geht nur innerhalb von 15 Minuten.</p>',
+      [{ label: 'Abbrechen' }, { label: 'Speichern', primary: true, onClick: function () {
+        var text = ($('chatEditText') || {}).value || '';
+        if (!text.trim()) { toast('Der Text darf nicht leer sein.'); return; }
+        apiPost('edit', { message_id: m.id, id: m.id, body: text.trim() })
+          .then(function () { toast('Nachricht bearbeitet.'); loadMessages(state.token, false); })
+          .catch(function (err) { toast(err.message); });
+      } }]);
+  }
+  function deleteMsg(m) {
+    showModal('Nachricht löschen?', '<p>Diese Nachricht wird für alle gelöscht. Das kann nicht rückgängig gemacht werden.</p>',
+      [{ label: 'Abbrechen' }, { label: 'Löschen', primary: true, onClick: function () {
+        apiPost('delete', { message_id: m.id, id: m.id })
+          .then(function () { toast('Nachricht gelöscht.'); loadMessages(state.token, false); })
+          .catch(function (err) { toast(err.message); });
+      } }]);
+  }
+  function reportMsg(m) {
+    showModal('Nachricht melden',
+      '<p>Die Moderation schaut sich diese Nachricht an. Gemeldete Einträge kann der Autor nicht mehr löschen.</p>' +
+      '<textarea id="chatReportReason" rows="3" maxlength="500" placeholder="Grund (optional) …"></textarea>',
+      [{ label: 'Abbrechen' }, { label: 'Melden', primary: true, onClick: function () {
+        var reason = (($('chatReportReason') || {}).value || '').trim();
+        apiPost('report', { message_id: m.id, id: m.id, reason: reason })
+          .then(function () { toast('Danke — die Meldung ist bei der Moderation.'); })
+          .catch(function (err) { toast(err.message); });
+      } }]);
+  }
+  function startReply(m) {
+    state.replyTo = m;
+    els.replyName.textContent = m.senderName;
+    els.replyText.textContent = String(m.body || (m.image ? '📷 Bild' : m.voice ? '🎙️ Sprachnachricht' : '')).slice(0, 140);
+    els.replyBar.hidden = false;
+    els.input.focus();
+  }
+  function clearReply() {
+    state.replyTo = null;
+    if (els.replyBar) els.replyBar.hidden = true;
+  }
+  $('chatReplyCancel').addEventListener('click', clearReply);
+  els.messageList.addEventListener('click', function (ev) {
+    var reactBtn = ev.target.closest('[data-react]');
+    if (reactBtn) { doReact(parseInt(reactBtn.getAttribute('data-msg-id'), 10), reactBtn.getAttribute('data-react')); return; }
+    var btn = ev.target.closest('[data-act]');
+    if (!btn) return;
+    var m = findMsg(parseInt(btn.getAttribute('data-msg-id'), 10));
+    if (!m) return;
+    var act = btn.getAttribute('data-act');
+    if (act === 'reply') startReply(m);
+    else if (act === 'menu') msgMenu(m);
+    else if (act === 'react') {
+      var bar = els.messageList.querySelector('[data-react-bar="' + m.id + '"]');
+      var wrap = btn.closest('.chat-msg');
+      if (wrap) wrap.classList.add('actions-open');
+      if (bar) bar.hidden = !bar.hidden;
+    }
+  });
+
+  /* ---------- Senden ---------- */
+  function clearImage() {
+    state.imageFile = null;
+    if (els.attachBar) els.attachBar.hidden = true;
+    var input = $('chatImageInput');
+    if (input) input.value = '';
+  }
+  $('chatImageInput').addEventListener('change', function () {
+    var file = this.files && this.files[0];
+    if (!file) return;
+    if (file.type.indexOf('image/') !== 0) { toast('Bitte eine Bilddatei wählen.'); this.value = ''; return; }
+    if (file.size > 10 * 1024 * 1024) { toast('Das Bild ist zu groß (max. 10 MB).'); this.value = ''; return; }
+    state.imageFile = file;
+    els.attachName.textContent = file.name;
+    els.attachPreview.src = URL.createObjectURL(file);
+    els.attachBar.hidden = false;
+    els.input.focus();
+  });
+  $('chatAttachRemove').addEventListener('click', clearImage);
+  $('chatAudioInput').addEventListener('change', function () {
+    var file = this.files && this.files[0];
+    this.value = '';
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) { toast('Die Audiodatei ist zu groß (max. 20 MB).'); return; }
+    sendVoiceFile(file);
+  });
+  function afterSend(data) {
+    if (data && data.message) {
+      var m = normMsg(data.message);
+      if (m.id && !findMsg(m.id)) {
+        state.messages.push(m);
+        state.messages.sort(function (a, b) { return a.id - b.id; });
+        renderMessages(true);
+      }
+    }
+    loadMessages(state.token, false);
+    loadBootstrap();
+  }
+  function sendCurrent() {
+    var c = state.current;
+    if (!c) return;
+    if (!canWrite(c)) {
+      toast(c.kind === 'room' && !c.joined ? 'Tritt zuerst dem Raum bei.' : 'Hier kannst du gerade nicht schreiben.');
+      return;
+    }
+    var text = els.input.value.trim();
+    if (!text && !state.imageFile) return;
+    var fd = new FormData();
+    fd.append('conv', c.conv);
+    fd.append('body', text);
+    if (state.replyTo) fd.append('reply_to', state.replyTo.id);
+    if (state.imageFile) fd.append('image', state.imageFile);
+    els.sendBtn.disabled = true;
+    apiPost('send', fd).then(function (data) {
+      els.input.value = '';
+      autoGrow();
+      clearReply();
+      clearImage();
+      afterSend(data);
+    }).catch(function (err) { toast(err.message); })
+      .then(function () { els.sendBtn.disabled = !canWrite(state.current); });
+  }
+  function sendVoiceFile(file) {
+    var c = state.current;
+    if (!c) { toast('Wähle zuerst einen Chat.'); return; }
+    if (!canWrite(c)) { toast('Hier kannst du gerade nicht schreiben.'); return; }
+    var fd = new FormData();
+    fd.append('conv', c.conv);
+    fd.append('body', els.input.value.trim());
+    if (state.replyTo) fd.append('reply_to', state.replyTo.id);
+    fd.append('voice', file, file.name || 'sprachnachricht.webm');
+    toast('Sprachnachricht wird gesendet …');
+    apiPost('send', fd).then(function (data) {
+      els.input.value = '';
+      autoGrow();
+      clearReply();
+      toast('Sprachnachricht gesendet. 🎙️');
+      afterSend(data);
+    }).catch(function (err) { toast(err.message); });
+  }
+  els.composer.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    sendCurrent();
+  });
+  function autoGrow() {
+    els.input.style.height = 'auto';
+    els.input.style.height = Math.min(els.input.scrollHeight, 140) + 'px';
+  }
+  var typingTimer = 0;
+  els.input.addEventListener('input', function () {
+    autoGrow();
+    if (!state.current || !els.input.value.trim()) return;
+    var now = Date.now();
+    if (now - typingTimer < 2500) return;
+    typingTimer = now;
+    apiPost('typing', { conv: state.current.conv }).catch(function () { /* still */ });
+  });
+  els.input.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter' && !ev.shiftKey) {
+      ev.preventDefault();
+      sendCurrent();
+    }
+  });
+  /* Emoji-Auswahl */
+  els.emojiPanel.innerHTML = EMOJIS.map(function (e) {
+    return '<button type="button" data-emoji="' + e + '" aria-label="Emoji ' + e + '">' + e + '</button>';
+  }).join('');
+  $('chatEmojiBtn').addEventListener('click', function () {
+    els.emojiPanel.hidden = !els.emojiPanel.hidden;
+    this.setAttribute('aria-expanded', els.emojiPanel.hidden ? 'false' : 'true');
+  });
+  els.emojiPanel.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-emoji]');
+    if (!b) return;
+    var pos = els.input.selectionStart || els.input.value.length;
+    els.input.value = els.input.value.slice(0, pos) + b.getAttribute('data-emoji') + els.input.value.slice(pos);
+    els.input.focus();
+    autoGrow();
+  });
+  document.addEventListener('click', function (ev) {
+    if (!ev.target.closest('.chat-emoji-wrap')) els.emojiPanel.hidden = true;
+    if (!ev.target.closest('.chat-menu-wrap')) els.convMenu.hidden = true;
+  });
+
+  /* ---------- Sprachnachricht: Hinweis -> Erlaubnis -> Aufnahme ---------- */
+  var recorder = null, recChunks = [], recStream = null, recTimer = null, recSeconds = 0, recMime = '';
+  function voiceFallback(reason) {
+    showModal('🎙️ Sprachnachricht',
+      '<p>' + esc(reason) + '</p><p>Du kannst stattdessen eine Audiodatei hochladen (z. B. eine Aufnahme aus deiner Recorder-App).</p>',
+      [{ label: 'Abbrechen' }, { label: '🎵 Audiodatei wählen', primary: true, onClick: function () {
+        $('chatAudioInput').click();
+      } }]);
+  }
+  $('chatMicBtn').addEventListener('click', function () {
+    if (!state.current) { toast('Wähle zuerst einen Chat.'); return; }
+    if (!canWrite(state.current)) { toast('Hier kannst du gerade nicht schreiben.'); return; }
+    showModal('🎙️ Sprachnachricht aufnehmen',
+      '<p>Zum Aufnehmen braucht der Browser Zugriff auf dein <strong>Mikrofon</strong>. ' +
+      'Nach dem Tippen auf „Aufnahme starten“ fragt dich der Browser um Erlaubnis — bitte auf <strong>„Zulassen“</strong> tippen.</p>' +
+      '<p>Die Aufnahme wird nur gesendet, wenn du danach auf „Senden“ tippst. Abbrechen geht jederzeit.</p>',
+      [{ label: 'Abbrechen' },
+       { label: '🎵 Stattdessen Datei', onClick: function () { $('chatAudioInput').click(); } },
+       { label: '🎙️ Aufnahme starten', primary: true, onClick: startRecording }]);
+  });
+  function startRecording() {
+    if (!window.isSecureContext) {
+      voiceFallback('Aufnahmen gehen nur über eine sichere Verbindung (HTTPS).');
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      voiceFallback('Dein Browser unterstützt keine Mikrofon-Aufnahme.');
       return;
     }
     navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
-      recordStream = stream;
-      recordChunks = [];
-      var mime = pickMime();
-      recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
-      recorder.ondataavailable = function (ev) { if (ev.data && ev.data.size) recordChunks.push(ev.data); };
-      recorder.onstop = function () {
+      recStream = stream;
+      recChunks = [];
+      recMime = '';
+      ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].forEach(function (t) {
+        if (!recMime && window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) recMime = t;
+      });
+      try {
+        recorder = recMime ? new MediaRecorder(stream, { mimeType: recMime }) : new MediaRecorder(stream);
+      } catch (e) {
         stopStream();
-        var type = recorder.mimeType || mime || 'audio/webm';
-        var blob = new Blob(recordChunks, { type: type });
-        if (blob.size === 0) { showError('Die Aufnahme war leer — bitte erneut versuchen.'); discardVoice(); return; }
-        if (blob.size > 10 * 1024 * 1024) { showError('Die Sprachnachricht darf höchstens 10 MB groß sein.'); discardVoice(); return; }
-        showVoicePreview(blob, 'sprachnachricht.' + extForMime(type));
-      };
-      recorder.start();
-      recordStarted = Date.now();
-      els.chatRecordBar.hidden = false;
-      els.chatRecordDot.hidden = false;
-      els.chatRecordPreview.hidden = true;
-      els.chatRecordSend.hidden = true;
-      els.chatRecordLabel.textContent = 'Aufnahme läuft … 0:00 (🎤 antippen zum Stoppen, max. 2:00)';
-      els.chatMicBtn.classList.add('chat-mic-recording');
-      els.chatMicBtn.textContent = '⏹️';
-      recordTimer = setInterval(function () {
-        var secs = Math.floor((Date.now() - recordStarted) / 1000);
-        els.chatRecordLabel.textContent = 'Aufnahme läuft … ' + fmtSecs(secs) + ' (🎤 antippen zum Stoppen, max. 2:00)';
-        if (secs >= 120 && recorder && recorder.state === 'recording') recorder.stop();
-      }, 500);
-    }).catch(function () {
-      showError('Mikrofon-Zugriff nicht erlaubt — bitte im Browser erlauben oder eine Audio-Datei wählen.');
-      els.chatAudioInput.click();
-    });
-  });
-  els.chatAudioInput.addEventListener('change', function () {
-    var file = els.chatAudioInput.files && els.chatAudioInput.files[0];
-    if (!file) return;
-    if (file.size > 10 * 1024 * 1024) { showError('Die Sprachnachricht darf höchstens 10 MB groß sein.'); discardVoice(); return; }
-    if (!/\.(webm|ogg|mp3|m4a|mp4)$/i.test(file.name)) {
-      showError('Nur Audio als WebM, Ogg, MP3, M4A oder MP4 ist erlaubt.');
-      discardVoice(); return;
-    }
-    showVoicePreview(file, file.name);
-  });
-
-  /* ---------- Modals: neuer Chat / Gruppe / Melden ---------- */
-  function openModal(modal) { if (modal) modal.hidden = false; }
-  function closeModal(modal) { if (modal) modal.hidden = true; }
-  app.querySelectorAll('[data-close-modal]').forEach(function (btn) {
-    btn.addEventListener('click', function () { closeModal(btn.closest('.chat-modal')); });
-  });
-  app.querySelectorAll('.chat-modal').forEach(function (modal) {
-    modal.addEventListener('click', function (ev) { if (ev.target === modal) closeModal(modal); });
-  });
-  document.addEventListener('keydown', function (ev) {
-    if (ev.key === 'Escape') {
-      app.querySelectorAll('.chat-modal').forEach(closeModal);
-      els.chatEmojiPicker.hidden = true;
-    }
-  });
-  function memberSearch(input, resultsEl, onPick) {
-    var timer = null;
-    input.addEventListener('input', function () {
-      clearTimeout(timer);
-      var q = input.value.trim();
-      if (q.length < 2) { resultsEl.innerHTML = ''; return; }
-      timer = setTimeout(function () {
-        apiGet('search_members', { q: q }).then(function (data) {
-          resultsEl.innerHTML = '';
-          (data.members || []).forEach(function (m) {
-            var li = document.createElement('li');
-            var btn = document.createElement('button');
-            btn.type = 'button';
-            btn.appendChild(avatarEl(m.avatar, m.display_name, false));
-            var label = document.createElement('span');
-            label.textContent = m.display_name + (m.online ? ' 🟢' : '');
-            var small = document.createElement('small');
-            small.textContent = '@' + m.username;
-            label.appendChild(small);
-            btn.appendChild(label);
-            btn.addEventListener('click', function () { onPick(m); });
-            li.appendChild(btn);
-            resultsEl.appendChild(li);
-          });
-          if (!data.members || data.members.length === 0) {
-            var li = document.createElement('li');
-            li.textContent = 'Kein Mitglied gefunden.';
-            resultsEl.appendChild(li);
-          }
-        }).catch(function (e) { showError(e.message); });
-      }, 300);
+        voiceFallback('Die Aufnahme konnte nicht gestartet werden.');
+        return;
+      }
+      recorder.addEventListener('dataavailable', function (ev) {
+        if (ev.data && ev.data.size) recChunks.push(ev.data);
+      });
+      recorder.start(250);
+      recSeconds = 0;
+      els.recordTime.textContent = '0:00';
+      els.recordBar.hidden = false;
+      recTimer = setInterval(function () {
+        recSeconds++;
+        els.recordTime.textContent = Math.floor(recSeconds / 60) + ':' +
+          String(recSeconds % 60).padStart(2, '0');
+        if (recSeconds >= 180) finishRecording(true);
+      }, 1000);
+    }).catch(function (err) {
+      if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
+        voiceFallback('Der Mikrofon-Zugriff wurde abgelehnt. Du kannst ihn in den Browser-Einstellungen für diese Seite wieder erlauben.');
+      } else if (err && (err.name === 'NotFoundError' || err.name === 'OverconstrainedError')) {
+        voiceFallback('Es wurde kein Mikrofon gefunden.');
+      } else {
+        voiceFallback('Das Mikrofon konnte nicht geöffnet werden' + (err && err.message ? ' (' + err.message + ')' : '') + '.');
+      }
     });
   }
-  els.chatNewBtn.addEventListener('click', function () {
-    openModal(els.chatNewModal);
-    els.chatNewSearch.value = ''; els.chatNewResults.innerHTML = '';
-    els.chatNewSearch.focus();
+  function stopStream() {
+    if (recStream) recStream.getTracks().forEach(function (t) { t.stop(); });
+    recStream = null;
+    if (recTimer) clearInterval(recTimer);
+    recTimer = null;
+    els.recordBar.hidden = true;
+  }
+  function finishRecording(send) {
+    if (!recorder) { stopStream(); return; }
+    var rec = recorder;
+    recorder = null;
+    rec.addEventListener('stop', function () {
+      stopStream();
+      if (!send) { toast('Aufnahme verworfen.'); return; }
+      if (!recChunks.length) { toast('Die Aufnahme war leer.'); return; }
+      var type = rec.mimeType || recMime || 'audio/webm';
+      var ext = type.indexOf('mp4') !== -1 ? 'm4a' : type.indexOf('ogg') !== -1 ? 'ogg' : 'webm';
+      var blob = new Blob(recChunks, { type: type });
+      sendVoiceFile(new File([blob], 'sprachnachricht.' + ext, { type: type }));
+    });
+    try { rec.stop(); } catch (e) { stopStream(); }
+  }
+  $('chatRecordCancel').addEventListener('click', function () { finishRecording(false); });
+  $('chatRecordSend').addEventListener('click', function () { finishRecording(true); });
+
+  /* ---------- Chat-Optionen / Beitreten / Verlassen ---------- */
+  function convAction(action, fields, doneMsg) {
+    return apiPost(action, fields).then(function () {
+      if (doneMsg) toast(doneMsg);
+      return loadBootstrap();
+    }).catch(function (err) { toast(err.message); });
+  }
+  function joinRoom(conv) {
+    return convAction('join', { conv: conv.conv, room_id: conv.id }, 'Du bist dem Raum beigetreten. 🎉')
+      .then(function () {
+        var fresh = findConv(conv.conv);
+        if (fresh) { state.current = fresh; renderConvHead(); }
+        else { conv.joined = true; renderConvHead(); }
+        loadMessages(state.token, false);
+      });
+  }
+  $('chatJoinBtn').addEventListener('click', function () {
+    if (state.current) joinRoom(state.current);
   });
-  memberSearch(els.chatNewSearch, els.chatNewResults, function (m) {
-    closeModal(els.chatNewModal);
-    openChat('user:' + m.id, { title: m.display_name, avatar: m.avatar });
+  $('chatConvMenuBtn').addEventListener('click', function () {
+    var c = state.current;
+    if (!c) return;
+    var items = [];
+    items.push(['🔕 ' + (c.muted ? 'Stummschaltung aufheben' : 'Stumm schalten'), 'mute']);
+    items.push(['🗄️ ' + (c.archived ? 'Aus Archiv holen' : 'Archivieren'), 'archive']);
+    if (c.kind === 'user') items.push(['🙈 Chat ausblenden', 'hide']);
+    if (c.kind === 'room' && c.joined) items.push(['🚪 Raum verlassen', 'leave']);
+    if (c.kind === 'room' && !c.joined) items.push(['➕ Raum beitreten', 'join']);
+    els.convMenu.innerHTML = items.map(function (i) {
+      return '<button type="button" role="menuitem" data-conv-act="' + i[1] + '"' +
+        (i[1] === 'leave' || i[1] === 'hide' ? ' class="danger"' : '') + '>' + esc(i[0]) + '</button>';
+    }).join('');
+    els.convMenu.hidden = !els.convMenu.hidden;
+    this.setAttribute('aria-expanded', els.convMenu.hidden ? 'false' : 'true');
+  });
+  els.convMenu.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-conv-act]');
+    if (!b || !state.current) return;
+    var c = state.current;
+    var act = b.getAttribute('data-conv-act');
+    els.convMenu.hidden = true;
+    if (act === 'mute') convAction('mute_pref', { conv: c.conv, muted: c.muted ? 0 : 1 }, c.muted ? 'Stummschaltung aufgehoben.' : 'Chat stumm geschaltet. 🔕');
+    else if (act === 'archive') convAction('archive', { conv: c.conv, archived: c.archived ? 0 : 1 }, c.archived ? 'Aus dem Archiv geholt.' : 'Chat archiviert. 🗄️');
+    else if (act === 'join') joinRoom(c);
+    else if (act === 'hide') {
+      showModal('Chat ausblenden?', '<p>Der Chat verschwindet aus deiner Liste. Der Verlauf bleibt erhalten und taucht bei einer neuen Nachricht wieder auf.</p>',
+        [{ label: 'Abbrechen' }, { label: 'Ausblenden', primary: true, onClick: function () {
+          convAction('hide', { conv: c.conv }, 'Chat ausgeblendet.').then(function () {
+            state.current = null;
+            els.conv.hidden = true;
+            els.placeholder.hidden = false;
+            closeConvMobile();
+          });
+        } }]);
+    } else if (act === 'leave') {
+      showModal('Raum verlassen?', '<p>Du verlässt „' + esc(c.title) + '“. Öffentliche Räume kannst du später wieder betreten.</p>',
+        [{ label: 'Abbrechen' }, { label: 'Verlassen', primary: true, onClick: function () {
+          convAction('leave', { conv: c.conv, room_id: c.id }, 'Raum verlassen.').then(function () {
+            state.current = null;
+            els.conv.hidden = true;
+            els.placeholder.hidden = false;
+            closeConvMobile();
+          });
+        } }]);
+    }
+  });
+  $('chatBackBtn').addEventListener('click', closeConvMobile);
+
+  /* ---------- Mitglieder-Panel ---------- */
+  function renderMembers() {
+    var q = els.memberSearch.value.trim().toLowerCase();
+    var list = state.members.filter(function (m) {
+      return !q || m.name.toLowerCase().indexOf(q) !== -1 || m.username.toLowerCase().indexOf(q) !== -1;
+    });
+    els.memberList.innerHTML = list.map(function (m) {
+      var role = m.role === 'owner' ? 'Besitzer' : m.role === 'moderator' ? 'Moderator' : m.role === 'admin' ? 'Admin' : '';
+      return '<li><button type="button" class="chat-member-item" data-member="' + m.id +
+        '" data-name="' + esc(m.name) + '" data-avatar="' + esc(m.avatar) + '" data-username="' + esc(m.username) + '">' +
+        avatarHtml(m.avatar, m.name, '', m.online) +
+        '<span class="chat-member-main"><strong>' + esc(m.name) + (m.id === ME ? ' (du)' : '') + '</strong>' +
+        '<span>' + esc([m.username ? '@' + m.username : '', role, m.online ? '🟢 online' : ''].filter(Boolean).join(' · ')) + '</span></span>' +
+        (m.id !== ME ? '<span aria-hidden="true">✉️</span>' : '') + '</button></li>';
+    }).join('') || '<li class="chat-empty">Keine Mitglieder gefunden.</li>';
+  }
+  function loadMembers() {
+    var c = state.current;
+    state.membersToken++;
+    var token = state.membersToken;
+    if (c && c.kind === 'room') {
+      els.membersTitle.textContent = '👥 Mitglieder';
+      els.membersStatus.textContent = 'Mitglieder werden geladen …';
+      apiGet('members', { room: c.id }).then(function (data) {
+        if (token !== state.membersToken) return;
+        var list = data.members || data.items || [];
+        state.members = list.map(normMember).filter(function (m) { return m.id; });
+        els.membersStatus.textContent = state.members.length + ' Mitglieder — antippen startet einen privaten Chat.';
+        renderMembers();
+      }).catch(function (err) {
+        if (token !== state.membersToken) return;
+        els.membersStatus.textContent = 'Mitglieder konnten nicht geladen werden: ' + err.message;
+        state.members = state.online;
+        renderMembers();
+      });
+    } else {
+      els.membersTitle.textContent = '🟢 Gerade online';
+      els.membersStatus.textContent = 'Antippen startet einen privaten Chat.';
+      state.members = state.online;
+      renderMembers();
+    }
+  }
+  $('chatMembersBtn').addEventListener('click', function () {
+    var open = app.classList.toggle('show-members');
+    els.membersPane.hidden = !open;
+    this.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) loadMembers();
+  });
+  $('chatMembersClose').addEventListener('click', function () {
+    app.classList.remove('show-members');
+    els.membersPane.hidden = true;
+    $('chatMembersBtn').setAttribute('aria-expanded', 'false');
+  });
+  els.memberSearch.addEventListener('input', renderMembers);
+  els.memberList.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-member]');
+    if (!b) return;
+    var id = parseInt(b.getAttribute('data-member'), 10);
+    if (!id || id === ME) return;
+    openConv('user:' + id, {
+      title: b.getAttribute('data-name'), avatar: b.getAttribute('data-avatar'),
+      username: b.getAttribute('data-username')
+    });
   });
 
-  els.chatReportSend.addEventListener('click', function () {
-    if (!state.reportTarget) return;
-    var reason = els.chatReportReason.value.trim();
-    if (reason.length < 5) { alert('Bitte einen Grund angeben (mind. 5 Zeichen).'); return; }
-    apiPost('report', { kind: state.reportTarget.kind, id: state.reportTarget.id, grund: reason })
-      .then(function (data) {
-        closeModal(els.chatReportModal);
-        alert(data.msg || 'Meldung gesendet.');
-      })
-      .catch(function (e) { alert(e.message); });
+  /* ---------- Suche (Chats / Mitglieder / Texte) ---------- */
+  var searchTimer = null;
+  function setSearchTab(tab) {
+    state.searchTab = tab;
+    els.searchTabs.querySelectorAll('[data-search-tab]').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-search-tab') === tab);
+    });
+    runSearch();
+  }
+  els.searchTabs.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-search-tab]');
+    if (b) setSearchTab(b.getAttribute('data-search-tab'));
+  });
+  els.search.addEventListener('input', function () {
+    state.searchQ = els.search.value.trim();
+    els.searchTabs.hidden = !(state.searchQ || state.searchTab !== 'chats');
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(runSearch, 350);
+  });
+  $('chatNewBtn').addEventListener('click', function () {
+    els.searchTabs.hidden = false;
+    els.search.placeholder = 'Mitglied suchen …';
+    els.search.focus();
+    setSearchTab('members');
+    app.classList.remove('show-conv');
+  });
+  function runSearch() {
+    var q = state.searchQ;
+    if (state.searchTab === 'chats') {
+      els.convWrap.hidden = false;
+      els.searchResults.hidden = true;
+      renderList();
+      return;
+    }
+    els.convWrap.hidden = true;
+    els.searchResults.hidden = false;
+    if (state.searchTab === 'members') {
+      if (!q) {
+        els.searchResults.innerHTML = '<h2 class="chat-section-title">🟢 Gerade online</h2>' +
+          (state.online.length ? state.online.map(memberResultHtml).join('') : '<p class="chat-empty">Gerade niemand online — tippe einen Namen ein.</p>');
+        return;
+      }
+      els.searchResults.innerHTML = '<p class="chat-empty">Mitglieder werden gesucht …</p>';
+      apiGet('search_members', { q: q }).then(function (data) {
+        if (state.searchTab !== 'members' || state.searchQ !== q) return;
+        var list = (data.members || data.results || data.items || []).map(normMember)
+          .filter(function (m) { return m.id && m.id !== ME; });
+        els.searchResults.innerHTML = list.length
+          ? list.map(memberResultHtml).join('')
+          : '<p class="chat-empty">Kein Mitglied gefunden.</p>';
+      }).catch(function (err) { els.searchResults.innerHTML = '<p class="chat-empty">' + esc(err.message) + '</p>'; });
+    } else {
+      if (q.length < 2) {
+        els.searchResults.innerHTML = '<p class="chat-empty">Mindestens 2 Zeichen eingeben, um Texte zu durchsuchen.</p>';
+        return;
+      }
+      els.searchResults.innerHTML = '<p class="chat-empty">Texte werden durchsucht …</p>';
+      apiGet('search_messages', { q: q }).then(function (data) {
+        if (state.searchTab !== 'messages' || state.searchQ !== q) return;
+        var list = data.messages || data.results || data.items || [];
+        els.searchResults.innerHTML = list.length ? list.map(function (raw) {
+          var m = normMsg(raw);
+          var conv = m.conv || raw.conv || '';
+          return '<button type="button" class="chat-result-item" data-result-conv="' + esc(conv) +
+            '" data-result-msg="' + m.id + '"><strong>' + esc(m.senderName) + '</strong> · ' +
+            esc(fmtListTime(m.createdAt)) + ' ' + esc(fmtTime(m.createdAt)) +
+            '<small>' + esc(String(m.body || (m.image ? '📷 Bild' : '🎙️ Sprachnachricht')).slice(0, 180)) + '</small></button>';
+        }).join('') : '<p class="chat-empty">Nichts gefunden.</p>';
+      }).catch(function (err) { els.searchResults.innerHTML = '<p class="chat-empty">' + esc(err.message) + '</p>'; });
+    }
+  }
+  function memberResultHtml(m) {
+    return '<button type="button" class="chat-item" data-member="' + m.id +
+      '" data-name="' + esc(m.name) + '" data-avatar="' + esc(m.avatar) + '" data-username="' + esc(m.username) + '">' +
+      avatarHtml(m.avatar, m.name, '', m.online) +
+      '<span class="chat-item-main"><span class="chat-item-title">' + esc(m.name) + '</span>' +
+      '<span class="chat-item-preview">' + esc((m.username ? '@' + m.username : '') + (m.online ? ' · 🟢 online' : '')) + '</span></span>' +
+      '<span aria-hidden="true">✉️</span></button>';
+  }
+  els.searchResults.addEventListener('click', function (ev) {
+    var member = ev.target.closest('[data-member]');
+    if (member) {
+      openConv('user:' + parseInt(member.getAttribute('data-member'), 10), {
+        title: member.getAttribute('data-name'), avatar: member.getAttribute('data-avatar'),
+        username: member.getAttribute('data-username')
+      });
+      return;
+    }
+    var result = ev.target.closest('[data-result-conv]');
+    if (result && result.getAttribute('data-result-conv')) {
+      openConv(result.getAttribute('data-result-conv'), {
+        highlightId: parseInt(result.getAttribute('data-result-msg'), 10) || 0
+      });
+    }
+  });
+  /* Liste: Chat öffnen / Raum beitreten */
+  document.querySelector('.chat-list-pane').addEventListener('click', function (ev) {
+    var join = ev.target.closest('[data-join]');
+    var item = ev.target.closest('[data-conv]');
+    if (!item) return;
+    var key = item.getAttribute('data-conv');
+    if (join) {
+      ev.preventDefault();
+      var conv = findConv(key) || placeholderConv(key);
+      openConv(key);
+      joinRoom(conv);
+      return;
+    }
+    openConv(key);
   });
 
   /* ---------- Polling + Start ---------- */
-  function poll() {
-    refreshList();
-    if (state.openTarget) loadMessages(false);
-  }
-  state.pollTimer = setInterval(poll, 4000);
+  setInterval(function () {
+    if (document.hidden || !state.current) return;
+    loadMessages(state.token, false);
+  }, 3000);
+  setInterval(function () {
+    if (document.hidden) return;
+    loadBootstrap();
+  }, 10000);
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) poll();
+    if (document.hidden) return;
+    loadBootstrap();
+    if (state.current) loadMessages(state.token, false);
   });
-  refreshList().then(function () {
-    var initial = app.dataset.initial || '';
-    if (initial) {
-      var hint = state.chats.filter(function (c) { return c.target === initial; })[0];
-      openChat(initial, hint);
-    }
+  loadBootstrap().then(function () {
+    if (INITIAL) openConv(INITIAL);
+    else if (window.innerWidth > 760 && state.convs.length) openConv(state.convs[0].conv);
   });
 })();

@@ -29,7 +29,7 @@ include __DIR__ . '/includes/header.php';
     <?php else: ?>
       <ul class="news-list">
         <?php foreach ($news['messages'] as $m): ?>
-          <li><strong><a href="nachrichten.php?mit=<?php echo urlencode((string) $m['username']); ?>"><?php echo e($m['display_name']); ?></a></strong>
+          <li><strong><a href="chat.php?mit=<?php echo urlencode((string) $m['username']); ?>"><?php echo e($m['display_name']); ?></a></strong>
           <br><span class="muted small"><?php echo e(mb_strlen((string) $m['message']) > 120 ? mb_substr((string) $m['message'], 0, 117) . '…' : (string) $m['message']); ?> · <?php echo e(formatDate((string) $m['created_at'])); ?></span></li>
         <?php endforeach; ?>
       </ul>

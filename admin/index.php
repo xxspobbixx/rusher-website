@@ -30,7 +30,7 @@ $stats = [
     ['icon' => '⚑', 'num' => $count("SELECT COUNT(*) FROM {reports} WHERE status = 'open'"), 'label' => 'Meldungen offen', 'sub' => 'zu prüfen', 'link' => 'meldungen.php', 'kind' => 'warn'],
     // v6.5: Zentrale Moderations-Queue (Meldungen + Gästebuch offen + Feedback offen).
     ['icon' => '☰', 'num' => $count("SELECT COUNT(*) FROM {reports} WHERE status = 'open'") + $count('SELECT COUNT(*) FROM {guestbook} WHERE approved = 0') + $count("SELECT COUNT(*) FROM {feedback_posts} WHERE status = 'open'"), 'label' => 'Moderation offen (Queue)', 'sub' => 'Meldungen + Gästebuch + Feedback', 'link' => 'moderation.php', 'kind' => 'warn'],
-    ['icon' => '»', 'num' => $count('SELECT COUNT(*) FROM {shoutbox} WHERE DATE(created_at) = CURDATE()'), 'label' => 'Shoutbox heute', 'sub' => 'Nachrichten heute', 'link' => 'shoutbox.php'],
+    ['icon' => '💬', 'num' => $count('SELECT COUNT(*) FROM {chat_messages} WHERE DATE(created_at) = CURDATE() AND is_deleted = 0'), 'label' => 'Chat heute', 'sub' => 'Nachrichten heute (Räume + privat)', 'link' => 'chat-raeume.php'],
     ['icon' => '★', 'num' => $count('SELECT COALESCE(SUM(points), 0) FROM {members}'), 'label' => 'Punkte gesamt', 'sub' => 'alle Mitglieder', 'link' => 'mitglieder.php'],
     ['icon' => '✉︎', 'num' => $count('SELECT COUNT(*) FROM {newsletter_subscribers} WHERE active = 1'), 'label' => 'Newsletter-Abonnenten', 'sub' => 'aktiv', 'link' => 'newsletter.php'],
     ['icon' => '▣', 'num' => $count('SELECT COUNT(*) FROM {events} WHERE visible = 1 AND event_date >= CURDATE()'), 'label' => 'Events kommend', 'sub' => 'ab heute', 'link' => 'events.php'],
@@ -103,8 +103,8 @@ try { $newestMembersQueue = $pdo->query('SELECT id, username, display_name, role
 $latestProjects = $pdo->query('SELECT id, title, created_at FROM {projects} ORDER BY id DESC LIMIT 5')->fetchAll();
 $latestArticles = $pdo->query('SELECT slug, title, published_at FROM {articles} ORDER BY id DESC LIMIT 5')->fetchAll();
 $latestGuestbook = $pdo->query('SELECT name, message, approved, created_at FROM {guestbook} ORDER BY created_at DESC, id DESC LIMIT 5')->fetchAll();
-$latestShoutbox = [];
-try { $latestShoutbox = $pdo->query('SELECT s.message, s.created_at, m.username, m.display_name FROM {shoutbox} s JOIN {members} m ON m.id = s.member_id ORDER BY s.created_at DESC, s.id DESC LIMIT 5')->fetchAll(); } catch (Throwable $ex) {}
+$latestChat = [];
+try { $latestChat = $pdo->query('SELECT cm.body AS message, cm.created_at, m.username, m.display_name, r.name AS room_name FROM {chat_messages} cm JOIN {members} m ON m.id = cm.sender_id LEFT JOIN {chat_rooms} r ON r.id = cm.room_id WHERE cm.room_id IS NOT NULL AND cm.is_deleted = 0 ORDER BY cm.created_at DESC, cm.id DESC LIMIT 5')->fetchAll(); } catch (Throwable $ex) {}
 $newestMembers = [];
 try { $newestMembers = $pdo->query('SELECT username, display_name, role, created_at FROM {members} ORDER BY created_at DESC, id DESC LIMIT 5')->fetchAll(); } catch (Throwable $ex) {}
 
@@ -288,14 +288,14 @@ if ($updateLatest !== null) {
         <?php endforeach; ?>
       </ul>
     <?php endif; ?>
-    <div class="card-head" style="margin-top:22px"><h2>Neueste Shoutbox</h2><a href="shoutbox.php">Alle →</a></div>
-    <?php if ($latestShoutbox === []): ?>
-      <p class="empty">Keine Shoutbox-Nachrichten.</p>
+    <div class="card-head" style="margin-top:22px"><h2>Neueste Chat-Nachrichten (Räume)</h2><a href="chat-raeume.php">Alle →</a></div>
+    <?php if ($latestChat === []): ?>
+      <p class="empty">Keine Chat-Nachrichten in Räumen.</p>
     <?php else: ?>
       <ul class="activity-list">
-        <?php foreach ($latestShoutbox as $row): ?>
+        <?php foreach ($latestChat as $row): ?>
           <li>
-            <span class="activity-main"><strong><?php echo e($row['display_name']); ?></strong>: <?php echo e(mb_strlen((string) $row['message']) > 80 ? mb_substr((string) $row['message'], 0, 77) . '…' : (string) $row['message']); ?></span>
+            <span class="activity-main"><strong><?php echo e($row['display_name']); ?></strong><?php echo !empty($row['room_name']) ? ' <span class="muted small">in „' . e((string) $row['room_name']) . '“</span>' : ''; ?>: <?php echo e(mb_strlen((string) $row['message']) > 80 ? mb_substr((string) $row['message'], 0, 77) . '…' : (string) $row['message']); ?></span>
             <span class="activity-date"><?php echo e(formatDate($row['created_at'])); ?></span>
           </li>
         <?php endforeach; ?>

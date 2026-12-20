@@ -56,10 +56,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             auditLog('moderation', 'Meldung #' . $id . ' gelöscht.');
         }
     } elseif ($kind === 'chat_nachricht') {
-        // v7.0: Gemeldete Chat-Nachricht — Löschen entfernt die Nachricht
-        // (privat oder Gruppe, je nach target_kind) und schließt die
-        // Meldung als geprüft; Freigeben hebt die Sperre auf (Nachricht
-        // bleibt) und schließt die Meldung als geprüft.
+        // v8.1.0: Gemeldete Chat-Nachricht (neues Chat-System,
+        // chat_messages für Raum + privat) — Löschen markiert die
+        // Nachricht als gelöscht und schließt die Meldung als geprüft;
+        // Freigeben lässt die Nachricht stehen, Meldung geprüft.
+        // Zusätzlich gibt es die chat_reports-Queue im Chat-Räume-Panel.
         $stmt = $pdo->prepare("SELECT target_kind, target_id FROM {reports} WHERE id = :id AND target_type = 'chat_nachricht' LIMIT 1");
         $stmt->execute([':id' => $id]);
         $rep = $stmt->fetch();
@@ -67,12 +68,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = 'Meldung nicht gefunden.';
         } elseif ($action === 'loeschen') {
             $kind2 = (string) ($rep['target_kind'] ?? '');
-            if ($kind2 === 'group') {
-                $pdo->prepare('DELETE FROM {chat_group_messages} WHERE id = :tid')->execute([':tid' => (int) $rep['target_id']]);
-            } else {
-                $pdo->prepare('DELETE FROM {private_messages} WHERE id = :tid')->execute([':tid' => (int) $rep['target_id']]);
-                try { $pdo->prepare('DELETE FROM {message_reactions} WHERE message_id = :tid')->execute([':tid' => (int) $rep['target_id']]); } catch (Throwable $ex) {}
-            }
+            try { $pdo->prepare('UPDATE {chat_messages} SET is_deleted = 1 WHERE id = :tid')->execute([':tid' => (int) $rep['target_id']]); } catch (Throwable $ex) {}
+            try { $pdo->prepare("UPDATE {chat_reports} SET status = 'reviewed' WHERE message_id = :tid AND status = 'open'")->execute([':tid' => (int) $rep['target_id']]); } catch (Throwable $ex) {}
             $pdo->prepare("UPDATE {reports} SET status = 'reviewed' WHERE id = :id")->execute([':id' => $id]);
             $msg = 'Gemeldete Chat-Nachricht gelöscht, Meldung als geprüft markiert.';
             auditLog('moderation', 'Gemeldete Chat-Nachricht #' . (int) $rep['target_id'] . ' (' . $kind2 . ') gelöscht, Meldung #' . $id . ' geprüft.');
@@ -351,7 +348,7 @@ admin_page_start('Moderation (' . $openCount . ' offen)', 'moderation', [
 <tr>
   <td><?php echo e(formatDate($r['created_at'])); ?></td>
   <td><?php echo e((string) ($r['reporter_display'] ?? '—')); ?></td>
-  <td><?php echo e(match ((string) $r['target_type']) { 'profil' => 'Profil', 'gaestebuch' => 'Gästebuch', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', 'forum_thema' => 'Forum-Thema', 'forum_antwort' => 'Forum-Antwort', 'gruppe' => 'Gruppe/Squad', 'nachricht' => 'Private Nachricht', 'chat_nachricht' => 'Chat-Nachricht (' . ((string) ($r['target_kind'] ?? '') === 'group' ? 'Gruppe' : 'privat') . ')', default => (string) $r['target_type'] }); ?> #<?php echo (int) $r['target_id']; ?><?php if ((string) $r['target_type'] === 'chat_nachricht'): $chatMsg = chatReportedMessageText((string) ($r['target_kind'] ?? 'private'), (int) $r['target_id']); if ($chatMsg !== []): ?><br><span class="muted small">„<?php echo e(mb_strlen((string) $chatMsg['message']) > 120 ? mb_substr((string) $chatMsg['message'], 0, 117) . '…' : (string) $chatMsg['message']); ?>“ — von <?php echo e((string) ($chatMsg['sender_display'] ?? '')); ?></span><?php endif; endif; ?></td>
+  <td><?php echo e(match ((string) $r['target_type']) { 'profil' => 'Profil', 'gaestebuch' => 'Gästebuch', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', 'forum_thema' => 'Forum-Thema', 'forum_antwort' => 'Forum-Antwort', 'gruppe' => 'Gruppe/Squad', 'nachricht' => 'Private Nachricht', 'chat_nachricht' => 'Chat-Nachricht (' . (in_array((string) ($r['target_kind'] ?? ''), ['group', 'room'], true) ? 'Raum' : 'privat') . ')', default => (string) $r['target_type'] }); ?> #<?php echo (int) $r['target_id']; ?><?php if ((string) $r['target_type'] === 'chat_nachricht'): $chatMsg = function_exists('chatReportedMessageText') ? chatReportedMessageText((string) ($r['target_kind'] ?? 'private'), (int) $r['target_id']) : []; if ($chatMsg !== []): ?><br><span class="muted small">„<?php echo e(mb_strlen((string) ($chatMsg['message'] ?? $chatMsg['body'] ?? '')) > 120 ? mb_substr((string) ($chatMsg['message'] ?? $chatMsg['body'] ?? ''), 0, 117) . '…' : (string) ($chatMsg['message'] ?? $chatMsg['body'] ?? '')); ?>“ — von <?php echo e((string) ($chatMsg['sender_display'] ?? '')); ?></span><?php endif; endif; ?></td>
   <td><?php echo e($r['reason']); ?></td>
   <td><?php echo $r['status'] === 'open' ? admin_badge('Offen', 'warn') : ($r['status'] === 'reviewed' ? admin_badge('Geprüft', 'ok') : admin_badge('Abgelehnt', 'muted')); ?></td>
   <td>

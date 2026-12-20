@@ -1,4 +1,4 @@
--- rusher-website v6.5 — Datenbank (MySQL / MariaDB)
+-- rusher-website v8.1.0 — Datenbank (MySQL / MariaDB), 118 Tabellen
 -- Neuinstallation: NICHT von Hand importieren — der Installer
 -- (install/) liest diese Datei selbst ein und legt alle Tabellen
 -- in der eingetragenen Datenbank an. Diese Datei muss nur
@@ -423,17 +423,6 @@ CREATE TABLE IF NOT EXISTS reports (
   INDEX idx_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Shoutbox (nur Mitglieder, max. 200 Zeichen — Länge prüft PHP)
-CREATE TABLE IF NOT EXISTS shoutbox (
-  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  member_id INT UNSIGNED NOT NULL,
-  message VARCHAR(200) NOT NULL,
-  channel VARCHAR(20) NOT NULL DEFAULT 'allgemein',
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_member (member_id),
-  INDEX idx_channel (channel)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
 -- Punkte-Log (damit Punkte nachvollziehbar bleiben)
 CREATE TABLE IF NOT EXISTS points_log (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -772,23 +761,23 @@ CREATE TABLE IF NOT EXISTS group_permissions (
 
 INSERT IGNORE INTO member_groups (id, name, slug, color, badge_text, badge_color, description, is_default, is_system, sort_order) VALUES
 (1, 'Admin', 'admin', '#dc2626', 'ADMIN', '#ffffff', 'Alle Rechte, Zugang zum Admin-Panel.', 0, 0, 1),
-(2, 'Moderator', 'moderator', '#2563eb', 'MOD', '#ffffff', 'Moderation im Frontend (Wall, Shoutbox, Gästebuch), kein Admin-Panel.', 0, 0, 2),
+(2, 'Moderator', 'moderator', '#2563eb', 'MOD', '#ffffff', 'Moderation im Frontend (Wall, Chat, Gästebuch), kein Admin-Panel.', 0, 0, 2),
 (3, 'VIP', 'vip', '#9333ea', 'VIP', '#ffffff', 'Besondere Mitglieder, z.B. mit mehr Profil-Anpassung.', 0, 0, 3),
 (4, 'Member', 'member', '#16a34a', 'MEMBER', '#ffffff', 'Standardgruppe für neue Registrierungen.', 1, 0, 4),
 (5, 'Gast', 'guest', '#6b7280', 'GAST', '#ffffff', 'Systemgruppe, nur zum Anzeigen — nicht zuweisbar.', 0, 1, 5),
 (6, 'Gesperrt', 'banned', '#111827', 'GESPERRT', '#ffffff', 'Systemgruppe ohne Rechte — nicht zuweisbar.', 0, 1, 6);
 
 INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES
-(1, 'admin_panel', 1), (1, 'clips_hide_other', 1), (1, 'clips_share', 1), (1, 'events_participate', 1), (1, 'feedback_like', 1), (1, 'feedback_post', 1), (1, 'feedback_set_status', 1), (1, 'friends_accept', 1), (1, 'friends_request', 1), (1, 'guestbook_approve', 1), (1, 'guestbook_post', 1), (1, 'links_share', 1), (1, 'members_list_view', 1), (1, 'members_profiles_view', 1), (1, 'newsletter', 1), (1, 'profile_customize', 1), (1, 'profile_questions_answer', 1), (1, 'profile_questions_ask', 1), (1, 'quiz_play', 1), (1, 'shoutbox_delete_other', 1), (1, 'shoutbox_post', 1), (1, 'squad_create', 1), (1, 'squad_join', 1), (1, 'squad_search_post', 1), (1, 'wall_comment', 1), (1, 'wall_comment_delete', 1), (1, 'wall_comment_like', 1), (1, 'wall_delete_other', 1), (1, 'wall_delete_own', 1), (1, 'wall_like', 1), (1, 'wall_post', 1), (1, 'wall_repost', 1), (1, 'wall_video', 1);
+(1, 'admin_panel', 1), (1, 'clips_hide_other', 1), (1, 'clips_share', 1), (1, 'events_participate', 1), (1, 'feedback_like', 1), (1, 'feedback_post', 1), (1, 'feedback_set_status', 1), (1, 'friends_accept', 1), (1, 'friends_request', 1), (1, 'guestbook_approve', 1), (1, 'guestbook_post', 1), (1, 'links_share', 1), (1, 'members_list_view', 1), (1, 'members_profiles_view', 1), (1, 'newsletter', 1), (1, 'profile_customize', 1), (1, 'profile_questions_answer', 1), (1, 'profile_questions_ask', 1), (1, 'quiz_play', 1), (1, 'squad_create', 1), (1, 'squad_join', 1), (1, 'squad_search_post', 1), (1, 'wall_comment', 1), (1, 'wall_comment_delete', 1), (1, 'wall_comment_like', 1), (1, 'wall_delete_other', 1), (1, 'wall_delete_own', 1), (1, 'wall_like', 1), (1, 'wall_post', 1), (1, 'wall_repost', 1), (1, 'wall_video', 1);
 
 INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES
-(2, 'clips_hide_other', 1), (2, 'clips_share', 1), (2, 'events_participate', 1), (2, 'feedback_like', 1), (2, 'feedback_post', 1), (2, 'friends_accept', 1), (2, 'friends_request', 1), (2, 'guestbook_approve', 1), (2, 'guestbook_post', 1), (2, 'links_share', 1), (2, 'members_list_view', 1), (2, 'members_profiles_view', 1), (2, 'newsletter', 1), (2, 'profile_customize', 1), (2, 'profile_questions_answer', 1), (2, 'profile_questions_ask', 1), (2, 'quiz_play', 1), (2, 'shoutbox_delete_other', 1), (2, 'shoutbox_post', 1), (2, 'squad_create', 1), (2, 'squad_join', 1), (2, 'squad_search_post', 1), (2, 'wall_comment', 1), (2, 'wall_comment_delete', 1), (2, 'wall_comment_like', 1), (2, 'wall_delete_other', 1), (2, 'wall_delete_own', 1), (2, 'wall_like', 1), (2, 'wall_post', 1), (2, 'wall_repost', 1), (2, 'wall_video', 1);
+(2, 'clips_hide_other', 1), (2, 'clips_share', 1), (2, 'events_participate', 1), (2, 'feedback_like', 1), (2, 'feedback_post', 1), (2, 'friends_accept', 1), (2, 'friends_request', 1), (2, 'guestbook_approve', 1), (2, 'guestbook_post', 1), (2, 'links_share', 1), (2, 'members_list_view', 1), (2, 'members_profiles_view', 1), (2, 'newsletter', 1), (2, 'profile_customize', 1), (2, 'profile_questions_answer', 1), (2, 'profile_questions_ask', 1), (2, 'quiz_play', 1), (2, 'squad_create', 1), (2, 'squad_join', 1), (2, 'squad_search_post', 1), (2, 'wall_comment', 1), (2, 'wall_comment_delete', 1), (2, 'wall_comment_like', 1), (2, 'wall_delete_other', 1), (2, 'wall_delete_own', 1), (2, 'wall_like', 1), (2, 'wall_post', 1), (2, 'wall_repost', 1), (2, 'wall_video', 1);
 
 INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES
-(3, 'clips_share', 1), (3, 'events_participate', 1), (3, 'feedback_like', 1), (3, 'feedback_post', 1), (3, 'friends_accept', 1), (3, 'friends_request', 1), (3, 'guestbook_post', 1), (3, 'links_share', 1), (3, 'members_list_view', 1), (3, 'members_profiles_view', 1), (3, 'newsletter', 1), (3, 'profile_customize', 1), (3, 'profile_questions_answer', 1), (3, 'profile_questions_ask', 1), (3, 'quiz_play', 1), (3, 'shoutbox_post', 1), (3, 'squad_create', 1), (3, 'squad_join', 1), (3, 'squad_search_post', 1), (3, 'wall_comment', 1), (3, 'wall_comment_like', 1), (3, 'wall_delete_own', 1), (3, 'wall_like', 1), (3, 'wall_post', 1), (3, 'wall_repost', 1), (3, 'wall_video', 1);
+(3, 'clips_share', 1), (3, 'events_participate', 1), (3, 'feedback_like', 1), (3, 'feedback_post', 1), (3, 'friends_accept', 1), (3, 'friends_request', 1), (3, 'guestbook_post', 1), (3, 'links_share', 1), (3, 'members_list_view', 1), (3, 'members_profiles_view', 1), (3, 'newsletter', 1), (3, 'profile_customize', 1), (3, 'profile_questions_answer', 1), (3, 'profile_questions_ask', 1), (3, 'quiz_play', 1), (3, 'squad_create', 1), (3, 'squad_join', 1), (3, 'squad_search_post', 1), (3, 'wall_comment', 1), (3, 'wall_comment_like', 1), (3, 'wall_delete_own', 1), (3, 'wall_like', 1), (3, 'wall_post', 1), (3, 'wall_repost', 1), (3, 'wall_video', 1);
 
 INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES
-(4, 'clips_share', 1), (4, 'events_participate', 1), (4, 'feedback_like', 1), (4, 'feedback_post', 1), (4, 'friends_accept', 1), (4, 'friends_request', 1), (4, 'guestbook_post', 1), (4, 'links_share', 1), (4, 'members_list_view', 1), (4, 'members_profiles_view', 1), (4, 'newsletter', 1), (4, 'profile_customize', 1), (4, 'profile_questions_answer', 1), (4, 'profile_questions_ask', 1), (4, 'quiz_play', 1), (4, 'shoutbox_post', 1), (4, 'squad_create', 1), (4, 'squad_join', 1), (4, 'squad_search_post', 1), (4, 'wall_comment', 1), (4, 'wall_comment_like', 1), (4, 'wall_delete_own', 1), (4, 'wall_like', 1), (4, 'wall_post', 1), (4, 'wall_repost', 1), (4, 'wall_video', 1);
+(4, 'clips_share', 1), (4, 'events_participate', 1), (4, 'feedback_like', 1), (4, 'feedback_post', 1), (4, 'friends_accept', 1), (4, 'friends_request', 1), (4, 'guestbook_post', 1), (4, 'links_share', 1), (4, 'members_list_view', 1), (4, 'members_profiles_view', 1), (4, 'newsletter', 1), (4, 'profile_customize', 1), (4, 'profile_questions_answer', 1), (4, 'profile_questions_ask', 1), (4, 'quiz_play', 1), (4, 'squad_create', 1), (4, 'squad_join', 1), (4, 'squad_search_post', 1), (4, 'wall_comment', 1), (4, 'wall_comment_like', 1), (4, 'wall_delete_own', 1), (4, 'wall_like', 1), (4, 'wall_post', 1), (4, 'wall_repost', 1), (4, 'wall_video', 1);
 
 INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES
 (5, 'newsletter', 1), (5, 'quiz_play', 1);
@@ -864,20 +853,6 @@ CREATE TABLE IF NOT EXISTS flood_log (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ================= v6.5 =================
--- Private Nachrichten zwischen Mitgliedern (nachrichten.php).
--- is_read: 0 = ungelesen (Glocke + „Was ist neu"), 1 = gelesen.
-CREATE TABLE IF NOT EXISTS private_messages (
-  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  sender_id INT UNSIGNED NOT NULL,
-  recipient_id INT UNSIGNED NOT NULL,
-  message VARCHAR(2000) NOT NULL,
-  is_read TINYINT(1) NOT NULL DEFAULT 0,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_recipient (recipient_id, is_read),
-  INDEX idx_sender (sender_id),
-  INDEX idx_conversation (sender_id, recipient_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
 -- Community-Squads (eigene Squads der Mitglieder — NICHT die Team-Seite
 -- `squad_members`, die der Admin pflegt). created_by = Squad-Leiter.
 CREATE TABLE IF NOT EXISTS squads (
@@ -1985,118 +1960,14 @@ Es gilt jeweils die auf dieser Webseite veröffentlichte aktuelle Fassung.
 Letzte Aktualisierung: 10. Dezember 2026');
 
 -- ============================================================
--- v7.0 Paket C: Private Chats & Chat-Leiste
--- ============================================================
--- Gleicher Inhalt wie migrate-v6.9-to-v7.0.sql (Abschnitt Paket C).
-
--- ============================================================
--- v7.0 Paket C: Private Chats & Chat-Leiste (besser als Primetime)
--- ============================================================
--- private_messages: Antworten/Zitieren (reply_to), Bearbeiten (edited_at),
--- Lesebestätigung (read_at), Bild-Anhang (image_path). Reaktionen liegen
--- in message_reactions (6 Emojis wie Wall). Gruppen-Chats: chat_groups +
--- chat_group_members + chat_group_messages (OHNE Mitglieder-Limit). Tipp-Anzeige:
--- chat_typing. Archivieren/Stummschalten: chat_mutes. Shoutbox-Kanäle:
--- shoutbox.channel (allgemein/gaming/offtopic/technik/hilfe/suche-spieler) + Lese-Zeit je Kanal.
-ALTER TABLE private_messages ADD COLUMN IF NOT EXISTS reply_to INT UNSIGNED NULL DEFAULT NULL AFTER recipient_id;
-ALTER TABLE private_messages ADD COLUMN IF NOT EXISTS edited_at DATETIME NULL DEFAULT NULL AFTER message;
-ALTER TABLE private_messages ADD COLUMN IF NOT EXISTS read_at DATETIME NULL DEFAULT NULL AFTER edited_at;
-ALTER TABLE private_messages ADD COLUMN IF NOT EXISTS image_path VARCHAR(500) NOT NULL DEFAULT '' AFTER read_at;
-ALTER TABLE shoutbox ADD COLUMN IF NOT EXISTS channel VARCHAR(20) NOT NULL DEFAULT 'allgemein' AFTER message;
-
-CREATE TABLE IF NOT EXISTS message_reactions (
-  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  message_id INT UNSIGNED NOT NULL,
-  member_id INT UNSIGNED NOT NULL,
-  reaction ENUM('like', 'liebe', 'haha', 'wow', 'traurig', 'wuetend') NOT NULL DEFAULT 'like',
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_message_member (message_id, member_id),
-  INDEX idx_message (message_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE IF NOT EXISTS chat_groups (
-  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(100) NOT NULL,
-  image_path VARCHAR(500) NOT NULL DEFAULT '',
-  created_by INT UNSIGNED NOT NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE IF NOT EXISTS chat_group_members (
-  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  group_id INT UNSIGNED NOT NULL,
-  member_id INT UNSIGNED NOT NULL,
-  role ENUM('member', 'admin') NOT NULL DEFAULT 'member',
-  joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_group_member (group_id, member_id),
-  INDEX idx_group (group_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE IF NOT EXISTS chat_group_messages (
-  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  group_id INT UNSIGNED NOT NULL,
-  sender_id INT UNSIGNED NOT NULL,
-  message VARCHAR(2000) NOT NULL,
-  image_path VARCHAR(500) NOT NULL DEFAULT '',
-  reply_to INT UNSIGNED NULL DEFAULT NULL,
-  edited_at DATETIME NULL DEFAULT NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_group (group_id, created_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE IF NOT EXISTS chat_typing (
-  user_id INT UNSIGNED NOT NULL,
-  target_type ENUM('user', 'group') NOT NULL DEFAULT 'user',
-  target_id INT UNSIGNED NOT NULL,
-  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (user_id, target_type, target_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE IF NOT EXISTS chat_mutes (
-  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  member_id INT UNSIGNED NOT NULL,
-  partner_id INT UNSIGNED NULL DEFAULT NULL,
-  group_id INT UNSIGNED NULL DEFAULT NULL,
-  muted TINYINT(1) NOT NULL DEFAULT 0,
-  archived TINYINT(1) NOT NULL DEFAULT 0,
-  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_member_partner (member_id, partner_id),
-  UNIQUE KEY uk_member_group (member_id, group_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE IF NOT EXISTS chat_group_reads (
-  member_id INT UNSIGNED NOT NULL,
-  group_id INT UNSIGNED NOT NULL,
-  last_read_message_id INT UNSIGNED NOT NULL DEFAULT 0,
-  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (member_id, group_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE IF NOT EXISTS chat_channel_reads (
-  member_id INT UNSIGNED NOT NULL,
-  channel VARCHAR(20) NOT NULL,
-  last_read_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (member_id, channel)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- v7.0 Paket C (Florian-Korrektur): Chat-Nachrichten melden.
--- reports.target_type += 'chat_nachricht', target_kind = 'private'|'group'
--- (unterscheidet private und Gruppen-Nachrichten bei gleicher target_id).
--- chat_hidden_conversations: Chat-Tab löschen = nur eigene Ansicht der
--- Unterhaltung entfernen (Nachrichten bleiben für den Partner sichtbar).
--- Eine neue Nachricht nach dem Ausblenden zeigt den Chat wieder an.
+-- v7.0 Paket C (historisch): Private Chats & Gruppen-Chats.
+-- Die Tabellen (private_messages, chat_groups, chat_group_messages,
+-- message_reactions, chat_typing alt, chat_mutes, chat_group_reads,
+-- chat_channel_reads, chat_hidden_conversations) wurden in v8.1.0
+-- durch das neue Chat-System ersetzt (siehe v8.1.0-Abschnitt unten,
+-- chat_rooms/chat_messages/…). Hier bleibt nur die Meldungs-Erweiterung.
 ALTER TABLE reports MODIFY target_type ENUM('profil', 'gaestebuch', 'wall', 'feedback', 'frage', 'forum_thema', 'forum_antwort', 'gruppe', 'nachricht', 'chat_nachricht', 'apk') NOT NULL;
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS target_kind VARCHAR(20) NOT NULL DEFAULT '' AFTER target_id;
-
-CREATE TABLE IF NOT EXISTS chat_hidden_conversations (
-  member_id INT UNSIGNED NOT NULL,
-  partner_id INT UNSIGNED NOT NULL,
-  hidden_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (member_id, partner_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-INSERT IGNORE INTO group_permissions (group_id, permission_key, allowed) VALUES
-(1, 'chat_gruppen', 1), (2, 'chat_gruppen', 1), (3, 'chat_gruppen', 1), (4, 'chat_gruppen', 1);
 
 -- ============================================================
 -- v7.3: Plugin Manager (Tabelle `integrations`, intern so benannt)
@@ -2126,7 +1997,7 @@ INSERT IGNORE INTO integrations (id, name, version, description, category, statu
 ('feature_countdown', 'Countdown', '7.3', 'Zählt auf der Startseite zum nächsten Event herunter (Tage / Stunden / Minuten).', 'inhalt_design', 'aktiv', 'core'),
 ('feature_online_zaehler', 'Online-Zähler', '7.3', 'Zeigt auf der Startseite „Jetzt online".', 'community', 'aktiv', 'core'),
 ('feature_wochen_statistik', 'Wochen-Statistik', '7.3', 'Zeigt auf der Startseite die Zahlen dieser Woche.', 'community', 'aktiv', 'core'),
-('feature_wortfilter', 'Wortfilter', '7.3', 'Sperrt festgelegte Wörter in Wall, Forum, Shoutbox und Gästebuch.', 'moderation', 'aktiv', 'core'),
+('feature_wortfilter', 'Wortfilter', '7.3', 'Sperrt festgelegte Wörter in Wall, Forum, Chat und Gästebuch.', 'moderation', 'aktiv', 'core'),
 ('feature_rate_limit', 'Flood-Schutz (Rate-Limit)', '7.3', 'Max. 1 Beitrag je 10 Sekunden und max. 3 Registrierungen je Stunde je IP.', 'sicherheit', 'aktiv', 'core'),
 ('feature_auto_mod', 'Auto-Mod', '7.3', 'Neue Beiträge mit gesperrten Wörtern werden automatisch ausgeblendet statt abgelehnt.', 'moderation', 'aktiv', 'core'),
 ('feature_empfehlungsprogramm', 'Empfehlungsprogramm', '7.3', 'Referral-Link je Mitglied (registrieren.php?ref=benutzername), +25 Punkte je Werbung.', 'community', 'aktiv', 'core'),
@@ -2306,11 +2177,10 @@ INSERT IGNORE INTO permission_meta (permission_key, category, name_de, descripti
 ('admin.users', 'admin', 'Admin-Benutzer verwalten', 'Darf Admin-Benutzer anlegen und verwalten (nur Admin-Gruppe).'),
 ('moderate.reports', 'moderation', 'Meldungen bearbeiten', 'Darf Meldungen in der Moderations-Queue bearbeiten.'),
 ('moderate.ban', 'moderation', 'Mitglieder sperren', 'Darf Mitglieder sperren und entsperren.'),
-('moderate.chat', 'moderation', 'Chat-Sperre verhängen', 'Darf Chat-Sperren (kein Shoutbox-Schreiben) verhängen.'),
+('moderate.chat', 'moderation', 'Chat-Sperre verhängen', 'Darf Chat-Sperren (Mute/Ban) verhängen.'),
 ('moderate.delete', 'moderation', 'Beiträge löschen', 'Darf fremde Beiträge und Nachrichten löschen.'),
 ('wall_delete_other', 'moderation', 'Fremde Wall-Beiträge löschen', 'Darf Wall-Beiträge anderer Mitglieder löschen.'),
 ('wall_comment_delete', 'moderation', 'Fremde Wall-Kommentare löschen', 'Darf Kommentare anderer Mitglieder löschen.'),
-('shoutbox_delete_other', 'moderation', 'Fremde Shoutbox-Einträge löschen', 'Darf Shoutbox-Einträge anderer löschen.'),
 ('guestbook_approve', 'moderation', 'Gästebuch-Einträge freigeben', 'Darf Gästebuch-Einträge freigeben oder ablehnen.'),
 ('feedback_set_status', 'moderation', 'Feedback-Status setzen', 'Darf den Status von Feedback-Einträgen ändern.'),
 ('clips_hide_other', 'moderation', 'Fremde Clips ausblenden', 'Darf Clips anderer Mitglieder ausblenden.'),
@@ -2322,7 +2192,6 @@ INSERT IGNORE INTO permission_meta (permission_key, category, name_de, descripti
 ('wall_repost', 'inhalte', 'Wall-Beiträge reposten', 'Darf Wall-Beiträge reposten.'),
 ('wall_comment', 'inhalte', 'Wall-Beiträge kommentieren', 'Darf Wall-Beiträge kommentieren.'),
 ('wall_comment_like', 'inhalte', 'Wall-Kommentare liken', 'Darf Wall-Kommentare liken.'),
-('shoutbox_post', 'inhalte', 'Shoutbox schreiben', 'Darf in die Shoutbox schreiben.'),
 ('guestbook_post', 'inhalte', 'Gästebuch schreiben', 'Darf Gästebuch-Einträge schreiben.'),
 ('feedback_post', 'inhalte', 'Feedback posten', 'Darf Feedback-Einträge posten.'),
 ('feedback_like', 'inhalte', 'Feedback liken', 'Darf Feedback-Einträge liken.'),
@@ -2340,7 +2209,6 @@ INSERT IGNORE INTO permission_meta (permission_key, category, name_de, descripti
 ('friends_request', 'community', 'Freundschaftsanfragen senden', 'Darf Freundschaftsanfragen senden.'),
 ('friends_accept', 'community', 'Freundschaftsanfragen annehmen', 'Darf Freundschaftsanfragen annehmen.'),
 ('nachrichten', 'community', 'Private Nachrichten schreiben', 'Darf private Nachrichten schreiben.'),
-('chat_gruppen', 'community', 'Gruppen-Chats erstellen', 'Darf Gruppen-Chats erstellen.'),
 ('squad_create', 'community', 'Squad erstellen', 'Darf einen Squad erstellen.'),
 ('squad_join', 'community', 'Squad beitreten', 'Darf einem Squad beitreten.'),
 ('squad_search_post', 'community', 'Squad-Suche posten', 'Darf Squad-Suche-Einträge posten.'),
@@ -2687,12 +2555,10 @@ INSERT IGNORE INTO menu_items (item_key, label, url, icon, menu_group, sort_orde
   ('wall', 'Wall', 'wall.php', '🧱', 'community', 10, 'members', 1, 0, 0),
   ('forum', 'Forum', 'forum.php', '💬', 'community', 20, 'members', 1, 0, 0),
   ('mitglieder', 'Mitglieder', 'mitglieder.php', '👥', 'community', 30, 'members', 1, 0, 0),
-  ('shoutbox', 'Shoutbox', 'shoutbox.php', '»', 'community', 40, 'members', 1, 0, 0),
   ('freunde', 'Freunde', 'freunde.php', '🤝', 'community', 50, 'members', 1, 0, 0),
   ('squad', 'Squad', 'squad.php', '⬢', 'community', 60, 'members', 1, 0, 0),
   ('squad-suche', 'Squad-Suche', 'squad-suche.php', '🔎', 'community', 70, 'members', 1, 0, 0),
   ('squads', 'Squads', 'squads.php', '🛡️', 'community', 80, 'members', 1, 0, 0),
-  ('nachrichten', 'Nachrichten', 'nachrichten.php', '✉️', 'community', 90, 'members', 1, 0, 0),
   ('neuigkeiten', 'Was ist neu', 'neuigkeiten.php', '🆕', 'community', 100, 'members', 1, 0, 0),
   ('punkte', 'Top-Punkte', 'punkte.php', '★', 'community', 110, 'members', 1, 0, 0),
   ('gaestebuch', 'Gästebuch', 'gaestebuch.php', '📖', 'community', 120, 'members', 1, 0, 0),
@@ -2710,7 +2576,6 @@ INSERT IGNORE INTO menu_items (item_key, label, url, icon, menu_group, sort_orde
   ('suche', 'Suche', 'suche.php', '⌕', 'top', 30, 'all', 1, 0, 0),
   ('mein-profil', 'Mein Profil', 'mein-profil.php', '👤', 'mein-bereich', 10, 'members', 1, 0, 0),
   ('notifications', 'Benachrichtigungen', 'notifications.php', '🔔', 'mein-bereich', 20, 'members', 1, 0, 0),
-  ('nachrichten-konto', 'Nachrichten', 'nachrichten.php', '✉️', 'mein-bereich', 30, 'members', 1, 0, 0),
   ('neuigkeiten-konto', 'Was ist neu', 'neuigkeiten.php', '🆕', 'mein-bereich', 40, 'members', 1, 0, 0),
   ('favoriten', 'Favoriten', 'mein-profil.php#merkliste', '⭐', 'mein-bereich', 50, 'members', 1, 0, 0),
   ('gemerkt', 'Gemerkte Beiträge', 'wall.php?gemerkt=1', '🔖', 'mein-bereich', 60, 'members', 1, 0, 0),
@@ -2817,9 +2682,7 @@ CREATE TABLE IF NOT EXISTS member_profile_extras (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Punkt 5: Sprachnachrichten im Chat.
-ALTER TABLE private_messages ADD COLUMN IF NOT EXISTS voice_path VARCHAR(500) NOT NULL DEFAULT '';
-ALTER TABLE chat_group_messages ADD COLUMN IF NOT EXISTS voice_path VARCHAR(500) NOT NULL DEFAULT '';
+-- Punkt 5: Sprachnachrichten im Chat (seit v8.1.0 chat_messages.voice_path).
 
 -- Punkt 13: Store groß.
 ALTER TABLE store_items ADD COLUMN IF NOT EXISTS developer_id INT UNSIGNED NULL DEFAULT NULL;
@@ -2874,49 +2737,9 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '8.0');
 INSERT INTO settings (`key`, `value`) VALUES ('site_version', '8.0')
   ON DUPLICATE KEY UPDATE `value` = '8.0';
 
--- v8.0.1 (gleicher Inhalt wie migrate-v8.0-to-v8.0.1.sql; Marker
--- chat_consolidation_v801 schützt spätere Admin-Entscheidungen beim Repair).
--- v8.0.1: Chat-Konsolidierung — nur noch zwei Chat-Systeme:
--- moderne Chat-Leiste + Chat-Seite (chat.php), synchron über dieselbe
--- API (chat-api.php) und dieselben Tabellen (private_messages,
--- chat_groups/chat_group_messages). Die Shoutbox wird ausgeschaltet
--- (Seite leitet auf chat.php um, Kanal-Tabs + Menüpunkt weg), ihre
--- Daten bleiben erhalten und Admin -> System -> Einstellungen ->
--- „Shoutbox aktiv" stellt sie wieder her. Dazu: Reaktionen auch in
--- Gruppen-Chats, Bot-Hooks für Hilfe-Chatbot v1.2.0 (nur Code),
--- Discord-Karte im Dark Mode lesbar (nur CSS). Idempotent; der
--- Marker chat_consolidation_v801 sorgt dafür, dass ein erneuter Lauf
--- (Repair) eine spätere Admin-Entscheidung nicht zurücksetzt.
--- Neue Tabelle: chat_group_message_reactions (119 -> 120 Tabellen).
-
-CREATE TABLE IF NOT EXISTS chat_group_message_reactions (
-  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  message_id INT UNSIGNED NOT NULL,
-  member_id INT UNSIGNED NOT NULL,
-  reaction ENUM('like', 'liebe', 'haha', 'wow', 'traurig', 'wuetend') NOT NULL DEFAULT 'like',
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_group_message_member (message_id, member_id),
-  INDEX idx_group_message (message_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- Shoutbox AUS (Standard). Nur beim ersten Lauf erzwingen: Existiert
--- der Marker schon, bleibt die Admin-Einstellung unangetastet.
-INSERT INTO settings (`key`, `value`)
-SELECT 'shoutbox_enabled', '0' FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM settings WHERE `key` = 'chat_consolidation_v801')
-ON DUPLICATE KEY UPDATE `value` = '0';
-INSERT IGNORE INTO settings (`key`, `value`) VALUES ('shoutbox_enabled', '0');
-
--- Menü: Chat-Punkt sicherstellen; Shoutbox + alte Nachrichten-Punkte
--- beim ersten Lauf deaktivieren (nachrichten.php bleibt erreichbar,
--- der Chat-Punkt ist der eine Einstieg; eigene Menü-Einstellungen
--- sonst unverändert, nichts wird wiederbelebt).
-INSERT IGNORE INTO menu_items (item_key, label, url, icon, menu_group, sort_order, visibility, enabled, new_tab, is_custom) VALUES
-  ('chat', 'Chat', 'chat.php', '💬', 'community', 95, 'members', 1, 0, 0);
-UPDATE menu_items SET enabled = 0
-WHERE item_key IN ('shoutbox', 'nachrichten', 'nachrichten-konto')
-  AND NOT EXISTS (SELECT 1 FROM settings WHERE `key` = 'chat_consolidation_v801');
-INSERT IGNORE INTO settings (`key`, `value`) VALUES ('chat_consolidation_v801', '1');
+-- v8.0.1 (historisch): Chat-Konsolidierung, Shoutbox aus. Die damals
+-- angelegte Tabelle chat_group_message_reactions und die Einstellung
+-- shoutbox_enabled wurden in v8.1.0 entfernt (neues Chat-System unten).
 
 INSERT INTO changelog (title, `text`, version, `public`, created_at)
 SELECT 'v8.0.1 — Nur noch zwei Chat-Systeme: Chat-Leiste + Chat-Seite synchron, Shoutbox aus', 'Ab jetzt gibt es nur noch zwei Chat-Systeme, die immer synchron sind: die moderne Chat-Leiste unten und die Chat-Seite (chat.php) — gleiche private und Gruppen-Chats, gleiche Ungelesen-Zähler und Lesebestätigung, mit Bildern, Sprachnachrichten, Zitaten und Reaktionen (jetzt auch in Gruppen). Die alte Shoutbox ist ausgeschaltet (Seite leitet auf den Chat um, Kanal-Tabs und Menüpunkt sind weg, Daten bleiben erhalten und lassen sich in den Einstellungen wieder einschalten). Der Hilfe-Chatbot (Plugin v1.2.0) arbeitet jetzt auch in Gruppen- und privaten Chats. Die Discord-Karte ist im Dark Mode wieder lesbar.', '8.0.1', 1, NOW()
@@ -2926,20 +2749,8 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '8.0.1');
 INSERT INTO settings (`key`, `value`) VALUES ('site_version', '8.0.1')
   ON DUPLICATE KEY UPDATE `value` = '8.0.1';
 
--- v8.0.2 (gleicher Inhalt wie migrate-v8.0.1-to-v8.0.2.sql)
--- v8.0.2: Chat-Räume nur über das Admin-Panel. Neue Spalten an
--- chat_groups: Beschreibung/Thema, Emoji-Symbol, öffentlich
--- (beitretbar) vs. privat (nur Einladung), vom Admin angelegt.
--- Bestehende Räume bleiben unverändert (privat, nicht öffentlich).
--- Mitglieder/Moderatoren können ab jetzt nirgends Räume erstellen
--- (nur Code: chat.php, Chat-Leiste, nachrichten.php, chat-api.php
--- lehnen serverseitig ab; Admin → Community → Chat-Räume legt an).
--- Idempotent, keine neuen Tabellen (120 bleiben), keine ENUM-Änderung.
-
-ALTER TABLE chat_groups ADD COLUMN IF NOT EXISTS description VARCHAR(255) NOT NULL DEFAULT '';
-ALTER TABLE chat_groups ADD COLUMN IF NOT EXISTS icon VARCHAR(16) NOT NULL DEFAULT '💬';
-ALTER TABLE chat_groups ADD COLUMN IF NOT EXISTS is_public TINYINT(1) NOT NULL DEFAULT 0;
-ALTER TABLE chat_groups ADD COLUMN IF NOT EXISTS created_by_admin TINYINT(1) NOT NULL DEFAULT 0;
+-- v8.0.2 (historisch): Chat-Räume nur über das Admin-Panel. Die
+-- Raum-Spalten liegen seit v8.1.0 direkt in chat_rooms (unten).
 
 INSERT INTO changelog (title, `text`, version, `public`, created_at)
 SELECT 'v8.0.2 — Chat-Räume nur über das Admin-Panel', 'Chat-Räume (Gruppen-Chats) kann ab jetzt nur noch der Admin anlegen, und zwar im Admin-Panel unter Community → Chat-Räume: Name, Beschreibung, Symbol, öffentliche Räume zum Beitreten oder private nur per Einladung, Mitglieder auswählen, bearbeiten und löschen. Der Hilfe-Chatbot wird automatisch Mitglied und moderiert im Raum mit. Mitglieder und Moderatoren können keine Räume mehr erstellen — private 1:1-Chats gehen weiterhin wie gewohnt, bestehende Räume bleiben bestehen.', '8.0.2', 1, NOW()
@@ -2948,3 +2759,150 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '8.0.2');
 -- Version setzen — bewusst als LETZTE Anweisung (Lehre aus v7.3.1).
 INSERT INTO settings (`key`, `value`) VALUES ('site_version', '8.0.2')
   ON DUPLICATE KEY UPDATE `value` = '8.0.2';
+
+-- ============================================================
+-- v8.1.0: Neues Chat-System (ein System: Chat-Seite + Chat-Leiste).
+-- Ersetzt Shoutbox + private_messages + chat_groups & Co. komplett.
+-- 120 - 12 alte + 10 neue = 118 Tabellen. Neuinstallation bekommt
+-- 5 öffentliche Standard-Räume; bei Updates legt der Admin sie per
+-- Ein-Klick in Admin → Community → Chat-Räume an (Migration kopiert
+-- stattdessen bestehende Gruppen zu Räumen).
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS chat_rooms (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  slug VARCHAR(120) NOT NULL,
+  icon VARCHAR(16) NOT NULL DEFAULT '💬',
+  description VARCHAR(255) NOT NULL DEFAULT '',
+  is_public TINYINT(1) NOT NULL DEFAULT 0,
+  sort_order INT NOT NULL DEFAULT 0,
+  slowmode_seconds INT UNSIGNED NOT NULL DEFAULT 0,
+  is_locked TINYINT(1) NOT NULL DEFAULT 0,
+  created_by_admin TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_chat_room_slug (slug),
+  INDEX idx_chat_rooms_public (is_public, sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS chat_room_members (
+  room_id INT UNSIGNED NOT NULL,
+  member_id INT UNSIGNED NOT NULL,
+  role ENUM('member', 'moderator', 'owner') NOT NULL DEFAULT 'member',
+  joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (room_id, member_id),
+  INDEX idx_chat_room_member (member_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  room_id INT UNSIGNED NULL DEFAULT NULL,
+  recipient_id INT UNSIGNED NULL DEFAULT NULL,
+  sender_id INT UNSIGNED NOT NULL,
+  body TEXT NOT NULL,
+  image_path VARCHAR(500) NOT NULL DEFAULT '',
+  voice_path VARCHAR(500) NOT NULL DEFAULT '',
+  reply_to INT UNSIGNED NULL DEFAULT NULL,
+  is_edited TINYINT(1) NOT NULL DEFAULT 0,
+  is_deleted TINYINT(1) NOT NULL DEFAULT 0,
+  deleted_by INT UNSIGNED NULL DEFAULT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  edited_at DATETIME NULL DEFAULT NULL,
+  INDEX idx_chat_msg_room (room_id, created_at, id),
+  INDEX idx_chat_msg_recipient (recipient_id, id),
+  INDEX idx_chat_msg_sender (sender_id, id),
+  INDEX idx_chat_msg_private (sender_id, recipient_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- utf8mb4_bin: unter unicode_ci wären verschiedene Emojis "gleich".
+CREATE TABLE IF NOT EXISTS chat_reactions (
+  message_id INT UNSIGNED NOT NULL,
+  member_id INT UNSIGNED NOT NULL,
+  reaction VARCHAR(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (message_id, member_id, reaction),
+  INDEX idx_chat_reaction_member (member_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS chat_reads (
+  member_id INT UNSIGNED NOT NULL,
+  conv_key VARCHAR(32) NOT NULL,
+  last_read_message_id INT UNSIGNED NOT NULL DEFAULT 0,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (member_id, conv_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS chat_typing (
+  member_id INT UNSIGNED NOT NULL,
+  conv_key VARCHAR(32) NOT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (member_id, conv_key),
+  INDEX idx_chat_typing_updated (updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS chat_sanctions (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  member_id INT UNSIGNED NOT NULL,
+  room_id INT UNSIGNED NULL DEFAULT NULL,
+  kind ENUM('mute', 'ban') NOT NULL DEFAULT 'mute',
+  reason VARCHAR(255) NOT NULL DEFAULT '',
+  expires_at DATETIME NULL DEFAULT NULL,
+  created_by INT UNSIGNED NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_chat_sanction_member (member_id, room_id),
+  INDEX idx_chat_sanction_expires (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS chat_reports (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  message_id INT UNSIGNED NOT NULL,
+  reporter_id INT UNSIGNED NOT NULL,
+  reason VARCHAR(500) NOT NULL DEFAULT '',
+  status ENUM('open', 'reviewed', 'dismissed') NOT NULL DEFAULT 'open',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_chat_report_status (status, created_at),
+  INDEX idx_chat_report_message (message_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS chat_bot_log (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  action VARCHAR(50) NOT NULL DEFAULT '',
+  member_id INT UNSIGNED NULL DEFAULT NULL,
+  room_id INT UNSIGNED NULL DEFAULT NULL,
+  detail VARCHAR(500) NOT NULL DEFAULT '',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_chat_bot_log_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS chat_prefs (
+  member_id INT UNSIGNED NOT NULL,
+  conv_key VARCHAR(32) NOT NULL,
+  muted TINYINT(1) NOT NULL DEFAULT 0,
+  archived TINYINT(1) NOT NULL DEFAULT 0,
+  hidden_at DATETIME NULL DEFAULT NULL,
+  PRIMARY KEY (member_id, conv_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Benachrichtigungs-Typ für Erwähnungen (alle bisherigen Werte + chat_mention).
+ALTER TABLE notifications MODIFY type ENUM('friend_request','friend_accepted','wall_like','wall_repost','wall_comment','comment_like','profile_answer','feedback_status','private_message','forum_reply','giveaway_win','poll','competition','badge','wheel','streak','group_message','event_reminder','event_waitlist','apk_approved','ticket_reply','quiz_approved','store_update','store_review','chat_mention') NOT NULL DEFAULT 'wall_like';
+
+-- Standard-Räume (öffentlich, beigetreten wird per Klick im Chat).
+INSERT IGNORE INTO chat_rooms (name, slug, icon, description, is_public, sort_order, created_by_admin) VALUES
+('Allgemein', 'allgemein', '💬', 'Alles rund um die Community — einfach losplaudern.', 1, 10, 1),
+('Gaming-Talk', 'gaming-talk', '🎮', 'Games, Clips, LFG und alles zum Zocken.', 1, 20, 1),
+('Stream-Chat', 'stream-chat', '📺', 'Zum Stream: Fragen, Feedback und Hype.', 1, 30, 1),
+('Memes & Clips', 'memes-clips', '😂', 'Memes, lustige Clips und Bilder.', 1, 40, 1),
+('Hilfe & Support', 'hilfe-support', '🆘', 'Fragen zur Seite oder Technik? Hier hilft die Community.', 1, 50, 1);
+
+-- Menü: nur noch der eine Chat-Punkt (Shoutbox/Nachrichten sind weg).
+INSERT IGNORE INTO menu_items (item_key, label, url, icon, menu_group, sort_order, visibility, enabled, new_tab, is_custom) VALUES
+  ('chat', 'Chat', 'chat.php', '💬', 'community', 95, 'members', 1, 0, 0);
+
+INSERT INTO changelog (title, `text`, version, `public`, created_at)
+SELECT 'v8.1.0 — Neues Chat-System: Räume, private Chats, Erwähnungen, Slowmode', 'Der Chat ist komplett neu: ein System für Chat-Seite und Chat-Leiste mit öffentlichen und privaten Räumen (nur der Admin legt Räume an, Standard-Räume per Ein-Klick im Admin-Panel), privaten 1:1-Chats, Erwähnungen mit Benachrichtigung, Reaktionen, Antworten, Bildern und Sprachnachrichten, Tipp-Anzeige, exakten Ungelesen-Zählern, Slowmode und sperrbaren Räumen, Mute/Ban-Sanktionen und Meldungen an die Moderation. Bestehende Gruppen-Chats wurden zu Räumen, private Verläufe bleiben erhalten. Die Shoutbox wurde entfernt (ihr Verlauf wurde nicht übernommen). Der Hilfe-Chatbot moderiert als Plugin v2.0.0 in Räumen und privaten Chats mit.', '8.1.0', 1, NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '8.1.0');
+
+-- Version setzen — bewusst als LETZTE Anweisung (Lehre aus v7.3.1).
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '8.1.0')
+  ON DUPLICATE KEY UPDATE `value` = '8.1.0';

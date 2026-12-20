@@ -1,18 +1,24 @@
 <?php
-// v6.5: Private Nachrichten — Helfer (Seite: nachrichten.php).
-// Tabelle `private_messages`: sender_id, recipient_id, message (max. 2000
-// Zeichen), is_read, created_at. Nur eingeloggte Mitglieder mit der
-// Berechtigung 'nachrichten' (Gruppen Admin/Mod/VIP/Member: ja, Gast: nein).
+// v8.1.0: Private Nachrichten — Helfer auf dem neuen Chat-System
+// (Seite: chat.php, private Chats als chat_messages mit recipient_id,
+// Lesestand in chat_reads mit conv_key 'user:<sender_id>').
+// Nur eingeloggte Mitglieder mit der Berechtigung 'nachrichten'.
 // Wer blockiert ist (in beide Richtungen, bestehendes blocks-System),
 // kann keine Nachricht schicken und bekommt auch keine.
 declare(strict_types=1);
 
-/** Anzahl ungelesener Nachrichten für ein Mitglied. */
+/** Anzahl ungelesener privater Chat-Nachrichten für ein Mitglied. */
 function unreadMessageCount(int $memberId): int
 {
     try {
-        $stmt = getPDO()->prepare('SELECT COUNT(*) FROM {private_messages} WHERE recipient_id = :m AND is_read = 0');
-        $stmt->execute([':m' => $memberId]);
+        if (function_exists('chatUnreadCounts')) {
+            $counts = chatUnreadCounts($memberId);
+            return (int) ($counts['private'] ?? $counts['total'] ?? 0);
+        }
+        $stmt = getPDO()->prepare('SELECT COUNT(*) FROM {chat_messages} cm'
+            . ' LEFT JOIN {chat_reads} cr ON cr.member_id = :me1 AND cr.conv_key = CONCAT(\'user:\', cm.sender_id)'
+            . ' WHERE cm.recipient_id = :me2 AND cm.is_deleted = 0 AND cm.id > COALESCE(cr.last_read_message_id, 0)');
+        $stmt->execute([':me1' => $memberId, ':me2' => $memberId]);
         return (int) $stmt->fetchColumn();
     } catch (Throwable $ex) {
         return 0;

@@ -73,19 +73,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $loginLanding = 'wall';
     }
     $stmt->execute([':k' => 'login_landing', ':v' => $loginLanding]);
-    // v8.0.1: Shoutbox aktiv (Standard AUS — nur Chat-Leiste + chat.php).
-    // Einschalten stellt Seite, Kanäle und Menüpunkt wieder her.
-    $shoutboxOn = isset($_POST['shoutbox_enabled']) && $_POST['shoutbox_enabled'] === '1';
-    $stmt->execute([':k' => 'shoutbox_enabled', ':v' => $shoutboxOn ? '1' : '0']);
-    unset($GLOBALS['__r2510_settings_cache']);
-    if ($shoutboxOn) {
-        try {
-            require_once __DIR__ . '/../includes/menu.php';
-            menuSeedDefaults();
-            $pdo->prepare("UPDATE {menu_items} SET enabled = 1 WHERE item_key = 'shoutbox'")->execute();
-        } catch (Throwable $ex) {
-        }
-    }
     // v6.5: Wartungsmodus (Schalter + Nachricht).
     $stmt->execute([':k' => 'maintenance_mode', ':v' => isset($_POST['maintenance_mode']) && $_POST['maintenance_mode'] === '1' ? '1' : '0']);
     $stmt->execute([':k' => 'maintenance_message', ':v' => trim((string) ($_POST['maintenance_message'] ?? ''))]);
@@ -182,9 +169,8 @@ foreach ($pdo->query('SELECT `key`, `value` FROM {settings}')->fetchAll() as $ro
       <option value="profil"<?php echo (($values['login_landing'] ?? '') === 'profil') ? ' selected' : ''; ?>>Mein Profil</option>
     </select>
   </label>
-  <h2>Chat &amp; Shoutbox (v8.0.1)</h2>
-  <p class="muted">Es gibt nur noch zwei Chat-Systeme: die moderne Chat-Leiste unten und die Chat-Seite (<code>chat.php</code>) — beide synchron (gleiche Chats, Ungelesen-Zähler und Lesebestätigung), inkl. Hilfe-Chatbot in Gruppen- und privaten Chats. Die alte Shoutbox ist standardmäßig <strong>aus</strong>: Seite leitet auf den Chat um, Kanal-Tabs und Menüpunkt sind weg, alte Shoutbox-Daten bleiben erhalten. Hier wieder einschalten stellt alles wieder her.</p>
-  <label class="check"><input type="checkbox" name="shoutbox_enabled" value="1"<?php echo ((string) ($values['shoutbox_enabled'] ?? '0')) === '1' ? ' checked' : ''; ?>> Shoutbox aktiv (Standard: AUS)</label>
+  <h2>Chat (v8.1.0)</h2>
+  <p class="muted">Es gibt ein Chat-System: Chat-Leiste unten + Chat-Seite (<code>chat.php</code>), immer synchron — öffentliche/private Räume und private Chats, inkl. Hilfe-Chatbot in Räumen und im privaten Chat mit dem Bot. Räume legst du unter <a href="chat-raeume.php">Community → Chat-Räume</a> an (dort auch Standard-Räume, Meldungen und Sanktionen), Bot-Einstellungen im <a href="plugin.php?plugin=hilfe-chatbot">Plugin Manager → Hilfe-Chatbot</a>.</p>
   <h2>Wartungsmodus</h2>
   <p class="muted">Wenn der Wartungsmodus an ist, sehen Mitglieder und Gäste nur die Wartungsseite (wartung.php). Panel-Admins kommen trotzdem rein, und der Admin-Login bleibt erreichbar.</p>
   <label class="check"><input type="checkbox" name="maintenance_mode" value="1"<?php echo ((string) ($values['maintenance_mode'] ?? '0')) === '1' ? ' checked' : ''; ?>> Wartungsmodus einschalten</label>

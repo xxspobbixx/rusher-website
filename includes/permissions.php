@@ -21,8 +21,6 @@ function permissionList(): array
         'wall_comment' => ['Wall', 'Beiträge kommentieren'],
         'wall_comment_delete' => ['Wall', 'Fremde Kommentare löschen'],
         'wall_comment_like' => ['Wall', 'Kommentare liken'],
-        'shoutbox_post' => ['Shoutbox', 'Schreiben'],
-        'shoutbox_delete_other' => ['Shoutbox', 'Fremde Einträge löschen'],
         'guestbook_post' => ['Gästebuch', 'Schreiben'],
         'guestbook_approve' => ['Gästebuch', 'Einträge freigeben'],
         'feedback_post' => ['Feedback', 'Posten'],
@@ -32,7 +30,7 @@ function permissionList(): array
         'clips_hide_other' => ['Clips', 'Fremde ausblenden'],
         'friends_request' => ['Freunde', 'Anfragen senden'],
         'nachrichten' => ['Nachrichten', 'Private Nachrichten schreiben'],
-        'chat_gruppen' => ['Community', 'Gruppen-Chats erstellen (seit v8.0.2 nur Admin-Panel)'], // v7.0, v8.0.2 wirkungslos
+        'chat_gruppen' => ['Community', 'Chat-Räume erstellen (seit v8.0.2 nur Admin-Panel)'], // v7.0, wirkungslos
         'friends_accept' => ['Freunde', 'Anfragen annehmen'],
         'squad_create' => ['Squad', 'Squad erstellen'],
         'squad_join' => ['Squad', 'Squad beitreten'],
@@ -97,8 +95,8 @@ function defaultPermissions(string $slug): array
     // bekommt kein VIP-Badge, niemand außer Admin/Mod umgeht den Flood-Schutz.
     $deny = [
         'moderator' => ['feedback_set_status', 'admin_panel', 'admin.settings', 'admin.users', 'special.bypass_slowmode'],
-        'vip' => ['wall_delete_other', 'wall_comment_delete', 'shoutbox_delete_other', 'guestbook_approve', 'feedback_set_status', 'clips_hide_other', 'forum_moderate', 'admin_panel', 'admin.settings', 'admin.users', 'moderate.reports', 'moderate.ban', 'moderate.chat', 'moderate.delete', 'special.bypass_slowmode'],
-        'member' => ['wall_delete_other', 'wall_comment_delete', 'shoutbox_delete_other', 'guestbook_approve', 'feedback_set_status', 'clips_hide_other', 'forum_moderate', 'admin_panel', 'admin.settings', 'admin.users', 'moderate.reports', 'moderate.ban', 'moderate.chat', 'moderate.delete', 'special.vip_badge', 'special.bypass_slowmode'],
+        'vip' => ['wall_delete_other', 'wall_comment_delete', 'guestbook_approve', 'feedback_set_status', 'clips_hide_other', 'forum_moderate', 'admin_panel', 'admin.settings', 'admin.users', 'moderate.reports', 'moderate.ban', 'moderate.chat', 'moderate.delete', 'special.bypass_slowmode'],
+        'member' => ['wall_delete_other', 'wall_comment_delete', 'guestbook_approve', 'feedback_set_status', 'clips_hide_other', 'forum_moderate', 'admin_panel', 'admin.settings', 'admin.users', 'moderate.reports', 'moderate.ban', 'moderate.chat', 'moderate.delete', 'special.vip_badge', 'special.bypass_slowmode'],
         'guest' => null, // nur quiz_play + newsletter
         'banned' => 'none',
     ];
@@ -324,11 +322,10 @@ function permissionMetaDefaults(): array
         'admin.users' => ['admin', 'Admin-Benutzer verwalten', 'Darf Admin-Benutzer anlegen und verwalten (nur Admin-Gruppe).'],
         'moderate.reports' => ['moderation', 'Meldungen bearbeiten', 'Darf Meldungen in der Moderations-Queue bearbeiten.'],
         'moderate.ban' => ['moderation', 'Mitglieder sperren', 'Darf Mitglieder sperren und entsperren.'],
-        'moderate.chat' => ['moderation', 'Chat-Sperre verhängen', 'Darf Chat-Sperren (kein Shoutbox-Schreiben) verhängen.'],
+        'moderate.chat' => ['moderation', 'Chat-Sperre verhängen', 'Darf Chat-Sperren/Mutes im Chat verhängen und fremde Raum-Nachrichten löschen.'],
         'moderate.delete' => ['moderation', 'Beiträge löschen', 'Darf fremde Beiträge und Nachrichten löschen.'],
         'wall_delete_other' => ['moderation', 'Fremde Wall-Beiträge löschen', 'Darf Wall-Beiträge anderer Mitglieder löschen.'],
         'wall_comment_delete' => ['moderation', 'Fremde Wall-Kommentare löschen', 'Darf Kommentare anderer Mitglieder löschen.'],
-        'shoutbox_delete_other' => ['moderation', 'Fremde Shoutbox-Einträge löschen', 'Darf Shoutbox-Einträge anderer löschen.'],
         'guestbook_approve' => ['moderation', 'Gästebuch-Einträge freigeben', 'Darf Gästebuch-Einträge freigeben oder ablehnen.'],
         'feedback_set_status' => ['moderation', 'Feedback-Status setzen', 'Darf den Status von Feedback-Einträgen ändern.'],
         'clips_hide_other' => ['moderation', 'Fremde Clips ausblenden', 'Darf Clips anderer Mitglieder ausblenden.'],
@@ -340,7 +337,6 @@ function permissionMetaDefaults(): array
         'wall_repost' => ['inhalte', 'Wall-Beiträge reposten', 'Darf Wall-Beiträge reposten.'],
         'wall_comment' => ['inhalte', 'Wall-Beiträge kommentieren', 'Darf Wall-Beiträge kommentieren.'],
         'wall_comment_like' => ['inhalte', 'Wall-Kommentare liken', 'Darf Wall-Kommentare liken.'],
-        'shoutbox_post' => ['inhalte', 'Shoutbox schreiben', 'Darf in die Shoutbox schreiben.'],
         'guestbook_post' => ['inhalte', 'Gästebuch schreiben', 'Darf Gästebuch-Einträge schreiben.'],
         'feedback_post' => ['inhalte', 'Feedback posten', 'Darf Feedback-Einträge posten.'],
         'feedback_like' => ['inhalte', 'Feedback liken', 'Darf Feedback-Einträge liken.'],
@@ -358,7 +354,7 @@ function permissionMetaDefaults(): array
         'friends_request' => ['community', 'Freundschaftsanfragen senden', 'Darf Freundschaftsanfragen senden.'],
         'friends_accept' => ['community', 'Freundschaftsanfragen annehmen', 'Darf Freundschaftsanfragen annehmen.'],
         'nachrichten' => ['community', 'Private Nachrichten schreiben', 'Darf private Nachrichten schreiben.'],
-        'chat_gruppen' => ['community', 'Gruppen-Chats erstellen (seit v8.0.2 nur Admin-Panel)', 'Seit v8.0.2 legt nur der Panel-Admin Chat-Räume an; diese Berechtigung hat keine Wirkung mehr.'],
+        'chat_gruppen' => ['community', 'Chat-Räume erstellen (seit v8.0.2 nur Admin-Panel)', 'Seit v8.0.2 legt nur der Panel-Admin Chat-Räume an; diese Berechtigung hat keine Wirkung mehr.'],
         'squad_create' => ['community', 'Squad erstellen', 'Darf einen Squad erstellen.'],
         'squad_join' => ['community', 'Squad beitreten', 'Darf einem Squad beitreten.'],
         'squad_search_post' => ['community', 'Squad-Suche posten', 'Darf Squad-Suche-Einträge posten.'],

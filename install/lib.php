@@ -394,6 +394,10 @@ function install_classify(string $stmt): string
         // einem Repair ohne Demo die neuen Shop-Artikel/Badges).
         return 'core';
     }
+    if (preg_match('/^INSERT\s+(IGNORE\s+)?INTO\s+`?chat_rooms`?\b/i', $code) === 1) {
+        // v8.1.0: Standard-Chat-Räume — immer nötig, auch ohne Demo.
+        return 'core';
+    }
     if (preg_match('/^INSERT\s+(IGNORE\s+)?INTO\s+`?integrations`?\b/i', $code) === 1) {
         // v7.3: Integrations-Seeds (Kern-Integrationen) — immer nötig,
         // auch ohne Demo, sonst fehlt die Tabelle/die Liste nach einem
@@ -406,16 +410,26 @@ function install_classify(string $stmt): string
     return 'schema';
 }
 
-$INSTALL_TABLES = ['users', 'settings', 'projects', 'news_posts', 'rss_feeds', 'links', 'articles', 'quiz_questions', 'squad_members', 'guestbook', 'faq', 'events', 'giveaway_entries', 'stories', 'newsletter_subscribers', 'members', 'member_favorites', 'password_resets', 'friends', 'blocks', 'reports', 'shoutbox', 'points_log', 'squad_search', 'wall_posts', 'wall_likes', 'link_domains', 'link_blocks', 'email_blocklist', 'email_blocks_log', 'wall_reposts', 'feedback_posts', 'feedback_likes', 'profile_questions', 'profile_visitors', 'clips', 'banned_ips', 'ip_ban_hits', 'member_groups', 'group_permissions', 'wall_comments', 'wall_comment_likes', 'notifications', 'login_attempts', 'login_history', 'user_sessions', 'admin_audit_log', 'flood_log', 'private_messages', 'squads', 'squad_memberships', 'squad_posts', 'announcements', 'integrations', 'apks', 'apk_versions', 'apk_downloads', 'forum_attachments', 'permission_meta', 'advent_opens', 'daily_questions', 'daily_answers', 'support_tickets', 'ticket_replies', 'member_quizzes', 'member_quiz_questions', 'member_notify_prefs', 'content_revisions', 'error_log', 'email_confirmations', 'changelog'];
+// v8.1.0: alle 118 Tabellen der Neuinstallation (database.sql).
+$INSTALL_TABLES = ['users', 'settings', 'projects', 'news_posts', 'rss_feeds', 'links', 'articles', 'quiz_questions', 'squad_members', 'guestbook', 'faq', 'events', 'giveaway_entries', 'stories', 'newsletter_subscribers', 'members', 'member_favorites', 'password_resets', 'friends', 'blocks', 'reports', 'points_log', 'squad_search', 'wall_posts', 'wall_likes', 'wall_reposts', 'feedback_posts', 'contact_messages', 'ban_appeals', 'feedback_likes', 'profile_questions', 'profile_visitors', 'clips', 'link_domains', 'link_blocks', 'email_blocklist', 'email_blocks_log', 'banned_ips', 'ip_ban_hits', 'wall_comments', 'wall_comment_likes', 'notifications', 'member_groups', 'group_permissions', 'login_attempts', 'login_history', 'user_sessions', 'admin_audit_log', 'flood_log', 'squads', 'squad_memberships', 'squad_posts', 'announcements', 'forum_categories', 'forum_topics', 'forum_posts', 'forum_topic_reads', 'event_registrations', 'visitor_stats', 'shop_items', 'member_inventory', 'pets', 'member_pets', 'wheel_spins', 'game_scores', 'badges', 'member_badges', 'member_daily_quests', 'wall_stories', 'wall_reactions', 'wall_drafts', 'wall_saved', 'forum_post_votes', 'forum_subscriptions', 'lfg_posts', 'clip_likes', 'clip_comments', 'polls', 'poll_votes', 'competitions', 'competition_entries', 'changelog', 'integrations', 'apks', 'apk_versions', 'apk_downloads', 'forum_attachments', 'permission_meta', 'advent_opens', 'daily_questions', 'daily_answers', 'support_tickets', 'ticket_replies', 'member_quizzes', 'member_quiz_questions', 'member_notify_prefs', 'content_revisions', 'error_log', 'email_confirmations', 'store_items', 'store_files', 'store_screenshots', 'store_sync_excluded', 'menu_items', 'member_profile_extras', 'store_reviews', 'store_follows', 'store_downloads_log', 'chat_rooms', 'chat_room_members', 'chat_messages', 'chat_reactions', 'chat_reads', 'chat_typing', 'chat_sanctions', 'chat_reports', 'chat_bot_log', 'chat_prefs'];
+
+// v8.1.0: entfernte Alt-Tabellen — NICHT in der Neuinstallation,
+// aber die Migration (migrate-*-to-v8.1.0.sql) kopiert/droppt sie,
+// darum müssen sie beim Tabellen-Präfix mit umgeschrieben werden.
+$INSTALL_LEGACY_TABLES = ['shoutbox', 'private_messages', 'chat_groups', 'chat_group_members', 'chat_group_messages', 'chat_group_reads', 'chat_channel_reads', 'chat_hidden_conversations', 'message_reactions', 'chat_group_message_reactions', 'chat_mutes'];
 
 /** Tabellen-Präfix in einem SQL-Statement anwenden. */
 function install_apply_prefix(string $sql, string $prefix): string
 {
-    global $INSTALL_TABLES;
+    global $INSTALL_TABLES, $INSTALL_LEGACY_TABLES;
     if ($prefix === '') {
         return $sql;
     }
-    $pattern = '/\b(CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS|CREATE\s+TABLE|INSERT\s+IGNORE\s+INTO|INSERT\s+INTO|ALTER\s+TABLE|UPDATE)\s+`?(' . implode('|', $INSTALL_TABLES) . ')`?\b/i';
+    // v8.1.0: auch Legacy-Tabellen (Migration kopiert/droppt sie) und
+    // DROP TABLE / DELETE FROM / REPLACE INTO präfixen — sonst liefe die
+    // Chat-Migration auf Präfix-Installationen gegen unpräfixierte Namen.
+    $allTables = array_merge($INSTALL_TABLES, $INSTALL_LEGACY_TABLES ?? []);
+    $pattern = '/\b(CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS|CREATE\s+TABLE|DROP\s+TABLE\s+IF\s+EXISTS|DROP\s+TABLE|INSERT\s+IGNORE\s+INTO|INSERT\s+INTO|REPLACE\s+INTO|DELETE\s+FROM|ALTER\s+TABLE|UPDATE)\s+`?(' . implode('|', $allTables) . ')`?\b/i';
     $out = (string) preg_replace_callback(
         $pattern,
         static fn(array $m): string => $m[1] . ' `' . $prefix . $m[2] . '`',
@@ -427,7 +441,7 @@ function install_apply_prefix(string $sql, string $prefix): string
     // und die Changelog-Seeds (FROM DUAL WHERE NOT EXISTS
     // (SELECT 1 FROM changelog ...)). Ohne das schlüge die Migration
     // auf Präfix-Installationen fehl.
-    $pattern2 = '/\b(FROM|JOIN)\s+`?(' . implode('|', $INSTALL_TABLES) . ')`?\b/i';
+    $pattern2 = '/\b(FROM|JOIN)\s+`?(' . implode('|', $allTables) . ')`?\b/i';
     return (string) preg_replace_callback(
         $pattern2,
         static fn(array $m): string => $m[1] . ' `' . $prefix . $m[2] . '`',

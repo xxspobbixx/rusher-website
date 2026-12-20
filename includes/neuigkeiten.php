@@ -76,11 +76,14 @@ function getWhatsNew(int $memberId, string $since): array
     }
     try {
         $pdo = getPDO();
-        // Neue Nachrichten (ungelesen, neueste zuerst).
-        $stmt = $pdo->prepare('SELECT pm.id, pm.message, pm.created_at, pm.is_read, m.username, m.display_name FROM {private_messages} pm'
-            . ' JOIN {members} m ON m.id = pm.sender_id'
-            . ' WHERE pm.recipient_id = :me AND pm.is_read = 0 ORDER BY pm.created_at DESC, pm.id DESC LIMIT 10');
-        $stmt->execute([':me' => $memberId]);
+        // Neue private Chat-Nachrichten (ungelesen laut chat_reads,
+        // neueste zuerst). message/is_read als Alias für die Anzeige.
+        $stmt = $pdo->prepare('SELECT cm.id, cm.body AS message, cm.created_at, 0 AS is_read, m.username, m.display_name FROM {chat_messages} cm'
+            . ' JOIN {members} m ON m.id = cm.sender_id'
+            . ' LEFT JOIN {chat_reads} cr ON cr.member_id = :me1 AND cr.conv_key = CONCAT(\'user:\', cm.sender_id)'
+            . ' WHERE cm.recipient_id = :me2 AND cm.is_deleted = 0 AND cm.id > COALESCE(cr.last_read_message_id, 0)'
+            . ' ORDER BY cm.created_at DESC, cm.id DESC LIMIT 10');
+        $stmt->execute([':me1' => $memberId, ':me2' => $memberId]);
         $out['messages'] = $stmt->fetchAll();
     } catch (Throwable $ex) {
     }

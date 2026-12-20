@@ -1,6 +1,6 @@
 <?php
 // v6.8 Admin: Bereinigung — alte Daten nach Typ und Alter löschen
-// (Private Nachrichten, Shoutbox, erledigte Meldungen, Benachrichtigungen,
+// (Chat-Nachrichten, erledigte Meldungen, Benachrichtigungen,
 // Login-Verlauf; Standard 90 Tage, wählbar 30/90/180/365), inaktive Konten
 // (länger als X Tage nicht eingeloggt, max. 50 pro Lauf) inkl. Daten löschen,
 // Team-Übersicht „heute aktiv". Löschen nur nach Vorschau + Bestätigung,
@@ -21,8 +21,8 @@ if (!in_array($age, $allowedAges, true)) {
     $age = 90;
 }
 $types = [
-    'private_messages' => 'Private Nachrichten',
-    'shoutbox' => 'Shoutbox-Einträge',
+    'chat_messages' => 'Chat-Nachrichten (Räume + privat)',
+    'chat_reports_done' => 'Erledigte Chat-Meldungen (geprüft/abgelehnt)',
     'reports_done' => 'Erledigte Meldungen (geprüft/abgelehnt)',
     'notifications' => 'Benachrichtigungen',
     'login_history' => 'Login-Verlauf',
@@ -43,8 +43,8 @@ function cleanupCounts(PDO $pdo, int $age, array $types): array
 {
     $out = [];
     $sqls = [
-        'private_messages' => 'SELECT COUNT(*) FROM {private_messages} WHERE created_at < DATE_SUB(NOW(), INTERVAL :age DAY)',
-        'shoutbox' => 'SELECT COUNT(*) FROM {shoutbox} WHERE created_at < DATE_SUB(NOW(), INTERVAL :age DAY)',
+        'chat_messages' => 'SELECT COUNT(*) FROM {chat_messages} WHERE created_at < DATE_SUB(NOW(), INTERVAL :age DAY)',
+        'chat_reports_done' => "SELECT COUNT(*) FROM {chat_reports} WHERE status <> 'open' AND created_at < DATE_SUB(NOW(), INTERVAL :age DAY)",
         'reports_done' => "SELECT COUNT(*) FROM {reports} WHERE status <> 'open' AND created_at < DATE_SUB(NOW(), INTERVAL :age DAY)",
         'notifications' => 'SELECT COUNT(*) FROM {notifications} WHERE created_at < DATE_SUB(NOW(), INTERVAL :age DAY)',
         'login_history' => 'SELECT COUNT(*) FROM {login_history} WHERE created_at < DATE_SUB(NOW(), INTERVAL :age DAY)',
@@ -81,8 +81,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bestaetigen'])) {
     csrf_check();
     $deleted = [];
     $sqls = [
-        'private_messages' => 'DELETE FROM {private_messages} WHERE created_at < DATE_SUB(NOW(), INTERVAL :age DAY) LIMIT 50',
-        'shoutbox' => 'DELETE FROM {shoutbox} WHERE created_at < DATE_SUB(NOW(), INTERVAL :age DAY) LIMIT 50',
+        'chat_messages' => 'DELETE FROM {chat_messages} WHERE created_at < DATE_SUB(NOW(), INTERVAL :age DAY) LIMIT 50',
+        'chat_reports_done' => "DELETE FROM {chat_reports} WHERE status <> 'open' AND created_at < DATE_SUB(NOW(), INTERVAL :age DAY) LIMIT 50",
         'reports_done' => "DELETE FROM {reports} WHERE status <> 'open' AND created_at < DATE_SUB(NOW(), INTERVAL :age DAY) LIMIT 50",
         'notifications' => 'DELETE FROM {notifications} WHERE created_at < DATE_SUB(NOW(), INTERVAL :age DAY) LIMIT 50',
         'login_history' => 'DELETE FROM {login_history} WHERE created_at < DATE_SUB(NOW(), INTERVAL :age DAY) LIMIT 50',
@@ -114,8 +114,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bestaetigen'])) {
                 }
                 // Gästebuch bleibt als Gast-Eintrag mit altem Namen erhalten.
                 $pdo->prepare('UPDATE {guestbook} SET member_id = NULL WHERE member_id = :m')->execute([':m' => $mid]);
-                $pdo->prepare('DELETE FROM {private_messages} WHERE sender_id = :m1 OR recipient_id = :m2')->execute([':m1' => $mid, ':m2' => $mid]);
-                $pdo->prepare('DELETE FROM {shoutbox} WHERE member_id = :m')->execute([':m' => $mid]);
+                // v8.1.0: Chat-Daten des Mitglieds (Nachrichten, Reaktionen,
+                // Raum-Mitgliedschaften, Lesestände, Sanktionen, Meldungen).
+                foreach ([
+                    'DELETE FROM {chat_reactions} WHERE member_id = :m',
+                    'DELETE FROM {chat_room_members} WHERE member_id = :m',
+                    'DELETE FROM {chat_reads} WHERE member_id = :m',
+                    'DELETE FROM {chat_typing} WHERE member_id = :m',
+                    'DELETE FROM {chat_prefs} WHERE member_id = :m',
+                    'DELETE FROM {chat_sanctions} WHERE member_id = :m',
+                    'DELETE FROM {chat_reports} WHERE reporter_id = :m',
+                    'DELETE FROM {chat_messages} WHERE sender_id = :m OR recipient_id = :m',
+                ] as $chatSql) {
+                    try { $pdo->prepare($chatSql)->execute([':m' => $mid]); } catch (Throwable $ex) {}
+                }
                 $pdo->prepare('DELETE FROM {notifications} WHERE member_id = :m1 OR actor_member_id = :m2')->execute([':m1' => $mid, ':m2' => $mid]);
                 $pdo->prepare('DELETE FROM {member_favorites} WHERE member_id = :m')->execute([':m' => $mid]);
                 $pdo->prepare('DELETE FROM {points_log} WHERE member_id = :m')->execute([':m' => $mid]);
