@@ -2648,6 +2648,13 @@ CREATE TABLE IF NOT EXISTS store_screenshots (
   INDEX idx_store_shot_item (item_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- v7.9.3: Tombstones für gelöschte Store-Einträge aus APK-Downloads
+-- (115 Tabellen gesamt) — Sync legt sie nicht wieder an.
+CREATE TABLE IF NOT EXISTS store_sync_excluded (
+  apk_id INT UNSIGNED PRIMARY KEY,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS menu_items (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   item_key VARCHAR(60) NULL DEFAULT NULL,
@@ -2765,3 +2772,11 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '7.9.2');
 -- v7.9.2: Version setzen — bewusst als LETZTE Anweisung.
 INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.9.2')
   ON DUPLICATE KEY UPDATE `value` = '7.9.2';
+
+INSERT INTO changelog (title, `text`, version, `public`, created_at)
+SELECT 'v7.9.3 — Hotfix: Store-Eintrag löschen', 'Gelöschte Store-Einträge, die aus den APK-Downloads übernommen wurden, kamen beim nächsten Seitenaufruf immer wieder zurück, weil die automatische Übernahme sie neu angelegt hat. Jetzt merkt sich die Seite gelöschte Einträge (neue Tabelle store_sync_excluded) und legt sie nicht wieder an. Die APK selbst bleibt unter APK-Downloads bestehen. Wird eine APK dort gelöscht, verschwindet auch ihr Store-Eintrag.', '7.9.3', 1, NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '7.9.3');
+
+-- v7.9.3: Version setzen — bewusst als LETZTE Anweisung.
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.9.3')
+  ON DUPLICATE KEY UPDATE `value` = '7.9.3';

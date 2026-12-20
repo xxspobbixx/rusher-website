@@ -1,4 +1,8 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v7.9.2)
+# rusher2510 — Persönliche Website mit Admin-Panel (v7.9.3)
+
+**Neu in v7.9.3 (Hotfix): Store-Eintrag löschen** — Gelöschte Store-Einträge aus den APK-Downloads kamen immer wieder, weil `storeSyncApks()` sie bei jedem Aufruf neu angelegt hat. Neue Tombstone-Tabelle `store_sync_excluded` (114 → 115 Tabellen): gelöschte Einträge bleiben gelöscht, die APK selbst bleibt unter APK-Downloads bestehen (ihre Dateien werden nicht mitgelöscht). APK dort löschen entfernt auch den Store-Eintrag. Lösch-Fehler werden jetzt angezeigt statt still zu scheitern.
+
+**Update auf v7.9.3 (von v7.9.2, direkt auch von v7.9.1/v7.9):** Admin → System → Update (Ein-Klick). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1`. Danach hart neu laden (Strg+F5), CSS/JS tragen `?v=7.9.3`. Demo-Inhalte NICHT anhaken. Den hartnäckigen Eintrag nach dem Update einmal löschen — dann bleibt er weg.
 
 **Neu in v7.9.2 (Hotfix): APK-/Store-Upload repariert** — Datei größer als `post_max_size` ergab vorher nur „Ungültiges CSRF-Token“ (PHP verwirft dann den ganzen POST) — jetzt klare Meldung mit den aktuellen Limits. Admin-Store prüft die Datei vor dem Anlegen (kein leerer versteckter Eintrag mehr, der den Store leer wirken ließ), neue Store-Einträge sind standardmäßig öffentlich, effektives Upload-Limit wird im Admin + Mitglieder-Upload angezeigt, `uploads/store/` + `uploads/apk/` werden bei Bedarf angelegt, APK-Upload geht auch ohne PHP-`zip`-Erweiterung (Warnung statt Abbruch). Keine neuen Tabellen.
 

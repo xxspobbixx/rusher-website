@@ -474,25 +474,60 @@ function storeDeleteFileFromDisk(string $rel): void
     }
 }
 
-/** Eintrag inkl. Versionen, Screenshots und Dateien löschen. */
+/** Tombstone-Tabelle vorhanden? (Vor v7.9.3-Migration: false.) */
+function storeSyncExcludedExists(): bool
+{
+    static $exists = null;
+    if ($exists !== null) {
+        return $exists;
+    }
+    try {
+        $stmt = getPDO()->prepare('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = :t');
+        $stmt->execute([':t' => R2510PDO::rewriteSql('{store_sync_excluded}')]);
+        $exists = (int) $stmt->fetchColumn() > 0;
+    } catch (Throwable $ex) {
+        $exists = false;
+    }
+    return $exists;
+}
+
+/**
+ * Eintrag inkl. Versionen, Screenshots und Dateien löschen.
+ * v7.9.3: Kam der Eintrag aus den APK-Downloads (apk_id gesetzt),
+ * wird ein Tombstone in store_sync_excluded hinterlegt — sonst legt
+ * storeSyncApks() ihn beim nächsten Seitenaufruf sofort wieder an
+ * („gelöscht, kommt immer wieder“). Die APK selbst bleibt unter
+ * Community → APK-Downloads bestehen, ihre Dateien in uploads/apk/
+ * werden deshalb NICHT gelöscht (nur Store-Dateien in uploads/store/).
+ */
 function storeDeleteItem(int $id): bool
 {
     $item = storeGetItem($id);
     if ($item === null) {
         return false;
     }
+    $apkId = isset($item['apk_id']) && $item['apk_id'] !== null ? (int) $item['apk_id'] : 0;
+    $pdo = getPDO();
+    if ($apkId > 0 && storeSyncExcludedExists()) {
+        $pdo->prepare('INSERT IGNORE INTO {store_sync_excluded} (apk_id) VALUES (:a)')->execute([':a' => $apkId]);
+    }
     foreach (storeItemFiles($id) as $f) {
+        if ($apkId > 0 && str_starts_with((string) $f['file_path'], 'uploads/apk/')) {
+            continue; // Datei gehört zur APK, nicht zum Store-Eintrag.
+        }
         storeDeleteFileFromDisk((string) $f['file_path']);
     }
     foreach (storeItemScreenshots($id) as $s) {
         storeDeleteFileFromDisk((string) $s['path']);
     }
-    storeDeleteFileFromDisk((string) ($item['icon_path'] ?? ''));
-    $pdo = getPDO();
+    if (!($apkId > 0 && str_starts_with((string) ($item['icon_path'] ?? ''), 'uploads/apk/'))) {
+        storeDeleteFileFromDisk((string) ($item['icon_path'] ?? ''));
+    }
     $pdo->prepare('DELETE FROM {store_screenshots} WHERE item_id = :id')->execute([':id' => $id]);
     $pdo->prepare('DELETE FROM {store_files} WHERE item_id = :id')->execute([':id' => $id]);
-    $pdo->prepare('DELETE FROM {store_items} WHERE id = :id')->execute([':id' => $id]);
-    return true;
+    $stmt = $pdo->prepare('DELETE FROM {store_items} WHERE id = :id');
+    $stmt->execute([':id' => $id]);
+    return $stmt->rowCount() > 0;
 }
 
 /**
@@ -510,7 +545,11 @@ function storeSyncApks(): int
     }
     try {
         $pdo = getPDO();
-        $apks = $pdo->query('SELECT a.* FROM {apks} a LEFT JOIN {store_items} i ON i.apk_id = a.id WHERE i.id IS NULL')->fetchAll();
+        // v7.9.3: Gelöschte Store-Einträge (Tombstone) nicht wieder anlegen.
+        $sql = storeSyncExcludedExists()
+            ? 'SELECT a.* FROM {apks} a LEFT JOIN {store_items} i ON i.apk_id = a.id LEFT JOIN {store_sync_excluded} x ON x.apk_id = a.id WHERE i.id IS NULL AND x.apk_id IS NULL'
+            : 'SELECT a.* FROM {apks} a LEFT JOIN {store_items} i ON i.apk_id = a.id WHERE i.id IS NULL';
+        $apks = $pdo->query($sql)->fetchAll();
     } catch (Throwable $ex) {
         return 0; // apks-Tabelle fehlt (halb aktualisiert) — kein Fehler.
     }

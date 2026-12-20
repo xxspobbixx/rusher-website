@@ -276,6 +276,32 @@ function apkDelete(int $id): bool
         }
     }
     $pdo = getPDO();
+    // v7.9.3: Verknüpften Store-Eintrag mit löschen (sonst bleibt er
+    // als Karteileiche im Store) und Tombstone entfernen.
+    try {
+        $stmt = $pdo->prepare('SELECT id FROM {store_items} WHERE apk_id = :a');
+        $stmt->execute([':a' => $id]);
+        $storeItemId = (int) $stmt->fetchColumn();
+        if ($storeItemId > 0) {
+            $stmt = $pdo->prepare('SELECT file_path FROM {store_files} WHERE item_id = :i');
+            $stmt->execute([':i' => $storeItemId]);
+            foreach ($stmt->fetchAll() as $f) {
+                $rel = (string) $f['file_path'];
+                if ($rel !== '' && $root !== false && str_starts_with($rel, 'uploads/store/')) {
+                    $real = realpath($root . '/' . $rel);
+                    if ($real !== false && str_starts_with($real, $root . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'store' . DIRECTORY_SEPARATOR)) {
+                        @unlink($real);
+                    }
+                }
+            }
+            $pdo->prepare('DELETE FROM {store_screenshots} WHERE item_id = :i')->execute([':i' => $storeItemId]);
+            $pdo->prepare('DELETE FROM {store_files} WHERE item_id = :i')->execute([':i' => $storeItemId]);
+            $pdo->prepare('DELETE FROM {store_items} WHERE id = :i')->execute([':i' => $storeItemId]);
+        }
+        $pdo->prepare('DELETE FROM {store_sync_excluded} WHERE apk_id = :a')->execute([':a' => $id]);
+    } catch (Throwable $ex) {
+        // Store-Tabellen fehlen (halb aktualisiert) — APK-Löschung läuft weiter.
+    }
     $pdo->prepare('DELETE FROM {apk_downloads} WHERE apk_id = :a')->execute([':a' => $id]);
     $pdo->prepare('DELETE FROM {apk_versions} WHERE apk_id = :a')->execute([':a' => $id]);
     $pdo->prepare('DELETE FROM {apks} WHERE id = :a')->execute([':a' => $id]);

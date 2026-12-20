@@ -132,7 +132,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($file === false) {
                 throw new RuntimeException('Datei nicht gefunden.');
             }
-            storeDeleteFileFromDisk((string) $file['file_path']);
+            // Dateien aus uploads/apk/ gehören zur APK — nur die
+            // Store-Version entfernen, APK-Download bleibt heil.
+            if (!str_starts_with((string) $file['file_path'], 'uploads/apk/')) {
+                storeDeleteFileFromDisk((string) $file['file_path']);
+            }
             $pdo->prepare('DELETE FROM {store_files} WHERE id = :id')->execute([':id' => $fileId]);
             $msg = 'Datei-Version v' . (string) $file['version'] . ' gelöscht.';
             $editId = (int) $file['item_id'];
@@ -155,10 +159,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'loeschen') {
             $itemId = (int) ($_POST['id'] ?? 0);
             $item = storeGetItem($itemId);
-            if ($item !== null && storeDeleteItem($itemId)) {
-                $msg = 'Store-Eintrag „' . (string) $item['name'] . '“ gelöscht (inkl. Dateien).';
-                auditLog('store_geloescht', 'Store-Eintrag „' . (string) $item['name'] . '“ (ID ' . $itemId . ') gelöscht.');
+            if ($item === null) {
+                throw new RuntimeException('Store-Eintrag nicht gefunden — er ist bereits gelöscht.');
             }
+            if (!storeDeleteItem($itemId)) {
+                throw new RuntimeException('Store-Eintrag konnte nicht gelöscht werden. Bitte erneut versuchen.');
+            }
+            $msg = 'Store-Eintrag „' . (string) $item['name'] . '“ gelöscht (inkl. Dateien).'
+                . (!empty($item['apk_id']) ? ' Die APK selbst bleibt unter Community → APK-Downloads bestehen, erscheint aber nicht mehr im Store.' : '');
+            auditLog('store_geloescht', 'Store-Eintrag „' . (string) $item['name'] . '“ (ID ' . $itemId . ') gelöscht.');
             $editId = 0;
         }
     } catch (RuntimeException $ex) {
