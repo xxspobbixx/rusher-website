@@ -67,6 +67,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute([':k' => 'captcha_' . $cp . '_secret_key', ':v' => trim((string) $_POST['captcha_' . $cp . '_secret_key'])]);
         }
     }
+    // v7.9: Startseite nach dem Mitglieder-Login (Standard: Wall).
+    $loginLanding = trim((string) ($_POST['login_landing'] ?? 'wall'));
+    if (!in_array($loginLanding, ['wall', 'index', 'profil'], true)) {
+        $loginLanding = 'wall';
+    }
+    $stmt->execute([':k' => 'login_landing', ':v' => $loginLanding]);
     // v6.5: Wartungsmodus (Schalter + Nachricht).
     $stmt->execute([':k' => 'maintenance_mode', ':v' => isset($_POST['maintenance_mode']) && $_POST['maintenance_mode'] === '1' ? '1' : '0']);
     $stmt->execute([':k' => 'maintenance_message', ':v' => trim((string) ($_POST['maintenance_message'] ?? ''))]);
@@ -154,6 +160,15 @@ foreach ($pdo->query('SELECT `key`, `value` FROM {settings}')->fetchAll() as $ro
   <label class="check"><input type="checkbox" name="captcha_<?php echo e($cp); ?>_secret_clear" value="1"> <?php echo e($cpLabel); ?>: gespeicherten Secret-Key löschen</label>
   <?php endif; ?>
   <?php endforeach; ?>
+  <h2>Startseite nach dem Login (v7.9)</h2>
+  <p class="muted">Wohin Mitglieder nach dem Einloggen geleitet werden. Standard ist die Wall. Ein ausdrückliches Ziel (z. B. ein Link auf eine bestimmte Seite, der erst den Login verlangt) hat immer Vorrang. Gäste sehen weiterhin die normale Startseite, der Admin-Login bleibt unverändert.</p>
+  <label>Nach dem Mitglieder-Login öffnen
+    <select name="login_landing">
+      <option value="wall"<?php echo (($values['login_landing'] ?? 'wall') === 'wall') ? ' selected' : ''; ?>>Wall (Standard)</option>
+      <option value="index"<?php echo (($values['login_landing'] ?? '') === 'index') ? ' selected' : ''; ?>>Startseite</option>
+      <option value="profil"<?php echo (($values['login_landing'] ?? '') === 'profil') ? ' selected' : ''; ?>>Mein Profil</option>
+    </select>
+  </label>
   <h2>Wartungsmodus</h2>
   <p class="muted">Wenn der Wartungsmodus an ist, sehen Mitglieder und Gäste nur die Wartungsseite (wartung.php). Panel-Admins kommen trotzdem rein, und der Admin-Login bleibt erreichbar.</p>
   <label class="check"><input type="checkbox" name="maintenance_mode" value="1"<?php echo ((string) ($values['maintenance_mode'] ?? '0')) === '1' ? ' checked' : ''; ?>> Wartungsmodus einschalten</label>

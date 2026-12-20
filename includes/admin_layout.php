@@ -35,6 +35,9 @@ function adminNavGroups(): array
             'feedback'   => ['feedback.php', 'Feedback', '♥'],
             'clips'      => ['clips.php', 'Clips', '▶'],
             'apk'        => ['apk.php', 'APK-Downloads', '⬇'],
+            // v7.9: Store / Downloads + Menü-Manager.
+            'store'      => ['store.php', 'Store / Downloads', '🛍'],
+            'menue-manager' => ['menue-manager.php', 'Menü-Manager', '☰'],
             'squad'      => ['squad.php', 'Squad', '⬢'],
             'gaestebuch' => ['gaestebuch.php', 'Gästebuch', '✉'],
             'moderation' => ['moderation.php', 'Moderation', '⚑'],

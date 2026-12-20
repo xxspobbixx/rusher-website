@@ -64,6 +64,21 @@ function requireMemberLogin(string $notice = ''): void
     }
 }
 
+
+/** v7.9: Startseite nach dem Mitglieder-Login (Einstellung
+ *  login_landing, Admin → System → Einstellungen): 'wall' ist der
+ *  Standard (Florian: „die Wall-Seite nach dem Login als
+ *  Startseite“), alternativ 'index' (Startseite) oder 'profil'.
+ *  Ein ausdrückliches ?next=… hat immer Vorrang (login.php). */
+function loginLandingPage(): string
+{
+    return match (setting('login_landing', 'wall')) {
+        'index' => 'index.php',
+        'profil' => 'mein-profil.php',
+        default => 'wall.php',
+    };
+}
+
 /** v4: Ist ein Bereich für Gäste öffentlich geschaltet (Admin-Einstellung)? */
 function isAreaPublic(string $key): bool
 {

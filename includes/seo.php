@@ -93,8 +93,8 @@ if (!function_exists('seoMemberOnlyScripts')) {
             'wall.php', 'mitglieder.php', 'profil.php', 'mein-profil.php',
             'profil-bearbeiten.php', 'freunde.php', 'nachrichten.php',
             'shoutbox.php', 'squad.php', 'squads.php', 'squad-detail.php',
-            'squad-suche.php', 'apk.php', 'apk-detail.php', 'apk-hochladen.php',
-            'apk-download.php', 'notifications.php', 'neuigkeiten.php',
+            'squad-suche.php', 'apk-hochladen.php', 'apk-download.php', 'store-download.php',
+            'notifications.php', 'neuigkeiten.php',
             'punkte.php', 'shop.php', 'pets.php', 'rad.php', 'games.php',
             'badges.php', 'clips.php', 'feedback.php', 'gaestebuch.php',
             'umfragen.php', 'wettbewerbe.php', 'forum-thema.php',
@@ -340,6 +340,8 @@ if (!function_exists('seoSitemapUrls')) {
             'regeln.php' => $today,
             // v7.4.2: neue öffentliche Seiten (Kontakt + Einspruch).
             'kontakt.php' => $today,
+            // v7.9: Store / Downloads (öffentliche Einträge unten).
+            'store.php' => $today,
             'einspruch.php' => $today,
             'impressum.php' => $today,
             'datenschutz.php' => $today,
@@ -357,6 +359,14 @@ if (!function_exists('seoSitemapUrls')) {
             }
             foreach ($pdo->query('SELECT id, created_at FROM {forum_categories} WHERE visible = 1 AND public_read = 1 ORDER BY sort_order LIMIT 100')->fetchAll() as $r) {
                 $urls['forum-kategorie.php?id=' . (int) $r['id']] = substr((string) ($r['created_at'] ?? ''), 0, 10) ?: $today;
+            }
+            // v7.9: Öffentliche Store-Einträge (nur visibility=public —
+            // Mitglieder-/versteckte Einträge nie in der Sitemap).
+            try {
+                foreach ($pdo->query("SELECT slug, updated_at FROM {store_items} WHERE visibility = 'public' ORDER BY updated_at DESC LIMIT 200")->fetchAll() as $r) {
+                    $urls['store.php?eintrag=' . urlencode((string) $r['slug'])] = substr((string) $r['updated_at'], 0, 10) ?: $today;
+                }
+            } catch (Throwable $ex) {
             }
         } catch (Throwable $ex) {
         }
@@ -432,7 +442,7 @@ if (!function_exists('seoDefaultRobotsTxt')) {
             . "Disallow: /nachrichten.php\n"
             . "Disallow: /shoutbox.php\n"
             . "Disallow: /squads.php\n"
-            . "Disallow: /apk.php\n"
+            . "Disallow: /store-download.php\n"
             . "Sitemap: " . $base . "/sitemap.xml\n";
     }
 }

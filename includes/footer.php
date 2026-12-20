@@ -10,12 +10,14 @@
 // nur, wenn der Panel-Admin eingeloggt ist.
 declare(strict_types=1);
 require_once __DIR__ . '/member_auth.php';
+require_once __DIR__ . '/menu.php'; // v7.9: Footer-Gruppen aus dem Menü-Manager.
 $github = setting('github_url', 'https://github.com/xxspobbixx');
 $twitch = setting('twitch_url', 'https://twitch.tv/rusher2510_');
 $youtube = setting('youtube_url', 'https://m.youtube.com/channel/UCbnfWCsOZWsyabSiM5sQOsw');
 $discord = setting('discord_url', 'https://discord.gg/fq32Umpqvn');
 $footerLoggedIn = isMemberLoggedIn();
 $footerIsPanelAdmin = isPanelAdmin();
+$footerMenu = menuVisibleGrouped($footerLoggedIn, $footerIsPanelAdmin);
 $footerOnline = 0;
 try {
     if (function_exists('getCommunityStats')) {
@@ -41,33 +43,19 @@ try {
       <div class="footer-group">
         <h3>Seiten</h3>
         <nav class="footer-nav">
-          <a href="index.php">Start</a>
-          <a href="ueber-mich.php">Über mich</a>
-          <a href="projekte.php">Projekte</a>
-          <a href="artikel.php">Artikel</a>
-          <a href="news.php">News</a>
-          <a href="streams.php">Streams</a>
-          <a href="quiz.php">Quiz</a>
-          <a href="events.php">Events</a>
-          <a href="faq.php">FAQ</a>
+          <?php foreach (array_merge($footerMenu['top'] ?? [], $footerMenu['inhalte'] ?? []) as $fi): ?>
+          <?php if ((string) $fi['visibility'] === 'admin') { continue; } ?>
+          <a href="<?php echo e((string) $fi['url']); ?>"<?php echo !empty($fi['new_tab']) ? ' target="_blank" rel="noopener"' : ''; ?>><?php echo e((string) $fi['label']); ?></a>
+          <?php endforeach; ?>
         </nav>
       </div>
-      <?php if ($footerLoggedIn): ?>
+      <?php if ($footerLoggedIn && !empty($footerMenu['community'])): ?>
       <div class="footer-group">
         <h3>Community</h3>
         <nav class="footer-nav">
-          <a href="wall.php">Wall</a>
-          <a href="forum.php">Forum</a>
-          <a href="mitglieder.php">Mitglieder</a>
-          <a href="shoutbox.php">Shoutbox</a>
-          <a href="freunde.php">Freunde</a>
-          <a href="squads.php">Squads</a>
-          <a href="nachrichten.php">Nachrichten</a>
-          <a href="neu.php">Alle Neuigkeiten im Überblick</a>
-          <a href="punkte.php">Top-Punkte</a>
-          <a href="gaestebuch.php">Gästebuch</a>
-          <a href="feedback.php">Feedback</a>
-          <a href="clips.php">Clips</a>
+          <?php foreach (($footerMenu['community'] ?? []) as $fi): ?>
+          <a href="<?php echo e((string) $fi['url']); ?>"<?php echo !empty($fi['new_tab']) ? ' target="_blank" rel="noopener"' : ''; ?>><?php echo e((string) $fi['label']); ?></a>
+          <?php endforeach; ?>
         </nav>
       </div>
       <div class="footer-group">

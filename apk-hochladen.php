@@ -12,7 +12,7 @@ if ($me === null) {
     exit;
 }
 if (!memberCan($me, 'apk_upload')) {
-    header('Location: apk.php');
+    header('Location: store.php?kat=' . urlencode('Apps (APK)'));
     exit;
 }
 $pageTitle = 'APK hochladen';
@@ -63,7 +63,7 @@ include __DIR__ . '/includes/header.php';
 ?>
 <section class="section">
   <div class="container narrow">
-    <p class="eyebrow"><a href="apk.php">← APK-Downloads</a></p>
+    <p class="eyebrow"><a href="store.php">← Store / Downloads</a></p>
     <h1>APK hochladen</h1>
     <p class="muted">Teile deine App mit der Community. <strong>Bitte lade nur eigene APKs hoch oder APKs, für die du ein Vertriebsrecht hast.</strong> Deine APK wird erst nach der Freigabe durch die Moderation sichtbar.</p>
     <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>

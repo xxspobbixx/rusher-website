@@ -15,7 +15,7 @@ $id = (int) ($_GET['id'] ?? 0);
 $versionId = (int) ($_GET['version'] ?? 0);
 $apk = apkGet($id);
 if ($apk === null || ((string) $apk['status'] !== 'approved' && (int) $apk['member_id'] !== (int) $me['id'])) {
-    header('Location: apk.php');
+    header('Location: store.php');
     exit;
 }
 $filePath = (string) $apk['file_path'];

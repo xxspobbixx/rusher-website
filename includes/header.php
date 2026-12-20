@@ -10,6 +10,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/member_auth.php';
 require_once __DIR__ . '/seo.php'; // v7.4: zentrales SEO-Modul (Core).
+require_once __DIR__ . '/menu.php'; // v7.9: Menü-Manager (DB-Menü mit Fallback).
 touchMemberActivity();
 // v6.8: Besucher-Statistik (einmal je Sitzung und Tag).
 recordVisit();
@@ -45,7 +46,7 @@ $navGroup = match ($navScript) {
     'ueber-mich.php' => 'about',
     'suche.php' => 'search',
     'projekte.php', 'artikel.php', 'artikel-detail.php', 'news.php', 'streams.php',
-    'quiz.php', 'events.php', 'faq.php' => 'content',
+    'quiz.php', 'events.php', 'faq.php', 'store.php' => 'content',
     'wall.php', 'forum.php', 'forum-kategorie.php', 'forum-thema.php', 'forum-suche.php', 'mitglieder.php', 'profil.php', 'freunde.php', 'shoutbox.php',
     'punkte.php', 'squad.php', 'squad-suche.php', 'squads.php', 'squad-detail.php',
     'gaestebuch.php', 'feedback.php', 'nachrichten.php', 'neuigkeiten.php',
@@ -90,94 +91,54 @@ if ($headerMember !== null) {
 <header class="site-header">
   <div class="container header-inner">
     <a class="logo" href="index.php"><span class="logo-mark">&lt;/&gt;</span> rusher<span>2510</span><span class="logo-dot">_</span></a>
-    <button class="menu-toggle" id="menuToggle" aria-label="Menü öffnen" aria-expanded="false" aria-controls="mainNav">☰</button>
+    <button class="menu-toggle" id="menuToggle" aria-label="Menü öffnen" aria-expanded="false" aria-controls="mobileMenu">☰</button>
+    <?php
+    // v7.9: Navigation aus dem Menü-Manager (admin/menue-manager.php).
+    $menuGrouped = menuVisibleGrouped($headerLoggedIn, $headerIsPanelAdmin);
+    $menuTop = $menuGrouped['top'] ?? [];
+    $menuTopBefore = array_values(array_filter($menuTop, static fn(array $i): bool => (string) $i['item_key'] === 'start'));
+    $menuTopAfter = array_values(array_filter($menuTop, static fn(array $i): bool => (string) $i['item_key'] !== 'start'));
+    $menuDropdowns = ['inhalte' => 'Inhalte', 'community' => 'Community', 'mein-bereich' => 'Mein Bereich', 'konto' => 'Konto'];
+    $menuItemHtml = static function (array $item) use ($navScript, $headerMember): string {
+        $label = (string) $item['label'];
+        if ((string) $item['item_key'] === 'logout' && $headerMember !== null) {
+            $label .= ' (' . (string) $headerMember['username'] . ')';
+        }
+        if ((string) $item['item_key'] === 'nachrichten' && $headerMember !== null) {
+            $unread = unreadMessageCount((int) $headerMember['id']);
+            if ($unread > 0) { $label .= ' (' . $unread . ' neu)'; }
+        }
+        if ((string) $item['item_key'] === 'suche') { $label = '⌕ ' . $label; }
+        $activeCls = $navScript === basename(strtok((string) $item['url'], '?#')) ? ' class="active"' : '';
+        $target = !empty($item['new_tab']) ? ' target="_blank" rel="noopener"' : '';
+        return '<a href="' . e((string) $item['url']) . '"' . $activeCls . $target . '>' . e($label) . '</a>';
+    };
+    ?>
     <nav class="main-nav" id="mainNav" aria-label="Hauptmenü">
       <ul class="main-nav-list">
-        <li class="nav-item<?php echo $navGroup === 'home' ? ' active' : ''; ?>">
-          <a href="index.php">Start</a>
-        </li>
-        <li class="nav-item nav-group<?php echo $navGroup === 'content' ? ' active' : ''; ?>">
-          <button type="button" class="nav-group-btn" aria-expanded="false" aria-haspopup="true" aria-controls="navSubInhalte">Inhalte <span class="nav-caret" aria-hidden="true">▾</span></button>
-          <ul class="nav-sub" id="navSubInhalte">
-            <li><a href="projekte.php"<?php echo $navScript === 'projekte.php' ? ' class="active"' : ''; ?>>Projekte</a></li>
-            <li><a href="artikel.php"<?php echo in_array($navScript, ['artikel.php', 'artikel-detail.php'], true) ? ' class="active"' : ''; ?>>Artikel</a></li>
-            <li><a href="news.php"<?php echo $navScript === 'news.php' ? ' class="active"' : ''; ?>>News</a></li>
-            <li><a href="streams.php"<?php echo $navScript === 'streams.php' ? ' class="active"' : ''; ?>>Streams</a></li>
-            <li><a href="quiz.php"<?php echo $navScript === 'quiz.php' ? ' class="active"' : ''; ?>>Quiz</a></li>
-            <li><a href="events.php"<?php echo $navScript === 'events.php' ? ' class="active"' : ''; ?>>Events</a></li>
-            <li><a href="faq.php"<?php echo $navScript === 'faq.php' ? ' class="active"' : ''; ?>>FAQ</a></li>
+        <?php foreach ($menuTopBefore as $item): ?>
+        <li class="nav-item<?php echo $navGroup === 'home' ? ' active' : ''; ?>"><?php echo $menuItemHtml($item); ?></li>
+        <?php endforeach; ?>
+        <?php foreach ($menuDropdowns as $groupKey => $groupLabel): ?>
+          <?php if (empty($menuGrouped[$groupKey])) { continue; } ?>
+          <?php if ($groupKey === 'konto'): ?>
+            <?php foreach ($menuGrouped[$groupKey] as $item): ?>
+        <li class="nav-item"><?php echo $menuItemHtml($item); ?></li>
+            <?php endforeach; ?>
+          <?php else: ?>
+        <li class="nav-item nav-group">
+          <button type="button" class="nav-group-btn" aria-expanded="false" aria-haspopup="true" aria-controls="navSub<?php echo e($groupKey); ?>"><?php echo e($groupLabel); ?> <span class="nav-caret" aria-hidden="true">▾</span></button>
+          <ul class="nav-sub" id="navSub<?php echo e($groupKey); ?>">
+            <?php foreach ($menuGrouped[$groupKey] as $item): ?>
+            <li><?php echo $menuItemHtml($item); ?></li>
+            <?php endforeach; ?>
           </ul>
         </li>
-        <?php if ($headerLoggedIn): ?>
-        <li class="nav-item nav-group<?php echo $navGroup === 'community' ? ' active' : ''; ?>">
-          <button type="button" class="nav-group-btn" aria-expanded="false" aria-haspopup="true" aria-controls="navSubCommunity">Community <span class="nav-caret" aria-hidden="true">▾</span></button>
-          <ul class="nav-sub" id="navSubCommunity">
-            <li><a href="wall.php"<?php echo $navScript === 'wall.php' ? ' class="active"' : ''; ?>>Wall</a></li>
-            <li><a href="forum.php"<?php echo in_array($navScript, ['forum.php', 'forum-kategorie.php', 'forum-thema.php', 'forum-suche.php'], true) ? ' class="active"' : ''; ?>>Forum</a></li>
-            <li><a href="mitglieder.php"<?php echo $navScript === 'mitglieder.php' ? ' class="active"' : ''; ?>>Mitglieder</a></li>
-            <li><a href="shoutbox.php"<?php echo $navScript === 'shoutbox.php' ? ' class="active"' : ''; ?>>Shoutbox</a></li>
-            <li><a href="freunde.php"<?php echo $navScript === 'freunde.php' ? ' class="active"' : ''; ?>>Freunde</a></li>
-            <li><a href="squad.php"<?php echo $navScript === 'squad.php' ? ' class="active"' : ''; ?>>Squad</a></li>
-            <li><a href="squad-suche.php"<?php echo $navScript === 'squad-suche.php' ? ' class="active"' : ''; ?>>Squad-Suche</a></li>
-            <li><a href="squads.php"<?php echo in_array($navScript, ['squads.php', 'squad-detail.php'], true) ? ' class="active"' : ''; ?>>Squads</a></li>
-            <li><a href="nachrichten.php"<?php echo $navScript === 'nachrichten.php' ? ' class="active"' : ''; ?>>Nachrichten<?php $hdrUnreadMsg = unreadMessageCount((int) $headerMember['id']); if ($hdrUnreadMsg > 0): ?> (<?php echo $hdrUnreadMsg; ?> neu)<?php endif; ?></a></li>
-            <li><a href="neuigkeiten.php"<?php echo $navScript === 'neuigkeiten.php' ? ' class="active"' : ''; ?>>Was ist neu</a></li>
-            <li><a href="punkte.php"<?php echo $navScript === 'punkte.php' ? ' class="active"' : ''; ?>>Top-Punkte</a></li>
-            <li><a href="gaestebuch.php"<?php echo $navScript === 'gaestebuch.php' ? ' class="active"' : ''; ?>>Gästebuch</a></li>
-            <li><a href="feedback.php"<?php echo $navScript === 'feedback.php' ? ' class="active"' : ''; ?>>Feedback</a></li>
-            <li><a href="apk.php"<?php echo in_array($navScript, ['apk.php', 'apk-detail.php', 'apk-hochladen.php'], true) ? ' class="active"' : ''; ?>>APK-Downloads</a></li>
-            <li><a href="clips.php"<?php echo $navScript === 'clips.php' ? ' class="active"' : ''; ?>>Clips</a></li>
-            <li><a href="shop.php"<?php echo $navScript === 'shop.php' ? ' class="active"' : ''; ?>>Punkte-Shop</a></li>
-            <li><a href="pets.php"<?php echo $navScript === 'pets.php' ? ' class="active"' : ''; ?>>Haustiere</a></li>
-            <li><a href="rad.php"<?php echo $navScript === 'rad.php' ? ' class="active"' : ''; ?>>Glücksrad</a></li>
-            <li><a href="games.php"<?php echo $navScript === 'games.php' ? ' class="active"' : ''; ?>>Mini-Spiele</a></li>
-            <li><a href="badges.php"<?php echo $navScript === 'badges.php' ? ' class="active"' : ''; ?>>Badges</a></li>
-            <li><a href="umfragen.php"<?php echo $navScript === 'umfragen.php' ? ' class="active"' : ''; ?>>Umfragen</a></li>
-            <li><a href="wettbewerbe.php"<?php echo $navScript === 'wettbewerbe.php' ? ' class="active"' : ''; ?>>Wettbewerbe</a></li>
-            <?php if (isPluginActive('adventskalender')): ?><li><a href="advent.php"<?php echo $navScript === 'advent.php' ? ' class="active"' : ''; ?>>Adventskalender</a></li><?php endif; ?>
-            <?php if (isPluginActive('frage-des-tages')): ?><li><a href="frage.php"<?php echo $navScript === 'frage.php' ? ' class="active"' : ''; ?>>Frage des Tages</a></li><?php endif; ?>
-            <?php if (isPluginActive('tickets')): ?><li><a href="tickets.php"<?php echo $navScript === 'tickets.php' ? ' class="active"' : ''; ?>>Tickets</a></li><?php endif; ?>
-            <?php if (isPluginActive('quiz-editor')): ?><li><a href="quiz-erstellen.php"<?php echo $navScript === 'quiz-erstellen.php' ? ' class="active"' : ''; ?>>Mitglieder-Quizze</a></li><?php endif; ?>
-            <?php if (isPluginActive('wochen-statistik')): ?><li><a href="wochenstatistik.php"<?php echo $navScript === 'wochenstatistik.php' ? ' class="active"' : ''; ?>>Wochenstatistik</a></li><?php endif; ?>
-            <li><a href="neu.php"<?php echo $navScript === 'neu.php' ? ' class="active"' : ''; ?>>Was ist neu?</a></li>
-          </ul>
-        </li>
-        <?php endif; ?>
-        <li class="nav-item<?php echo $navGroup === 'about' ? ' active' : ''; ?>">
-          <a href="ueber-mich.php">Über mich</a>
-        </li>
-        <li class="nav-item<?php echo $navGroup === 'search' ? ' active' : ''; ?>">
-          <a href="suche.php" aria-label="Suche">⌕ Suche</a>
-        </li>
-        <?php if ($headerLoggedIn): ?>
-        <li class="nav-item nav-group<?php echo $navGroup === 'account' ? ' active' : ''; ?>">
-          <button type="button" class="nav-group-btn" aria-expanded="false" aria-haspopup="true" aria-controls="navSubAccount">Mein Bereich <span class="nav-caret" aria-hidden="true">▾</span></button>
-          <ul class="nav-sub" id="navSubAccount">
-            <li><a href="mein-profil.php"<?php echo $navScript === 'mein-profil.php' ? ' class="active"' : ''; ?>>Mein Profil</a></li>
-            <li><a href="notifications.php"<?php echo $navScript === 'notifications.php' ? ' class="active"' : ''; ?>>Benachrichtigungen</a></li>
-            <li><a href="nachrichten.php"<?php echo $navScript === 'nachrichten.php' ? ' class="active"' : ''; ?>>Nachrichten</a></li>
-            <li><a href="neuigkeiten.php"<?php echo $navScript === 'neuigkeiten.php' ? ' class="active"' : ''; ?>>Was ist neu</a></li>
-            <li><a href="mein-profil.php#merkliste">Favoriten</a></li>
-            <li><a href="wall.php?gemerkt=1">Gemerkte Beiträge</a></li>
-            <li><a href="regeln.php">Regeln</a></li>
-            <li><a href="daten-export.php">Meine Daten exportieren (JSON)</a></li>
-            <li><a href="profil-bearbeiten.php"<?php echo $navScript === 'profil-bearbeiten.php' ? ' class="active"' : ''; ?>>Profil bearbeiten</a></li>
-            <li><a href="logout.php">Logout (<?php echo e($headerMember['username']); ?>)</a></li>
-          </ul>
-        </li>
-        <?php else: ?>
-        <li class="nav-item">
-          <a href="login.php" class="nav-login">Login</a>
-        </li>
-        <li class="nav-item">
-          <a href="registrieren.php">Registrieren</a>
-        </li>
-        <?php endif; ?>
-        <?php if ($headerIsPanelAdmin): ?>
-        <li class="nav-item">
-          <a href="admin/" class="nav-admin">Admin</a>
-        </li>
-        <?php endif; ?>
+          <?php endif; ?>
+        <?php endforeach; ?>
+        <?php foreach ($menuTopAfter as $item): ?>
+        <li class="nav-item"><?php echo $menuItemHtml($item); ?></li>
+        <?php endforeach; ?>
       </ul>
     </nav>
     <?php if ($headerLoggedIn): ?>
@@ -205,6 +166,91 @@ if ($headerMember !== null) {
     <?php endif; ?>
     <span class="status-pill">● ONLINE</span>
   </div>
+
+<?php
+// v7.9: Mobiles Menü neu — statt langer Liste ein kompaktes Overlay
+// mit Suche, Schnellzugriffen und Icon-Kacheln in Gruppen (kein
+// endloses Scrollen mehr). Sichtbarkeit exakt wie bisher: Community
+// und Mein Bereich nur für eingeloggte Mitglieder (serverseitig),
+// Admin-Link nur für Panel-Admins. Desktop-Navigation unverändert.
+$mobileShortcuts = [
+    ['index.php', 'Start', '🏠'],
+    ['store.php', 'Store', '🛍️'],
+];
+if ($headerLoggedIn) {
+    $mobileShortcuts = [
+        ['wall.php', 'Wall', '🧱'],
+        ['forum.php', 'Forum', '💬'],
+        ['nachrichten.php', 'Nachrichten', '✉️'],
+        ['store.php', 'Store', '🛍️'],
+        ['mein-profil.php', 'Profil', '👤'],
+    ];
+} else {
+    $mobileShortcuts[] = ['streams.php', 'Streams', '🎥'];
+    $mobileShortcuts[] = ['events.php', 'Events', '📅'];
+    $mobileShortcuts[] = ['login.php', 'Login', '🔑'];
+}
+// Gruppen aus dem Menü-Manager (gleiche Quelle wie Desktop/Footer).
+$mobileGroups = [];
+foreach (['inhalte' => 'Inhalte', 'community' => 'Community', 'mein-bereich' => 'Mein Bereich', 'konto' => 'Konto'] as $groupKey => $groupLabel) {
+    if (!empty($menuGrouped[$groupKey])) {
+        $mobileGroups[$groupLabel] = array_map(
+            static fn(array $i): array => [(string) $i['url'], (string) $i['label'] . ((string) $i['item_key'] === 'logout' && $headerMember !== null ? ' (' . (string) $headerMember['username'] . ')' : ''), (string) ($i['icon'] !== '' ? $i['icon'] : '•')],
+            $menuGrouped[$groupKey]
+        );
+    }
+}
+$mobileAdminItems = array_values(array_filter($menuGrouped['top'] ?? [], static fn(array $i): bool => (string) $i['visibility'] === 'admin'));
+if ($mobileAdminItems !== []) {
+    $mobileGroups['Admin'] = array_map(static fn(array $i): array => [(string) $i['url'], (string) $i['label'], (string) ($i['icon'] !== '' ? $i['icon'] : '⚙️')], $mobileAdminItems);
+}
+// Schnellzugriffe nur zeigen, wenn der Punkt im Menü aktiv + sichtbar ist.
+$mobileVisibleUrls = [];
+foreach ($menuGrouped as $groupItems) {
+    foreach ($groupItems as $i) { $mobileVisibleUrls[(string) $i['url']] = true; }
+}
+$mobileShortcuts = array_values(array_filter($mobileShortcuts, static fn(array $sc): bool => isset($mobileVisibleUrls[$sc[0]])));
+$mobileUnreadMsg = $headerLoggedIn ? unreadMessageCount((int) $headerMember['id']) : 0;
+$mobileUnreadNotes = $headerLoggedIn ? unreadNotificationCount((int) $headerMember['id']) : 0;
+?>
+<div class="mobile-menu" id="mobileMenu" hidden role="dialog" aria-modal="true" aria-label="Menü">
+  <div class="mobile-menu-head">
+    <span class="mobile-menu-title">Menü</span>
+    <button type="button" class="mobile-menu-close" id="mobileMenuClose" aria-label="Menü schließen">✕</button>
+  </div>
+  <div class="mobile-menu-search">
+    <input type="search" id="mobileMenuSearch" placeholder="Menü durchsuchen …" aria-label="Menü durchsuchen" autocomplete="off">
+  </div>
+  <nav class="mobile-menu-body" aria-label="Mobiles Menü">
+    <div class="mobile-shortcuts" data-menu-section>
+      <?php foreach ($mobileShortcuts as [$href, $label, $icon]): ?>
+      <a class="mobile-tile mobile-tile-shortcut<?php echo $navScript === basename($href) ? ' active' : ''; ?>" href="<?php echo e($href); ?>" data-menu-label="<?php echo e(mb_strtolower($label)); ?>">
+        <span class="mobile-tile-icon" aria-hidden="true"><?php echo e($icon); ?></span>
+        <span class="mobile-tile-label"><?php echo e($label); ?></span>
+        <?php if ($href === 'nachrichten.php' && $mobileUnreadMsg > 0): ?><span class="mobile-tile-badge"><?php echo $mobileUnreadMsg; ?></span><?php endif; ?>
+      </a>
+      <?php endforeach; ?>
+    </div>
+    <?php foreach ($mobileGroups as $groupName => $items): ?>
+    <section class="mobile-menu-group" data-menu-section>
+      <button type="button" class="mobile-menu-group-btn" aria-expanded="true">
+        <span><?php echo e($groupName); ?></span><span class="nav-caret" aria-hidden="true">▾</span>
+      </button>
+      <div class="mobile-tile-grid">
+        <?php foreach ($items as [$href, $label, $icon]): ?>
+        <a class="mobile-tile<?php echo $navScript === basename(strtok($href, '?#')) ? ' active' : ''; ?>" href="<?php echo e($href); ?>" data-menu-label="<?php echo e(mb_strtolower($label . ' ' . $groupName)); ?>">
+          <span class="mobile-tile-icon" aria-hidden="true"><?php echo e($icon); ?></span>
+          <span class="mobile-tile-label"><?php echo e($label); ?></span>
+          <?php if ($href === 'nachrichten.php' && $mobileUnreadMsg > 0): ?><span class="mobile-tile-badge"><?php echo $mobileUnreadMsg; ?></span><?php endif; ?>
+          <?php if ($href === 'notifications.php' && $mobileUnreadNotes > 0): ?><span class="mobile-tile-badge"><?php echo $mobileUnreadNotes; ?></span><?php endif; ?>
+        </a>
+        <?php endforeach; ?>
+      </div>
+    </section>
+    <?php endforeach; ?>
+    <p class="mobile-menu-empty" id="mobileMenuEmpty" hidden>Kein Menüpunkt gefunden.</p>
+  </nav>
+</div>
 </header>
 <?php echo announcementBannerHtml(activeAnnouncement($headerLoggedIn)); ?>
 <main>

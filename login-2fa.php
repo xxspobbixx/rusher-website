@@ -8,7 +8,7 @@ $pageTitle = 'Zwei-Faktor-Code';
 $active = 'members';
 $error = '';
 if (isMemberLoggedIn()) {
-    header('Location: mein-profil.php');
+    header('Location: ' . loginLandingPage());
     exit;
 }
 $pending = $_SESSION['member_2fa_pending'] ?? null;
@@ -43,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             clearLoginAttempts($username);
             recordLoginAttempt($username, true, 'member', (int) $member['id']);
             memberLogin($member);
-            header('Location: ' . ($next !== '' ? $next : 'mein-profil.php'));
+            header('Location: ' . ($next !== '' ? $next : loginLandingPage()));
             exit;
         }
         recordLoginAttempt($username, false, 'member', (int) $pending['id']);

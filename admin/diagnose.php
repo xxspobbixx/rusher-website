@@ -17,10 +17,10 @@ require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
 
-/** Alle Tabellen, die v7.8 erwartet (110 Tabellen wie v7.6/v7.7 — v7.8 bringt keine neuen Tabellen, nur die Spalte wall_posts.is_pinned). */
+/** Alle Tabellen, die v7.9 erwartet (114 Tabellen: 110 bis v7.8 + store_items, store_files, store_screenshots, menu_items). */
 function diagnoseExpectedTables(): array
 {
-    return ['admin_audit_log', 'advent_opens', 'announcements', 'apk_downloads', 'apk_versions', 'apks', 'articles', 'badges', 'ban_appeals', 'banned_ips', 'blocks', 'changelog', 'chat_channel_reads', 'chat_group_members', 'chat_group_messages', 'chat_group_reads', 'chat_groups', 'chat_hidden_conversations', 'chat_mutes', 'chat_typing', 'clip_comments', 'clip_likes', 'clips', 'competition_entries', 'competitions', 'contact_messages', 'content_revisions', 'daily_answers', 'daily_questions', 'email_blocklist', 'email_confirmations', 'email_blocks_log', 'error_log', 'event_registrations', 'events', 'faq', 'feedback_likes', 'feedback_posts', 'flood_log', 'forum_attachments', 'forum_categories', 'forum_post_votes', 'forum_posts', 'forum_subscriptions', 'forum_topic_reads', 'forum_topics', 'friends', 'game_scores', 'giveaway_entries', 'group_permissions', 'guestbook', 'integrations', 'ip_ban_hits', 'lfg_posts', 'link_blocks', 'link_domains', 'links', 'login_attempts', 'login_history', 'member_badges', 'member_daily_quests', 'member_favorites', 'member_groups', 'member_inventory', 'member_pets', 'member_notify_prefs', 'member_quiz_questions', 'member_quizzes', 'members', 'message_reactions', 'news_posts', 'newsletter_subscribers', 'notifications', 'password_resets', 'permission_meta', 'pets', 'points_log', 'poll_votes', 'polls', 'private_messages', 'profile_questions', 'profile_visitors', 'projects', 'quiz_questions', 'reports', 'rss_feeds', 'settings', 'shop_items', 'shoutbox', 'squad_members', 'squad_memberships', 'squad_posts', 'squad_search', 'squads', 'stories', 'support_tickets', 'ticket_replies', 'user_sessions', 'users', 'visitor_stats', 'wall_comment_likes', 'wall_comments', 'wall_drafts', 'wall_likes', 'wall_posts', 'wall_reactions', 'wall_reposts', 'wall_saved', 'wall_stories', 'wheel_spins'];
+    return ['admin_audit_log', 'advent_opens', 'announcements', 'apk_downloads', 'apk_versions', 'apks', 'articles', 'badges', 'ban_appeals', 'banned_ips', 'blocks', 'changelog', 'chat_channel_reads', 'chat_group_members', 'chat_group_messages', 'chat_group_reads', 'chat_groups', 'chat_hidden_conversations', 'chat_mutes', 'chat_typing', 'clip_comments', 'clip_likes', 'clips', 'competition_entries', 'competitions', 'contact_messages', 'content_revisions', 'daily_answers', 'daily_questions', 'email_blocklist', 'email_confirmations', 'email_blocks_log', 'error_log', 'event_registrations', 'events', 'faq', 'feedback_likes', 'feedback_posts', 'flood_log', 'forum_attachments', 'forum_categories', 'forum_post_votes', 'forum_posts', 'forum_subscriptions', 'forum_topic_reads', 'forum_topics', 'friends', 'game_scores', 'giveaway_entries', 'group_permissions', 'guestbook', 'integrations', 'ip_ban_hits', 'lfg_posts', 'link_blocks', 'link_domains', 'links', 'login_attempts', 'login_history', 'member_badges', 'member_daily_quests', 'member_favorites', 'member_groups', 'member_inventory', 'member_pets', 'member_notify_prefs', 'member_quiz_questions', 'member_quizzes', 'members', 'message_reactions', 'news_posts', 'newsletter_subscribers', 'notifications', 'password_resets', 'permission_meta', 'pets', 'points_log', 'poll_votes', 'polls', 'private_messages', 'profile_questions', 'profile_visitors', 'projects', 'quiz_questions', 'reports', 'rss_feeds', 'settings', 'shop_items', 'shoutbox', 'squad_members', 'squad_memberships', 'squad_posts', 'squad_search', 'squads', 'stories', 'store_files', 'store_items', 'store_screenshots', 'menu_items', 'support_tickets', 'ticket_replies', 'user_sessions', 'users', 'visitor_stats', 'wall_comment_likes', 'wall_comments', 'wall_drafts', 'wall_likes', 'wall_posts', 'wall_reactions', 'wall_reposts', 'wall_saved', 'wall_stories', 'wheel_spins'];
 }
 
 $checks = []; // ['gruppe', 'label', ok(bool), 'detail']
@@ -375,6 +375,51 @@ if (function_exists('wallTrendingHashtags')) {
         $addCheck('v7.8', 'Trend-Hashtags zählen (letzte 30 Tage)', false, 'Abfrage fehlgeschlagen — Repair-Modus ausführen');
     }
 }
+
+// --- v7.9: Mobiles Menü, Store / Downloads, Menü-Manager, Wall-Login ---
+foreach ([
+    ['store.php (Store-Übersicht + Detail)', 'store.php'],
+    ['store-download.php (Download mit Zähler)', 'store-download.php'],
+    ['includes/store.php', 'includes/store.php'],
+    ['includes/menu.php (Menü-Manager-Logik)', 'includes/menu.php'],
+    ['admin/store.php (Store-Verwaltung)', 'admin/store.php'],
+    ['admin/menue-manager.php (Menü-Manager)', 'admin/menue-manager.php'],
+    ['migrate-v7.8-to-v7.9.sql', 'migrate-v7.8-to-v7.9.sql'],
+    ['migrate-v7.7-to-v7.9.sql (Direkt-Update von v7.7)', 'migrate-v7.7-to-v7.9.sql'],
+    ['migrate-v7.6-to-v7.9.sql (Direkt-Update von v7.6)', 'migrate-v7.6-to-v7.9.sql'],
+] as [$label, $rel]) {
+    $ok = is_file(__DIR__ . '/../' . $rel);
+    $addCheck('v7.9', 'Datei „' . $label . '“', $ok, $ok ? '' : 'fehlt — v7.9-Dateien vollständig hochladen');
+}
+if (is_file(__DIR__ . '/../includes/store.php')) {
+    require_once __DIR__ . '/../includes/store.php';
+}
+if (is_file(__DIR__ . '/../includes/menu.php')) {
+    require_once __DIR__ . '/../includes/menu.php';
+}
+foreach (['storeListItems', 'storeSyncApks', 'storeValidateUpload', 'menuVisibleGrouped', 'menuSeedDefaults', 'loginLandingPage'] as $fn) {
+    $addCheck('v7.9', 'Funktion ' . $fn . '()', function_exists($fn), function_exists($fn) ? '' : 'fehlt — v7.9-Dateien vollständig hochladen');
+}
+try {
+    $v79Settings = array_column($pdo->query("SELECT `key` FROM {settings} WHERE `key` IN ('store_categories', 'store_max_mb', 'store_hotlink_protection', 'login_landing')")->fetchAll(), 'key');
+} catch (Throwable $ex) {
+    $v79Settings = [];
+}
+foreach (['store_categories', 'store_max_mb', 'store_hotlink_protection', 'login_landing'] as $key) {
+    $ok = in_array($key, $v79Settings, true);
+    $addCheck('v7.9', 'Einstellung „' . $key . '“ vorhanden', $ok, $ok ? '' : 'fehlt — Repair-Modus ausführen');
+}
+try {
+    $storeCount = (int) $pdo->query('SELECT COUNT(*) FROM {store_items}')->fetchColumn();
+    $menuCount = (int) $pdo->query('SELECT COUNT(*) FROM {menu_items}')->fetchColumn();
+    $addCheck('v7.9', 'Store-Einträge + Menüpunkte zählen', true, $storeCount . ' Store-Eintrag/Einträge, ' . $menuCount . ' Menüpunkt(e)');
+    $guestMenu = function_exists('menuVisibleGrouped') ? menuVisibleGrouped(false, false) : [];
+    $guestHasCommunity = !empty($guestMenu['community']);
+    $addCheck('v7.9', 'Gäste sehen keine Community-Menüpunkte', !$guestHasCommunity, $guestHasCommunity ? 'Community-Gruppe für Gäste sichtbar — Menü-Manager prüfen' : 'Community/Mitglieder-Punkte für Gäste versteckt');
+} catch (Throwable $ex) {
+    $addCheck('v7.9', 'Store-Einträge + Menüpunkte zählen', false, 'Abfrage fehlgeschlagen — Repair-Modus ausführen');
+}
+$addCheck('v7.9', 'Startseite nach Login: ' . (function_exists('loginLandingPage') ? loginLandingPage() : '?'), true, 'Einstellung login_landing (Standard: wall.php)');
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);

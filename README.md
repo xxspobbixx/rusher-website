@@ -1,9 +1,13 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v7.8)
+# rusher2510 — Persönliche Website mit Admin-Panel (v7.9)
 
 Gaming · Coding · Streaming. Helles Primetime-Design (Lavendel-Weiß,
 Verlauf Violett → Blau → Türkis), nach dem Look von
 https://test.srv-src.de/ (nur als Vorbild, kein 1:1-Klon, keine fremden
 Assets, alles frisch geschrieben).
+**Neu in v7.9: Mobiles Menü neu, Store / Downloads, Menü-Manager, Wall als Startseite nach Login** — siehe Abschnitt „Neu in v7.9" unten. Kurz: Das Handy-Menü ist ein kompaktes Overlay mit Suche, Schnellzugriffen und Icon-Kacheln statt langer Liste. Neuer Store (store.php) wie ein App-Store für APKs, ZIP-Archive und andere Dateien (Admin → Community → Store), bestehende APK-Downloads automatisch übernommen. Neuer Menü-Manager (Admin → Community → Menü-Manager): Sichtbarkeit für Gäste/Mitglieder/Admins, deaktivieren, Reihenfolge, eigene Punkte. Nach dem Mitglieder-Login geht es standardmäßig auf die Wall.
+
+**Update auf v7.9 (von v7.6, v7.7 oder v7.8):** Am einfachsten über Admin → System → Update (Ein-Klick-Update). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1` aufrufen — oder `migrate-v7.8-to-v7.9.sql` (bzw. v7.7/v7.6) importieren. Danach hart neu laden (Strg+F5), CSS/JS tragen jetzt `?v=7.9`. Demo-Inhalte beim Update NICHT anhaken.
+
 **Neu in v7.8: Wall-Redesign** — siehe Abschnitt „Neu in v7.8" unten. Kurz: Die Wall sieht jetzt aus wie im Modell (test.srv-src.de, nur Design-Vorbild): Stories-Reihe mit Farb-Ring, zweifarbiger Titel „Community Wall", Composer-Karte, Sidebar-Widgets „Tägliche Quests" (mit Fortschrittsbalken), „Top 5 Mitglieder" und „Trends" (echte Hashtag-Zählung), Beitrags-Karten mit Online-Punkt, Level-Pille, Hashtag-Chips und runden Reaktions-Buttons. Moderatoren/Admins können Beiträge anpinnen (stehen dann oben, gelbes Badge). Alle bisherigen Wall-Funktionen bleiben, Wall weiterhin nur für Mitglieder.
 
 **Update auf v7.8 (von v7.6 oder v7.7):** Am einfachsten über Admin → System → Update (Ein-Klick-Update) — das Update geht direkt von v7.6 (live) auf v7.8 und enthält die v7.7-Captcha-Funktion gleich mit (Standard bleibt Mathe-Aufgabe). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1` aufrufen — oder `migrate-v7.6-to-v7.8.sql` bzw. `migrate-v7.7-to-v7.8.sql` importieren. Danach hart neu laden (Strg+F5), CSS/JS tragen jetzt `?v=7.8`. Demo-Inhalte beim Update NICHT anhaken.
@@ -1685,3 +1689,27 @@ Datenbank v4: members + profile_visibility, cover_color, profile_title,
   frame_style, invisible_mode, points; neu: friends, blocks, reports,
   shoutbox, points_log, squad_search (insgesamt 24 Tabellen)
 ```
+
+## Neu in v7.9: Mobiles Menü, Store / Downloads, Menü-Manager, Wall nach Login
+
+### Mobiles Menü neu
+- Statt der langen Akkordeon-Liste öffnet das Hamburger-Menü auf dem Handy ein kompaktes Overlay: Suchfeld (filtert live), Schnellzugriffe (Wall, Forum, Nachrichten mit Ungelesen-Badge, Store, Profil), darunter die Gruppen Inhalte / Community / Mein Bereich als Icon-Kacheln (3 Spalten, große Tippflächen), Gruppen ein-/ausklappbar, Schließen-Knopf, Escape schließt. Kein endloses Scrollen mehr.
+- Sichtbarkeit wie bisher serverseitig: Gäste sehen keine Community-/Mitglieder-Punkte, der Admin-Link nur für Panel-Admins. Desktop-Navigation unverändert.
+
+### Store / Downloads (store.php, admin/store.php)
+- Öffentliche Store-Seite wie ein App-Store: Karten mit Icon, Name, Kategorie-Badge, Kurzbeschreibung, Version, Dateigröße, Download-Zähler, Aktualisierungsdatum; Detailseite mit Beschreibung, Screenshots, Versionsverlauf mit Changelog, Datei-Infos inkl. SHA-256. Suche, Kategorie-Filter, Sortierung (neueste / meistgeladen / Name). ⭐ Empfohlene Einträge stehen oben.
+- Dateitypen (Whitelist): apk, zip, rar, 7z, tar, gz, pdf, exe, msi, dmg, jar, txt, md, png, jpg. Scripts (php/html/js …) werden abgelehnt, APKs wie bisher auf echte AndroidManifest.xml geprüft. Max. Größe einstellbar (Standard 200 MB; das PHP-Upload-Limit des Servers muss mindestens so groß sein — steht in der Admin-Seite). Dateien liegen mit Zufallsnamen in `uploads/store/`, Download nur über `store-download.php` (Zähler + Sichtbarkeits-Prüfung, Original-Dateiname, optionaler Hotlink-Schutz). Programme (APK/EXE/…) zeigen eine „Installation auf eigene Gefahr"-Warnung. Downloads zählen nur einen Zähler — keine IP-Adresse, kein Mitglied gespeichert.
+- Sichtbarkeit je Eintrag: öffentlich (Gäste), nur Mitglieder oder versteckt. Kategorien im Admin editierbar.
+- Bestehende APK-Downloads werden automatisch in den Store übernommen (freigegebene bleiben „nur Mitglieder" wie bisher, nichts wird öffentlich; Dateien bleiben in `uploads/apk/`). Alte Links `apk.php` / `apk-detail.php?id=…` leiten auf den Store um. Mitglieder können weiterhin eigene APKs hochladen (`apk-hochladen.php`, Freigabe durch Moderation) — freigegebene APKs erscheinen dann automatisch im Store.
+- Neue Tabellen: `store_items`, `store_files` (Versionen), `store_screenshots`. Store steht im Menü unter Inhalte, im Footer und in der Sitemap (nur öffentliche Einträge).
+
+### Menü-Manager (admin/menue-manager.php)
+- Alle Menüpunkte aus der Datenbank (Tabelle `menu_items`, Standard-Menü wird bei der Migration geseedet): Label und Icon ändern, Gruppe wechseln, Reihenfolge per ↑/↓, Sichtbarkeit Alle / Nur Gäste / Nur Mitglieder / Nur Admins, deaktivieren (überall versteckt: Desktop, Handy-Menü, Footer), eigene Punkte hinzufügen (intern `seite.php` oder extern `https://…`, optional neuer Tab; `javascript:`-URLs werden abgelehnt) und löschen, Standard-Menü per Knopf wiederherstellen (eigene Punkte bleiben).
+- Standard-Punkte sind nicht löschbar, nur deaktivierbar. Deaktivieren versteckt nur den Menüeintrag — die Seite bleibt über ihre Adresse erreichbar und ihre Zugriffsregeln ändern sich nicht.
+- Fehlt die Tabelle (halb aktualisiert), greift die eingebaute Standard-Liste — die Seite bleibt immer bedienbar.
+
+### Wall als Startseite nach Login
+- Nach dem Mitglieder-Login (auch nach dem 2FA-Schritt) geht es standardmäßig auf die Wall statt aufs Profil. Ein ausdrückliches Ziel (`?next=…`, z. B. von einem Link, der erst den Login verlangt) hat immer Vorrang. Einstellbar unter System → Einstellungen → „Startseite nach dem Login" (Wall / Startseite / Mein Profil). Gäste sehen weiterhin die normale Startseite, Admin-Login unverändert.
+
+### Technik
+- 4 neue Tabellen (110 → 114): `store_items`, `store_files`, `store_screenshots`, `menu_items`. Migrationen `migrate-v7.8-to-v7.9.sql`, `migrate-v7.7-to-v7.9.sql`, `migrate-v7.6-to-v7.9.sql` (alle idempotent, keine ENUM-Verkürzungen, Version wird erst nach erfolgreicher Migration gesetzt). Diagnose: neue Gruppe „v7.9".

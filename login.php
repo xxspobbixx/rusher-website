@@ -29,7 +29,7 @@ if (!preg_match('/^[a-z0-9\-]+\.php(\?[a-zA-Z0-9\-_=&%+.\/]*)?$/', $next)) {
     $next = '';
 }
 if (isMemberLoggedIn()) {
-    header('Location: ' . ($next !== '' ? $next : 'mein-profil.php'));
+    header('Location: ' . ($next !== '' ? $next : loginLandingPage()));
     exit;
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -90,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 clearLoginAttempts($username);
                 recordLoginAttempt($username, true, 'member', (int) $loggedInMember['id']);
                 memberLogin($loggedInMember);
-                header('Location: ' . ($next !== '' ? $next : 'mein-profil.php'));
+                header('Location: ' . ($next !== '' ? $next : loginLandingPage()));
                 exit;
             }
             if (!$showResendLink) {
