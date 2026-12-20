@@ -147,9 +147,12 @@ if ($footerLoggedIn):
         require_once __DIR__ . '/chatbar.php';
         $chatbar = chatbarData((int) $chatbarMember['id']);
 ?>
-<div id="chatbar" data-csrf="<?php echo e(csrf_token()); ?>" data-me="<?php echo (int) $chatbarMember['id']; ?>" data-unread="<?php echo (int) $chatbar['unread_total']; ?>" data-channel="allgemein">
+<div id="chatbar" data-csrf="<?php echo e(csrf_token()); ?>" data-me="<?php echo (int) $chatbarMember['id']; ?>" data-unread="<?php echo (int) $chatbar['unread_total']; ?>" data-channel="allgemein" data-shoutbox="<?php echo !empty($chatbar['shoutbox_enabled']) ? '1' : '0'; ?>">
   <button type="button" id="chatbarChatsBtn">💬 <span class="chatbar-label">Chats</span><span class="chatbar-badge" id="chatbarChatsBadge"<?php echo (int) $chatbar['unread_private'] === 0 ? ' hidden' : ''; ?>><?php echo (int) $chatbar['unread_private'] > 0 ? (int) $chatbar['unread_private'] : ''; ?></span></button>
+  <?php if (!empty($chatbar['shoutbox_enabled'])): ?>
   <button type="button" id="chatbarChannelsBtn">📢 <span class="chatbar-label">Channels</span><span class="chatbar-badge"<?php echo array_sum($chatbar['unread_channels']) === 0 ? ' hidden' : ''; ?>><?php echo array_sum($chatbar['unread_channels']) > 0 ? (int) array_sum($chatbar['unread_channels']) : ''; ?></span></button>
+  <?php endif; ?>
+  <a id="chatbarPageBtn" href="chat.php" title="Chat-Seite öffnen (synchron mit dieser Leiste)">↗ <span class="chatbar-label">Chat-Seite öffnen</span></a>
   <button type="button" id="chatbarOnlineBtn">🟢 <span class="chatbar-label">Online (<?php echo count($chatbar['online']); ?>)</span></button>
   <button type="button" id="chatbarNewBtn">✉️ <span class="chatbar-label">Neuer Chat</span></button>
   <span class="chatbar-spacer"></span>
@@ -178,8 +181,9 @@ if ($footerLoggedIn):
       <?php endforeach; ?>
     </ul>
   <?php endif; ?>
-  <p><a href="nachrichten.php">Alle Nachrichten →</a></p>
+  <p><a href="chat.php">Chat-Seite öffnen →</a></p>
 </div>
+<?php if (!empty($chatbar['shoutbox_enabled'])): ?>
 <div class="chatbar-panel" id="chatbarChannelsPanel" hidden>
   <h3>Channels</h3>
   <div class="chatbar-channel-tabs">
@@ -192,8 +196,9 @@ if ($footerLoggedIn):
     <input type="text" name="text" maxlength="200" placeholder="In den Kanal schreiben … (max. 200 Zeichen)" required>
     <button class="btn btn-small" type="submit">Senden</button>
   </form>
-  <p class="muted small"><a href="shoutbox.php">Zur Shoutbox →</a></p>
+  <p class="muted small"><a href="chat.php">Zur Chat-Seite →</a></p>
 </div>
+<?php endif; ?>
 <div class="chatbar-panel" id="chatbarOnlinePanel" hidden>
   <h3>Gerade online</h3>
   <ul id="chatbarOnlineList">

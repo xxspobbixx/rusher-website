@@ -22,7 +22,64 @@ require_once __DIR__ . '/gamification.php';
 // lädt community.php nicht, Senden brach dort mit Fatal ab.
 require_once __DIR__ . '/link_security.php';
 
-/** Shoutbox-Kanäle der Chat-Leiste. */
+/**
+ * v8.0.1: Bot-Hooks (Plugin Hilfe-Chatbot v1.2.0). Der Kern läuft auch
+ * ohne Plugin: Die Hooks greifen nur, wenn das Plugin die Funktionen
+ * bereitstellt, und Fehler im Plugin brechen das Senden nie ab.
+ * - hilfeBotChatModerate($ctx): VOR dem Speichern (AutoMod/Mute/Ban/
+ *   Lock). Rückgabe: Fehlermeldung (string) bzw. ['ok'=>false,
+ *   'error'=>…] = blockiert, sonst null/['ok'=>true] = erlaubt.
+ * - hilfeBotChatMessage($ctx): NACH dem Speichern (Befehle/FAQ), mit
+ *   message_id. Bot-Antworten schreibt das Plugin direkt in dieselbe
+ *   Unterhaltung/Gruppe — sichtbar in Leiste UND Chat-Seite.
+ * $ctx: kind (private|group), sender_id, recipient_id (privat),
+ * group_id (Gruppe), text, image_path, voice_path, reply_to.
+ */
+function chatBotModerate(array $ctx): ?string
+{
+    if (!function_exists('hilfeBotChatModerate')) {
+        return null;
+    }
+    try {
+        $res = hilfeBotChatModerate($ctx);
+    } catch (Throwable $ex) {
+        return null;
+    }
+    if (is_string($res) && trim($res) !== '') {
+        return $res;
+    }
+    if (is_array($res) && ($res['ok'] ?? true) === false) {
+        return (string) ($res['error'] ?? 'Diese Nachricht wurde von der Moderation blockiert.');
+    }
+    return null;
+}
+
+function chatBotAfterMessage(array $ctx): void
+{
+    if (!function_exists('hilfeBotChatMessage')) {
+        return;
+    }
+    try {
+        hilfeBotChatMessage($ctx);
+    } catch (Throwable $ex) {
+        // Bot-Fehler darf das Senden nie brechen.
+    }
+}
+
+/** v8.0.1: Chat-Sperre (members.chat_banned) gilt für BEIDE Chat-
+ *  Systeme (Leiste + Seite, gleiche API) — auch ohne Bot-Plugin. */
+function chatSenderIsBanned(int $senderId): bool
+{
+    try {
+        $stmt = getPDO()->prepare('SELECT chat_banned FROM {members} WHERE id = :id LIMIT 1');
+        $stmt->execute([':id' => $senderId]);
+        return (int) ($stmt->fetchColumn() ?: 0) === 1;
+    } catch (Throwable $ex) {
+        return false;
+    }
+}
+
+/** Shoutbox-Kanäle der Chat-Leiste (nur bei aktiver Shoutbox, v8.0.1). */
 function chatChannels(): array
 {
     // v7.1: + Hilfe + Suche Spieler (Kanäle der Live-Seite).
@@ -167,6 +224,13 @@ function chatSendPrivate(int $senderId, array $recipient, string $text, ?int $re
     if (mb_strlen($text) > 2000) {
         return ['ok' => false, 'error' => 'Die Nachricht darf höchstens 2000 Zeichen lang sein.'];
     }
+    if (chatSenderIsBanned($senderId)) {
+        return ['ok' => false, 'error' => 'Du bist für den Chat gesperrt (Mute/Chat-Sperre). Wende dich bei Fragen an die Moderation.'];
+    }
+    $botBlock = chatBotModerate(['kind' => 'private', 'sender_id' => $senderId, 'recipient_id' => (int) $recipient['id'], 'group_id' => 0, 'text' => $text, 'image_path' => $imagePath, 'voice_path' => $voicePath, 'reply_to' => $replyTo]);
+    if ($botBlock !== null) {
+        return ['ok' => false, 'error' => $botBlock];
+    }
     if (!floodCheck('nachricht', 'member:' . $senderId, 10, 1)) {
         return ['ok' => false, 'error' => 'Bitte warte 10 Sekunden, bevor du die nächste Nachricht schickst.'];
     }
@@ -219,6 +283,8 @@ function chatSendPrivate(int $senderId, array $recipient, string $text, ?int $re
             $senderName . ' hat dir eine Nachricht geschrieben.',
             'chat.php?chat=user:' . $senderId);
     }
+    // v8.0.1: Bot-Befehle im privaten Chat (Antwort in derselben 1:1).
+    chatBotAfterMessage(['kind' => 'private', 'message_id' => $id, 'sender_id' => $senderId, 'recipient_id' => (int) $recipient['id'], 'group_id' => 0, 'text' => $text, 'image_path' => $imagePath, 'voice_path' => $voicePath, 'reply_to' => $replyTo]);
     return ['ok' => true, 'id' => $id, 'msg' => 'Nachricht gesendet.'];
 }
 
@@ -460,6 +526,60 @@ function chatMessageReactions(int $messageId): array
 function chatReactionEmoji(string $reaction): string
 {
     return ['like' => '👍', 'liebe' => '❤️', 'haha' => '😂', 'wow' => '😮', 'traurig' => '😢', 'wuetend' => '😡'][$reaction] ?? '👍';
+}
+
+/**
+ * v8.0.1: Reaktionen auch in Gruppen-Chats (eigene Tabelle
+ * chat_group_message_reactions, gleiche 6 Emojis wie privat). Nur
+ * Gruppen-Mitglieder; erneut tippen nimmt die Reaktion zurück.
+ * Defensiv: Fehlt die Tabelle (Migration offen), ehrlicher Fehler.
+ */
+function chatReactToGroupMessage(int $memberId, int $messageId, string $reaction): array
+{
+    $allowed = ['like', 'liebe', 'haha', 'wow', 'traurig', 'wuetend'];
+    if (!in_array($reaction, $allowed, true)) {
+        return ['ok' => false, 'error' => 'Unbekannte Reaktion.'];
+    }
+    try {
+        $stmt = getPDO()->prepare('SELECT group_id FROM {chat_group_messages} WHERE id = :id LIMIT 1');
+        $stmt->execute([':id' => $messageId]);
+        $groupId = (int) ($stmt->fetchColumn() ?: 0);
+        if ($groupId <= 0) {
+            return ['ok' => false, 'error' => 'Nachricht nicht gefunden.'];
+        }
+        if (!chatIsGroupMember($memberId, $groupId)) {
+            return ['ok' => false, 'error' => 'Du bist kein Mitglied dieser Gruppe.'];
+        }
+        $pdo = getPDO();
+        $stmt = $pdo->prepare('SELECT reaction FROM {chat_group_message_reactions} WHERE message_id = :m AND member_id = :me LIMIT 1');
+        $stmt->execute([':m' => $messageId, ':me' => $memberId]);
+        $existing = $stmt->fetchColumn();
+        if ($existing === $reaction) {
+            $pdo->prepare('DELETE FROM {chat_group_message_reactions} WHERE message_id = :m AND member_id = :me')
+                ->execute([':m' => $messageId, ':me' => $memberId]);
+            return ['ok' => true, 'msg' => 'Reaktion entfernt.'];
+        }
+        $pdo->prepare('INSERT INTO {chat_group_message_reactions} (message_id, member_id, reaction) VALUES (:m, :me, :r) ON DUPLICATE KEY UPDATE reaction = VALUES(reaction)')
+            ->execute([':m' => $messageId, ':me' => $memberId, ':r' => $reaction]);
+        return ['ok' => true, 'msg' => 'Reaktion gesetzt.'];
+    } catch (Throwable $ex) {
+        return ['ok' => false, 'error' => 'Gruppen-Reaktionen sind noch nicht eingerichtet (Migration fehlt — install/?repair=1).'];
+    }
+}
+
+/** Reaktionen einer Gruppen-Nachricht: [reaktion => Anzahl]. */
+function chatGroupMessageReactions(int $messageId): array
+{
+    $out = [];
+    try {
+        $stmt = getPDO()->prepare('SELECT reaction, COUNT(*) AS c FROM {chat_group_message_reactions} WHERE message_id = :m GROUP BY reaction');
+        $stmt->execute([':m' => $messageId]);
+        foreach ($stmt->fetchAll() as $row) {
+            $out[(string) $row['reaction']] = (int) $row['c'];
+        }
+    } catch (Throwable $ex) {
+    }
+    return $out;
 }
 
 /* ================= Suche, Stumm, Archiv ================= */
@@ -715,6 +835,13 @@ function chatSendGroupMessage(int $senderId, int $groupId, string $text, ?int $r
     if (mb_strlen($text) > 2000) {
         return ['ok' => false, 'error' => 'Die Nachricht darf höchstens 2000 Zeichen lang sein.'];
     }
+    if (chatSenderIsBanned($senderId)) {
+        return ['ok' => false, 'error' => 'Du bist für den Chat gesperrt (Mute/Chat-Sperre). Wende dich bei Fragen an die Moderation.'];
+    }
+    $botBlock = chatBotModerate(['kind' => 'group', 'sender_id' => $senderId, 'recipient_id' => 0, 'group_id' => $groupId, 'text' => $text, 'image_path' => $imagePath, 'voice_path' => $voicePath, 'reply_to' => $replyTo]);
+    if ($botBlock !== null) {
+        return ['ok' => false, 'error' => $botBlock];
+    }
     if (!floodCheck('gruppennachricht', 'member:' . $senderId, 10, 1)) {
         return ['ok' => false, 'error' => 'Bitte warte 10 Sekunden, bevor du die nächste Nachricht schickst.'];
     }
@@ -742,6 +869,8 @@ function chatSendGroupMessage(int $senderId, int $groupId, string $text, ?int $r
             }
         }
     }
+    // v8.0.1: Bot-Befehle in der Gruppe (Antwort in derselben Gruppe).
+    chatBotAfterMessage(['kind' => 'group', 'message_id' => $id, 'sender_id' => $senderId, 'recipient_id' => 0, 'group_id' => $groupId, 'text' => $text, 'image_path' => $imagePath, 'voice_path' => $voicePath, 'reply_to' => $replyTo]);
     return ['ok' => true, 'id' => $id, 'msg' => 'Nachricht gesendet.'];
 }
 
@@ -832,6 +961,10 @@ function chatMarkGroupRead(int $memberId, int $groupId): void
 /** Shoutbox-Nachricht in einem Kanal posten (Flood 1/10s, Wortfilter). */
 function chatPostChannelMessage(array $member, string $channel, string $text): array
 {
+    // v8.0.1: Shoutbox aus = keine Kanal-Nachrichten (Daten bleiben).
+    if (function_exists('shoutboxEnabled') && !shoutboxEnabled()) {
+        return ['ok' => false, 'error' => 'Die Shoutbox ist deaktiviert — nutze den Chat (chat.php).'];
+    }
     $channel = chatChannels()[$channel] ?? null ? $channel : 'allgemein';
     $text = trim($text);
     if (!memberCan($member, 'shoutbox_post')) {
@@ -1016,7 +1149,9 @@ function chatUnreadCounts(int $memberId): array
         }
     } catch (Throwable $ex) {
     }
-    foreach (chatChannels() as $key => $label) {
+    // v8.0.1: Kanal-Zähler nur bei aktiver Shoutbox (sonst verfälschen
+    // alte Shoutbox-Nachrichten die Badges von Leiste + Chat-Seite).
+    foreach ((function_exists('shoutboxEnabled') && !shoutboxEnabled()) ? [] : chatChannels() as $key => $label) {
         $c = chatChannelUnreadCount($memberId, $key);
         if ($c > 0) {
             $out['channels'][$key] = $c;

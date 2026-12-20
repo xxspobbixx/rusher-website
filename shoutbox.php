@@ -4,6 +4,13 @@
 // Panel-Admin können Einträge löschen.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
+// v8.0.1: Shoutbox standardmäßig AUS (nur Chat-Leiste + chat.php).
+// Aus = Weiterleitung zur Chat-Seite mit Hinweis; Daten bleiben und
+// Admin → System → Einstellungen → „Shoutbox aktiv" stellt sie wieder her.
+if (function_exists('shoutboxEnabled') && !shoutboxEnabled()) {
+    header('Location: chat.php?hinweis=shoutbox-aus');
+    exit;
+}
 requireMemberLogin('Bitte einloggen, um die Shoutbox zu sehen.');
 $me = currentMember();
 if ($me === null) {

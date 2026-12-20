@@ -274,3 +274,35 @@ html[data-color-mode="dark"] #chatbar button { background: rgba(255, 255, 255, .
 html[data-color-mode="dark"] .chatbar-channel-tabs button.active {
   background: linear-gradient(120deg, #7C3AED, #2563EB); border-color: transparent;
 }
+
+/* ---------- v8.0.1: Sync mit chat.php, mobiles Menü, Safe-Area ----------
+   Die Leiste liegt UNTER dem mobilen Menü-Overlay (z-index 1000 in
+   style.css), damit sie Menü/Inhalte auf dem Handy nie verdeckt.
+   Voice/Zitat/Reaktions-Chips wie auf der Chat-Seite, Farben nur über
+   Variablen (Dark Mode automatisch). */
+#chatbar { z-index: 900; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+#chatbarFab { z-index: 901; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+.chatbar-panel { z-index: 900; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+#chatbarWindows { z-index: 902; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+#chatbarPageBtn {
+  background: rgba(255, 255, 255, .08); color: #fff;
+  border: 1px solid rgba(255, 255, 255, .16); border-radius: 10px;
+  padding: 7px 11px; font-size: 0.9rem; font-weight: 600;
+  white-space: nowrap; text-decoration: none; flex-shrink: 0;
+}
+#chatbarPageBtn:hover { background: var(--card-hover); border-color: var(--accent); }
+.chatwin-open-page { color: #fff; text-decoration: none; padding: 2px 8px; border-radius: 8px; font-size: 1rem; }
+.chatwin-open-page:hover { background: rgba(255, 255, 255, .2); }
+.chatmsg-voice audio { width: 220px; max-width: 100%; height: 36px; }
+.chatmsg-bubble p.chatmsg-voice { background: transparent; border: 0; padding: 2px 0; }
+.chatmsg-reactions { display: flex; gap: 4px; flex-wrap: wrap; background: transparent !important; border: 0 !important; padding: 2px 0 !important; }
+.chatmsg-reaction-chip {
+  background: var(--bg2); color: var(--text); border: 1px solid var(--line);
+  border-radius: 999px; padding: 2px 8px; font-size: .82rem; cursor: pointer;
+}
+.chatmsg-reaction-chip.mine { border-color: var(--accent); background: var(--accent-soft, var(--bg2)); }
+@media (max-width: 640px) {
+  #chatbarWindows { bottom: 0; }
+  #chatbarFab { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+  .chatbar-panel { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); max-height: calc(100dvh - 150px); }
+}

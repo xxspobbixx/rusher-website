@@ -61,7 +61,6 @@ function menuDefaultItems(): array
         ['squad', 'Squad', 'squad.php', '⬢', 'community', 'members'],
         ['squad-suche', 'Squad-Suche', 'squad-suche.php', '🔎', 'community', 'members'],
         ['squads', 'Squads', 'squads.php', '🛡️', 'community', 'members'],
-        ['nachrichten', 'Nachrichten', 'nachrichten.php', '✉️', 'community', 'members'],
         ['chat', 'Chat', 'chat.php', '💬', 'community', 'members'],
         ['neuigkeiten', 'Was ist neu', 'neuigkeiten.php', '🆕', 'community', 'members'],
         ['punkte', 'Top-Punkte', 'punkte.php', '★', 'community', 'members'],
@@ -80,7 +79,6 @@ function menuDefaultItems(): array
         ['suche', 'Suche', 'suche.php', '⌕', 'top', 'all'],
         ['mein-profil', 'Mein Profil', 'mein-profil.php', '👤', 'mein-bereich', 'members'],
         ['notifications', 'Benachrichtigungen', 'notifications.php', '🔔', 'mein-bereich', 'members'],
-        ['nachrichten-konto', 'Nachrichten', 'nachrichten.php', '✉️', 'mein-bereich', 'members'],
         ['neuigkeiten-konto', 'Was ist neu', 'neuigkeiten.php', '🆕', 'mein-bereich', 'members'],
         ['meine-downloads', 'Meine Downloads', 'meine-downloads.php', '⬇️', 'mein-bereich', 'members'],
         ['favoriten', 'Favoriten', 'mein-profil.php#merkliste', '⭐', 'mein-bereich', 'members'],
@@ -126,6 +124,10 @@ function menuSeedDefaults(bool $reset = false): int
     $sort = [];
     foreach (menuDefaultItems() as [$key, $label, $url, $icon, $group, $visibility]) {
         $sort[$group] = ($sort[$group] ?? 0) + 10;
+        // v8.0.1: Shoutbox-Punkt nur säen, wenn die Shoutbox aktiv ist.
+        if ($key === 'shoutbox' && function_exists('shoutboxEnabled') && !shoutboxEnabled()) {
+            continue;
+        }
         if ($reset) {
             $pdo->prepare('INSERT INTO {menu_items} (item_key, label, url, icon, menu_group, sort_order, visibility, enabled, new_tab, is_custom)
                            VALUES (:k, :label, :url, :icon, :grp, :sort, :vis, 1, 0, 0)
@@ -174,6 +176,14 @@ function menuAllItems(): array
 function menuItemVisibleFor(array $item, bool $loggedIn, bool $isAdmin): bool
 {
     if (empty($item['enabled'])) {
+        return false;
+    }
+    // v8.0.1: Shoutbox aus = kein Menüpunkt (auch wenn er im Menü-
+    // Manager aktiviert ist bzw. als eigener Punkt auf shoutbox.php
+    // zeigt). Wieder einschalten stellt den Punkt wieder her.
+    if (function_exists('shoutboxEnabled') && !shoutboxEnabled()
+        && ((string) ($item['item_key'] ?? '') === 'shoutbox'
+            || str_starts_with((string) ($item['url'] ?? ''), 'shoutbox.php'))) {
         return false;
     }
     return match ((string) ($item['visibility'] ?? 'all')) {

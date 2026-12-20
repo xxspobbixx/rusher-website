@@ -401,3 +401,26 @@ html[data-color-mode="dark"] .profile-hero-badges .role-badge {
   .btn, .color-mode-toggle, .filter-btn, .tab { transition: none; }
   .btn:hover, .color-mode-toggle:hover { transform: none; }
 }
+
+/* ---------- v8.0.1: Discord-Widget-Karte im Dark Mode ----------
+   Das Plugin (discord-widget) nutzte var(--card-bg,#fff) — die
+   Variable heißt im Design-System --card, also blieb die Karte auch
+   dunkel weiß mit heller Schrift (unlesbar). Plugin v1.1.1 nutzt die
+   richtigen Variablen; diese Regeln sichern zusätzlich alte Plugin-
+   Stände ab. */
+.dw-widget {
+  background: var(--card, #fff);
+  color: var(--text, inherit);
+  border-color: var(--line, rgba(127, 127, 127, .25));
+}
+.dw-member { background: var(--bg2, rgba(127, 127, 127, .12)); color: var(--text, inherit); }
+html[data-color-mode="dark"] .dw-widget {
+  background: var(--card, #131C31);
+  color: var(--text, #E8EEF9);
+  border-color: var(--line, #26334F);
+  box-shadow: var(--shadow, 0 4px 24px rgba(0, 0, 0, .40));
+}
+html[data-color-mode="dark"] .dw-member { background: var(--bg2, #16213B); }
+html[data-color-mode="dark"] .dw-widget-meta,
+html[data-color-mode="dark"] .dw-member-name { color: var(--text, #E8EEF9); }
+html[data-color-mode="dark"] .dw-member-game { color: var(--muted, #9FB0C9); opacity: 1; }

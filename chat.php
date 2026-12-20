@@ -32,6 +32,9 @@ $initialChat = '';
 $chatParam = trim((string) ($_GET['chat'] ?? ''));
 if (preg_match('/^(user|group):(\d+)$/', $chatParam, $m) && (int) $m[2] > 0) {
     $initialChat = $m[1] . ':' . (int) $m[2];
+} elseif (preg_match('/^([ug])-(\d+)$/', $chatParam, $m) && (int) $m[2] > 0) {
+    // v8.0.1: Deep-Link aus der Chat-Leiste (chat.php?chat=u-ID / g-ID).
+    $initialChat = ($m[1] === 'u' ? 'user' : 'group') . ':' . (int) $m[2];
 } elseif (trim((string) ($_GET['mit'] ?? '')) !== '') {
     $partner = getMemberByUsername(trim((string) $_GET['mit']));
     if ($partner !== null && (int) $partner['id'] !== (int) $me['id']) {
@@ -45,6 +48,9 @@ include __DIR__ . '/includes/header.php';
 ?>
 <section class="section chat-section">
   <div class="container chat-container">
+    <?php if ((string) ($_GET['hinweis'] ?? '') === 'shoutbox-aus'): ?>
+    <p class="alert">Die Shoutbox ist deaktiviert — hier im Chat (und in der Chat-Leiste unten, synchron) geht es weiter. 💬</p>
+    <?php endif; ?>
     <div class="chat-app" id="chatApp"
          data-csrf="<?php echo e(csrf_token()); ?>"
          data-me="<?php echo (int) $me['id']; ?>"

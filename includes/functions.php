@@ -58,6 +58,18 @@ function settingBool(string $key, bool $default = false): bool
     return setting($key, $default ? '1' : '0') === '1';
 }
 
+/**
+ * v8.0.1: Shoutbox aktiv? Standard AUS — es gibt nur noch zwei Chat-
+ * Systeme (Chat-Leiste + Chat-Seite chat.php, synchron über dieselbe
+ * API/Tabellen). Die Shoutbox (Seite + Kanäle in der Leiste + Menüpunkt)
+ * lässt sich unter Admin → System → Einstellungen wieder einschalten;
+ * ihre Daten bleiben in jedem Fall erhalten.
+ */
+function shoutboxEnabled(): bool
+{
+    return setting('shoutbox_enabled', '0') === '1';
+}
+
 /** Einstellung aus der DB lesen, mit Fallback.
  * v6.6: Der Cache liegt in $GLOBALS (statt static), damit setSetting()
  * ihn nach einem Schreibzugriff sofort aktualisieren kann — sonst würde

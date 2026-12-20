@@ -276,7 +276,7 @@
     container.hidden = container.children.length === 0;
   }
   function react(msg, reaction, container) {
-    apiPost('react', { kind: 'private', id: msg.id, reaktion: reaction }).then(function (data) {
+    apiPost('react', { kind: state.openKind === 'group' ? 'group' : 'private', id: msg.id, reaktion: reaction }).then(function (data) {
       msg.my_reaction = msg.my_reaction === reaction ? '' : reaction;
       msg.reactions = data.reactions || {};
       reactionChips(msg, container);
@@ -329,7 +329,7 @@
       bubble.appendChild(text);
     }
     var chips = document.createElement('div'); chips.className = 'chat-reactions';
-    if (state.openKind === 'user') { reactionChips(msg, chips); bubble.appendChild(chips); }
+    reactionChips(msg, chips); bubble.appendChild(chips); // v8.0.1: privat + Gruppe
 
     var meta = document.createElement('div'); meta.className = 'chat-bubble-meta';
     if (msg.edited) {
@@ -356,7 +356,7 @@
     replyBtn.type = 'button'; replyBtn.textContent = '↩ Antworten';
     replyBtn.addEventListener('click', function () { setReply(msg); });
     actions.appendChild(replyBtn);
-    if (state.openKind === 'user') {
+    {
       var reactBtn = document.createElement('button');
       reactBtn.type = 'button'; reactBtn.textContent = '😊';
       reactBtn.title = 'Reagieren';

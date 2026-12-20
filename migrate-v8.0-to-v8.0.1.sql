@@ -1,0 +1,52 @@
+-- rusher-website v8.0.1 — Update von v8.0.
+-- Eigene includes/config.php NICHT überschreiben, Demo-Inhalte NICHT anhaken.
+
+-- v8.0.1: Chat-Konsolidierung — nur noch zwei Chat-Systeme:
+-- moderne Chat-Leiste + Chat-Seite (chat.php), synchron über dieselbe
+-- API (chat-api.php) und dieselben Tabellen (private_messages,
+-- chat_groups/chat_group_messages). Die Shoutbox wird ausgeschaltet
+-- (Seite leitet auf chat.php um, Kanal-Tabs + Menüpunkt weg), ihre
+-- Daten bleiben erhalten und Admin -> System -> Einstellungen ->
+-- „Shoutbox aktiv" stellt sie wieder her. Dazu: Reaktionen auch in
+-- Gruppen-Chats, Bot-Hooks für Hilfe-Chatbot v1.2.0 (nur Code),
+-- Discord-Karte im Dark Mode lesbar (nur CSS). Idempotent; der
+-- Marker chat_consolidation_v801 sorgt dafür, dass ein erneuter Lauf
+-- (Repair) eine spätere Admin-Entscheidung nicht zurücksetzt.
+-- Neue Tabelle: chat_group_message_reactions (119 -> 120 Tabellen).
+
+CREATE TABLE IF NOT EXISTS chat_group_message_reactions (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  message_id INT UNSIGNED NOT NULL,
+  member_id INT UNSIGNED NOT NULL,
+  reaction ENUM('like', 'liebe', 'haha', 'wow', 'traurig', 'wuetend') NOT NULL DEFAULT 'like',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_group_message_member (message_id, member_id),
+  INDEX idx_group_message (message_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Shoutbox AUS (Standard). Nur beim ersten Lauf erzwingen: Existiert
+-- der Marker schon, bleibt die Admin-Einstellung unangetastet.
+INSERT INTO settings (`key`, `value`)
+SELECT 'shoutbox_enabled', '0' FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM settings WHERE `key` = 'chat_consolidation_v801')
+ON DUPLICATE KEY UPDATE `value` = '0';
+INSERT IGNORE INTO settings (`key`, `value`) VALUES ('shoutbox_enabled', '0');
+
+-- Menü: Chat-Punkt sicherstellen; Shoutbox + alte Nachrichten-Punkte
+-- beim ersten Lauf deaktivieren (nachrichten.php bleibt erreichbar,
+-- der Chat-Punkt ist der eine Einstieg; eigene Menü-Einstellungen
+-- sonst unverändert, nichts wird wiederbelebt).
+INSERT IGNORE INTO menu_items (item_key, label, url, icon, menu_group, sort_order, visibility, enabled, new_tab, is_custom) VALUES
+  ('chat', 'Chat', 'chat.php', '💬', 'community', 95, 'members', 1, 0, 0);
+UPDATE menu_items SET enabled = 0
+WHERE item_key IN ('shoutbox', 'nachrichten', 'nachrichten-konto')
+  AND NOT EXISTS (SELECT 1 FROM settings WHERE `key` = 'chat_consolidation_v801');
+INSERT IGNORE INTO settings (`key`, `value`) VALUES ('chat_consolidation_v801', '1');
+
+INSERT INTO changelog (title, `text`, version, `public`, created_at)
+SELECT 'v8.0.1 — Nur noch zwei Chat-Systeme: Chat-Leiste + Chat-Seite synchron, Shoutbox aus', 'Ab jetzt gibt es nur noch zwei Chat-Systeme, die immer synchron sind: die moderne Chat-Leiste unten und die Chat-Seite (chat.php) — gleiche private und Gruppen-Chats, gleiche Ungelesen-Zähler und Lesebestätigung, mit Bildern, Sprachnachrichten, Zitaten und Reaktionen (jetzt auch in Gruppen). Die alte Shoutbox ist ausgeschaltet (Seite leitet auf den Chat um, Kanal-Tabs und Menüpunkt sind weg, Daten bleiben erhalten und lassen sich in den Einstellungen wieder einschalten). Der Hilfe-Chatbot (Plugin v1.2.0) arbeitet jetzt auch in Gruppen- und privaten Chats. Die Discord-Karte ist im Dark Mode wieder lesbar.', '8.0.1', 1, NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '8.0.1');
+
+-- Version setzen — bewusst als LETZTE Anweisung (Lehre aus v7.3.1).
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '8.0.1')
+  ON DUPLICATE KEY UPDATE `value` = '8.0.1';

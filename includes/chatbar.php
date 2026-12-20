@@ -22,8 +22,11 @@ function chatbarData(int $memberId): array
     });
     $groups = chatMyGroups($memberId);
     $online = chatOnlineMembers($memberId, 20);
+    // v8.0.1: Kanäle nur bei aktiver Shoutbox — sonst gibt es nur die
+    // zwei synchronen Chat-Systeme (Leiste + chat.php).
+    $shoutboxOn = !function_exists('shoutboxEnabled') || shoutboxEnabled();
     $channels = [];
-    foreach (chatChannels() as $key => $label) {
+    foreach ($shoutboxOn ? chatChannels() : [] as $key => $label) {
         $channels[] = ['key' => $key, 'label' => $label, 'unread' => $counts['channels'][$key] ?? 0];
     }
     return [
@@ -36,6 +39,7 @@ function chatbarData(int $memberId): array
         'groups' => $groups,
         'online' => $online,
         'channels' => $channels,
+        'shoutbox_enabled' => $shoutboxOn,
     ];
 }
 

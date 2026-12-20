@@ -82,7 +82,8 @@ try {
                 }
             }
             $channel = (string) ($_GET['channel'] ?? '');
-            if ($channel !== '' && isset(chatChannels()[$channel])) {
+            // v8.0.1: Kanal-Polling nur bei aktiver Shoutbox.
+            if ($channel !== '' && (!function_exists('shoutboxEnabled') || shoutboxEnabled()) && isset(chatChannels()[$channel])) {
                 $out['channel_messages'] = array_map(static function (array $r): array {
                     return ['id' => (int) $r['id'], 'user' => $r['display_name'], 'username' => $r['username'], 'text' => $r['message'], 'at' => date('d.m.Y, H:i', strtotime((string) $r['created_at']))];
                 }, chatChannelMessages($channel, 30));
@@ -171,6 +172,11 @@ try {
             break;
 
         case 'channel_send':
+            // v8.0.1: Shoutbox aus = Kanal-Senden blockiert (Leiste+Seite
+            // nutzen nur noch private/Gruppen-Chats).
+            if (function_exists('shoutboxEnabled') && !shoutboxEnabled()) {
+                throw new RuntimeException('Die Shoutbox ist deaktiviert — nutze den Chat (chat.php).');
+            }
             $channel = (string) ($_POST['channel'] ?? 'allgemein');
             $res = chatPostChannelMessage($me, $channel, (string) ($_POST['text'] ?? ''));
             if (!$res['ok']) {
@@ -182,15 +188,16 @@ try {
         case 'react':
             $kind = (string) ($_POST['kind'] ?? 'private');
             $messageId = (int) ($_POST['id'] ?? 0);
-            if ($kind === 'group') {
-                throw new RuntimeException('Reaktionen gibt es nur in privaten Chats.');
-            }
-            $res = chatReactToMessage($meId, $messageId, (string) ($_POST['reaktion'] ?? ($_POST['reaction'] ?? '')));
+            // v8.0.1: Reaktionen privat UND in Gruppen (Leiste + Seite).
+            $reaction = (string) ($_POST['reaktion'] ?? ($_POST['reaction'] ?? ''));
+            $res = $kind === 'group'
+                ? chatReactToGroupMessage($meId, $messageId, $reaction)
+                : chatReactToMessage($meId, $messageId, $reaction);
             if (!$res['ok']) {
                 throw new RuntimeException($res['error']);
             }
             $out['msg'] = $res['msg'];
-            $out['reactions'] = chatMessageReactions($messageId);
+            $out['reactions'] = $kind === 'group' ? chatGroupMessageReactions($messageId) : chatMessageReactions($messageId);
             break;
 
         case 'edit':
@@ -252,8 +259,10 @@ try {
                 foreach (chatMyGroups($meId) as $g) {
                     chatMarkGroupRead($meId, (int) $g['id']);
                 }
-                foreach (chatChannels() as $key => $label) {
-                    chatMarkChannelRead($meId, $key);
+                if (!function_exists('shoutboxEnabled') || shoutboxEnabled()) {
+                    foreach (chatChannels() as $key => $label) {
+                        chatMarkChannelRead($meId, $key);
+                    }
                 }
             } catch (Throwable $ex) {
             }
@@ -520,14 +529,16 @@ function chatApiFormatMessages(array $msgs, int $meId, string $kind, int $groupI
         } catch (Throwable $ex) {
         }
     }
-    // v8.0: Reaktionen gesammelt laden (privat, 6 Emojis) + meine eigene.
+    // v8.0/v8.0.1: Reaktionen gesammelt laden (privat + Gruppe,
+    // 6 Emojis) + meine eigene — Leiste und Chat-Seite zeigen dieselben.
     $reactionsByMsg = [];
     $myReactionByMsg = [];
-    if ($kind === 'private' && $msgs !== []) {
+    if (($kind === 'private' || $kind === 'group') && $msgs !== []) {
         try {
             $msgIds = array_map(static fn(array $m): int => (int) $m['id'], $msgs);
             $placeholders = implode(',', array_fill(0, count($msgIds), '?'));
-            $stmt = getPDO()->prepare('SELECT message_id, member_id, reaction FROM {message_reactions} WHERE message_id IN (' . $placeholders . ')');
+            $reactionTable = $kind === 'group' ? '{chat_group_message_reactions}' : '{message_reactions}';
+            $stmt = getPDO()->prepare('SELECT message_id, member_id, reaction FROM ' . $reactionTable . ' WHERE message_id IN (' . $placeholders . ')');
             $stmt->execute($msgIds);
             foreach ($stmt->fetchAll() as $r) {
                 $mid = (int) $r['message_id'];
@@ -562,9 +573,9 @@ function chatApiFormatMessages(array $msgs, int $meId, string $kind, int $groupI
         if ($kind === 'private') {
             $item['read'] = (int) ($m['is_read'] ?? 0) === 1;
             $item['read_at'] = !empty($m['read_at']) ? date('H:i', strtotime((string) $m['read_at'])) : null;
-            $item['reactions'] = $reactionsByMsg[(int) $m['id']] ?? [];
-            $item['my_reaction'] = $myReactionByMsg[(int) $m['id']] ?? '';
         }
+        $item['reactions'] = $reactionsByMsg[(int) $m['id']] ?? [];
+        $item['my_reaction'] = $myReactionByMsg[(int) $m['id']] ?? '';
         $out[] = $item;
     }
     return $out;

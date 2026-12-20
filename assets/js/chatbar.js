@@ -1,4 +1,8 @@
-// v7.0 Paket C: Chat-Leiste — schwebende Chat-Fenster, Polling alle 5 s,
+// v8.0.1: Chat-Leiste synchron mit chat.php (gleiche API/Tabellen,
+// Polling alle 4 s wie die Chat-Seite) — Voice, Bild, Zitat und
+// Reaktionen (privat + Gruppe) werden wie dort gerendert. Shoutbox-
+// Kanäle nur, wenn die Shoutbox aktiv ist (data-shoutbox="1").
+// v7.0 Paket C: Chat-Leiste — schwebende Chat-Fenster,
 // Tipp-Anzeige alle 3 s, Lesebestätigung, Emoji-Auswahl, Bild-Anhang,
 // Online-Liste, Kanäle, Sound (WebAudio, kein externes File), Blinken bei
 // neuer Nachricht, mobil als runder Chat-Button. Reines Vanilla-JS.
@@ -78,7 +82,7 @@
     var win = el('section', 'chatwin');
     win.innerHTML =
       '<div class="chatwin-head"><strong></strong>' +
-      '<span class="chatwin-head-btns"><button type="button" class="chatwin-min-btn" title="Minimieren">–</button>' +
+      '<span class="chatwin-head-btns"><a class="chatwin-open-page" href="chat.php?chat=' + kind + '-' + id + '" title="Auf der Chat-Seite öffnen">↗</a><button type="button" class="chatwin-min-btn" title="Minimieren">–</button>' +
       '<button type="button" class="chatwin-close-btn" title="Schließen">✕</button></span></div>' +
       '<div class="chatwin-typing" hidden></div>' +
       '<div class="chatwin-body"></div>' +
@@ -141,16 +145,20 @@
       av = '<span class="chatmsg-avatar" aria-hidden="true">' + esc(ini) + '</span>';
     }
     var html = '<div class="chatmsg-bubble"><div class="chatmsg-head"><strong' + (m.chat_color ? ' style="color:' + esc(m.chat_color) + '"' : '') + '>' + esc(m.sender) + '</strong> <span class="muted small">' + esc(m.at) + '</span></div>';
-    if (m.reply_to) { html += '<div class="chatmsg-reply">↩ Antwort auf Nachricht #' + m.reply_to + '</div>'; }
-    html += '<p>' + esc(m.text) + (m.edited ? ' <span class="muted small">(bearbeitet)</span>' : '') + '</p>';
+    if (m.quote) {
+      html += '<div class="chatmsg-reply">↩ <strong>' + esc(m.quote.sender) + '</strong>: ' + esc(m.quote.text) + '</div>';
+    } else if (m.reply_to) { html += '<div class="chatmsg-reply">↩ Antwort auf Nachricht #' + m.reply_to + '</div>'; }
+    if (m.text) { html += '<p>' + esc(m.text) + (m.edited ? ' <span class="muted small">(bearbeitet)</span>' : '') + '</p>'; }
     if (m.image) { html += '<p><a href="' + esc(m.image) + '" target="_blank" rel="noopener"><img src="' + esc(m.image) + '" alt="Bild-Anhang" class="chatmsg-img"></a></p>'; }
-    if (kind === 'private' && m.reactions) {
+    if (m.voice) { html += '<p class="chatmsg-voice"><audio controls preload="metadata" src="' + esc(m.voice) + '"></audio></p>'; }
+    if (m.reactions) {
       var reacts = Object.keys(m.reactions).map(function (r) {
-        return { like: '👍', liebe: '❤️', haha: '😂', wow: '😮', traurig: '😢', wuetend: '😡' }[r] + ' ' + m.reactions[r];
+        var emoji = { like: '👍', liebe: '❤️', haha: '😂', wow: '😮', traurig: '😢', wuetend: '😡' }[r] || r;
+        return '<button type="button" class="chatmsg-reaction-chip' + (m.my_reaction === r ? ' mine' : '') + '" data-react="' + esc(r) + '" data-msg-id="' + m.id + '" title="Reaktion ' + emoji + '">' + emoji + ' ' + m.reactions[r] + '</button>';
       }).join(' ');
       if (reacts) { html += '<p class="chatmsg-reactions">' + reacts + '</p>'; }
     }
-    if (m.mine && kind === 'private') {
+    if (m.mine && kind === 'u') {
       html += '<p class="chatmsg-read">' + (m.read ? '✓✓ gelesen' + (m.read_at ? ' ' + esc(m.read_at) : '') : '✓ gesendet') + '</p>';
     }
     html += '</div>';
@@ -165,7 +173,7 @@
     polling = true;
     var chats = Object.keys(openWins).join(',');
     var lastIds = Object.keys(openWins).map(function (k) { return k + ':' + openWins[k].lastId; }).join(',');
-    var channel = bar.getAttribute('data-channel') || '';
+    var channel = bar.getAttribute('data-shoutbox') === '1' ? (bar.getAttribute('data-channel') || '') : '';
     get('poll', { chats: chats, last_ids: lastIds, channel: channel }).then(function (d) {
       if (!d || !d.ok) { polling = false; return; }
       var total = d.counts ? d.counts.total : 0;
@@ -179,8 +187,10 @@
         var w = openWins[key];
         if (!w) { return; }
         (d.messages[key] || []).forEach(function (m) {
-          w.body.appendChild(renderMessage(m, w.kind));
           if (m.id > w.lastId) { w.lastId = m.id; }
+          if (w.seen && w.seen[m.id]) { return; }
+          (w.seen = w.seen || {})[m.id] = true;
+          w.body.appendChild(renderMessage(m, w.kind));
         });
         if ((d.messages[key] || []).length) { w.body.scrollTop = w.body.scrollHeight; }
       });
@@ -304,7 +314,7 @@
       var input = newForm.querySelector('input[name="username"]');
       var name = input.value.trim();
       if (!name) { return; }
-      window.location.href = 'nachrichten.php?mit=' + encodeURIComponent(name);
+      window.location.href = 'chat.php?mit=' + encodeURIComponent(name);
     });
   }
   // Mobil: runder Button öffnet die Leiste
@@ -316,6 +326,17 @@
     });
   }
 
-  setInterval(function () { poll(false); }, 5000);
+  // Reaktions-Chips in den Fenstern (privat + Gruppe, gleiche API).
+  windowsBox.addEventListener('click', function (ev) {
+    var chip = ev.target.closest ? ev.target.closest('[data-react]') : null;
+    if (!chip) { return; }
+    var winEl = chip.closest('.chatwin');
+    var key = Object.keys(openWins).filter(function (k) { return openWins[k].el === winEl; })[0];
+    if (!key) { return; }
+    post('react', { kind: openWins[key].kind === 'g' ? 'group' : 'private', id: chip.getAttribute('data-msg-id'), reaktion: chip.getAttribute('data-react') })
+      .then(function (d) { if (!d.ok && d.error) { alert(d.error); } })
+      .catch(function () {});
+  });
+  setInterval(function () { poll(false); }, 4000);
   poll(true);
 })();
