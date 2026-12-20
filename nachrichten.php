@@ -172,36 +172,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = 'Als ungelesen markiert.';
         }
     } elseif ($action === 'gruppe_erstellen') {
-        if (!memberCan($me, 'chat_gruppen')) {
-            $error = memberCanError($me, 'chat_gruppen');
-        } else {
-            $names = array_filter(array_map('trim', explode(',', (string) ($_POST['mitglieder'] ?? ''))));
-            $ids = [];
-            foreach ($names as $n) {
-                $m = getMemberByUsername($n);
-                if ($m !== null) {
-                    $ids[] = (int) $m['id'];
-                }
-            }
-            $imagePath = '';
-            if (!empty($_FILES['gruppenbild']['name'] ?? '')) {
-                $up = chatHandleImageUpload($_FILES['gruppenbild'], (int) $me['id']);
-                if (!$up['ok']) {
-                    $error = $up['error'];
-                } else {
-                    $imagePath = $up['path'];
-                }
-            }
-            if ($error === '') {
-                $res = chatCreateGroup((int) $me['id'], (string) ($_POST['gruppenname'] ?? ''), $ids, $imagePath);
-                if ($res['ok']) {
-                    $msg = $res['msg'];
-                    header('Location: nachrichten.php?gruppe=' . (int) $res['id']);
-                    exit;
-                }
-                $error = $res['error'];
-            }
-        }
+        // v8.0.2: Räume legt nur der Panel-Admin an.
+        $error = chatRoomCreateDeniedMessage();
     } elseif ($action === 'gruppe_hinzufuegen' && $group !== null) {
         $m = getMemberByUsername(trim((string) ($_POST['mitglied'] ?? '')));
         if ($m === null) {
@@ -251,7 +223,7 @@ include __DIR__ . '/includes/header.php';
   <div class="container narrow">
     <p class="eyebrow">Community · Nur für Mitglieder</p>
     <h1>Nachrichten</h1>
-    <p class="muted">Private Chats und Gruppen — schreib jemandem direkt oder starte unten eine Gruppe. 👋</p>
+    <p class="muted">Private Chats und Räume — schreib jemandem direkt. Neue Räume erstellt der Admin. 👋</p>
     <p class="alert">💬 Neu: die <a href="chat.php"><strong>Chat-App</strong></a> im WhatsApp-Stil — mit Chat-Liste, Sprachnachrichten, Bildern, Reaktionen und Lesebestätigung. Diese klassische Ansicht bleibt weiter nutzbar.</p>
     <details class="hint-details"><summary>ℹ️ Wie funktionieren die Chats?</summary><p>Private Chats mit Verlauf, Lesebestätigung, Tipp-Anzeige, Reaktionen, Antworten, Bearbeiten (5 Min) und Bild-Anhang. Einzelne Nachrichten können in privaten Chats <strong>nicht</strong> gelöscht werden — nur der ganze Chat-Tab für dich. In Gruppen-Chats löschen/bearbeiten nur Mods/Admins.</p></details>
     <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
@@ -592,7 +564,7 @@ include __DIR__ . '/includes/header.php';
     <?php elseif ($tab === 'gruppen'): ?>
       <h2>Gruppen-Chats</h2>
       <?php if ($groups === []): ?>
-        <p class="muted">Noch keine Gruppen — erstelle unten die erste (ohne Mitglieder-Limit).</p>
+        <p class="muted">Noch keine Räume — neue Räume erstellt der Admin im Admin-Panel.</p>
       <?php else: ?>
         <ul class="news-list">
           <?php foreach ($groups as $g): ?>
@@ -600,22 +572,7 @@ include __DIR__ . '/includes/header.php';
           <?php endforeach; ?>
         </ul>
       <?php endif; ?>
-      <h3>Gruppe erstellen</h3>
-      <form method="post" action="nachrichten.php?tab=gruppen" enctype="multipart/form-data" class="form-block">
-        <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-        <input type="hidden" name="action" value="gruppe_erstellen">
-        <label>Gruppenname (max. 100 Zeichen)
-          <input type="text" name="gruppenname" maxlength="100" required placeholder="z. B. Squad-Abend">
-        </label>
-        <label>Mitglieder (Benutzernamen, mit Komma getrennt — so viele du willst)
-          <input type="text" name="mitglieder" required placeholder="z. B. anna, ben, clara">
-        </label>
-        <label>Gruppenbild (optional, JPG/PNG/GIF/WebP, max. 2 MB)
-          <input type="file" name="gruppenbild" accept="image/jpeg,image/png,image/gif,image/webp">
-        </label>
-        <button class="btn" type="submit">Gruppe erstellen</button>
-      </form>
-
+      <p class="muted">Neue Räume erstellt der Admin im Admin-Panel. Öffentliche Räume findest du in der <a href="chat.php">Chat-App</a> zum Beitreten.</p>
     <?php elseif ($tab === 'archiv'): ?>
       <h2>Archivierte Chats</h2>
       <?php $archived = array_values(array_filter($inbox, static fn(array $c): bool => (bool) $c['archived'])); ?>

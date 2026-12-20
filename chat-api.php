@@ -301,6 +301,13 @@ try {
             // v8.0 Chat-App: private Chats + Gruppen gemischt, neueste zuerst.
             $out['chats'] = chatApiChatList($meId);
             $out['counts'] = chatUnreadCounts($meId);
+            // v8.0.2: beitretbare öffentliche Räume (Admin-Räume).
+            $out['rooms'] = array_map(static fn(array $r): array => [
+                'id' => (int) $r['id'], 'name' => (string) $r['name'],
+                'description' => (string) ($r['description'] ?? ''),
+                'icon' => (string) ($r['icon'] ?? '💬'),
+                'member_count' => (int) $r['member_count'],
+            ], chatPublicRooms($meId));
             break;
 
         case 'messages':
@@ -360,8 +367,10 @@ try {
                 $out['meta'] = [
                     'kind' => 'group', 'id' => $tId,
                     'title' => (string) $group['name'],
+            'icon' => (string) ($group['icon'] ?? '👥'),
                     'avatar' => (string) ($group['image_path'] ?? ''),
-                    'subtitle' => count($members) . ' Mitglieder',
+                    'subtitle' => count($members) . ' Mitglieder' . (!empty($group['description']) ? ' · ' . (string) $group['description'] : ''),
+                    'icon' => (string) ($group['icon'] ?? '💬'),
                     'muted' => chatIsMuted($meId, null, $tId),
                     // Eigene Gruppen-Nachrichten löschen: nur Mod/Admin.
                     'can_delete_messages' => memberCan($me, 'moderate.delete'),
@@ -401,19 +410,14 @@ try {
             break;
 
         case 'create_group':
-            // v8.0: Gruppe ohne Mitglieder-Limit (chatCreateGroup prüft
-            // aktiv/blockiert serverseitig).
-            if (!memberCan($me, 'chat_gruppen')) {
-                throw new RuntimeException(memberCanError($me, 'chat_gruppen'));
-            }
-            if (!floodCheck('chat_gruppe_erstellen', 'member:' . $meId, 60, 3)) {
-                throw new RuntimeException('Bitte kurz warten, bevor du die nächste Gruppe erstellst.');
-            }
-            $memberIds = $_POST['member_ids'] ?? [];
-            if (is_string($memberIds)) {
-                $memberIds = array_filter(array_map('intval', explode(',', $memberIds)));
-            }
-            $res = chatCreateGroup($meId, (string) ($_POST['name'] ?? ''), is_array($memberIds) ? $memberIds : []);
+            // v8.0.2: Räume legt nur der Panel-Admin an (Admin →
+            // Community → Chat-Räume). Mitglieder und Moderatoren
+            // können über die API keine Räume erstellen — 403.
+            throw new RuntimeException(chatRoomCreateDeniedMessage(), 403);
+
+        case 'join_room':
+            // v8.0.2: Öffentlichem Admin-Raum beitreten.
+            $res = chatJoinPublicRoom($meId, (int) ($_POST['group_id'] ?? 0));
             if (!$res['ok']) {
                 throw new RuntimeException($res['error']);
             }
@@ -465,7 +469,7 @@ try {
             throw new RuntimeException('Unbekannte Aktion.');
     }
 } catch (Throwable $ex) {
-    http_response_code(400);
+    http_response_code($ex->getCode() === 403 ? 403 : 400);
     $out = ['ok' => false, 'error' => $ex->getMessage()];
 }
 echo json_encode($out);

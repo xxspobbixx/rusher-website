@@ -32,7 +32,7 @@ function permissionList(): array
         'clips_hide_other' => ['Clips', 'Fremde ausblenden'],
         'friends_request' => ['Freunde', 'Anfragen senden'],
         'nachrichten' => ['Nachrichten', 'Private Nachrichten schreiben'],
-        'chat_gruppen' => ['Community', 'Gruppen-Chats erstellen'], // v7.0
+        'chat_gruppen' => ['Community', 'Gruppen-Chats erstellen (seit v8.0.2 nur Admin-Panel)'], // v7.0, v8.0.2 wirkungslos
         'friends_accept' => ['Freunde', 'Anfragen annehmen'],
         'squad_create' => ['Squad', 'Squad erstellen'],
         'squad_join' => ['Squad', 'Squad beitreten'],
@@ -358,7 +358,7 @@ function permissionMetaDefaults(): array
         'friends_request' => ['community', 'Freundschaftsanfragen senden', 'Darf Freundschaftsanfragen senden.'],
         'friends_accept' => ['community', 'Freundschaftsanfragen annehmen', 'Darf Freundschaftsanfragen annehmen.'],
         'nachrichten' => ['community', 'Private Nachrichten schreiben', 'Darf private Nachrichten schreiben.'],
-        'chat_gruppen' => ['community', 'Gruppen-Chats erstellen', 'Darf Gruppen-Chats erstellen.'],
+        'chat_gruppen' => ['community', 'Gruppen-Chats erstellen (seit v8.0.2 nur Admin-Panel)', 'Seit v8.0.2 legt nur der Panel-Admin Chat-Räume an; diese Berechtigung hat keine Wirkung mehr.'],
         'squad_create' => ['community', 'Squad erstellen', 'Darf einen Squad erstellen.'],
         'squad_join' => ['community', 'Squad beitreten', 'Darf einem Squad beitreten.'],
         'squad_search_post' => ['community', 'Squad-Suche posten', 'Darf Squad-Suche-Einträge posten.'],

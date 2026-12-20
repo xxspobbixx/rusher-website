@@ -43,7 +43,7 @@ if (preg_match('/^(user|group):(\d+)$/', $chatParam, $m) && (int) $m[2] > 0) {
 } elseif ((int) ($_GET['gruppe'] ?? 0) > 0) {
     $initialChat = 'group:' . (int) $_GET['gruppe'];
 }
-$canCreateGroup = memberCan($me, 'chat_gruppen');
+// v8.0.2: Räume legt nur der Admin im Admin-Panel an — kein Erstellen-Button für Mitglieder/Mods.
 include __DIR__ . '/includes/header.php';
 ?>
 <section class="section chat-section">
@@ -55,16 +55,13 @@ include __DIR__ . '/includes/header.php';
          data-csrf="<?php echo e(csrf_token()); ?>"
          data-me="<?php echo (int) $me['id']; ?>"
          data-initial="<?php echo e($initialChat); ?>"
-         data-can-group="<?php echo $canCreateGroup ? '1' : '0'; ?>">
+         data-can-group="0">
 
       <aside class="chat-list-pane" aria-label="Chat-Liste">
         <div class="chat-list-head">
           <h1>💬 Chats</h1>
           <div class="chat-list-actions">
             <button type="button" class="chat-icon-btn" id="chatNewBtn" title="Neuer privater Chat" aria-label="Neuer privater Chat">✉️</button>
-            <?php if ($canCreateGroup): ?>
-            <button type="button" class="chat-icon-btn" id="chatNewGroupBtn" title="Neue Gruppe erstellen" aria-label="Neue Gruppe erstellen">👥</button>
-            <?php endif; ?>
           </div>
         </div>
         <label class="chat-search">
@@ -73,14 +70,18 @@ include __DIR__ . '/includes/header.php';
         </label>
         <p class="chat-list-status" id="chatListStatus">Chats werden geladen …</p>
         <ul class="chat-list" id="chatList"></ul>
-        <p class="chat-list-foot"><a href="nachrichten.php">Klassische Nachrichten-Ansicht →</a></p>
+        <div class="chat-rooms" id="chatRooms" hidden>
+          <h2 class="chat-rooms-title">🚪 Öffentliche Räume</h2>
+          <ul class="chat-list" id="chatRoomsList"></ul>
+        </div>
+        <p class="chat-list-foot">Neue Räume erstellt der Admin. · <a href="nachrichten.php">Klassische Nachrichten-Ansicht →</a></p>
       </aside>
 
       <main class="chat-conv-pane" aria-label="Unterhaltung">
         <div class="chat-placeholder" id="chatPlaceholder">
           <div class="chat-placeholder-icon" aria-hidden="true">💬</div>
           <h2>Wähle einen Chat</h2>
-          <p>Private Chats und Gruppen links auswählen — oder oben rechts einen neuen Chat bzw. eine Gruppe starten. Mit Bildern, Sprachnachrichten, Reaktionen und Lesebestätigung. 👋</p>
+          <p>Private Chats und Räume links auswählen — oder oben rechts einen neuen privaten Chat starten. Neue Räume erstellt der Admin. Mit Bildern, Sprachnachrichten, Reaktionen und Lesebestätigung. 👋</p>
         </div>
 
         <div class="chat-conv" id="chatConv" hidden>
@@ -142,21 +143,6 @@ include __DIR__ . '/includes/header.php';
             <input type="search" id="chatNewSearch" placeholder="Name oder Benutzername (mind. 2 Zeichen) …" maxlength="60" autocomplete="off">
           </label>
           <ul class="chat-member-results" id="chatNewResults"></ul>
-        </div>
-      </div>
-
-      <div class="chat-modal" id="chatGroupModal" hidden role="dialog" aria-modal="true" aria-label="Neue Gruppe erstellen">
-        <div class="chat-modal-card">
-          <div class="chat-modal-head"><h2>Neue Gruppe</h2><button type="button" class="chat-icon-btn" data-close-modal aria-label="Schließen">✕</button></div>
-          <label>Gruppenname
-            <input type="text" id="chatGroupName" placeholder="z. B. Zocker-Runde" maxlength="100" autocomplete="off">
-          </label>
-          <label>Mitglieder hinzufügen (kein Limit)
-            <input type="search" id="chatGroupSearch" placeholder="Name oder Benutzername (mind. 2 Zeichen) …" maxlength="60" autocomplete="off">
-          </label>
-          <div class="chat-selected" id="chatGroupSelected"></div>
-          <ul class="chat-member-results" id="chatGroupResults"></ul>
-          <button type="button" class="btn" id="chatGroupCreate">Gruppe erstellen</button>
         </div>
       </div>
 

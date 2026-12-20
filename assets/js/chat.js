@@ -25,16 +25,15 @@
    'chatAttachBar','chatAttachName','chatAttachCancel','chatRecordBar','chatRecordDot',
    'chatRecordLabel','chatRecordPreview','chatRecordSend','chatRecordDiscard','chatBackBtn',
    'chatMembersBtn','chatMembersPanel','chatMembersList','chatMuteBtn','chatHideBtn',
-   'chatNewBtn','chatNewGroupBtn','chatNewModal','chatNewSearch','chatNewResults',
-   'chatGroupModal','chatGroupName','chatGroupSearch','chatGroupResults','chatGroupSelected',
-   'chatGroupCreate','chatReportModal','chatReportReason','chatReportSend'
+   'chatNewBtn','chatNewModal','chatNewSearch','chatNewResults','chatRooms','chatRoomsList',
+   'chatReportModal','chatReportReason','chatReportSend'
   ].forEach(function (id) { els[id] = document.getElementById(id); });
 
   var state = {
     chats: [], openTarget: '', openKind: '', openId: 0, meta: null,
     lastId: 0, readUpTo: 0, replyTo: null, imageFile: null,
     voiceBlob: null, voiceName: '', reportTarget: null,
-    groupSelected: {}, sending: false, lastTypingSent: 0, pollTimer: null
+    sending: false, lastTypingSent: 0, pollTimer: null
   };
 
   function esc(s) {
@@ -107,7 +106,7 @@
         (c.preview || '').toLowerCase().indexOf(q) !== -1;
     });
     els.chatListStatus.textContent = state.chats.length === 0
-      ? 'Noch keine Chats — starte oben rechts einen neuen Chat oder eine Gruppe. 👋'
+      ? 'Noch keine Chats — starte oben rechts einen neuen privaten Chat. 👋'
       : (visible.length === 0 ? 'Kein Chat passt zur Suche.' : '');
     els.chatListStatus.hidden = els.chatListStatus.textContent === '';
     visible.forEach(function (c) {
@@ -119,7 +118,7 @@
       var main = document.createElement('span'); main.className = 'chat-list-main';
       var top = document.createElement('span'); top.className = 'chat-list-top';
       var title = document.createElement('span'); title.className = 'chat-list-title';
-      title.textContent = (c.kind === 'group' ? '👥 ' : '') + c.title + (c.muted ? ' 🔕' : '');
+      title.textContent = (c.kind === 'group' ? ((c.icon || '👥') + ' ') : '') + c.title + (c.muted ? ' 🔕' : '');
       var time = document.createElement('span');
       time.className = 'chat-list-time' + (c.unread > 0 ? ' unread' : '');
       time.textContent = c.time || '';
@@ -141,10 +140,38 @@
       els.chatList.appendChild(li);
     });
   }
+  function renderRooms(rooms) {
+    if (!els.chatRooms || !els.chatRoomsList) return;
+    els.chatRooms.hidden = !rooms || rooms.length === 0;
+    els.chatRoomsList.innerHTML = '';
+    (rooms || []).forEach(function (r) {
+      var li = document.createElement('li');
+      var row = document.createElement('div');
+      row.className = 'chat-list-item chat-room-item';
+      var main = document.createElement('span'); main.className = 'chat-list-main';
+      var title = document.createElement('span'); title.className = 'chat-list-title';
+      title.textContent = (r.icon || '🚪') + ' ' + r.name;
+      var preview = document.createElement('span'); preview.className = 'chat-list-preview';
+      preview.textContent = (r.description ? r.description + ' · ' : '') + r.member_count + ' Mitglieder';
+      main.appendChild(title); main.appendChild(preview);
+      var join = document.createElement('button');
+      join.type = 'button'; join.className = 'btn btn-small'; join.textContent = 'Beitreten';
+      join.addEventListener('click', function () {
+        join.disabled = true;
+        apiPost('join_room', { group_id: r.id }).then(function (data) {
+          refreshList().then(function () { openChat(data.target, { title: r.name, avatar: '' }); });
+        }).catch(function (e) { alert(e.message); join.disabled = false; });
+      });
+      row.appendChild(main); row.appendChild(join);
+      li.appendChild(row);
+      els.chatRoomsList.appendChild(li);
+    });
+  }
   function refreshList() {
     return apiGet('list').then(function (data) {
       state.chats = data.chats || [];
       renderList();
+      renderRooms(data.rooms || []);
     }).catch(function () { /* Polling versucht es erneut */ });
   }
   els.chatSearch.addEventListener('input', renderList);
@@ -705,53 +732,6 @@
     openChat('user:' + m.id, { title: m.display_name, avatar: m.avatar });
   });
 
-  function renderGroupSelected() {
-    els.chatGroupSelected.innerHTML = '';
-    Object.keys(state.groupSelected).forEach(function (id) {
-      var chip = document.createElement('span');
-      chip.className = 'chat-selected-chip';
-      chip.textContent = state.groupSelected[id];
-      var x = document.createElement('button');
-      x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Entfernen');
-      x.addEventListener('click', function () {
-        delete state.groupSelected[id];
-        renderGroupSelected();
-      });
-      chip.appendChild(x);
-      els.chatGroupSelected.appendChild(chip);
-    });
-  }
-  if (els.chatNewGroupBtn) {
-    els.chatNewGroupBtn.addEventListener('click', function () {
-      state.groupSelected = {};
-      renderGroupSelected();
-      els.chatGroupName.value = '';
-      els.chatGroupSearch.value = '';
-      els.chatGroupResults.innerHTML = '';
-      openModal(els.chatGroupModal);
-      els.chatGroupName.focus();
-    });
-    memberSearch(els.chatGroupSearch, els.chatGroupResults, function (m) {
-      state.groupSelected[m.id] = m.display_name;
-      renderGroupSelected();
-      els.chatGroupSearch.value = '';
-      els.chatGroupResults.innerHTML = '';
-      els.chatGroupSearch.focus();
-    });
-    els.chatGroupCreate.addEventListener('click', function () {
-      var name = els.chatGroupName.value.trim();
-      var ids = Object.keys(state.groupSelected);
-      if (!name) { alert('Bitte einen Gruppennamen angeben.'); return; }
-      if (ids.length === 0) { alert('Bitte mindestens ein weiteres Mitglied wählen.'); return; }
-      els.chatGroupCreate.disabled = true;
-      apiPost('create_group', { name: name, member_ids: ids }).then(function (data) {
-        closeModal(els.chatGroupModal);
-        refreshList().then(function () { openChat(data.target, { title: name, avatar: '' }); });
-      }).catch(function (e) {
-        alert(e.message);
-      }).then(function () { els.chatGroupCreate.disabled = false; });
-    });
-  }
   els.chatReportSend.addEventListener('click', function () {
     if (!state.reportTarget) return;
     var reason = els.chatReportReason.value.trim();

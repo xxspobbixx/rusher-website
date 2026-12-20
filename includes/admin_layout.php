@@ -51,6 +51,8 @@ function adminNavGroups(): array
             'changelog'  => ['changelog.php', 'Changelog', '📰'],
             'export'     => ['export.php', 'Export & Backup', '⇩'],
             'shoutbox'   => ['shoutbox.php', 'Shoutbox', '»'],
+            // v8.0.2: Chat-Räume legt nur der Panel-Admin an.
+            'chat-raeume' => ['chat-raeume.php', 'Chat-Räume', '🚪'],
             'newsletter' => ['newsletter.php', 'Newsletter', '✉︎'],
             'links-sicherheit' => ['links-sicherheit.php', 'Link-Sicherheit', '⛓'],
             'email-sperrliste' => ['email-sperrliste.php', 'E-Mail-Sperrliste', '⊘'],

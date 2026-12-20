@@ -710,11 +710,18 @@ function chatMemberOnlineStatus(array $member): array
     return ['online' => $online, 'last_activity' => $last];
 }
 
-/* ================= Gruppen-Chats (OHNE Mitglieder-Limit) ================= */
+/* ================= Gruppen-Chats / Räume (OHNE Mitglieder-Limit) ================= */
 
-/** Gruppen-Chat erstellen — unbegrenzt viele Mitglieder möglich. */
+/**
+ * @deprecated v8.0.2: Räume legt nur der Panel-Admin an
+ * (chatAdminCreateRoom über Admin → Community → Chat-Räume).
+ * Diese alte Mitglieder-Funktion ist gesperrt, damit kein Weg
+ * (UI, API, Plugin) Räume für Mitglieder erstellen kann.
+ */
 function chatCreateGroup(int $creatorId, string $name, array $memberIds, string $imagePath = ''): array
 {
+    return ['ok' => false, 'error' => chatRoomCreateDeniedMessage()];
+    // Alter Code darunter bleibt als Referenz, wird nie erreicht.
     $name = trim($name);
     if ($name === '' || mb_strlen($name) > 100) {
         return ['ok' => false, 'error' => 'Bitte einen Gruppennamen angeben (max. 100 Zeichen).'];
@@ -746,6 +753,223 @@ function chatCreateGroup(int $creatorId, string $name, array $memberIds, string 
         $ins->execute([':g' => $groupId, ':m' => $mid]);
     }
     return ['ok' => true, 'id' => $groupId, 'msg' => 'Gruppen-Chat „' . $name . '“ erstellt mit ' . (count($valid) + 1) . ' Mitgliedern.'];
+}
+
+
+/* ===== v8.0.2: Chat-Räume nur über das Admin-Panel =====
+ * Florian-Regel: Nur der Panel-Admin legt Räume (Gruppen-Chats) an,
+ * über Admin → Community → Chat-Räume. Mitglieder und Moderatoren
+ * können nirgends Räume erstellen (chat.php, Chat-Leiste,
+ * nachrichten.php und chat-api.php lehnen serverseitig ab). Private
+ * 1:1-Chats sind keine Räume und bleiben unverändert. Bestehende
+ * Räume bleiben bestehen; öffentliche Räume (is_public) kann jedes
+ * Mitglied betreten, private nur per Einladung durch den Admin. */
+
+/** Einheitliche Ablehnung für Mitglieder-Raum-Erstellung. */
+function chatRoomCreateDeniedMessage(): string
+{
+    return 'Chat-Räume kann nur der Admin im Admin-Panel anlegen.';
+}
+
+/** Hat chat_groups schon die v8.0.2-Spalten (Migration gelaufen)? */
+function chatRoomColumnsExist(): bool
+{
+    static $ok = null;
+    if ($ok === null) {
+        try {
+            $cols = getPDO()->query('SHOW COLUMNS FROM {chat_groups}')->fetchAll(PDO::FETCH_COLUMN);
+            $ok = in_array('is_public', $cols, true) && in_array('created_by_admin', $cols, true);
+        } catch (Throwable $ex) {
+            $ok = false;
+        }
+    }
+    return $ok;
+}
+
+/** Hilfe-Chatbot-Mitglied finden (Bio-Marker des Plugins), 0 = keins. */
+function chatBotMemberId(): int
+{
+    try {
+        $stmt = getPDO()->prepare("SELECT id FROM {members} WHERE bio LIKE 'Hilfe-Chatbot%' ORDER BY id ASC LIMIT 1");
+        $stmt->execute();
+        return (int) ($stmt->fetchColumn() ?: 0);
+    } catch (Throwable $ex) {
+        return 0;
+    }
+}
+
+/**
+ * Raum aus dem Admin-Panel anlegen (nur Panel-Admin, Aufrufer prüft
+ * requireLogin). $memberIds = eingeladene Mitglieder, $ownerId =
+ * Raum-Admin (0 = erstes Mitglied bzw. Bot). Bot wird automatisch
+ * Mitglied, wenn vorhanden (Moderation im Raum).
+ */
+function chatAdminCreateRoom(string $name, string $description, string $icon, bool $isPublic, array $memberIds, int $ownerId = 0): array
+{
+    $name = trim($name);
+    if ($name === '' || mb_strlen($name) > 100) {
+        return ['ok' => false, 'error' => 'Bitte einen Raum-Namen angeben (max. 100 Zeichen).'];
+    }
+    $description = mb_substr(trim($description), 0, 255);
+    $icon = mb_substr(trim($icon) !== '' ? trim($icon) : '💬', 0, 16);
+    $pdo = getPDO();
+    $memberIds = array_values(array_unique(array_filter(array_map('intval', $memberIds), static fn(int $id): bool => $id > 0)));
+    $valid = [];
+    if ($memberIds !== []) {
+        $placeholders = implode(',', array_fill(0, count($memberIds), '?'));
+        $stmt = $pdo->prepare("SELECT id FROM {members} WHERE id IN ($placeholders) AND status = 'active'");
+        $stmt->execute($memberIds);
+        $valid = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
+    $botId = chatBotMemberId();
+    if ($ownerId <= 0 || !in_array($ownerId, $valid, true)) {
+        $ownerId = $valid[0] ?? $botId;
+    }
+    if (chatRoomColumnsExist()) {
+        $pdo->prepare('INSERT INTO {chat_groups} (name, description, icon, is_public, created_by_admin, created_by) VALUES (:n, :d, :i, :p, 1, :c)')
+            ->execute([':n' => $name, ':d' => $description, ':i' => $icon, ':p' => $isPublic ? 1 : 0, ':c' => $ownerId]);
+    } else {
+        $pdo->prepare('INSERT INTO {chat_groups} (name, created_by) VALUES (:n, :c)')->execute([':n' => $name, ':c' => $ownerId]);
+    }
+    $groupId = (int) $pdo->lastInsertId();
+    $ins = $pdo->prepare('INSERT IGNORE INTO {chat_group_members} (group_id, member_id, role) VALUES (:g, :m, :r)');
+    foreach ($valid as $mid) {
+        $ins->execute([':g' => $groupId, ':m' => $mid, ':r' => $mid === $ownerId ? 'admin' : 'member']);
+    }
+    if ($botId > 0 && !in_array($botId, $valid, true)) {
+        $ins->execute([':g' => $groupId, ':m' => $botId, ':r' => 'member']);
+    }
+    return ['ok' => true, 'id' => $groupId, 'msg' => 'Chat-Raum „' . $name . '“ angelegt (' . (count($valid) + ($botId > 0 && !in_array($botId, $valid, true) ? 1 : 0)) . ' Mitglieder' . ($botId > 0 ? ', Bot dabei' : '') . ').'];
+}
+
+/** Raum aus dem Admin-Panel bearbeiten (Name/Beschreibung/Icon/öffentlich/Mitglieder). */
+function chatAdminUpdateRoom(int $groupId, string $name, string $description, string $icon, bool $isPublic, array $memberIds): array
+{
+    $name = trim($name);
+    if ($groupId <= 0 || $name === '' || mb_strlen($name) > 100) {
+        return ['ok' => false, 'error' => 'Bitte einen Raum-Namen angeben (max. 100 Zeichen).'];
+    }
+    $pdo = getPDO();
+    $stmt = $pdo->prepare('SELECT id, created_by FROM {chat_groups} WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $groupId]);
+    $room = $stmt->fetch();
+    if ($room === false) {
+        return ['ok' => false, 'error' => 'Raum nicht gefunden.'];
+    }
+    if (chatRoomColumnsExist()) {
+        $pdo->prepare('UPDATE {chat_groups} SET name = :n, description = :d, icon = :i, is_public = :p WHERE id = :id')
+            ->execute([':n' => $name, ':d' => mb_substr(trim($description), 0, 255), ':i' => mb_substr(trim($icon) !== '' ? trim($icon) : '💬', 0, 16), ':p' => $isPublic ? 1 : 0, ':id' => $groupId]);
+    } else {
+        $pdo->prepare('UPDATE {chat_groups} SET name = :n WHERE id = :id')->execute([':n' => $name, ':id' => $groupId]);
+    }
+    // Mitglieder abgleichen: neue rein, entfernte raus. Bot bleibt immer.
+    $memberIds = array_values(array_unique(array_filter(array_map('intval', $memberIds), static fn(int $id): bool => $id > 0)));
+    $botId = chatBotMemberId();
+    if ($botId > 0 && !in_array($botId, $memberIds, true)) {
+        $memberIds[] = $botId;
+    }
+    $current = array_map('intval', array_column(chatGroupMembers($groupId), 'id'));
+    $ins = $pdo->prepare('INSERT IGNORE INTO {chat_group_members} (group_id, member_id) VALUES (:g, :m)');
+    foreach ($memberIds as $mid) {
+        if (!in_array($mid, $current, true)) {
+            $chk = $pdo->prepare("SELECT COUNT(*) FROM {members} WHERE id = :id AND status = 'active'");
+            $chk->execute([':id' => $mid]);
+            if ((int) $chk->fetchColumn() > 0) {
+                $ins->execute([':g' => $groupId, ':m' => $mid]);
+            }
+        }
+    }
+    $del = $pdo->prepare('DELETE FROM {chat_group_members} WHERE group_id = :g AND member_id = :m');
+    foreach ($current as $mid) {
+        if (!in_array($mid, $memberIds, true)) {
+            $del->execute([':g' => $groupId, ':m' => $mid]);
+        }
+    }
+    return ['ok' => true, 'msg' => 'Chat-Raum „' . $name . '“ gespeichert.'];
+}
+
+/** Raum aus dem Admin-Panel löschen (inkl. Nachrichten/Reaktionen/Reads). */
+function chatAdminDeleteRoom(int $groupId): array
+{
+    if ($groupId <= 0) {
+        return ['ok' => false, 'error' => 'Raum nicht gefunden.'];
+    }
+    $pdo = getPDO();
+    $stmt = $pdo->prepare('SELECT name FROM {chat_groups} WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $groupId]);
+    $name = $stmt->fetchColumn();
+    if ($name === false) {
+        return ['ok' => false, 'error' => 'Raum nicht gefunden.'];
+    }
+    try {
+        $pdo->prepare('DELETE r FROM {chat_group_message_reactions} r JOIN {chat_group_messages} m ON m.id = r.message_id WHERE m.group_id = :g')->execute([':g' => $groupId]);
+    } catch (Throwable $ex) {
+    }
+    foreach (['chat_group_messages', 'chat_group_members', 'chat_group_reads'] as $table) {
+        try {
+            $pdo->prepare('DELETE FROM {' . $table . '} WHERE group_id = :g')->execute([':g' => $groupId]);
+        } catch (Throwable $ex) {
+        }
+    }
+    $pdo->prepare('DELETE FROM {chat_groups} WHERE id = :id')->execute([':id' => $groupId]);
+    return ['ok' => true, 'msg' => 'Chat-Raum „' . (string) $name . '“ gelöscht.'];
+}
+
+/** Alle Räume für die Admin-Liste (mit Zählern + Ersteller-Name). */
+function chatAdminRooms(): array
+{
+    try {
+        $extra = chatRoomColumnsExist() ? 'g.description, g.icon, g.is_public, g.created_by_admin,' : "'' AS description, '💬' AS icon, 0 AS is_public, 0 AS created_by_admin,";
+        return getPDO()->query(
+            "SELECT g.id, g.name, $extra g.created_by, g.created_at, "
+            . "COALESCE(m.display_name, '') AS owner_name, COALESCE(m.username, '') AS owner_username, "
+            . "(SELECT COUNT(*) FROM {chat_group_members} WHERE group_id = g.id) AS member_count, "
+            . "(SELECT COUNT(*) FROM {chat_group_messages} WHERE group_id = g.id) AS message_count "
+            . "FROM {chat_groups} g LEFT JOIN {members} m ON m.id = g.created_by ORDER BY g.created_at DESC, g.id DESC"
+        )->fetchAll();
+    } catch (Throwable $ex) {
+        return [];
+    }
+}
+
+/** Öffentliche Räume, in denen das Mitglied noch nicht ist (beitretbar). */
+function chatPublicRooms(int $memberId): array
+{
+    if (!chatRoomColumnsExist()) {
+        return [];
+    }
+    try {
+        $stmt = getPDO()->prepare(
+            "SELECT g.id, g.name, g.description, g.icon, g.created_at, "
+            . "(SELECT COUNT(*) FROM {chat_group_members} WHERE group_id = g.id) AS member_count "
+            . "FROM {chat_groups} g WHERE g.is_public = 1 "
+            . "AND NOT EXISTS (SELECT 1 FROM {chat_group_members} WHERE group_id = g.id AND member_id = :m) "
+            . "ORDER BY g.name ASC"
+        );
+        $stmt->execute([':m' => $memberId]);
+        return $stmt->fetchAll();
+    } catch (Throwable $ex) {
+        return [];
+    }
+}
+
+/** Öffentlichem Raum beitreten (private Räume nur per Admin-Einladung). */
+function chatJoinPublicRoom(int $memberId, int $groupId): array
+{
+    if (!chatRoomColumnsExist()) {
+        return ['ok' => false, 'error' => 'Räume sind noch nicht eingerichtet (Migration fehlt).'];
+    }
+    $stmt = getPDO()->prepare('SELECT name, is_public FROM {chat_groups} WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $groupId]);
+    $room = $stmt->fetch();
+    if ($room === false) {
+        return ['ok' => false, 'error' => 'Raum nicht gefunden.'];
+    }
+    if ((int) $room['is_public'] !== 1) {
+        return ['ok' => false, 'error' => 'Dieser Raum ist privat — der Admin muss dich einladen.'];
+    }
+    getPDO()->prepare('INSERT IGNORE INTO {chat_group_members} (group_id, member_id) VALUES (:g, :m)')->execute([':g' => $groupId, ':m' => $memberId]);
+    return ['ok' => true, 'id' => $groupId, 'msg' => 'Du bist dem Raum „' . (string) $room['name'] . '“ beigetreten.'];
 }
 
 function chatMyGroups(int $memberId): array

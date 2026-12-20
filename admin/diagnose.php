@@ -516,6 +516,24 @@ try {
 }
 $addCheck('v8.0.1', 'Einstellung shoutbox_enabled vorhanden (Standard aus)', $shoutboxSettingOk, $shoutboxSettingOk ? '' : 'fehlt — Repair-Modus ausführen');
 
+
+// --- v8.0.2: Chat-Räume nur über das Admin-Panel ---
+foreach (['migrate-v8.0.1-to-v8.0.2.sql','migrate-v8.0-to-v8.0.2.sql','admin/chat-raeume.php'] as $rel) {
+    $ok = is_file(__DIR__ . '/../' . $rel);
+    $addCheck('v8.0.2', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v8.0.2-Dateien vollständig hochladen');
+}
+foreach (['description','icon','is_public','created_by_admin'] as $col) {
+    $addCheck('v8.0.2', 'Spalte chat_groups.' . $col . ' (Admin-Räume)', $colExists('chat_groups', $col), $colExists('chat_groups', $col) ? '' : 'fehlt — Repair-Modus ausführen');
+}
+$chatApi802 = (string) @file_get_contents(__DIR__ . '/../chat-api.php');
+$addCheck('v8.0.2', 'API lehnt Raum-Erstellung durch Mitglieder ab (403)', str_contains($chatApi802, 'chatRoomCreateDeniedMessage(), 403'), 'chat-api.php veraltet');
+$chatPhp802 = (string) @file_get_contents(__DIR__ . '/../chat.php');
+$addCheck('v8.0.2', 'Chat-App ohne Gruppe-erstellen-Button', !str_contains($chatPhp802, 'chatNewGroupBtn') && !str_contains($chatPhp802, 'chatGroupModal'), 'chat.php veraltet');
+$adminLayout802 = (string) @file_get_contents(__DIR__ . '/../includes/admin_layout.php');
+$addCheck('v8.0.2', 'Admin-Menü: Community → Chat-Räume', str_contains($adminLayout802, 'chat-raeume.php'), 'includes/admin_layout.php veraltet');
+$chatCore802 = (string) @file_get_contents(__DIR__ . '/../includes/chat.php');
+$addCheck('v8.0.2', 'Raum-Funktionen im Kern (chatAdminCreateRoom/chatJoinPublicRoom)', str_contains($chatCore802, 'function chatAdminCreateRoom') && str_contains($chatCore802, 'function chatJoinPublicRoom'), 'includes/chat.php veraltet');
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;
