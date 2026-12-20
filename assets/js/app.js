@@ -11,6 +11,14 @@
   function setMobileMenu(open) {
     if (!mobileMenu) return;
     if (open) {
+      // v7.9.1: Overlay immer direkt ans <body> haengen. In einem
+      // Vorfahren mit backdrop-filter/transform/filter wuerde
+      // position:fixed relativ zu diesem Vorfahren berechnet und
+      // das Menue waere nur so hoch wie der Header (transparenter
+      // Rest ueber der Seite).
+      if (mobileMenu.parentNode !== document.body) {
+        document.body.appendChild(mobileMenu);
+      }
       mobileMenu.hidden = false;
       requestAnimationFrame(function () { mobileMenu.classList.add('open'); });
       document.body.classList.add('mobile-menu-open');
@@ -62,6 +70,11 @@
     });
     document.addEventListener('keydown', function (ev) {
       if (ev.key === 'Escape' && !mobileMenu.hidden) setMobileMenu(false);
+    });
+    // v7.9.1: Auf Desktop-Breite gedreht/vergroessert -> Menue zu,
+    // Scroll-Sperre aufheben.
+    window.addEventListener('resize', function () {
+      if (window.innerWidth > 720 && !mobileMenu.hidden) setMobileMenu(false);
     });
   } else if (toggle && nav) {
     toggle.addEventListener('click', function () {

@@ -1,9 +1,13 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v7.9)
+# rusher2510 — Persönliche Website mit Admin-Panel (v7.9.1)
 
 Gaming · Coding · Streaming. Helles Primetime-Design (Lavendel-Weiß,
 Verlauf Violett → Blau → Türkis), nach dem Look von
 https://test.srv-src.de/ (nur als Vorbild, kein 1:1-Klon, keine fremden
 Assets, alles frisch geschrieben).
+**Neu in v7.9.1 (Hotfix): Mobiles Menü repariert** — Das Menü-Overlay lag in `<header>`; dessen `backdrop-filter` macht den Header zum Bezugsrahmen für `position: fixed`, das Overlay war nur headerhoch und der Rest lag transparent über der Seite (Kacheln abgeschnitten, Banner schien durch). Overlay steht jetzt außerhalb des Headers, ist echtes Vollbild (`100dvh`, deckender Hintergrund, z-index 1000, eigene Scrollfläche, Scroll-Sperre, Safe-Area), JS hängt es defensiv ans `<body>` und schließt bei Desktop-Breite. Keine neuen Tabellen.
+
+**Update auf v7.9.1 (von v7.9, direkt auch von v7.6/v7.7/v7.8):** Admin → System → Update (Ein-Klick). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1`. Danach hart neu laden (Strg+F5), CSS/JS tragen `?v=7.9.1`. Demo-Inhalte NICHT anhaken.
+
 **Neu in v7.9: Mobiles Menü neu, Store / Downloads, Menü-Manager, Wall als Startseite nach Login** — siehe Abschnitt „Neu in v7.9" unten. Kurz: Das Handy-Menü ist ein kompaktes Overlay mit Suche, Schnellzugriffen und Icon-Kacheln statt langer Liste. Neuer Store (store.php) wie ein App-Store für APKs, ZIP-Archive und andere Dateien (Admin → Community → Store), bestehende APK-Downloads automatisch übernommen. Neuer Menü-Manager (Admin → Community → Menü-Manager): Sichtbarkeit für Gäste/Mitglieder/Admins, deaktivieren, Reihenfolge, eigene Punkte. Nach dem Mitglieder-Login geht es standardmäßig auf die Wall.
 
 **Update auf v7.9 (von v7.6, v7.7 oder v7.8):** Am einfachsten über Admin → System → Update (Ein-Klick-Update). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1` aufrufen — oder `migrate-v7.8-to-v7.9.sql` (bzw. v7.7/v7.6) importieren. Danach hart neu laden (Strg+F5), CSS/JS tragen jetzt `?v=7.9`. Demo-Inhalte beim Update NICHT anhaken.

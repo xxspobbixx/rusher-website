@@ -766,8 +766,15 @@ input[type="file"]::file-selector-button, input[type="file"]::-webkit-file-uploa
   .main-nav { display: none !important; }
   .mobile-menu {
     display: flex; flex-direction: column;
-    position: fixed; inset: 0; z-index: 300;
+    /* v7.9.1: echtes Vollbild-Overlay. Muss ausserhalb von <header>
+       stehen (backdrop-filter dort = Containing Block fuer fixed),
+       deckender Hintergrund, ueber Header/Banner/Chat-Button. */
+    position: fixed; inset: 0; z-index: 1000;
+    width: 100%; height: 100vh; height: 100dvh;
+    overflow: hidden; overscroll-behavior: contain;
     background: var(--bg, #f4f6fb); color: var(--text);
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
     transform: translateY(-8px); opacity: 0; pointer-events: none;
     transition: opacity .18s ease, transform .18s ease;
   }
@@ -788,7 +795,7 @@ input[type="file"]::file-selector-button, input[type="file"]::-webkit-file-uploa
     width: 100%; padding: 12px 14px; border-radius: 12px; font-size: 1rem;
     border: 1px solid var(--line); background: var(--card); color: var(--text);
   }
-  .mobile-menu-body { overflow-y: auto; padding: 0 16px 28px; -webkit-overflow-scrolling: touch; }
+  .mobile-menu-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 28px; -webkit-overflow-scrolling: touch; }
   .mobile-shortcuts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 18px; }
   .mobile-tile-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .mobile-tile {
@@ -816,6 +823,7 @@ input[type="file"]::file-selector-button, input[type="file"]::-webkit-file-uploa
   .mobile-menu-group.closed .nav-caret { transform: rotate(-90deg); }
   .mobile-menu-empty { text-align: center; color: var(--muted, #64748b); padding: 24px 0; }
   body.mobile-menu-open { overflow: hidden; }
+  html:has(body.mobile-menu-open) { overflow: hidden; }
 }
 @media (max-width: 360px) {
   .mobile-shortcuts { grid-template-columns: repeat(5, 1fr); gap: 6px; }

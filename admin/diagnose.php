@@ -421,6 +421,23 @@ try {
 }
 $addCheck('v7.9', 'Startseite nach Login: ' . (function_exists('loginLandingPage') ? loginLandingPage() : '?'), true, 'Einstellung login_landing (Standard: wall.php)');
 
+// --- v7.9.1: Hotfix Mobiles Menü (Overlay ausserhalb <header>) ---
+$headerPhp = (string) @file_get_contents(__DIR__ . '/../includes/header.php');
+$menuPos = strpos($headerPhp, 'id="mobileMenu"');
+$headerClosePos = strpos($headerPhp, '</header>');
+$menuOutside = $menuPos !== false && $headerClosePos !== false && $headerClosePos < $menuPos;
+$addCheck('v7.9.1', 'Mobiles Menü ausserhalb von <header> (backdrop-filter-Fix)', $menuOutside, $menuOutside ? 'Overlay ist Vollbild statt nur headerhoch' : 'Menü liegt im Header — v7.9.1-Dateien vollständig hochladen');
+foreach (['migrate-v7.9-to-v7.9.1.sql', 'migrate-v7.8-to-v7.9.1.sql'] as $rel) {
+    $ok = is_file(__DIR__ . '/../' . $rel);
+    $addCheck('v7.9.1', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v7.9.1-Dateien vollständig hochladen');
+}
+$themeCssOk = true;
+foreach (glob(__DIR__ . '/../themes/*/style.css') ?: [] as $cssFile) {
+    $css = (string) @file_get_contents($cssFile);
+    if (!str_contains($css, 'height: 100dvh') || !str_contains($css, 'z-index: 1000')) { $themeCssOk = false; }
+}
+$addCheck('v7.9.1', 'Menü-Overlay-CSS in allen Themes (100dvh, z-index 1000)', $themeCssOk, $themeCssOk ? '' : 'Theme-CSS unvollständig — v7.9.1-Dateien vollständig hochladen');
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;

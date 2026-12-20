@@ -167,12 +167,17 @@ if ($headerMember !== null) {
     <span class="status-pill">● ONLINE</span>
   </div>
 
+</header>
 <?php
 // v7.9: Mobiles Menü neu — statt langer Liste ein kompaktes Overlay
 // mit Suche, Schnellzugriffen und Icon-Kacheln in Gruppen (kein
 // endloses Scrollen mehr). Sichtbarkeit exakt wie bisher: Community
 // und Mein Bereich nur für eingeloggte Mitglieder (serverseitig),
 // Admin-Link nur für Panel-Admins. Desktop-Navigation unverändert.
+// v7.9.1: Overlay steht bewusst AUSSERHALB von <header> — dessen
+// backdrop-filter macht den Header sonst zum Bezugsrahmen fuer
+// position:fixed, das Overlay waere nur headerhoch und der Rest
+// laege transparent ueber der Seite (live gemeldeter Fehler).
 $mobileShortcuts = [
     ['index.php', 'Start', '🏠'],
     ['store.php', 'Store', '🛍️'],
@@ -251,6 +256,5 @@ $mobileUnreadNotes = $headerLoggedIn ? unreadNotificationCount((int) $headerMemb
     <p class="mobile-menu-empty" id="mobileMenuEmpty" hidden>Kein Menüpunkt gefunden.</p>
   </nav>
 </div>
-</header>
 <?php echo announcementBannerHtml(activeAnnouncement($headerLoggedIn)); ?>
 <main>
