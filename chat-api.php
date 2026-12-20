@@ -5,7 +5,8 @@
 // X-CSRF-Token). Fehler: {ok:false,error:'Deutsch'} + HTTP-Code.
 //
 // GET  action=bootstrap
-//        → {me, conversations:{rooms,privates,all}, public_rooms, online,
+//        → {me, conversations:{rooms,privates,all}, conversations_all:[…],
+//           public_rooms, online,
 //           badges, csrf_token}
 // GET  action=messages&conv=room:ID|user:ID&after=ID&before=ID&limit=N
 //        → {messages:[…], typing:[…], conv_info, has_more_before}
@@ -90,9 +91,11 @@ try {
                     'is_moderator' => chatIsSiteModerator($me),
                     'chat_banned' => chatSenderIsBanned($meId),
                 ],
-                'conversations' => chatConversations($me),
-                'public_rooms' => chatPublicRooms($meId),
-                'online' => chatOnlineMembers($meId, 30),
+                'conversations' => ($convAll = chatConversations($me)),
+                // v8.1.1: flache Liste zusätzlich (JS normalisiert beides).
+                'conversations_all' => array_values($convAll['all'] ?? []),
+                'public_rooms' => array_values(chatPublicRooms($meId)),
+                'online' => array_values(chatOnlineMembers($meId, 30)),
                 'badges' => chatUnreadCounts($meId),
                 'csrf_token' => csrf_token(),
             ]);

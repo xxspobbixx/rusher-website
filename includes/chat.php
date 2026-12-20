@@ -1103,11 +1103,13 @@ function chatPrivateConversations(int $memberId): array
 function chatConversations(array|int $me): array
 {
     $memberId = chatMeId($me);
-    $rooms = chatRoomsForMember($memberId);
-    $privates = chatPrivateConversations($memberId);
-    $all = array_merge($rooms, $privates);
+    // v8.1.1: immer echte Listen (array_values) — JSON-Objekte mit
+    // Lücken-Keys brachen .forEach in Chat-Leiste/Chat-Seite.
+    $rooms = array_values(chatRoomsForMember($memberId));
+    $privates = array_values(chatPrivateConversations($memberId));
+    $all = array_values(array_merge($rooms, $privates));
     usort($all, static fn(array $a, array $b): int => strcmp((string) $b['last_at'], (string) $a['last_at']));
-    return ['rooms' => $rooms, 'privates' => $privates, 'all' => $all];
+    return ['rooms' => $rooms, 'privates' => $privates, 'all' => array_values($all)];
 }
 
 /** Online-Mitglieder (Aktivität < 5 Min, unsichtbare ausgenommen). */
@@ -1993,15 +1995,18 @@ function chatDefaultRooms(): array
     ];
 }
 
-/** Standard-Räume anlegen (vorhandene Slugs überspringen, Bot rein). */
+/** Standard-Räume anlegen (vorhandene Namen/Slugs überspringen, Bot rein). */
 function chatAdminCreateDefaultRooms(): array
 {
     $created = 0;
     $skipped = 0;
     foreach (chatDefaultRooms() as $room) {
         try {
-            $stmt = getPDO()->prepare('SELECT COUNT(*) FROM {chat_rooms} WHERE slug = :s');
-            $stmt->execute([':s' => $room['slug']]);
+            // v8.1.1: Duplikat-Schutz über den NAMEN (case-insensitiv),
+            // nicht nur Slug — vorhandene Räume wie „Allgemein“ mit
+            // Slug /allgemein-1 wurden sonst doppelt angelegt.
+            $stmt = getPDO()->prepare('SELECT COUNT(*) FROM {chat_rooms} WHERE slug = :s OR LOWER(TRIM(name)) = LOWER(TRIM(:n))');
+            $stmt->execute([':s' => $room['slug'], ':n' => $room['name']]);
             if ((int) $stmt->fetchColumn() > 0) {
                 $skipped++;
                 continue;

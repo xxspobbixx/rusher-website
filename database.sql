@@ -1,4 +1,4 @@
--- rusher-website v8.1.0 — Datenbank (MySQL / MariaDB), 118 Tabellen
+-- rusher-website v8.1.1 — Datenbank (MySQL / MariaDB), 118 Tabellen
 -- Neuinstallation: NICHT von Hand importieren — der Installer
 -- (install/) liest diese Datei selbst ein und legt alle Tabellen
 -- in der eingetragenen Datenbank an. Diese Datei muss nur
@@ -2904,5 +2904,9 @@ SELECT 'v8.1.0 — Neues Chat-System: Räume, private Chats, Erwähnungen, Slowm
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '8.1.0');
 
 -- Version setzen — bewusst als LETZTE Anweisung (Lehre aus v7.3.1).
-INSERT INTO settings (`key`, `value`) VALUES ('site_version', '8.1.0')
-  ON DUPLICATE KEY UPDATE `value` = '8.1.0';
+INSERT INTO changelog (title, `text`, version, `public`, created_at)
+SELECT 'v8.1.1 — Hotfix: Chat-Leiste lädt wieder, keine Raum-Duplikate', 'Die Chat-Leiste zeigte „Chats konnten nicht geladen werden: convs.forEach is not a function“ und leere Raum-Listen, weil die API die Unterhaltungen als Objekt statt als Liste lieferte. Chat-Leiste und Chat-Seite normalisieren API-Listen jetzt robust, die API liefert zusätzlich eine flache Liste. Standard-Räume werden jetzt auch übersprungen, wenn ein Raum mit gleichem Namen schon existiert (keine Duplikate mehr), und das Löschen von Räumen im Admin-Panel nutzt eine Zwei-Schritt-Bestätigung in der Seite statt eines Browser-Dialogs.', '8.1.1', 1, NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '8.1.1');
+
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '8.1.1')
+  ON DUPLICATE KEY UPDATE `value` = '8.1.1';

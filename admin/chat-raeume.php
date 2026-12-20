@@ -195,7 +195,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $msg = (string) ($res['msg'] ?? 'Standard-Räume angelegt.');
                 // Bot in allen Standard-Räumen als Moderator sicherstellen.
                 try {
-                    foreach ($pdo->query("SELECT id FROM {chat_rooms} WHERE slug IN ('allgemein','gaming-talk','stream-chat','memes-clips','hilfe-support')")->fetchAll() as $row) {
+                    foreach ($pdo->query("SELECT id FROM {chat_rooms} WHERE slug IN ('allgemein','gaming-talk','stream-chat','memes-clips','hilfe-support') OR LOWER(TRIM(name)) IN ('allgemein','gaming-talk','stream-chat','memes & clips','hilfe & support')")->fetchAll() as $row) {
                         adminChatEnsureBot($pdo, (int) $row['id']);
                     }
                 } catch (Throwable $ex) {
@@ -211,8 +211,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $created = [];
                 $skipped = [];
                 foreach ($standard as $i => [$name, $slug, $icon, $desc]) {
-                    $stmt = $pdo->prepare('SELECT COUNT(*) FROM {chat_rooms} WHERE slug = :s');
-                    $stmt->execute([':s' => $slug]);
+                    // v8.1.1: auch hier Namens-Dedupe (case-insensitiv).
+                    $stmt = $pdo->prepare('SELECT COUNT(*) FROM {chat_rooms} WHERE slug = :s OR LOWER(TRIM(name)) = LOWER(TRIM(:n))');
+                    $stmt->execute([':s' => $slug, ':n' => $name]);
                     if ((int) $stmt->fetchColumn() > 0) {
                         $skipped[] = $name;
                         continue;
@@ -434,7 +435,7 @@ admin_page_start('Chat-Räume', 'chat-raeume', [
     <input type="hidden" name="action" value="standard_raeume">
     <button class="btn" type="submit">Standard-Räume anlegen (Allgemein, Gaming-Talk, Stream-Chat, Memes &amp; Clips, Hilfe &amp; Support)</button>
   </form>
-  <p class="muted small">Legt die 5 öffentlichen Standard-Räume an; bereits vorhandene (gleicher Slug) werden übersprungen, nichts wird doppelt angelegt oder überschrieben.</p>
+  <p class="muted small">Legt die 5 öffentlichen Standard-Räume an; bereits vorhandene (gleicher Name oder Slug) werden übersprungen, nichts wird doppelt angelegt oder überschrieben.</p>
 </div>
 
 <h2><?php echo $editRoom !== null ? 'Raum bearbeiten' : 'Neuen Raum anlegen'; ?></h2>
@@ -531,11 +532,17 @@ admin_page_start('Chat-Räume', 'chat-raeume', [
   <td>
     <a class="btn btn-small btn-ghost" href="../chat.php?chat=room:<?php echo (int) $r['id']; ?>" target="_blank" rel="noopener">Öffnen</a>
     <a class="btn btn-small btn-ghost" href="chat-raeume.php?bearbeiten=<?php echo (int) $r['id']; ?>">Bearbeiten</a>
-    <form method="post" action="chat-raeume.php" class="inline-form" onsubmit="return confirm('Raum „<?php echo e(addslashes((string) $r['name'])); ?>“ wirklich löschen? Alle Nachrichten darin werden gelöscht.');">
-      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-      <input type="hidden" name="action" value="loeschen"><input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">
-      <button class="btn btn-small btn-danger" type="submit">Löschen</button>
-    </form>
+    <?php // v8.1.1: Zwei-Schritt-Bestätigung inline statt Browser-Bestätigungsdialog
+          // (der Dialog wird in automatisierten/mobilen Sitzungen abgebrochen). ?>
+    <details class="inline-form">
+      <summary class="btn btn-small btn-danger" style="cursor:pointer;list-style:none;">Löschen</summary>
+      <form method="post" action="chat-raeume.php" class="inline-form">
+        <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+        <input type="hidden" name="action" value="loeschen"><input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">
+        <span class="small">Raum „<?php echo e((string) $r['name']); ?>“ inkl. aller Nachrichten löschen?</span>
+        <button class="btn btn-small btn-danger" type="submit">Ja, endgültig löschen</button>
+      </form>
+    </details>
   </td>
 </tr>
 <?php endforeach; ?>
@@ -559,11 +566,11 @@ admin_page_start('Chat-Räume', 'chat-raeume', [
     <br><?php echo !empty($rep['is_deleted']) ? '<span class="muted">(bereits gelöscht)</span>' : '„' . e(mb_strlen((string) $rep['body']) > 200 ? mb_substr((string) $rep['body'], 0, 197) . '…' : (string) $rep['body']) . '“'; ?></td>
   <td><?php echo e((string) ($rep['reason'] ?? '')); ?></td>
   <td>
-    <form method="post" action="chat-raeume.php" class="inline-form" onsubmit="return confirm('Gemeldete Nachricht wirklich löschen?');">
+    <details class="inline-form"><summary class="btn btn-small btn-danger" style="cursor:pointer;list-style:none;">Nachricht löschen</summary><form method="post" action="chat-raeume.php" class="inline-form">
       <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
       <input type="hidden" name="action" value="meldung_nachricht_loeschen"><input type="hidden" name="id" value="<?php echo (int) $rep['id']; ?>">
-      <button class="btn btn-small btn-danger" type="submit">Nachricht löschen</button>
-    </form>
+      <button class="btn btn-small btn-danger" type="submit">Ja, endgültig löschen</button>
+    </form></details>
     <form method="post" action="chat-raeume.php" class="inline-form">
       <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
       <input type="hidden" name="action" value="meldung_pruefen"><input type="hidden" name="id" value="<?php echo (int) $rep['id']; ?>">
@@ -675,11 +682,11 @@ admin_page_start('Chat-Räume', 'chat-raeume', [
   <td><?php echo !empty($fm['is_deleted']) ? '<span class="muted">(gelöscht)</span> ' : ''; ?>„<?php echo e(mb_strlen((string) $fm['body']) > 200 ? mb_substr((string) $fm['body'], 0, 197) . '…' : (string) $fm['body']); ?>“</td>
   <td>
     <?php if (empty($fm['is_deleted'])): ?>
-    <form method="post" action="chat-raeume.php?q=<?php echo e(urlencode($searchQ)); ?>&amp;raum=<?php echo $searchRoom; ?>" class="inline-form" onsubmit="return confirm('Diese Nachricht wirklich löschen?');">
+    <details class="inline-form"><summary class="btn btn-small btn-danger" style="cursor:pointer;list-style:none;">Löschen</summary><form method="post" action="chat-raeume.php?q=<?php echo e(urlencode($searchQ)); ?>&amp;raum=<?php echo $searchRoom; ?>" class="inline-form">
       <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
       <input type="hidden" name="action" value="nachricht_loeschen"><input type="hidden" name="id" value="<?php echo (int) $fm['id']; ?>">
-      <button class="btn btn-small btn-danger" type="submit">Löschen</button>
-    </form>
+      <button class="btn btn-small btn-danger" type="submit">Ja, endgültig löschen</button>
+    </form></details>
     <?php endif; ?>
   </td>
 </tr>

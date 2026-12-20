@@ -16,6 +16,29 @@
   var REACTIONS = ['❤️','👍','😂','😮','😢','🔥','🎉'];
 
   function $(id) { return document.getElementById(id); }
+  /* v8.1.1: API-Listen robust normalisieren. Die Bootstrap-API liefert
+     conversations als Objekt {rooms, privates, all} (kein Array!) —
+     convs.forEach knallte deshalb in Chat-Leiste UND Chat-Seite.
+     asList akzeptiert Array, {all|items|results:[...]}, {rooms,privates}
+     und ID-gekeyte Objekte; alles andere wird []. */
+  function asList(v) {
+    if (Array.isArray(v)) return v;
+    if (v && typeof v === 'object') {
+      if (Array.isArray(v.all)) return v.all;
+      if (Array.isArray(v.items)) return v.items;
+      if (Array.isArray(v.results)) return v.results;
+      if (Array.isArray(v.rooms) || Array.isArray(v.privates)) {
+        return (v.rooms || []).concat(v.privates || []);
+      }
+      return Object.keys(v).map(function (k) { return v[k]; })
+        .filter(function (x) { return x && typeof x === 'object'; });
+    }
+    return [];
+  }
+  function convList(data) {
+    return asList(data.conversations || data.chats || data.items);
+  }
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -167,7 +190,7 @@
       image: m.image_url || m.image || '',
       voice: m.voice_url || m.voice || m.audio_url || '',
       reply: reply ? { id: parseInt(reply.id, 10), name: reply.sender_name || reply.display_name || '', body: reply.body || reply.message || '' } : null,
-      reactions: Array.isArray(m.reactions) ? m.reactions : [],
+      reactions: asList(m.reactions),
       edited: !!(m.edited || m.is_edited),
       deleted: !!(m.deleted || m.is_deleted),
       mine: m.mine !== undefined ? !!m.mine : sid === ME,
@@ -311,9 +334,9 @@
   }
   function applyBootstrap(data) {
     if (data.me) state.meInfo = data.me;
-    var convs = data.conversations || data.chats || data.items || [];
-    var rooms = data.rooms || data.my_rooms || [];
-    var pub = data.public_rooms || data.publicRooms || data.discover || [];
+    var convs = convList(data);
+    var rooms = asList(data.rooms || data.my_rooms || (data.conversations && data.conversations.rooms));
+    var pub = asList(data.public_rooms || data.publicRooms || data.discover);
     var byKey = {};
     convs.forEach(function (c) { var n = normConv(c, true); if (n) byKey[n.conv] = n; });
     rooms.forEach(function (c) {
@@ -324,8 +347,8 @@
     state.convs = Object.keys(byKey).map(function (k) { return byKey[k]; })
       .sort(function (a, b) { return String(b.lastAt).localeCompare(String(a.lastAt)); });
     state.publicRooms = pub.map(function (c) { return normConv(c, false); }).filter(Boolean);
-    var online = data.online || data.online_members || [];
-    state.online = (Array.isArray(online) ? online : []).map(normMember).filter(function (m) { return m.id && m.id !== ME; });
+    var online = asList(data.online || data.online_members);
+    state.online = online.map(normMember).filter(function (m) { return m.id && m.id !== ME; });
     // Offene Unterhaltung mit frischen Daten abgleichen (Titel, Sperre …).
     if (state.current) {
       var fresh = findConv(state.current.conv);
@@ -447,7 +470,7 @@
     return apiGet('messages', { conv: conv.conv }, signal).then(function (data) {
       if (token !== state.token || !state.current || state.current.conv !== conv.conv) return; // veraltet
       applyConvInfo(data);
-      var msgs = (data.messages || data.items || []).map(normMsg).filter(function (m) { return m.id; });
+      var msgs = asList(data.messages || data.items).map(normMsg).filter(function (m) { return m.id; });
       // Ältere, bereits geladene Einträge behalten, Rest frisch mergen
       // (so kommen auch Reaktionen/Bearbeitungen/Löschungen an).
       var freshIds = {};
@@ -470,7 +493,7 @@
     });
   }
   function setTyping(list) {
-    state.typing = (Array.isArray(list) ? list : []).map(function (t) {
+    state.typing = asList(list).map(function (t) {
       if (typeof t === 'string') return { id: 0, name: t };
       return { id: parseInt(t.id || t.member_id || 0, 10), name: t.display_name || t.username || 'Jemand' };
     }).filter(function (t) { return t.id !== ME; });
@@ -603,7 +626,7 @@
     els.olderBtn.textContent = 'Wird geladen …';
     apiGet('messages', { conv: conv.conv, before: before }).then(function (data) {
       if (token !== state.token) return;
-      var msgs = (data.messages || []).map(normMsg).filter(function (m) { return m.id; });
+      var msgs = asList(data.messages).map(normMsg).filter(function (m) { return m.id; });
       var known = {};
       state.messages.forEach(function (m) { known[m.id] = true; });
       state.messages = msgs.filter(function (m) { return !known[m.id]; })
@@ -1009,7 +1032,7 @@
       els.membersStatus.textContent = 'Mitglieder werden geladen …';
       apiGet('members', { room: c.id }).then(function (data) {
         if (token !== state.membersToken) return;
-        var list = data.members || data.items || [];
+        var list = asList(data.members || data.items);
         state.members = list.map(normMember).filter(function (m) { return m.id; });
         els.membersStatus.textContent = state.members.length + ' Mitglieder — antippen startet einen privaten Chat.';
         renderMembers();
@@ -1094,7 +1117,7 @@
       els.searchResults.innerHTML = '<p class="chat-empty">Mitglieder werden gesucht …</p>';
       apiGet('search_members', { q: q }).then(function (data) {
         if (state.searchTab !== 'members' || state.searchQ !== q) return;
-        var list = (data.members || data.results || data.items || []).map(normMember)
+        var list = asList(data.members || data.results || data.items).map(normMember)
           .filter(function (m) { return m.id && m.id !== ME; });
         els.searchResults.innerHTML = list.length
           ? list.map(memberResultHtml).join('')
@@ -1108,7 +1131,7 @@
       els.searchResults.innerHTML = '<p class="chat-empty">Texte werden durchsucht …</p>';
       apiGet('search_messages', { q: q }).then(function (data) {
         if (state.searchTab !== 'messages' || state.searchQ !== q) return;
-        var list = data.messages || data.results || data.items || [];
+        var list = asList(data.messages || data.results || data.items);
         els.searchResults.innerHTML = list.length ? list.map(function (raw) {
           var m = normMsg(raw);
           var conv = m.conv || raw.conv || '';

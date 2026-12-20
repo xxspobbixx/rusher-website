@@ -1,4 +1,8 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v8.1.0)
+# rusher2510 — Persönliche Website mit Admin-Panel (v8.1.1)
+
+**Neu in v8.1.1: Hotfix Chat-Leiste + Raum-Duplikate** — „convs.forEach is not a function“ in der Chat-Leiste behoben (API lieferte Unterhaltungen als Objekt {rooms,privates,all}, JS erwartete eine Liste; beide Seiten jetzt robust normalisiert, API liefert zusätzlich `conversations_all`). Standard-Räume überspringen vorhandene Räume jetzt auch bei gleichem Namen (keine Duplikate wie Allgemein ×2). Raum löschen im Admin-Panel mit Zwei-Schritt-Bestätigung in der Seite statt Browser-Dialog. Kein Schema-Wechsel, 118 Tabellen.
+
+**Update auf v8.1.1 (von v8.1.0, direkt auch von v8.0.2/v8.0.1/v8.0/v7.9.4):** Admin → System → Update (Ein-Klick). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1`. Danach hart neu laden (Strg+F5), CSS/JS tragen `?v=8.1.1`. Demo-Inhalte NICHT anhaken.
 
 **Neu in v8.1.0: Neues Chat-System (ein System statt drei)** — Chat-Leiste + Chat-Seite (`chat.php`) laufen auf neuen Tabellen (`chat_rooms`, `chat_room_members`, `chat_messages`, `chat_reactions`, `chat_reads`, `chat_typing`, `chat_sanctions`, `chat_reports`, `chat_bot_log`, `chat_prefs`): öffentliche/private Räume (nur der Panel-Admin legt sie an: Admin → Community → Chat-Räume, inkl. Ein-Klick-Standard-Räume Allgemein/Gaming-Talk/Stream-Chat/Memes & Clips/Hilfe & Support, Mitglieder/Rollen, Slowmode, Sperre, Statistik, Meldungen, Sanktionen, Nachrichtensuche), private Chats, Bilder, Sprachnachrichten, Antworten, Reaktionen, Erwähnungen, Tipp-/Leseanzeige, Melden, Mute/Ban. Die alte Shoutbox ist entfernt (Seite + Admin-Seite leiten auf Chat bzw. Chat-Räume um; Shoutbox-Verlauf wird bei der Migration verworfen — vorher Backup machen!). Bestehende Gruppen-/Privat-Chats werden in die neuen Tabellen übernommen. Hilfe-Chatbot v2.0.0 arbeitet in Räumen + privatem Bot-Chat. 118 Tabellen.
 
