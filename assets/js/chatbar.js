@@ -188,6 +188,7 @@
       senderName: sender.display_name || sender.username || m.sender_name || m.display_name || m.username || 'Mitglied',
       senderAvatar: sender.avatar_url || m.avatar_url || '',
       senderRole: sender.role || m.role || '',
+      source: m.source || 'web',
       body: m.body != null ? m.body : (m.message != null ? m.message : (m.text || '')),
       image: m.image_url || m.image || '',
       voice: m.voice_url || m.voice || m.audio_url || '',
@@ -704,7 +705,8 @@
     html += '<div class="chatbar-bubble-wrap">';
     if (!m.mine && isRoom && !grouped) {
       html += '<p class="chatbar-msg-name">' + esc(m.senderName) +
-        (m.senderRole && m.senderRole !== 'member' ? ' <span class="chatbar-role">· ' + esc(m.senderRole === 'owner' ? 'Besitzer' : m.senderRole === 'moderator' ? 'Moderator' : m.senderRole) + '</span>' : '') + '</p>';
+        (m.senderRole && m.senderRole !== 'member' && m.source === 'web' ? ' <span class="chatbar-role">· ' + esc(m.senderRole === 'owner' ? 'Besitzer' : m.senderRole === 'moderator' ? 'Moderator' : m.senderRole) + '</span>' : '') +
+        (m.source === 'discord' ? ' <span class="chatbar-role">· Discord</span>' : m.source === 'telegram' ? ' <span class="chatbar-role">· Telegram</span>' : '') + '</p>';
     }
     html += '<div class="chatbar-bubble' + (m.voice && !m.deleted ? ' chatbar-bubble-voice' : '') + '">';
     if (m.deleted) {

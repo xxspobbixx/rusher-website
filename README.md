@@ -1,4 +1,8 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v8.1.7)
+# rusher2510 — Persönliche Website mit Admin-Panel (v8.2.0)
+
+**Neu in v8.2.0: Chat-Bridges (Discord + Telegram, beide Richtungen)** — Neues Plugin **Chat-Bridges v1.0.0** verbindet Chat-Räume mit Discord-Channels und Telegram-Gruppen: Website-Nachrichten erscheinen dort, und wer in Discord/Telegram schreibt, landet als `[Discord] Name` bzw. `[Telegram] Name` mit Avatar im Raum. Kern-Hooks (`chatBridgesAfterMessage`, `chatBridgeInsertMessage`, Sync beim Chat-Polling max. alle 5 s, optional Cron-URL mit Geheimnis), Bridge-Spalten an `chat_messages` (`source`/`external_id`/`author_name`/`author_avatar`, Dedupe per Unique-Index) und 4 Bridge-Tabellen (Mapping/State/Queue/Log) — 122 Tabellen. Einrichtung im Plugin Manager (Bot-Tokens maskiert, Raum-Zuordnungen, Test-Knöpfe, Anleitung). AutoMod-Wortfilter gilt auch eingehend, keine Schleifen/Dubletten.
+
+**Update auf v8.2.0 (von v8.1.7, direkt auch von v8.1.6):** Admin → System → Update (Ein-Klick). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1`. Danach hart neu laden (Strg+F5), CSS/JS tragen `?v=8.2.0`. Demo-Inhalte NICHT anhaken. Anschließend im Plugin Manager **Chat-Bridges** installieren/aktivieren und Discord-/Telegram-Bots einrichten.
 
 **Neu in v8.1.7: Spielserver-Karte im Dark Mode lesbar** — Die Karte „Unser Spielserver“ war dunkel weiß mit fast weißer Schrift (Plugin nutzte die nicht existierende Variable `--card-bg`). Jetzt nutzt sie `--card`/`--text`/`--muted`/`--line`/`--bg2` wie die Discord-Karte, inkl. lesbarer Adress-Pille; das Core-CSS sichert auch alte Plugin-Stände ab. Dazu Plugin **Spielserver-Status v1.1.1** im Plugin Manager aktualisieren. Kein Schema-Wechsel, 118 Tabellen.
 

@@ -32,6 +32,12 @@
 //   message_id (nur post), text, image_path, voice_path, reply_to.
 //   Fehler im Plugin brechen das Senden nie ab; Bot-eigene Nachrichten
 //   lösen keine Hooks aus (keine Schleifen).
+// - Bridges (Plugin chat-bridges, v8.2.0): chatBridgesAfterMessage(ctx)
+//   nach dem Speichern (nur Raum, nur source 'web', nie Bot/Bridge —
+//   keine Schleifen), chatBridgeInsertMessage() für eingehende
+//   Discord-/Telegram-Nachrichten (source/external_id/author_name,
+//   Dedupe über Unique-Index), chatBridgesSyncThrottled() wird von
+//   chat-api.php beim Polling aufgerufen.
 // - Ungelesen exakt über chat_reads (last_read_message_id je conv_key
 //   'room:ID'|'user:ID'); stummgeschaltete Unterhaltungen zählen nicht
 //   in die Badges (chatUnreadCounts), bleiben aber in der Liste sichtbar.
@@ -720,12 +726,12 @@ function chatFormatMessages(array $rows, int $meId, string $myUsername = ''): ar
         if ($replyIds !== []) {
             $rids = array_keys($replyIds);
             $ph2 = implode(',', array_fill(0, count($rids), '?'));
-            $stmt = getPDO()->prepare('SELECT m.id, m.body, m.is_deleted, s.display_name AS sender_display FROM {chat_messages} m LEFT JOIN {members} s ON s.id = m.sender_id WHERE m.id IN (' . $ph2 . ')');
+            $stmt = getPDO()->prepare('SELECT m.id, m.body, m.is_deleted, m.author_name, s.display_name AS sender_display FROM {chat_messages} m LEFT JOIN {members} s ON s.id = m.sender_id WHERE m.id IN (' . $ph2 . ')');
             $stmt->execute($rids);
             foreach ($stmt->fetchAll() as $r) {
                 $replies[(int) $r['id']] = [
                     'id' => (int) $r['id'],
-                    'sender_name' => (string) ($r['sender_display'] ?? ''),
+                    'sender_name' => (string) (($r['author_name'] ?? '') !== '' ? $r['author_name'] : ($r['sender_display'] ?? '')),
                     'body' => (int) $r['is_deleted'] === 1 ? 'Nachricht gelöscht' : mb_substr((string) $r['body'], 0, 200),
                 ];
             }
@@ -744,10 +750,13 @@ function chatFormatMessages(array $rows, int $meId, string $myUsername = ''): ar
             'sender' => [
                 'id' => (int) $r['sender_id'],
                 'username' => (string) ($r['sender_username'] ?? ''),
-                'display_name' => (string) ($r['sender_display'] ?? ''),
-                'avatar_url' => (string) ($r['sender_avatar'] ?? ''),
+                // v8.2.0 Bridge: externer Autor (z. B. [Discord] Name) gewinnt.
+                'display_name' => (string) (($r['author_name'] ?? '') !== '' ? $r['author_name'] : ($r['sender_display'] ?? '')),
+                'avatar_url' => (string) (($r['author_avatar'] ?? '') !== '' ? $r['author_avatar'] : ($r['sender_avatar'] ?? '')),
                 'role' => (string) ($r['sender_role'] ?? 'member'),
             ],
+            'source' => (string) ($r['source'] ?? 'web'),
+            'external_id' => (string) ($r['external_id'] ?? ''),
             'body' => $deleted ? '' : (string) $r['body'],
             'image_url' => $deleted ? '' : chatFileUrl((string) ($r['image_path'] ?? '')),
             'voice_url' => $deleted ? '' : chatFileUrl((string) ($r['voice_path'] ?? '')),
@@ -758,7 +767,7 @@ function chatFormatMessages(array $rows, int $meId, string $myUsername = ''): ar
             'reactions' => array_values($reactions[(int) $r['id']] ?? []),
             'edited' => (int) ($r['is_edited'] ?? 0) === 1,
             'deleted' => $deleted,
-            'mine' => (int) $r['sender_id'] === $meId,
+            'mine' => (int) $r['sender_id'] === $meId && (string) ($r['source'] ?? 'web') === 'web',
             'created_at' => (string) $r['created_at'],
             'mentions_me' => !$deleted && (int) $r['sender_id'] !== $meId && chatMentionsUser((string) $r['body'], $myUsername),
         ];
@@ -1361,7 +1370,15 @@ function chatSendMessage(array|int $me, string $convKey, string $text, ?int $rep
         'text' => $text,
         'image_path' => $imagePath,
         'voice_path' => $voicePath,
+        'file_path' => $filePath,
+        'file_name' => $fileName,
+        'file_size' => $fileSize,
         'reply_to' => $replyTo,
+        'source' => 'web',
+        'sender_name' => (string) ($sender['display_name'] ?? ''),
+        'sender_username' => (string) ($sender['username'] ?? ''),
+        'sender_avatar' => (string) ($sender['avatar_url'] ?? ''),
+        'room_name' => $room !== null ? (string) $room['name'] : '',
     ];
     if (!$isBot) {
         $botBlock = chatBotModerate($ctx);
@@ -1415,10 +1432,72 @@ function chatSendMessage(array|int $me, string $convKey, string $text, ?int $rep
     chatMentionNotify($ctx);
     if (!$isBot) {
         chatBotAfterMessage($ctx);
+        // v8.2.0: Bridges (Discord/Telegram) — nur Raum-Nachrichten von
+        // der Website, Fehler im Plugin brechen das Senden nie ab.
+        if ($parsed['kind'] === 'room' && function_exists('chatBridgesAfterMessage')) {
+            try {
+                chatBridgesAfterMessage($ctx);
+            } catch (Throwable $ex) {
+            }
+        }
     }
     $row = chatMessageRow($id);
     $formatted = $row !== null ? chatFormatMessages([$row], $senderId, (string) ($sender['username'] ?? ''))[0] : null;
     return ['ok' => true, 'id' => $id, 'message' => $formatted, 'msg' => 'Nachricht gesendet.'];
+}
+
+/**
+ * v8.2.0: Eingehende Bridge-Nachricht (Discord/Telegram) in einen Raum
+ * einfügen. Sender ist das Bot-Mitglied, der echte Autor steht in
+ * author_name/author_avatar, source/external_id verhindern Dubletten
+ * und Schleifen (ausgehende Bridge-Hooks laufen nur für source 'web').
+ * Rückgabe ['ok'=>true,'id'=>int,'duplicate'=>bool] oder Fehler.
+ */
+function chatBridgeInsertMessage(int $roomId, string $source, string $externalId, string $authorName, string $authorAvatar, string $text, string $imageUrl = '', string $voiceUrl = '', string $fileUrl = '', string $fileName = ''): array
+{
+    if (!in_array($source, ['discord', 'telegram'], true) || $roomId <= 0 || chatRoomById($roomId) === null) {
+        return ['ok' => false, 'error' => 'Unbekannter Raum oder unbekannte Bridge.'];
+    }
+    $text = trim(mb_substr($text, 0, 2000));
+    if ($text === '' && $imageUrl === '' && $voiceUrl === '' && $fileUrl === '') {
+        return ['ok' => false, 'error' => 'Leere Bridge-Nachricht.'];
+    }
+    $botId = chatBotMemberId();
+    if ($botId <= 0) {
+        return ['ok' => false, 'error' => 'Bot-Mitglied nicht gefunden (Hilfe-Chatbot einmal aktivieren).'];
+    }
+    try {
+        $pdo = getPDO();
+        if ($externalId !== '') {
+            $stmt = $pdo->prepare('SELECT id FROM {chat_messages} WHERE source = :s AND external_id = :e LIMIT 1');
+            $stmt->execute([':s' => $source, ':e' => $externalId]);
+            $existing = $stmt->fetchColumn();
+            if ($existing !== false) {
+                return ['ok' => true, 'id' => (int) $existing, 'duplicate' => true];
+            }
+        }
+        if (!chatIsRoomMember($botId, $roomId)) {
+            $pdo->prepare("INSERT IGNORE INTO {chat_room_members} (room_id, member_id, role) VALUES (:r, :m, 'member')")
+                ->execute([':r' => $roomId, ':m' => $botId]);
+        }
+        $pdo->prepare('INSERT INTO {chat_messages} (room_id, recipient_id, sender_id, body, image_path, voice_path, file_path, file_name, source, external_id, author_name, author_avatar) VALUES (:room, NULL, :sender, :body, :img, :voice, :file, :fname, :source, :ext, :aname, :aavatar)')
+            ->execute([
+                ':room' => $roomId, ':sender' => $botId, ':body' => $text,
+                ':img' => $imageUrl, ':voice' => $voiceUrl, ':file' => $fileUrl, ':fname' => $fileName,
+                ':source' => $source, ':ext' => $externalId !== '' ? $externalId : null,
+                ':aname' => mb_substr($authorName, 0, 120), ':aavatar' => mb_substr($authorAvatar, 0, 500),
+            ]);
+        $id = (int) $pdo->lastInsertId();
+        $pdo->prepare('UPDATE {chat_prefs} SET hidden_at = NULL WHERE conv_key = :c AND hidden_at IS NOT NULL')
+            ->execute([':c' => 'room:' . $roomId]);
+        return ['ok' => true, 'id' => $id, 'duplicate' => false];
+    } catch (Throwable $ex) {
+        // Unique-Index (source, external_id) = Dubletten-Schutz im Rennen.
+        if ($externalId !== '' && str_contains($ex->getMessage(), 'Duplicate')) {
+            return ['ok' => true, 'id' => 0, 'duplicate' => true];
+        }
+        return ['ok' => false, 'error' => 'Bridge-Nachricht konnte nicht gespeichert werden (Migration v8.2.0 fehlt?).'];
+    }
 }
 
 /**

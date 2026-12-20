@@ -75,6 +75,15 @@ try {
         }
     }
 
+    // v8.2.0: Bridges beim Polling synchronisieren (Plugin drosselt selbst,
+    // max. alle 5 s, Fehler nie fatal — kein Daemon nötig).
+    if (in_array($action, ['bootstrap', 'messages', 'badges'], true) && function_exists('chatBridgesSyncThrottled')) {
+        try {
+            chatBridgesSyncThrottled();
+        } catch (Throwable $ex) {
+        }
+    }
+
     switch ($action) {
         case 'bootstrap': {
             if ($method !== 'GET') {
