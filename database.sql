@@ -2757,3 +2757,11 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '7.9.1');
 -- v7.9.1: Version setzen — bewusst als LETZTE Anweisung.
 INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.9.1')
   ON DUPLICATE KEY UPDATE `value` = '7.9.1';
+
+INSERT INTO changelog (title, `text`, version, `public`, created_at)
+SELECT 'v7.9.2 — Hotfix: APK-/Store-Upload', 'Upload-Fehler sind jetzt klar: Ist eine Datei größer als das Server-Limit (post_max_size), gab es vorher nur „Ungültiges CSRF-Token“ oder stilles Neuladen — jetzt steht da genau, welches Limit zu klein ist. Der Admin-Store prüft die Datei vor dem Anlegen (kein leerer versteckter Eintrag mehr), neue Einträge sind standardmäßig öffentlich statt versteckt, das effektive Upload-Limit wird angezeigt, Upload-Ordner werden bei Bedarf angelegt, und APK-Upload geht auch ohne PHP-zip-Erweiterung (mit Warnung statt Abbruch).', '7.9.2', 1, NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '7.9.2');
+
+-- v7.9.2: Version setzen — bewusst als LETZTE Anweisung.
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.9.2')
+  ON DUPLICATE KEY UPDATE `value` = '7.9.2';

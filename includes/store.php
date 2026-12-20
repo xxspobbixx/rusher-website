@@ -104,9 +104,17 @@ function storeValidateUpload(array $file): array
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
         $code = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
         if ($code === UPLOAD_ERR_INI_SIZE || $code === UPLOAD_ERR_FORM_SIZE) {
-            return ['ok' => false, 'error' => 'Die Datei ist größer als das Upload-Limit des Servers (upload_max_filesize / post_max_size in der PHP-Konfiguration erhöhen).'];
+            return ['ok' => false, 'error' => 'Die Datei ist größer als das Upload-Limit des Servers (upload_max_filesize: '
+                . (string) ini_get('upload_max_filesize') . ', post_max_size: ' . (string) ini_get('post_max_size')
+                . '). Kleinere Datei wählen oder beide Werte im Hosting erhöhen (nginx: auch client_max_body_size).'];
         }
-        return ['ok' => false, 'error' => 'Keine Datei hochgeladen oder Upload-Fehler.'];
+        if ($code === UPLOAD_ERR_PARTIAL) {
+            return ['ok' => false, 'error' => 'Der Upload wurde abgebrochen (Verbindung unterbrochen?) — bitte erneut versuchen.'];
+        }
+        if ($code === UPLOAD_ERR_NO_FILE) {
+            return ['ok' => false, 'error' => 'Bitte eine Datei auswählen.'];
+        }
+        return ['ok' => false, 'error' => 'Upload-Fehler (Code ' . $code . ') — Server-Temp-Ordner/Schreibrechte prüfen.'];
     }
     $name = (string) ($file['name'] ?? '');
     $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
@@ -131,20 +139,59 @@ function storeValidateUpload(array $file): array
         return ['ok' => false, 'error' => 'Die Datei darf höchstens ' . storeMaxUploadMb() . ' MB groß sein (einstellbar in Admin → Community → Store).'];
     }
     $tmp = (string) ($file['tmp_name'] ?? '');
+    $warning = '';
     if ($ext === 'apk') {
         if (!class_exists('ZipArchive')) {
-            return ['ok' => false, 'error' => 'Die PHP-Erweiterung „zip“ fehlt — APK-Upload ist nicht möglich.'];
-        }
-        $zip = new ZipArchive();
-        if ($zip->open($tmp) !== true || $zip->locateName('AndroidManifest.xml') === false) {
+            // v7.9.2: Ohne zip-Erweiterung nicht hart ablehnen — Datei
+            // wird nach Endung/Größe angenommen, aber mit Warnung.
+            $warning = 'Hinweis: Die PHP-Erweiterung „zip“ fehlt, die APK konnte nicht auf AndroidManifest.xml geprüft werden.';
+        } elseif (!apkZipHasManifest($tmp)) {
             return ['ok' => false, 'error' => 'Die Datei ist keine gültige APK (keine AndroidManifest.xml gefunden).'];
         }
-        $zip->close();
     }
     if (in_array($ext, ['png', 'jpg', 'jpeg'], true) && @getimagesize($tmp) === false) {
         return ['ok' => false, 'error' => 'Die Bilddatei konnte nicht gelesen werden.'];
     }
-    return ['ok' => true, 'ext' => $ext];
+    return ['ok' => true, 'ext' => $ext, 'warning' => $warning];
+}
+
+/** uploads/store/ anlegen (falls Update-Paket den leeren Ordner nicht
+ *  mitgebracht hat) + Schutzdateien. Gibt Pfad oder '' bei Fehler. */
+function storeEnsureUploadDir(): string
+{
+    $dir = __DIR__ . '/../uploads/store';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    if (!is_dir($dir) || !is_writable($dir)) {
+        return '';
+    }
+    if (!is_file($dir . '/.htaccess')) {
+        @file_put_contents($dir . '/.htaccess', "Options -ExecCGI -Indexes\n<FilesMatch \"\\.(php[0-9]*|phtml|phar|cgi|pl|py|rb|sh|html?|js|shtml|exe|com|bat|htaccess)$\">\n  Require all denied\n</FilesMatch>\n");
+    }
+    if (!is_file($dir . '/index.html')) {
+        @file_put_contents($dir . '/index.html', '');
+    }
+    return $dir;
+}
+
+/** APK = ZIP mit AndroidManifest.xml im Wurzelverzeichnis? */
+function apkZipHasManifest(string $tmp): bool
+{
+    $zip = new ZipArchive();
+    if ($zip->open($tmp) !== true) {
+        return false;
+    }
+    $found = false;
+    for ($i = 0; $i < $zip->numFiles; $i++) {
+        $entry = ltrim(str_replace('\\', '/', (string) $zip->getNameIndex($i)), './');
+        if ($entry === 'AndroidManifest.xml') {
+            $found = true;
+            break;
+        }
+    }
+    $zip->close();
+    return $found;
 }
 
 /** Upload speichern: uploads/store/ mit Zufallsname, Originalname bleibt
@@ -155,24 +202,19 @@ function storeStoreUpload(array $file): array
     if (!$check['ok']) {
         return $check;
     }
-    $dir = __DIR__ . '/../uploads/store';
-    if (!is_dir($dir)) {
-        mkdir($dir, 0755, true);
-    }
-    // Direktzugriff auf die Dateien sperren (Download nur über
-    // store-download.php mit Zähler + Sichtbarkeits-Prüfung).
-    $htaccess = $dir . '/.htaccess';
-    if (!is_file($htaccess)) {
-        @file_put_contents($htaccess, "php_flag engine off\nOptions -ExecCGI -Indexes\n<FilesMatch \"\\.(php[0-9]*|phtml|phar|cgi|pl|py|rb|sh|html?|js|shtml|exe|com|bat|htaccess)$\">\n  Require all denied\n</FilesMatch>\n");
+    $dir = storeEnsureUploadDir();
+    if ($dir === '') {
+        return ['ok' => false, 'error' => 'Der Ordner uploads/store/ fehlt oder ist nicht beschreibbar — bitte per FTP anlegen und Schreibrechte geben.'];
     }
     $ext = (string) $check['ext'];
     $name = 'store_' . bin2hex(random_bytes(10)) . '.' . $ext;
     $dest = $dir . '/' . $name;
     if (!move_uploaded_file((string) $file['tmp_name'], $dest)) {
-        return ['ok' => false, 'error' => 'Die Datei konnte nicht gespeichert werden.'];
+        return ['ok' => false, 'error' => 'Die Datei konnte nicht gespeichert werden (uploads/store/ beschreibbar?).'];
     }
     return [
         'ok' => true,
+        'warning' => (string) ($check['warning'] ?? ''),
         'path' => 'uploads/store/' . $name,
         'original_name' => basename((string) ($file['name'] ?? $name)),
         'ext' => $ext,
@@ -206,9 +248,9 @@ function storeStoreImage(array $file): array
     if ($ext === '') {
         return ['ok' => false, 'error' => 'Nur JPG, PNG oder WebP als Bild erlaubt.'];
     }
-    $dir = __DIR__ . '/../uploads/store';
-    if (!is_dir($dir)) {
-        mkdir($dir, 0755, true);
+    $dir = storeEnsureUploadDir();
+    if ($dir === '') {
+        return ['ok' => false, 'error' => 'Der Ordner uploads/store/ fehlt oder ist nicht beschreibbar.'];
     }
     $name = 'store_img_' . bin2hex(random_bytes(8)) . '.' . $ext;
     if (!move_uploaded_file((string) $file['tmp_name'], $dir . '/' . $name)) {

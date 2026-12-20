@@ -438,6 +438,21 @@ foreach (glob(__DIR__ . '/../themes/*/style.css') ?: [] as $cssFile) {
 }
 $addCheck('v7.9.1', 'Menü-Overlay-CSS in allen Themes (100dvh, z-index 1000)', $themeCssOk, $themeCssOk ? '' : 'Theme-CSS unvollständig — v7.9.1-Dateien vollständig hochladen');
 
+// --- v7.9.2: Hotfix APK-/Store-Upload ---
+foreach (['migrate-v7.9.1-to-v7.9.2.sql', 'migrate-v7.9-to-v7.9.2.sql'] as $rel) {
+    $ok = is_file(__DIR__ . '/../' . $rel);
+    $addCheck('v7.9.2', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v7.9.2-Dateien vollständig hochladen');
+}
+foreach (['store', 'apk'] as $sub) {
+    $dir = __DIR__ . '/../uploads/' . $sub;
+    if (!is_dir($dir)) { @mkdir($dir, 0755, true); }
+    $ok = is_dir($dir) && is_writable($dir);
+    $addCheck('v7.9.2', 'Upload-Ordner uploads/' . $sub . '/ beschreibbar', $ok, $ok ? '' : 'Ordner per FTP anlegen + Schreibrechte geben');
+}
+$addCheck('v7.9.2', 'PHP-Erweiterung zip (APK-Prüfung)', true, class_exists('ZipArchive') ? 'vorhanden — APKs werden auf AndroidManifest.xml geprüft' : 'FEHLT — APK-Upload geht trotzdem, aber ohne Manifest-Prüfung (Warnung beim Upload)');
+$effMbDiag = (int) floor(min((function_exists('storeMaxUploadMb') ? storeMaxUploadMb() : 200) * 1024 * 1024, serverUploadLimitBytes()) / 1024 / 1024);
+$addCheck('v7.9.2', 'Effektives Upload-Limit: ' . $effMbDiag . ' MB', true, 'upload_max_filesize ' . (string) ini_get('upload_max_filesize') . ', post_max_size ' . (string) ini_get('post_max_size') . ' — für größere APKs beide Werte im Hosting erhöhen (nginx: client_max_body_size)');
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;

@@ -261,7 +261,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step !== 0) {
 
                 // Seiten-Infos aus Schritt 4 in die Einstellungen schreiben.
                 $stmt = $pdo->prepare('INSERT INTO `' . $pfx . 'settings` (`key`, `value`) VALUES (:k, :v) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)');
-                foreach (['site_title' => $site['title'], 'site_description' => $site['description'], 'site_version' => '7.9.1'] as $k => $v) {
+                foreach (['site_title' => $site['title'], 'site_description' => $site['description'], 'site_version' => '7.9.2'] as $k => $v) {
                     $stmt->execute([':k' => $k, ':v' => $v]);
                 }
                 // v7.2: Standard-Theme ist jetzt Primetime (hell). Beim Update

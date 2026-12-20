@@ -38,7 +38,19 @@ function apkFormatSize(int $bytes): string
 function apkValidateApk(array $file): array
 {
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-        return ['ok' => false, 'error' => 'Keine Datei hochgeladen oder Upload-Fehler.'];
+        $code = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+        if ($code === UPLOAD_ERR_INI_SIZE || $code === UPLOAD_ERR_FORM_SIZE) {
+            return ['ok' => false, 'error' => 'Die APK ist größer als das Upload-Limit des Servers (upload_max_filesize: '
+                . (string) ini_get('upload_max_filesize') . ', post_max_size: ' . (string) ini_get('post_max_size')
+                . '). Kleinere Datei wählen oder beide Werte im Hosting erhöhen (nginx: auch client_max_body_size).'];
+        }
+        if ($code === UPLOAD_ERR_PARTIAL) {
+            return ['ok' => false, 'error' => 'Der Upload wurde abgebrochen (Verbindung unterbrochen?) — bitte erneut versuchen.'];
+        }
+        if ($code === UPLOAD_ERR_NO_FILE) {
+            return ['ok' => false, 'error' => 'Bitte eine .apk-Datei auswählen.'];
+        }
+        return ['ok' => false, 'error' => 'Upload-Fehler (Code ' . $code . ') — Server-Temp-Ordner/Schreibrechte prüfen.'];
     }
     $name = (string) ($file['name'] ?? '');
     if (!str_ends_with(strtolower($name), '.apk')) {
@@ -62,14 +74,45 @@ function apkValidateApk(array $file): array
         return ['ok' => false, 'error' => 'Ungültiger Dateityp (' . $mime . ') — nur echte APK-Dateien.'];
     }
     if (!class_exists('ZipArchive')) {
-        return ['ok' => false, 'error' => 'Die PHP-Erweiterung „zip" fehlt — APK-Upload ist nicht möglich.'];
+        // v7.9.2: Ohne zip-Erweiterung annehmen + Warnung (Moderation
+        // prüft vor Freigabe), statt Upload komplett zu blockieren.
+        return ['ok' => true, 'warning' => 'Hinweis: Die PHP-Erweiterung „zip“ fehlt, die APK konnte nicht auf AndroidManifest.xml geprüft werden.'];
     }
     $zip = new ZipArchive();
-    if ($zip->open((string) $file['tmp_name']) !== true || $zip->locateName('AndroidManifest.xml') === false) {
-        return ['ok' => false, 'error' => 'Die Datei ist keine gültige APK (keine AndroidManifest.xml gefunden).'];
+    if ($zip->open((string) $file['tmp_name']) !== true) {
+        return ['ok' => false, 'error' => 'Die Datei ist keine gültige APK (kein lesbares ZIP-Archiv).'];
+    }
+    $found = false;
+    for ($i = 0; $i < $zip->numFiles; $i++) {
+        if (ltrim(str_replace('\\', '/', (string) $zip->getNameIndex($i)), './') === 'AndroidManifest.xml') {
+            $found = true;
+            break;
+        }
     }
     $zip->close();
-    return ['ok' => true];
+    if (!$found) {
+        return ['ok' => false, 'error' => 'Die Datei ist keine gültige APK (keine AndroidManifest.xml gefunden).'];
+    }
+    return ['ok' => true, 'warning' => ''];
+}
+
+/** uploads/apk/ anlegen + Schutzdateien. Pfad oder '' bei Fehler. */
+function apkEnsureUploadDir(): string
+{
+    $dir = __DIR__ . '/../uploads/apk';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    if (!is_dir($dir) || !is_writable($dir)) {
+        return '';
+    }
+    if (!is_file($dir . '/.htaccess')) {
+        @file_put_contents($dir . '/.htaccess', "Options -ExecCGI -Indexes\n<FilesMatch \"\\.(php[0-9]*|phtml|phar|cgi|pl|py|rb|sh|html?|js|shtml|exe|com|bat|htaccess)$\">\n  Require all denied\n</FilesMatch>\n");
+    }
+    if (!is_file($dir . '/index.html')) {
+        @file_put_contents($dir . '/index.html', '');
+    }
+    return $dir;
 }
 
 /** APK-Datei speichern (zufälliger Dateiname, uploads/apk/). */
@@ -79,16 +122,16 @@ function apkStoreUpload(array $file, int $memberId): array
     if (!$check['ok']) {
         return $check;
     }
-    $dir = __DIR__ . '/../uploads/apk';
-    if (!is_dir($dir)) {
-        mkdir($dir, 0755, true);
+    $dir = apkEnsureUploadDir();
+    if ($dir === '') {
+        return ['ok' => false, 'error' => 'Der Ordner uploads/apk/ fehlt oder ist nicht beschreibbar — bitte per FTP anlegen und Schreibrechte geben.'];
     }
     $name = 'apk_' . $memberId . '_' . bin2hex(random_bytes(8)) . '.apk';
     $dest = $dir . '/' . $name;
     if (!move_uploaded_file((string) $file['tmp_name'], $dest)) {
         return ['ok' => false, 'error' => 'Die Datei konnte nicht gespeichert werden.'];
     }
-    return ['ok' => true, 'path' => 'uploads/apk/' . $name, 'size' => (int) ($file['size'] ?? filesize($dest))];
+    return ['ok' => true, 'path' => 'uploads/apk/' . $name, 'size' => (int) ($file['size'] ?? filesize($dest)), 'warning' => (string) ($check['warning'] ?? '')];
 }
 
 /** Icon/Bild für eine APK prüfen + speichern (wie Wall-Bilder). */
@@ -116,9 +159,9 @@ function apkStoreIcon(array $file, int $memberId): array
     if ($ext === '') {
         return ['ok' => false, 'error' => 'Nur JPG, PNG oder WebP als Bild erlaubt.'];
     }
-    $dir = __DIR__ . '/../uploads/apk';
-    if (!is_dir($dir)) {
-        mkdir($dir, 0755, true);
+    $dir = apkEnsureUploadDir();
+    if ($dir === '') {
+        return ['ok' => false, 'error' => 'Der Ordner uploads/apk/ fehlt oder ist nicht beschreibbar.'];
     }
     $name = 'apk_icon_' . $memberId . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
     if (!move_uploaded_file((string) $file['tmp_name'], $dir . '/' . $name)) {

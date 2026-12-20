@@ -52,7 +52,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 if ($err === '') {
                     $newId = apkCreate((int) $me['id'], $name, $version, $desc, (string) $stored['path'], (int) $stored['size'], $iconPath);
-                    $msg = 'APK hochgeladen — sie wartet jetzt auf die Freigabe durch die Moderation. Du siehst sie unter „APK-Downloads", sobald sie freigegeben wurde.';
+                    $msg = 'APK hochgeladen — sie wartet jetzt auf die Freigabe durch die Moderation. Du siehst sie im Store, sobald sie freigegeben wurde.'
+                        . (!empty($stored['warning']) ? ' ' . (string) $stored['warning'] : '');
                     auditLog('apk_hochgeladen', 'APK „' . $name . '" v' . $version . ' hochgeladen (ID ' . $newId . ', wartet auf Freigabe).');
                 }
             }
@@ -80,8 +81,8 @@ include __DIR__ . '/includes/header.php';
         <label>Beschreibung (max. 2000 Zeichen)
           <textarea name="description" required maxlength="2000" rows="5" placeholder="Was kann die App? Was ist neu in dieser Version?"></textarea>
         </label>
-        <label>APK-Datei (nur .apk, max. 100 MB)
-          <input type="file" name="apk_datei" accept=".apk" required>
+        <label>APK-Datei (nur .apk, max. <?php echo (int) floor(min(100 * 1024 * 1024, serverUploadLimitBytes()) / 1024 / 1024); ?> MB auf diesem Server)
+          <input type="file" name="apk_datei" accept=".apk,application/vnd.android.package-archive" required>
         </label>
         <label>Bild/Icon (optional, JPG/PNG/WebP, max. 2 MB)
           <input type="file" name="icon" accept="image/jpeg,image/png,image/webp">

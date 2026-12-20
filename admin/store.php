@@ -50,6 +50,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('Eintrag nicht gefunden.');
             }
             $data['icon_path'] = (string) ($existing['icon_path'] ?? '');
+            // v7.9.2: Datei VOR dem Anlegen prüfen — sonst bleibt bei
+            // abgelehntem Upload ein leerer (versteckter) Eintrag zurück
+            // und der Store wirkt leer.
+            if (!empty($_FILES['datei']['name'])) {
+                $preCheck = storeValidateUpload($_FILES['datei']);
+                if (!$preCheck['ok']) {
+                    throw new RuntimeException('Datei abgelehnt, Eintrag wurde NICHT angelegt: ' . (string) $preCheck['error']);
+                }
+            }
             if (!empty($_FILES['icon']['name'])) {
                 $icon = storeStoreImage($_FILES['icon']);
                 if (!$icon['ok']) {
@@ -73,7 +82,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new RuntimeException('Eintrag gespeichert, aber Datei abgelehnt: ' . (string) $stored['error']);
                 }
                 storeAddFile($itemId, trim((string) ($_POST['version'] ?? '1.0.0')), trim((string) ($_POST['changelog'] ?? '')), $stored);
-                $msg .= ' Datei „' . (string) $stored['original_name'] . '“ hochgeladen.';
+                $msg .= ' Datei „' . (string) $stored['original_name'] . '“ hochgeladen.'
+                    . (!empty($stored['warning']) ? ' ' . (string) $stored['warning'] : '')
+                    . ($data['visibility'] === 'hidden' ? ' Achtung: Sichtbarkeit ist „Versteckt“ — der Eintrag erscheint so nicht im Store.' : '');
             }
             // Screenshots (mehrere möglich).
             if (!empty($_FILES['screenshots']['name'][0])) {
@@ -200,9 +211,9 @@ admin_page_start('Store / Downloads', 'store', [
     </label>
     <label>Sichtbarkeit
       <select name="visibility">
-        <option value="public"<?php echo ($edit['visibility'] ?? '') === 'public' ? ' selected' : ''; ?>>Öffentlich (auch Gäste)</option>
+        <option value="public"<?php echo ($edit === null || ($edit['visibility'] ?? '') === 'public') ? ' selected' : ''; ?>>Öffentlich (auch Gäste)</option>
         <option value="members"<?php echo ($edit['visibility'] ?? '') === 'members' ? ' selected' : ''; ?>>Nur Mitglieder</option>
-        <option value="hidden"<?php echo ($edit === null || ($edit['visibility'] ?? '') === 'hidden') ? ' selected' : ''; ?>>Versteckt</option>
+        <option value="hidden"<?php echo ($edit !== null && ($edit['visibility'] ?? '') === 'hidden') ? ' selected' : ''; ?>>Versteckt (erscheint nicht im Store)</option>
       </select>
     </label>
     <label class="check"><input type="checkbox" name="featured" value="1"<?php echo !empty($edit['featured']) ? ' checked' : ''; ?>> ⭐ Empfohlen (steht im Store oben)</label>
@@ -223,7 +234,8 @@ admin_page_start('Store / Downloads', 'store', [
     </div>
     <?php endif; ?>
     <h3><?php echo $edit !== null ? 'Neue Datei-Version hochladen (optional)' : 'Datei hochladen'; ?></h3>
-    <p class="muted small">Erlaubt: <?php echo e(implode(', ', array_map(static fn(string $x): string => '.' . $x, storeAllowedExtensions()))); ?> · max. <?php echo storeMaxUploadMb(); ?> MB. Achtung: Das PHP-Upload-Limit des Servers (upload_max_filesize / post_max_size) muss mindestens so groß sein — aktuell: upload_max_filesize <?php echo e((string) ini_get('upload_max_filesize')); ?>, post_max_size <?php echo e((string) ini_get('post_max_size')); ?>.</p>
+    <?php $effMb = (int) floor(min(storeMaxUploadMb() * 1024 * 1024, serverUploadLimitBytes()) / 1024 / 1024); ?>
+    <p class="muted small">Erlaubt: <?php echo e(implode(', ', array_map(static fn(string $x): string => '.' . $x, storeAllowedExtensions()))); ?> · Store-Limit <?php echo storeMaxUploadMb(); ?> MB · Server-Limit upload_max_filesize <?php echo e((string) ini_get('upload_max_filesize')); ?> / post_max_size <?php echo e((string) ini_get('post_max_size')); ?> → <strong>effektiv max. <?php echo $effMb; ?> MB pro Datei</strong>.<?php if ($effMb < storeMaxUploadMb()): ?> <strong>Achtung:</strong> Größere Dateien lehnt der Server ab — im Hosting upload_max_filesize und post_max_size erhöhen (nginx: auch client_max_body_size).<?php endif; ?></p>
     <label>Datei
       <input type="file" name="datei">
     </label>

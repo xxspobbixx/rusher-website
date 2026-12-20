@@ -1,4 +1,8 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v7.9.1)
+# rusher2510 — Persönliche Website mit Admin-Panel (v7.9.2)
+
+**Neu in v7.9.2 (Hotfix): APK-/Store-Upload repariert** — Datei größer als `post_max_size` ergab vorher nur „Ungültiges CSRF-Token“ (PHP verwirft dann den ganzen POST) — jetzt klare Meldung mit den aktuellen Limits. Admin-Store prüft die Datei vor dem Anlegen (kein leerer versteckter Eintrag mehr, der den Store leer wirken ließ), neue Store-Einträge sind standardmäßig öffentlich, effektives Upload-Limit wird im Admin + Mitglieder-Upload angezeigt, `uploads/store/` + `uploads/apk/` werden bei Bedarf angelegt, APK-Upload geht auch ohne PHP-`zip`-Erweiterung (Warnung statt Abbruch). Keine neuen Tabellen.
+
+**Update auf v7.9.2 (von v7.9.1, direkt auch von v7.9):** Admin → System → Update (Ein-Klick). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1`. Danach hart neu laden (Strg+F5), CSS/JS tragen `?v=7.9.2`. Demo-Inhalte NICHT anhaken. Für große APKs im Hosting `upload_max_filesize` + `post_max_size` erhöhen (nginx: `client_max_body_size`).
 
 Gaming · Coding · Streaming. Helles Primetime-Design (Lavendel-Weiß,
 Verlauf Violett → Blau → Türkis), nach dem Look von

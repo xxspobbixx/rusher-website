@@ -98,9 +98,49 @@ function csrf_token(): string
     return $_SESSION['csrf_token'];
 }
 
+/** PHP-Byte-Limit lesbar (z. B. "64M" -> Bytes; 0/-1 = unbegrenzt). */
+function phpIniBytes(string $key): int
+{
+    $v = trim((string) ini_get($key));
+    if ($v === '' || $v === '-1' || $v === '0') {
+        return PHP_INT_MAX;
+    }
+    $num = (float) $v;
+    return (int) match (strtoupper(substr($v, -1))) {
+        'G' => $num * 1024 * 1024 * 1024,
+        'M' => $num * 1024 * 1024,
+        'K' => $num * 1024,
+        default => $num,
+    };
+}
+
+/** Effektives Upload-Limit des Servers in Bytes (kleinstes von
+ *  upload_max_filesize und post_max_size). */
+function serverUploadLimitBytes(): int
+{
+    return min(phpIniBytes('upload_max_filesize'), phpIniBytes('post_max_size'));
+}
+
+/** v7.9.2: War der POST-Body größer als post_max_size? Dann verwirft
+ *  PHP $_POST und $_FILES komplett — früher sah das aus wie ein
+ *  CSRF-Fehler („Ungültiges CSRF-Token.“) bzw. stilles Neuladen. */
+function postBodyTooLarge(): bool
+{
+    return ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
+        && $_POST === [] && $_FILES === []
+        && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0;
+}
+
 /** CSRF-Token prüfen. Bricht bei Fehler mit 403 ab. */
 function csrf_check(): void
 {
+    if (postBodyTooLarge()) {
+        http_response_code(413);
+        exit('Die hochgeladene Datei ist zu groß für den Server. Das PHP-Limit post_max_size steht aktuell auf '
+            . (string) ini_get('post_max_size') . ' (upload_max_filesize: ' . (string) ini_get('upload_max_filesize') . '). '
+            . 'Bitte eine kleinere Datei wählen oder im Hosting post_max_size und upload_max_filesize erhöhen '
+            . '(bei nginx zusätzlich client_max_body_size). Danach die Seite neu laden und erneut versuchen.');
+    }
     $sent = $_POST['csrf_token'] ?? '';
     if (!is_string($sent) || !hash_equals((string) ($_SESSION['csrf_token'] ?? ''), $sent)) {
         http_response_code(403);
