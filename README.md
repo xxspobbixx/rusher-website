@@ -1,4 +1,8 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v8.1.5)
+# rusher2510 — Persönliche Website mit Admin-Panel (v8.1.6)
+
+**Neu in v8.1.6: Footer aufgeräumt** — Statt sechs Gruppen mit rund 50 Links nur noch Marke mit Social-Icons und drei Spalten (Community, Entdecken, Rechtliches, je max. 5 Links) plus schmale Unterleiste mit Copyright und Version. Entfernt: Suche-Formular, „Seiten“/„Mein Bereich“/„Folgen“/„Service“, Doppelungen. Die Spalten-Links kommen weiter aus dem Menü-Manager (Umbenennen, Deaktivieren und Sichtbarkeit werden respektiert), Mitglieder-Links bleiben für Gäste versteckt. Kein Schema-Wechsel, 118 Tabellen.
+
+**Update auf v8.1.6 (von v8.1.5, direkt auch von v8.1.4):** Admin → System → Update (Ein-Klick). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1`. Danach hart neu laden (Strg+F5), CSS/JS tragen `?v=8.1.6`. Demo-Inhalte NICHT anhaken.
 
 **Neu in v8.1.5: Hotfix Diagnose-Fehlalarm** — Die Diagnose meldete „Echter Raumname“ als Fehler, obwohl der Chat korrekt den echten Raumnamen zeigt: Im Prüf-Muster interpolierte PHP die Variable `$room` (undefiniert), das Muster konnte nie treffen. Muster jetzt in einfachen Anführungszeichen, alle Diagnose-Muster auf denselben Fehler geprüft. Kein Funktionswechsel, kein Schema-Wechsel, 118 Tabellen.
 

@@ -260,8 +260,8 @@ if ($seoHomeHtml !== '') {
 // Seiten (Kontakt, Einspruch) müssen existieren, sonst laufen die
 // Footer-Links ins Leere.
 $footerSrc = (string) (is_file(__DIR__ . '/../includes/footer.php') ? file_get_contents(__DIR__ . '/../includes/footer.php') : '');
-$addCheck('Rechtliches', 'Footer verlinkt impressum.php', str_contains($footerSrc, 'href="impressum.php"'), str_contains($footerSrc, 'href="impressum.php"') ? '' : 'fehlt in includes/footer.php');
-$addCheck('Rechtliches', 'Footer verlinkt datenschutz.php', str_contains($footerSrc, 'href="datenschutz.php"'), str_contains($footerSrc, 'href="datenschutz.php"') ? '' : 'fehlt in includes/footer.php');
+$addCheck('Rechtliches', 'Footer verlinkt impressum.php', str_contains($footerSrc, 'impressum.php'), 'fehlt in includes/footer.php');
+$addCheck('Rechtliches', 'Footer verlinkt datenschutz.php', str_contains($footerSrc, 'datenschutz.php'), 'fehlt in includes/footer.php');
 $addCheck('Rechtliches', 'Kontaktseite kontakt.php vorhanden', is_file(__DIR__ . '/../kontakt.php'), is_file(__DIR__ . '/../kontakt.php') ? '' : 'fehlt — v7.4.2-Dateien vollständig hochladen');
 $addCheck('Rechtliches', 'Einspruchsseite einspruch.php vorhanden', is_file(__DIR__ . '/../einspruch.php'), is_file(__DIR__ . '/../einspruch.php') ? '' : 'fehlt — v7.4.2-Dateien vollständig hochladen');
 
@@ -632,7 +632,18 @@ $addCheck('v8.1.4', 'site_version steht auf 8.1.4 oder neuer', version_compare(s
 // v8.1.5: Diagnose-Fehlalarm (Muster-Quoting) — Prüfung selbst korrekt.
 $diagSrc815 = (string) @file_get_contents(__FILE__);
 $addCheck('v8.1.5', 'Raumname-Check ohne $room-Interpolation (Muster in einfachen Anführungszeichen)', str_contains($diagSrc815, 'info.room') && !str_contains($diagSrc815, '"' . "'title' => " . '$' . 'room'), 'admin/diagnose.php veraltet');
-$addCheck('v8.1.5', 'site_version steht auf 8.1.5', setting('site_version', '') === '8.1.5', 'aktuell: ' . setting('site_version', '(leer)'));
+$addCheck('v8.1.5', 'site_version steht auf 8.1.5 oder neuer', version_compare(setting('site_version', '0'), '8.1.5', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
+
+// v8.1.6: Footer aufgeräumt (Marke + 3 Spalten, kuratierte Links).
+$footerSrc816 = (string) @file_get_contents(__DIR__ . '/../includes/footer.php');
+$designCss816 = (string) @file_get_contents(__DIR__ . '/../assets/css/design.css');
+$addCheck('v8.1.6', 'Footer kompakt: 3 Spalten Community/Entdecken/Rechtliches', str_contains($footerSrc816, "'Community' =>") && str_contains($footerSrc816, "'Entdecken' =>") && str_contains($footerSrc816, 'Rechtliches'), 'includes/footer.php veraltet');
+$addCheck('v8.1.6', 'Footer ohne Suche-Formular und alte Gruppen', !str_contains($footerSrc816, 'footer-search') && !str_contains($footerSrc816, '<h3>Mein Bereich</h3>') && !str_contains($footerSrc816, '<h3>Folgen</h3>') && !str_contains($footerSrc816, '<h3>Service</h3>'), 'includes/footer.php veraltet');
+$addCheck('v8.1.6', 'Footer-Links kuratiert über Menü-Manager (item_key)', str_contains($footerSrc816, 'footerByKey') && str_contains($footerSrc816, 'menuVisibleGrouped'), 'includes/footer.php veraltet');
+$addCheck('v8.1.6', 'Footer ohne tote Links (Shoutbox/Nachrichten)', !str_contains($footerSrc816, 'shoutbox.php') && !str_contains($footerSrc816, 'nachrichten.php'), 'includes/footer.php veraltet');
+$addCheck('v8.1.6', 'Footer-Socials einmalig (Duplikate zusammengeführt)', str_contains($footerSrc816, 'footerSocials') && str_contains($footerSrc816, 'footer-socials'), 'includes/footer.php veraltet');
+$addCheck('v8.1.6', 'Footer-CSS kompakt + mobil gestapelt', str_contains($designCss816, '.footer-inner {') && str_contains($designCss816, 'grid-template-columns: repeat(3') && str_contains($designCss816, '.footer-bottom'), 'assets/css/design.css veraltet');
+$addCheck('v8.1.6', 'site_version steht auf 8.1.6', setting('site_version', '') === '8.1.6', 'aktuell: ' . setting('site_version', '(leer)'));
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);

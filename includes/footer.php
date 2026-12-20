@@ -1,23 +1,70 @@
 <?php
 // Gemeinsamer Fußbereich (Frontend).
-// v7.4.2: Gruppen wie bei Primetime (test.srv-src.de) — „Seiten",
-// „Rechtliches" und „Folgen" für alle (auch Gäste), dazu „Community" und
-// „Mein Bereich" nur für eingeloggte Mitglieder (serverseitig in PHP).
-// „Feedback & Ideen" bleibt in „Community" (braucht Member-Login —
-// Gäste bekommen keinen toten Link). „Frage des Tages" ist bewusst NICHT
-// verlinkt: frage.php braucht Member-Login UND das Plugin
-// 'frage-des-tages' ist standardmäßig inaktiv. Der Admin-Link erscheint
-// nur, wenn der Panel-Admin eingeloggt ist.
+// v8.1.6: Footer aufgeräumt — statt sechs Gruppen mit ~50 Links nur
+// noch Marke + Socials und drei kuratierte Spalten (Community,
+// Entdecken, Rechtliches, je max. 5 Links). Die Spalten-Links kommen
+// weiter aus dem Menü-Manager (feste item_key-Auswahl unten): Label,
+// URL, Reihenfolge-Einstellung, Sichtbarkeit und Deaktivieren im
+// Menü-Manager werden respektiert, Mitglieder-Links werden für Gäste
+// serverseitig gar nicht gerendert. Eigene Menü-Punkte erscheinen
+// weiter in Navigation/mobilem Menü, aber nicht mehr im Footer.
+// Entfernt: Suche-Formular, „Seiten"/„Mein Bereich"/„Folgen"/
+// „Service"-Gruppen, Newsletter/Quiz/FAQ-Doppelungen, Statistik-Satz.
+// Socials stehen einmal als Icon-Reihe bei der Marke (URLs aus den
+// Einstellungen, Duplikate werden zusammengeführt).
 declare(strict_types=1);
 require_once __DIR__ . '/member_auth.php';
-require_once __DIR__ . '/menu.php'; // v7.9: Footer-Gruppen aus dem Menü-Manager.
-$github = setting('github_url', 'https://github.com/xxspobbixx');
-$twitch = setting('twitch_url', 'https://twitch.tv/rusher2510_');
-$youtube = setting('youtube_url', 'https://m.youtube.com/channel/UCbnfWCsOZWsyabSiM5sQOsw');
-$discord = setting('discord_url', 'https://discord.gg/fq32Umpqvn');
+require_once __DIR__ . '/menu.php'; // Menü-Manager (Label/URL/Sichtbarkeit).
 $footerLoggedIn = isMemberLoggedIn();
 $footerIsPanelAdmin = isPanelAdmin();
 $footerMenu = menuVisibleGrouped($footerLoggedIn, $footerIsPanelAdmin);
+// Sichtbare Menü-Punkte nach item_key indizieren (Manager-Einstellungen
+// wie Umbenennen, Deaktivieren, Sichtbarkeit sind hier schon drin).
+$footerByKey = [];
+foreach ($footerMenu as $footerGroupItems) {
+    foreach ($footerGroupItems as $footerItem) {
+        $footerByKey[(string) ($footerItem['item_key'] ?? '')] = $footerItem;
+    }
+}
+// Kuratierte Footer-Spalten: [item_key, Fallback-Label, Fallback-URL,
+// nur Mitglieder]. Fehlt ein Punkt im Manager, greift der Fallback —
+// Mitglieder-Punkte bleiben für Gäste trotzdem versteckt.
+$footerColumns = [
+    'Community' => [
+        ['wall', 'Wall', 'wall.php', true],
+        ['forum', 'Forum', 'forum.php', true],
+        ['chat', 'Chat', 'chat.php', true],
+        ['events', 'Events', 'events.php', false],
+        ['store', 'Store', 'store.php', false],
+    ],
+    'Entdecken' => [
+        ['artikel', 'Artikel', 'artikel.php', false],
+        ['news', 'News', 'news.php', false],
+        ['streams', 'Streams', 'streams.php', false],
+        ['clips', 'Clips', 'clips.php', true],
+        ['projekte', 'Projekte', 'projekte.php', false],
+    ],
+];
+$footerLegal = [
+    ['Impressum', 'impressum.php'],
+    ['Datenschutz', 'datenschutz.php'],
+    ['Kontakt', 'kontakt.php'],
+    ['Regeln', 'regeln.php'],
+    ['Einspruch gegen Sperre', 'einspruch.php'],
+];
+// Socials einmalig (Duplikat-URLs zusammenführen, leere auslassen).
+$footerSocials = [];
+foreach ([
+    ['GitHub', '🐙', setting('github_url', 'https://github.com/xxspobbixx')],
+    ['Twitch', '🟣', setting('twitch_url', 'https://twitch.tv/rusher2510_')],
+    ['YouTube', '▶️', setting('youtube_url', 'https://m.youtube.com/channel/UCbnfWCsOZWsyabSiM5sQOsw')],
+    ['Discord', '💬', setting('discord_url', 'https://discord.gg/fq32Umpqvn')],
+] as [$footerSocialLabel, $footerSocialIcon, $footerSocialUrl]) {
+    $footerSocialUrl = trim((string) $footerSocialUrl);
+    if ($footerSocialUrl !== '' && !isset($footerSocials[$footerSocialUrl])) {
+        $footerSocials[$footerSocialUrl] = [$footerSocialLabel, $footerSocialIcon];
+    }
+}
 $footerOnline = 0;
 try {
     if (function_exists('getCommunityStats')) {
@@ -27,87 +74,73 @@ try {
 } catch (Throwable $ex) {
     $footerOnline = 0;
 }
+$footerVersion = setting('site_version', defined('SITE_VERSION') ? SITE_VERSION : '');
 ?>
 </main>
 <footer class="site-footer">
   <div class="container footer-inner">
-    <div>
-      <span style="font-weight:700">rusher<span class="accent">2510</span></span>
+    <div class="footer-brand">
+      <span class="footer-logo">rusher<span class="accent">2510</span></span>
       <p class="muted">Gaming · Coding · Streaming<br>BUILD · PLAY · REPEAT</p>
-      <form class="footer-search" action="suche.php" method="get" role="search">
-        <input type="search" name="q" placeholder="Suchen …" aria-label="Suche" required>
-        <button class="btn btn-small" type="submit">Suchen</button>
-      </form>
+      <?php if ($footerSocials !== []): ?>
+      <nav class="footer-socials" aria-label="Social Media">
+        <?php foreach ($footerSocials as $footerSocialUrl => [$footerSocialLabel, $footerSocialIcon]): ?>
+        <a href="<?php echo e($footerSocialUrl); ?>" target="_blank" rel="noopener" title="<?php echo e($footerSocialLabel); ?>" aria-label="<?php echo e($footerSocialLabel); ?>"><?php echo $footerSocialIcon; ?></a>
+        <?php endforeach; ?>
+      </nav>
+      <?php endif; ?>
+      <p class="muted small">🟢 <?php echo $footerOnline; ?> Mitglieder online</p>
     </div>
     <div class="footer-groups">
+      <?php foreach ($footerColumns as $footerColTitle => $footerColItems): ?>
       <div class="footer-group">
-        <h3>Seiten</h3>
+        <h3><?php echo e($footerColTitle); ?></h3>
         <nav class="footer-nav">
-          <?php foreach (array_merge($footerMenu['top'] ?? [], $footerMenu['inhalte'] ?? []) as $fi): ?>
-          <?php if ((string) $fi['visibility'] === 'admin') { continue; } ?>
-          <a href="<?php echo e((string) $fi['url']); ?>"<?php echo !empty($fi['new_tab']) ? ' target="_blank" rel="noopener"' : ''; ?>><?php echo e((string) $fi['label']); ?></a>
+          <?php foreach ($footerColItems as [$footerKey, $footerLabel, $footerUrl, $footerMembersOnly]): ?>
+          <?php
+          if ($footerMembersOnly && !$footerLoggedIn) { continue; }
+          $footerItem = $footerByKey[$footerKey] ?? null;
+          // Im Manager deaktiviert/versteckt: Punkt existiert in der DB,
+          // ist aber nicht sichtbar -> auch im Footer weglassen. Nur
+          // wenn der Punkt ganz fehlt, greift der Fallback.
+          if ($footerItem === null && function_exists('menuAllItems')) {
+              $footerKnown = false;
+              foreach (menuAllItems() as $footerAny) {
+                  if ((string) ($footerAny['item_key'] ?? '') === $footerKey) { $footerKnown = true; break; }
+              }
+              if ($footerKnown) { continue; }
+          }
+          $footerHref = $footerItem !== null ? (string) $footerItem['url'] : $footerUrl;
+          $footerText = $footerItem !== null ? (string) $footerItem['label'] : $footerLabel;
+          $footerNewTab = $footerItem !== null && !empty($footerItem['new_tab']);
+          ?>
+          <a href="<?php echo e($footerHref); ?>"<?php echo $footerNewTab ? ' target="_blank" rel="noopener"' : ''; ?>><?php echo e($footerText); ?></a>
           <?php endforeach; ?>
         </nav>
       </div>
-      <?php if ($footerLoggedIn && !empty($footerMenu['community'])): ?>
-      <div class="footer-group">
-        <h3>Community</h3>
-        <nav class="footer-nav">
-          <?php foreach (($footerMenu['community'] ?? []) as $fi): ?>
-          <a href="<?php echo e((string) $fi['url']); ?>"<?php echo !empty($fi['new_tab']) ? ' target="_blank" rel="noopener"' : ''; ?>><?php echo e((string) $fi['label']); ?></a>
-          <?php endforeach; ?>
-        </nav>
-      </div>
-      <div class="footer-group">
-        <h3>Mein Bereich</h3>
-        <nav class="footer-nav">
-          <a href="mein-profil.php">Mein Profil</a>
-          <a href="mein-profil.php#merkliste">Favoriten</a>
-          <a href="profil-bearbeiten.php">Profil bearbeiten</a>
-          <a href="logout.php">Logout</a>
-        </nav>
-      </div>
-      <?php endif; ?>
+      <?php endforeach; ?>
       <div class="footer-group">
         <h3>Rechtliches</h3>
         <nav class="footer-nav">
-          <a href="impressum.php">Impressum</a>
-          <a href="datenschutz.php">Datenschutz</a>
-          <a href="kontakt.php">Kontakt</a>
-          <a href="faq.php">FAQ &amp; Hilfe</a>
-          <a href="newsletter.php">Newsletter</a>
-          <a href="quiz.php">Quiz</a>
-          <a href="regeln.php">Regeln</a>
-          <a href="einspruch.php">Einspruch gegen Sperre</a>
-          <?php if ($footerIsPanelAdmin): ?><a href="admin/">Admin</a><?php endif; ?>
+          <?php foreach ($footerLegal as [$footerLegalLabel, $footerLegalUrl]): ?>
+          <a href="<?php echo e($footerLegalUrl); ?>"><?php echo e($footerLegalLabel); ?></a>
+          <?php endforeach; ?>
         </nav>
       </div>
-      <div class="footer-group">
-        <h3>Folgen</h3>
-        <nav class="footer-nav">
-          <a href="<?php echo e($github); ?>" target="_blank" rel="noopener">GitHub ↗</a>
-          <a href="<?php echo e($twitch); ?>" target="_blank" rel="noopener">Twitch ↗</a>
-          <a href="<?php echo e($youtube); ?>" target="_blank" rel="noopener">YouTube ↗</a>
-          <a href="<?php echo e($discord); ?>" target="_blank" rel="noopener">Discord ↗</a>
-        </nav>
-      </div>
-      <div class="footer-group">
-        <h3>Service</h3>
-        <nav class="footer-nav">
-          <a href="suche.php">Suche</a>
-          <?php if (!$footerLoggedIn): ?>
-            <a href="login.php">Login</a>
-            <a href="registrieren.php">Registrieren</a>
-          <?php endif; ?>
-        </nav>
-      </div>
-    </div>
-    <div>
-      <p class="muted small">© <?php echo date('Y'); ?> rusher2510 · Alle Inhalte aus der Datenbank</p>
-      <p class="muted small">🟢 <?php echo $footerOnline; ?> Mitglieder online</p>
     </div>
   </div>
+  <div class="container footer-bottom">
+    <span>© <?php echo date('Y'); ?> rusher2510<?php echo $footerVersion !== '' ? ' · v' . e($footerVersion) : ''; ?></span>
+    <nav class="footer-bottom-nav">
+      <?php if (!$footerLoggedIn): ?>
+      <a href="login.php">Login</a>
+      <a href="registrieren.php">Registrieren</a>
+      <?php endif; ?>
+      <?php if ($footerIsPanelAdmin): ?><a href="admin/">Admin</a><?php endif; ?>
+    </nav>
+  </div>
 </footer>
+
 <?php
 // v6.8: Konfetti bei Levelaufstieg (nur JS/CSS, keine Lib) — Flag kommt
 // aus awardPoints() (includes/functions.php), wird hier einmal gezeigt.
