@@ -37,6 +37,76 @@ function wallFormatContent(string $text): string
     ) ?? $html;
 }
 
+/* ---------- v7.8: Wall-Redesign (Trends, Anpinnen, Online-Punkt) ---------- */
+
+/** Existiert eine Spalte in wall_posts? (halb aktualisierte DBs ohne
+ *  Migration dürfen nicht mit SQL-Fehler abbrechen — wie v70ColumnExists,
+ *  aber ohne gamification.php-Abhängigkeit.) */
+function wallPostColumnExists(string $column): bool
+{
+    static $cache = [];
+    if (array_key_exists($column, $cache)) {
+        return $cache[$column];
+    }
+    try {
+        $realTable = (defined('DB_PREFIX') ? (string) DB_PREFIX : '') . 'wall_posts';
+        $stmt = getPDO()->prepare('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = :c');
+        $stmt->execute([':t' => $realTable, ':c' => $column]);
+        $cache[$column] = (int) $stmt->fetchColumn() > 0;
+    } catch (Throwable $ex) {
+        $cache[$column] = false;
+    }
+    return $cache[$column];
+}
+
+/** v7.8: Beitrag anpinnen/loslösen (nur Moderator/Admin — Prüfung macht
+ *  die aufrufende Seite). Gibt false zurück, wenn die Spalte noch fehlt
+ *  (Migration v7.8 nicht gelaufen) oder der Beitrag nicht existiert. */
+function setWallPostPinned(int $postId, bool $pinned): bool
+{
+    if (!wallPostColumnExists('is_pinned')) {
+        return false;
+    }
+    try {
+        $stmt = getPDO()->prepare('UPDATE {wall_posts} SET is_pinned = :pin WHERE id = :id');
+        $stmt->execute([':pin' => $pinned ? 1 : 0, ':id' => $postId]);
+        return $stmt->rowCount() > 0;
+    } catch (Throwable $ex) {
+        return false;
+    }
+}
+
+/** v7.8: Trend-Hashtags der Wall — echte Zählung aus sichtbaren Beiträgen
+ *  der letzten 30 Tage (jeder Beitrag zählt je Hashtag einmal), keine
+ *  erfundenen Werte. Rückgabe: Liste ['tag' => …, 'count' => …],
+ *  absteigend nach Anzahl. Nur für die Mitglieder-Wall gedacht. */
+function wallTrendingHashtags(int $limit = 8): array
+{
+    $limit = max(1, min(20, $limit));
+    $counts = [];
+    try {
+        $rows = getPDO()->query(
+            "SELECT p.content FROM {wall_posts} p JOIN {members} m ON m.id = p.member_id"
+            . " WHERE p.status = 'visible' AND m.status = 'active'"
+            . " AND p.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)"
+            . " AND p.content LIKE '%#%' ORDER BY p.created_at DESC LIMIT 500"
+        )->fetchAll();
+        foreach ($rows as $row) {
+            foreach (wallExtractTags((string) $row['content']) as $tag) {
+                $counts[$tag] = ($counts[$tag] ?? 0) + 1;
+            }
+        }
+    } catch (Throwable $ex) {
+        return [];
+    }
+    arsort($counts);
+    $out = [];
+    foreach (array_slice($counts, 0, $limit, true) as $tag => $count) {
+        $out[] = ['tag' => $tag, 'count' => $count];
+    }
+    return $out;
+}
+
 /** Bild-URL für die Wall prüfen: leer oder http(s) + Bild-Endung (kein Upload). */
 function isValidWallImageUrl(string $url): bool
 {
@@ -206,14 +276,17 @@ function getWallPosts(int $viewerId, array $opts = []): array
     }
     // v6.8: Shadow-Ban — Beiträge shadow-gebannter Autoren sieht nur der Autor.
     $where[] = shadowBanWhere('m');
-    $sql = 'SELECT p.*, m.username, m.display_name, m.avatar_url, m.role, m.group_id, m.is_public, m.profile_visibility, m.points, m.verified,'
+    // v7.8: Angepinnte Beiträge zuerst (nur wenn die Spalte schon da ist —
+    // halb aktualisierte DB ohne Migration sortiert wie bisher).
+    $pinOrder = wallPostColumnExists('is_pinned') ? 'p.is_pinned DESC, ' : '';
+    $sql = 'SELECT p.*, m.username, m.display_name, m.avatar_url, m.role, m.group_id, m.is_public, m.profile_visibility, m.points, m.verified, m.last_activity, m.invisible_mode,'
         . ' (SELECT COUNT(*) FROM {wall_likes} l WHERE l.post_id = p.id) AS like_count,'
         . ' (SELECT COUNT(*) FROM {wall_reposts} r WHERE r.post_id = p.id) AS repost_count,'
         . ' EXISTS (SELECT 1 FROM {wall_likes} l2 WHERE l2.post_id = p.id AND l2.member_id = :me6) AS liked_by_me,'
         . ' EXISTS (SELECT 1 FROM {wall_reposts} r2 WHERE r2.post_id = p.id AND r2.member_id = :me7) AS reposted_by_me'
         . ' FROM {wall_posts} p JOIN {members} m ON m.id = p.member_id'
         . ' WHERE ' . implode(' AND ', $where)
-        . ' ORDER BY p.created_at DESC, p.id DESC LIMIT :lim OFFSET :off';
+        . ' ORDER BY ' . $pinOrder . 'p.created_at DESC, p.id DESC LIMIT :lim OFFSET :off';
     $stmt = $pdo->prepare($sql);
     foreach ($params as $k => $v) {
         $stmt->bindValue($k, $v);

@@ -17,7 +17,7 @@ require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
 
-/** Alle Tabellen, die v7.7 erwartet (110 Tabellen wie v7.6 — v7.7 bringt keine neuen Tabellen, nur Captcha-Einstellungen). */
+/** Alle Tabellen, die v7.8 erwartet (110 Tabellen wie v7.6/v7.7 — v7.8 bringt keine neuen Tabellen, nur die Spalte wall_posts.is_pinned). */
 function diagnoseExpectedTables(): array
 {
     return ['admin_audit_log', 'advent_opens', 'announcements', 'apk_downloads', 'apk_versions', 'apks', 'articles', 'badges', 'ban_appeals', 'banned_ips', 'blocks', 'changelog', 'chat_channel_reads', 'chat_group_members', 'chat_group_messages', 'chat_group_reads', 'chat_groups', 'chat_hidden_conversations', 'chat_mutes', 'chat_typing', 'clip_comments', 'clip_likes', 'clips', 'competition_entries', 'competitions', 'contact_messages', 'content_revisions', 'daily_answers', 'daily_questions', 'email_blocklist', 'email_confirmations', 'email_blocks_log', 'error_log', 'event_registrations', 'events', 'faq', 'feedback_likes', 'feedback_posts', 'flood_log', 'forum_attachments', 'forum_categories', 'forum_post_votes', 'forum_posts', 'forum_subscriptions', 'forum_topic_reads', 'forum_topics', 'friends', 'game_scores', 'giveaway_entries', 'group_permissions', 'guestbook', 'integrations', 'ip_ban_hits', 'lfg_posts', 'link_blocks', 'link_domains', 'links', 'login_attempts', 'login_history', 'member_badges', 'member_daily_quests', 'member_favorites', 'member_groups', 'member_inventory', 'member_pets', 'member_notify_prefs', 'member_quiz_questions', 'member_quizzes', 'members', 'message_reactions', 'news_posts', 'newsletter_subscribers', 'notifications', 'password_resets', 'permission_meta', 'pets', 'points_log', 'poll_votes', 'polls', 'private_messages', 'profile_questions', 'profile_visitors', 'projects', 'quiz_questions', 'reports', 'rss_feeds', 'settings', 'shop_items', 'shoutbox', 'squad_members', 'squad_memberships', 'squad_posts', 'squad_search', 'squads', 'stories', 'support_tickets', 'ticket_replies', 'user_sessions', 'users', 'visitor_stats', 'wall_comment_likes', 'wall_comments', 'wall_drafts', 'wall_likes', 'wall_posts', 'wall_reactions', 'wall_reposts', 'wall_saved', 'wall_stories', 'wheel_spins'];
@@ -348,6 +348,32 @@ if (function_exists('captchaConfiguredProvider')) {
     $cspHasCaptcha = captchaCspSources() !== [];
     $addCheck('v7.7', 'CSP erlaubt Captcha-Quellen nur bei externem Anbieter', true,
         $cspHasCaptcha ? 'CSP enthält die Quellen von ' . $cpLabel : 'keine externen Captcha-Quellen in der CSP (Mathe/Keins)');
+}
+
+// --- v7.8: Wall-Redesign (Stories, Quests, Top 5, Trends, Anpinnen) ---
+foreach ([
+    ['assets/css/wall.css (Wall-Design)', 'assets/css/wall.css'],
+    ['migrate-v7.7-to-v7.8.sql', 'migrate-v7.7-to-v7.8.sql'],
+    ['migrate-v7.6-to-v7.8.sql (Direkt-Update von v7.6)', 'migrate-v7.6-to-v7.8.sql'],
+] as [$label, $rel]) {
+    $ok = is_file(__DIR__ . '/../' . $rel);
+    $addCheck('v7.8', 'Datei „' . $label . '"', $ok, $ok ? '' : 'fehlt — v7.8-Dateien vollständig hochladen');
+}
+if (is_file(__DIR__ . '/../includes/community.php')) {
+    require_once __DIR__ . '/../includes/community.php';
+}
+foreach (['wallTrendingHashtags', 'setWallPostPinned', 'wallPostColumnExists'] as $fn) {
+    $addCheck('v7.8', 'Funktion ' . $fn . '()', function_exists($fn), function_exists($fn) ? '' : 'fehlt — v7.8-Dateien vollständig hochladen');
+}
+$pinOk = function_exists('wallPostColumnExists') && wallPostColumnExists('is_pinned');
+$addCheck('v7.8', 'Spalte wall_posts.is_pinned (angepinnte Beiträge)', $pinOk, $pinOk ? '' : 'fehlt — Repair-Modus ausführen (install/?repair=1)');
+if (function_exists('wallTrendingHashtags')) {
+    try {
+        $trendCount = count(wallTrendingHashtags(8));
+        $addCheck('v7.8', 'Trend-Hashtags zählen (letzte 30 Tage)', true, $trendCount . ' Hashtag(s) gefunden');
+    } catch (Throwable $ex) {
+        $addCheck('v7.8', 'Trend-Hashtags zählen (letzte 30 Tage)', false, 'Abfrage fehlgeschlagen — Repair-Modus ausführen');
+    }
 }
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));

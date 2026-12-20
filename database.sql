@@ -2577,3 +2577,20 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '7.7');
 -- v7.7: Version zuletzt setzen (nie vor erfolgreicher Migration).
 INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.7')
   ON DUPLICATE KEY UPDATE `value` = '7.7';
+
+-- ============================================================
+-- v7.8: Wall-Redesign (Stories, Quests, Top 5, Trends,
+-- angepinnte Beiträge) — gleicher Inhalt wie
+-- migrate-v7.7-to-v7.8.sql, idempotent. Keine neuen Tabellen,
+-- weiter 110, keine ENUM-Änderungen. Die Captcha-Einstellungen
+-- (v7.7) stehen oben und werden hier nicht wiederholt.
+-- ============================================================
+ALTER TABLE wall_posts ADD COLUMN IF NOT EXISTS is_pinned TINYINT(1) NOT NULL DEFAULT 0 AFTER anonymous;
+
+INSERT INTO changelog (title, `text`, version, `public`, created_at)
+SELECT 'v7.8 — Wall-Redesign: Stories, Quests, Top 5, Trends, angepinnte Beiträge', 'Die Wall sieht jetzt aus wie im Modell: Stories-Reihe mit Farb-Ring und „Deine Story“, großer zweifarbiger Titel „Community Wall“, Composer-Karte mit Avatar, Level, Formatierungs-Leiste und Verlauf-„Posten“-Knopf, daneben (auf dem Handy darunter) die Widgets „Tägliche Quests“ mit Fortschrittsbalken, „Top 5 Mitglieder“ und „Trends“ mit den häufigsten Hashtags der letzten 30 Tage. Beitrags-Karten zeigen einen grünen Online-Punkt, eine Level-Pille (Lvl + XP), Hashtag-Chips und runde Reaktions-Buttons; Kommentare stehen direkt unter jedem Beitrag. Neu: Moderatoren und Admins können Beiträge über das ⋯-Menü anpinnen — angepinnte Beiträge stehen oben und tragen ein gelbes „Angepinnt“-Badge. Alle bisherigen Funktionen (Posten mit Bild/Video/anonym/Entwurf, Reaktionen, Repost, Merken, Teilen, Kommentare, Melden, Filter) bleiben erhalten, die Wall bleibt nur für eingeloggte Mitglieder sichtbar.', '7.8', 1, NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '7.8');
+
+-- v7.8: Version zuletzt setzen (nie vor erfolgreicher Migration).
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '7.8')
+  ON DUPLICATE KEY UPDATE `value` = '7.8';

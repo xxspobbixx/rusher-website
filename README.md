@@ -1,9 +1,13 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v7.7)
+# rusher2510 — Persönliche Website mit Admin-Panel (v7.8)
 
 Gaming · Coding · Streaming. Helles Primetime-Design (Lavendel-Weiß,
 Verlauf Violett → Blau → Türkis), nach dem Look von
 https://test.srv-src.de/ (nur als Vorbild, kein 1:1-Klon, keine fremden
 Assets, alles frisch geschrieben).
+**Neu in v7.8: Wall-Redesign** — siehe Abschnitt „Neu in v7.8" unten. Kurz: Die Wall sieht jetzt aus wie im Modell (test.srv-src.de, nur Design-Vorbild): Stories-Reihe mit Farb-Ring, zweifarbiger Titel „Community Wall", Composer-Karte, Sidebar-Widgets „Tägliche Quests" (mit Fortschrittsbalken), „Top 5 Mitglieder" und „Trends" (echte Hashtag-Zählung), Beitrags-Karten mit Online-Punkt, Level-Pille, Hashtag-Chips und runden Reaktions-Buttons. Moderatoren/Admins können Beiträge anpinnen (stehen dann oben, gelbes Badge). Alle bisherigen Wall-Funktionen bleiben, Wall weiterhin nur für Mitglieder.
+
+**Update auf v7.8 (von v7.6 oder v7.7):** Am einfachsten über Admin → System → Update (Ein-Klick-Update) — das Update geht direkt von v7.6 (live) auf v7.8 und enthält die v7.7-Captcha-Funktion gleich mit (Standard bleibt Mathe-Aufgabe). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1` aufrufen — oder `migrate-v7.6-to-v7.8.sql` bzw. `migrate-v7.7-to-v7.8.sql` importieren. Danach hart neu laden (Strg+F5), CSS/JS tragen jetzt `?v=7.8`. Demo-Inhalte beim Update NICHT anhaken.
+
 **Neu in v7.7: Captcha-Anbieter bei der Registrierung** — siehe Abschnitt „Neu in v7.7" unten. Kurz: Spamschutz für die Registrierung wählbar unter System → Einstellungen: Mathe-Aufgabe wie bisher (Standard), Google reCAPTCHA v2, hCaptcha, Cloudflare Turnstile oder keins. Site-/Secret-Key je Anbieter getrennt, Secret nie im Klartext im Admin, Mathe-Fallback bei fehlenden Schlüsseln.
 
 **Update auf v7.7 (von v7.6):** Am einfachsten über Admin → System → Update (Ein-Klick-Update). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1` aufrufen — oder nur `migrate-v7.6-to-v7.7.sql` importieren. Danach hart neu laden (Strg+F5), CSS/JS tragen jetzt `?v=7.7`. Demo-Inhalte beim Update NICHT anhaken. Standard bleibt die Mathe-Aufgabe — wer reCAPTCHA/hCaptcha/Turnstile will, trägt danach unter System → Einstellungen → Captcha die Schlüssel ein (Anleitung unten) und testet eine Registrierung. **Datenschutz:** Externe Anbieter erhalten u. a. die IP-Adresse der Besucher — bitte in der Datenschutzerklärung erwähnen.
@@ -77,6 +81,15 @@ Der Update-Manager findet es dann als normales Update.
 einmalig beim nächsten Login bestätigen (`regeln.php`). Wenn der Admin
 später Text oder Version der Regeln ändert (Admin → Einstellungen),
 müssen alle Mitglieder sie erneut bestätigen.
+
+## Neu in v7.8
+
+- **Wall-Redesign nach dem Modell** (test.srv-src.de, nur Design-Vorbild, Code frisch): Stories-Reihe unter dem Kopfbereich (runde Avatare mit Indigo/Cyan-Ring + Name, zuerst „+ Deine Story" als gestrichelter Kreis, Formular klappt auf), großer zweifarbiger Titel „Community **Wall**" mit Untertitel, Composer-Karte (Avatar, Name + @Name · Level, Formatierungs-Leiste B/I/Link/Spoiler/Emoji, großes Textfeld „Was gibt's Neues, <Name>? Nutze @mentions und #hashtags …", YouTube-/Video-Link, Bild-Upload und Bild-URL, „Anonym posten", Pillen-„Posten"-Knopf im Verlauf, Entwurf-Knopf).
+- **Sidebar-Widgets** (Desktop rechts, Handy gestapelt zwischen Composer und Beiträgen): „🎯 Tägliche Quests" mit XP, 0/1-Stand und Fortschrittsbalken, „🏆 Top 5 Mitglieder" mit Platz, Avatar, Name und XP (Punkte der letzten 7 Tage), „🔥 Trends" mit den häufigsten Hashtags der letzten 30 Tage inkl. Beitrags-Zähler (echte Zählung aus sichtbaren Beiträgen, keine erfundenen Werte).
+- **Beitrags-Karten:** weiß, großer Radius, Avatar mit grünem Online-Punkt (Aktivität < 15 Min., unsichtbare Mitglieder ohne Punkt), Name + gelbes „📌 Angepinnt"-Badge, „@name · Datum, Uhrzeit", ⋯-Menü (Öffnen, Melden, Anpinnen/Loslösen für Mods/Admins, Löschen), Level-Pille „⭐ Lvl X · Y XP", Hashtag-Chips, sechs runde Reaktions-Buttons ❤️ 😂 😮 😢 😡 👍 mit Zähler, rechts Repost/Teilen/Merken, Kommentarfeld „Kommentar schreiben …" + „Kommentar"-Knopf direkt unter jedem Beitrag.
+- **Anpinnen:** Neue Spalte `wall_posts.is_pinned`; Moderatoren und Admins pinnen über das ⋯-Menü an, angepinnte Beiträge stehen oben. Ohne gelaufene Migration läuft die Wall wie bisher (kein SQL-Fehler, Anpinnen meldet dann den Repair-Hinweis).
+- **Alles Bisherige bleibt:** Posten (Text/Bild-Upload/Bild-URL/Video/anonym/Entwurf), Reaktionen, Repost, Merken + gemerkte Beiträge, Teilen, Kommentare + Kommentar-Likes, Löschen, Melden, Stories, Quests, Top 5, Hashtag- und Profil-Filter, Einzelansicht, Paginierung, Berechtigungen, Wortfilter, Flood-Schutz. Die Wall bleibt nur für eingeloggte Mitglieder sichtbar (Gäste werden zum Login geschickt).
+- **Technik:** Neues, nur auf der Wall geladenes `assets/css/wall.css` (auf `.wall-section` beschränkt, nutzt Theme-Variablen — andere Themes bleiben lesbar), Cache-Busting über `?v=7.8`. Migrationen `migrate-v7.7-to-v7.8.sql` und `migrate-v7.6-to-v7.8.sql` (Direkt-Update von der Live-v7.6, enthält die v7.7-Captcha-Einstellungen mit Standard Mathe-Aufgabe), beide idempotent, keine neuen Tabellen (weiter 110), keine ENUM-Änderungen, Version wird zuletzt gesetzt. Diagnose: neue Gruppe „v7.8".
 
 ## Neu in v7.7
 

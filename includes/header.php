@@ -65,6 +65,8 @@ $navGroup = match ($navScript) {
 <?php echo seoHeadTags($title, $description, $seoOgType ?? 'website', $seoJsonLd ?? ''); ?>
 <link rel="stylesheet" href="<?php echo e(themeCssUrl('frontend')); ?>">
 <?php if ($headerLoggedIn): ?><link rel="stylesheet" href="<?php echo e(asset('assets/css/chatbar.css')); ?>"><?php endif; ?>
+<?php // v7.8: Seiten-spezifisches CSS (z. B. wall.css nur auf der Wall) — die Seite setzt $pageCss vor dem Include, Cache-Busting über asset(). ?>
+<?php foreach ((array) ($pageCss ?? []) as $pageCssFile): ?><link rel="stylesheet" href="<?php echo e(asset((string) $pageCssFile)); ?>"><?php endforeach; ?>
 <?php
 // v7.3: Emoji-Pack aus dem Shop — Flag für assets/js/emoji-picker.js.
 if ($headerMember !== null) {

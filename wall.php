@@ -1,5 +1,5 @@
 <?php
-// v5: Wall / Pinnwand — nur für eingeloggte Mitglieder (kein öffentlicher
+// v7.8: Wall-Redesign (Layout wie Modell) — v5: Wall / Pinnwand — nur für eingeloggte Mitglieder (kein öffentlicher
 // Schalter, Privatsphäre wie Gästebuch/Mitglieder). Kurze Beiträge (max.
 // 500 Zeichen, Hashtags #... werden klickbar), optional Bild-URL (kein
 // Upload), liken, reposten, löschen (eigene + Moderator/Admin), melden.
@@ -266,6 +266,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'onboarding_ausblenden') { // v7.0: Onboarding 3 Tage ausblenden
         try { $pdo->prepare('UPDATE {members} SET onboarding_hidden_until = DATE_ADD(CURDATE(), INTERVAL 3 DAY) WHERE id = :m')->execute([':m' => (int) $me['id']]); } catch (Throwable $ex) {}
         $msg = 'Onboarding-Checkliste für 3 Tage ausgeblendet.';
+    } elseif ($action === 'anpinnen' || $action === 'losloesen') { // v7.8: Beitrag anpinnen (nur Mods/Admins)
+        if (!isCommunityModerator()) {
+            $error = 'Nur Moderatoren und Admins können Beiträge anpinnen.';
+        } elseif (setWallPostPinned((int) ($_POST['id'] ?? 0), $action === 'anpinnen')) {
+            $msg = $action === 'anpinnen' ? 'Beitrag angepinnt — er steht jetzt oben auf der Wall.' : 'Anpinnung entfernt.';
+        } else {
+            $error = 'Anpinnen nicht möglich — bitte zuerst das Update ausführen (install/?repair=1).';
+        }
     } elseif ($action === 'loeschen') {
         $id = (int) ($_POST['id'] ?? 0);
         $stmt = $pdo->prepare('SELECT * FROM {wall_posts} WHERE id = :id LIMIT 1');
@@ -326,273 +334,390 @@ if ($singleId > 0) {
     }
 }
 $base = 'wall.php?' . http_build_query(array_filter(['tag' => $tag !== '' ? $tag : null, 'user' => $userFilter !== '' ? $userFilter : null]));
+// v7.8: Wall-Redesign nach dem Modell (test.srv-src.de, nur Design-Vorbild,
+// Code frisch): Stories-Reihe, zweifarbiger Titel, Composer-Karte,
+// Sidebar-Widgets (Tägliche Quests, Top 5, Trends), Beitrags-Karten mit
+// Online-Punkt, Angepinnt-Badge, Level-Pille, Hashtag-Chips und runden
+// Reaktions-Buttons. Alle bisherigen Funktionen bleiben: Posten (Text,
+// Bild-Upload/-URL, Video, anonym, Entwurf), Reaktionen, Repost, Merken,
+// Teilen, Kommentare + Kommentar-Likes, Löschen, Melden, Stories, Quests,
+// Top 5, Hashtag-/Profil-Filter, gemerkte Beiträge, Paginierung.
+// Neu: Trends (echte Hashtag-Zählung), Anpinnen für Mods/Admins.
+$trends = wallTrendingHashtags(8);
+$pageCss = ['assets/css/wall.css'];
+// Avatar-HTML (Bild oder Initialen) mit optionalem Online-Punkt.
+$wallAvatar = static function (array $m, string $cls = '', bool $online = false): string {
+    $inner = !empty($m['avatar_url'])
+        ? '<img class="wall-avatar-img" src="' . e((string) $m['avatar_url']) . '" alt="" loading="lazy">'
+        : '<span class="wall-avatar-initials" aria-hidden="true">' . e(memberInitials($m)) . '</span>';
+    $dot = $online ? '<span class="wall-online-dot" title="Jetzt online" aria-label="Jetzt online"></span>' : '';
+    return '<span class="wall-avatar ' . e($cls) . '">' . $inner . $dot . '</span>';
+};
 include __DIR__ . '/includes/header.php';
 ?>
-<section class="section">
-  <div class="container narrow">
-    <p class="eyebrow">Community · Nur für Mitglieder</p>
-    <h1>📋 Wall</h1>
-    <p class="muted">Willkommen zurück, <?php echo e($me['display_name']); ?>!</p>
-    <p class="muted">Kurze Beiträge an die Community — max. 500 Zeichen, #Hashtags werden klickbar. Nur eingeloggte Mitglieder sehen die Wall.</p>
-    <?php if ($filterMember !== null): ?>
-      <p class="alert">Beiträge von <strong><?php echo e($filterMember['display_name']); ?></strong> · <a href="wall.php">Alle Beiträge ansehen →</a></p>
-    <?php endif; ?>
-    <?php if ($tag !== ''): ?>
-      <p class="alert">Hashtag <strong>#<?php echo e($tag); ?></strong> · <a href="wall.php">Alle Beiträge ansehen →</a></p>
-    <?php endif; ?>
-    <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
-    <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
+<section class="section wall-section">
+  <div class="container wall-container">
 
-    <?php // v7.3: Plugin Willkommens-Paket — Fortschritt für neue Mitglieder. ?>
-    <?php if (function_exists('welcomeProgressHtml')): echo welcomeProgressHtml($me); endif; ?>
-
-    <?php if (memberCan($me, 'wall_post')): ?>
-    <form method="post" action="wall.php" enctype="multipart/form-data" class="form-block wall-form">
-      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-      <input type="hidden" name="action" value="posten">
-      <div class="wall-composer-head">
-        <?php if (!empty($me['avatar_url'])): ?><img class="avatar" src="<?php echo e($me['avatar_url']); ?>" alt="Dein Avatar"><?php else: ?><span class="avatar" aria-hidden="true"><?php echo e(memberInitials($me)); ?></span><?php endif; ?>
-        <strong><?php echo e($me['display_name']); ?></strong>
+    <!-- v7.8: Stories-Reihe (24h) wie im Modell -->
+    <div class="wall-stories" aria-label="Stories">
+      <div class="wall-story wall-story-mine">
+        <button class="wall-story-add" type="button" id="storyAddToggle" aria-expanded="false" aria-controls="storyForm" title="Eigene Story posten">+</button>
+        <span class="wall-story-name">Deine Story</span>
       </div>
-      <label>Was gibt's Neues? (max. 500 Zeichen)
-        <textarea name="content" id="wallComposer" rows="3" maxlength="500" placeholder="Schreib etwas … #squad"><?php echo e((string) ($draft['content'] ?? '')); ?></textarea>
-      </label>
-      <div class="composer-tools">
-        <button class="wall-btn" type="button" onclick="wrapComposer('**','**')">Fett</button>
-        <button class="wall-btn" type="button" onclick="wrapComposer('*','*')">Kursiv</button>
-        <button class="wall-btn" type="button" onclick="wrapComposer('||','||')">Spoiler</button>
-        <?php foreach (['😀','😂','🔥','❤️','🎮','👍'] as $em): ?><button class="wall-btn" type="button" onclick="insertComposer('<?php echo $em; ?>')"><?php echo $em; ?></button><?php endforeach; ?>
-      </div>
-      <p class="muted small composer-hint">Format: **fett**, *kursiv*, ||Spoiler||, Link einfach einfügen.</p>
-      <script>
-      function wrapComposer(a, b) {
-        var t = document.getElementById('wallComposer');
-        var s = t.selectionStart, e = t.selectionEnd;
-        t.value = t.value.slice(0, s) + a + t.value.slice(s, e) + b + t.value.slice(e);
-        t.focus();
-      }
-      function insertComposer(txt) {
-        var t = document.getElementById('wallComposer');
-        var s = t.selectionStart;
-        t.value = t.value.slice(0, s) + txt + t.value.slice(s);
-        t.focus();
-      }
-      </script>
-      <label class="check"><input type="checkbox" name="anonym" value="1"> 🎭 Anonym posten (Autor nur für Admins/Mods sichtbar)</label>
-      <label>Bild hochladen (optional, JPG/PNG/GIF/WebP, max. 2 MB)
-        <input type="file" name="wall_image" accept="image/jpeg,image/png,image/gif,image/webp">
-      </label>
-      <label>Bild-URL (optional, statt Upload)
-        <input type="url" name="image_url" placeholder="https://…/bild.jpg">
-      </label>
-      <label>Video-Link (optional, kein Upload — nur eingebetteter Player)
-        <input type="url" name="video_url" placeholder="https://www.youtube.com/watch?v=… / https://youtu.be/… / Twitch-Clip / Vimeo">
-      </label>
-      <p class="muted small">Erlaubt: YouTube, Twitch-Clips und Vimeo als https-Link. Das Video wird als Player im Beitrag angezeigt. Fremde URLs werden abgelehnt. Mindestens Text, Bild oder Video nötig.</p>
-      <button class="btn" type="submit">Posten</button>
-      <button class="btn btn-ghost" type="submit" onclick="this.form.querySelector('input[name=action]').value='entwurf';">Als Entwurf speichern</button>
-      <?php if (trim((string) ($draft['content'] ?? '')) !== ''): ?><span class="muted small">Entwurf vom letzten Besuch geladen.</span><?php endif; ?>
-    </form>
-    <?php else: ?>
-    <p class="alert"><?php echo e(memberCanError($me, 'wall_post')); ?></p>
-    <?php endif; ?>
-
-    <?php if ($showSaved): ?><p class="alert">Gemerkte Beiträge · <a href="wall.php">Alle Beiträge ansehen →</a></p><?php endif; ?>
-
-    <!-- v7.0: Stories (24h) -->
-    <div class="stories-row">
-      <div class="story story-mine"><label class="story-add-plus" for="storyText">+</label><span class="muted">Deine Story</span></div>
-      <form method="post" action="wall.php" enctype="multipart/form-data" class="story-add">
-        <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-        <input type="hidden" name="action" value="story">
-        <input type="text" id="storyText" name="story_text" maxlength="200" placeholder="+ Story (max. 200 Zeichen, 24h)" required>
-        <input type="file" name="story_image" accept="image/jpeg,image/png,image/gif,image/webp">
-        <button class="btn btn-small" type="submit">Story posten</button>
-      </form>
       <?php foreach ($stories as $st): ?>
-        <div class="story">
-          <a href="profil.php?user=<?php echo urlencode((string) $st['username']); ?>"><strong><?php echo e($st['display_name']); ?></strong></a>
-          <span class="muted small"><?php echo e(mb_strlen((string) $st['text']) > 60 ? mb_substr((string) $st['text'], 0, 57) . '…' : (string) $st['text']); ?> · 👁 <?php echo (int) $st['views']; ?> · läuft <?php echo e(date('H:i', strtotime((string) $st['expires_at']))); ?> Uhr ab</span>
-          <?php if (!empty($st['image_path'])): ?><br><a href="<?php echo e($st['image_path']); ?>" target="_blank" rel="noopener"><img src="<?php echo e($st['image_path']); ?>" alt="Story-Bild" class="story-img"></a><?php endif; ?>
-        </div>
-      <?php endforeach; ?>
-      <?php if ($stories === []): ?><p class="muted small">Noch keine Stories — poste die erste (oben), sie ist 24 Stunden sichtbar.</p><?php endif; ?>
-    </div>
-
-    <!-- v7.6: Willkommens-Ablauf -->
-    <?php echo welcomeCardHtml($me, 'wall.php'); ?>
-
-    <!-- v7.0: Tägliche Aufgaben + Wöchentliche Top 5 -->
-    <div class="cards">
-      <article class="card">
-        <h2>🎯 Tages-Quests</h2>
-        <ul class="news-list">
-          <?php foreach ($quests as $q): ?>
-            <li><?php echo $q['done'] ? '✅' : '⬜'; ?> <?php echo e($q['label']); ?> (+<?php echo (int) $q['points']; ?> Punkte)</li>
-          <?php endforeach; ?>
-        </ul>
-        <p class="muted small">Reset jeden Tag um 0 Uhr.</p>
-      </article>
-      <article class="card">
-        <h2>🏆 Top 5 dieser Woche</h2>
-        <?php if ($top5 === []): ?><p class="muted small">Noch keine Punkte diese Woche.</p>
-        <?php else: ?><ol class="news-list"><?php foreach ($top5 as $i => $t): ?>
-          <li><strong>#<?php echo $i + 1; ?></strong> <?php echo e((string) $t['display_name']); ?> — <?php echo (int) $t['wpoints']; ?> Punkte diese Woche</li>
-        <?php endforeach; ?></ol><?php endif; ?>
-      </article>
-    </div>
-
-
-
-    <?php if ($posts === []): ?>
-      <p class="muted">Noch keine Beiträge<?php echo $tag !== '' ? ' mit #' . e($tag) : ''; ?> — sei der Erste!</p>
-    <?php else: ?>
-      <ul class="wall-list">
-        <?php foreach ($posts as $p): ?>
-          <li class="wall-post">
-            <div class="wall-head">
-              <?php $isAnon = !empty($p['anonymous']) && (int) $p['member_id'] !== (int) $me['id'] && !isCommunityModerator(); ?>
-              <?php if ($isAnon): ?>
-                <span class="member-head"><span class="avatar" aria-hidden="true">?</span><span><strong>Anonym</strong> <span class="muted small">· <?php echo e(formatDate($p['created_at'])); ?></span></span></span>
-              <?php else: ?>
-              <a class="member-head" href="profil.php?user=<?php echo urlencode((string) $p['username']); ?>">
-                <?php if (!empty($p['avatar_url'])): ?>
-                  <img class="avatar" src="<?php echo e($p['avatar_url']); ?>" alt="Avatar von <?php echo e($p['display_name']); ?>" width="36" height="36">
-                <?php else: ?>
-                  <span class="avatar" aria-hidden="true"><?php echo e(memberInitials($p)); ?></span>
-                <?php endif; ?>
-                <span>
-                  <strong><?php echo e($p['display_name']); ?></strong> <?php echo verifiedBadgeHtml($p); ?> <?php echo groupBadgeHtml($p); ?> <?php echo levelBadgeHtml((int) ($p['points'] ?? 0)); ?>
-                  <span class="muted small">@<?php echo e($p['username']); ?> · <?php echo e(formatDate($p['created_at'])); ?></span>
-                </span>
-              </a>
-              <?php if (!empty($p['anonymous'])): ?><span class="badge-repost">ANONYM (nur Mods sehen den Autor)</span><?php endif; ?>
-              <?php endif; ?>
-              <?php if (!empty($p['repost_of'])): ?><span class="badge-repost">↻ Repost</span><?php endif; ?>
-            </div>
-            <?php if (!empty($p['repost_of'])): ?>
-              <?php if ($p['original'] !== null): ?>
-                <div class="wall-repost-box">
-                  <strong><a href="profil.php?user=<?php echo urlencode((string) $p['original']['username']); ?>"><?php echo e($p['original']['display_name']); ?></a></strong> <?php echo verifiedBadgeHtml($p['original']); ?> <?php echo groupBadgeHtml($p['original']); ?> <?php echo levelBadgeHtml((int) ($p['original']['points'] ?? 0)); ?>
-                  <span class="muted small"><?php echo e(formatDate($p['original']['created_at'])); ?></span>
-                  <p><?php echo wallFormatContent((string) $p['original']['content']); ?></p>
-                  <?php if (!empty($p['original']['image_path'])): ?><p><a class="wall-lightbox-link" href="<?php echo e($p['original']['image_path']); ?>"><img class="wall-image wall-upload-image" src="<?php echo e($p['original']['image_path']); ?>" alt="Hochgeladenes Bild" loading="lazy"></a></p><?php endif; ?>
-                  <?php echo wallVideoHtml((string) ($p['original']['video_url'] ?? '')); ?>
-                </div>
-              <?php else: ?>
-                <p class="muted small">Das Original wurde gelöscht oder ist nicht mehr sichtbar.</p>
-              <?php endif; ?>
+        <a class="wall-story" href="profil.php?user=<?php echo urlencode((string) $st['username']); ?>" title="<?php echo e((string) $st['text']); ?> (läuft <?php echo e(date('H:i', strtotime((string) $st['expires_at']))); ?> Uhr ab)">
+          <span class="wall-story-ring">
+            <?php if (!empty($st['image_path'])): ?>
+              <img class="wall-story-img" src="<?php echo e($st['image_path']); ?>" alt="Story von <?php echo e($st['display_name']); ?>" loading="lazy">
+            <?php elseif (!empty($st['avatar_url'])): ?>
+              <img class="wall-story-img" src="<?php echo e($st['avatar_url']); ?>" alt="Story von <?php echo e($st['display_name']); ?>" loading="lazy">
             <?php else: ?>
-              <?php if (trim((string) $p['content']) !== ''): ?><p class="wall-content"><?php echo wallFormatContent((string) $p['content']); ?></p><?php endif; ?>
-              <?php if (!empty($p['image_url'])): ?><p><img class="wall-image" src="<?php echo e($p['image_url']); ?>" alt="Bild zum Wall-Beitrag" loading="lazy"></p><?php endif; ?>
-              <?php if (!empty($p['image_path'])): ?><p><a class="wall-lightbox-link" href="<?php echo e($p['image_path']); ?>"><img class="wall-image wall-upload-image" src="<?php echo e($p['image_path']); ?>" alt="Hochgeladenes Bild zum Wall-Beitrag" loading="lazy"></a></p><?php endif; ?>
-              <?php echo wallVideoHtml((string) ($p['video_url'] ?? '')); ?>
-              <?php // v7.3: Plugin Link-Vorschau — Vorschaukarte für den ersten externen Link. ?>
-              <?php if (function_exists('linkPreviewHtml')): echo linkPreviewHtml((string) $p['content']); endif; ?>
+              <span class="wall-story-img wall-story-initials" aria-hidden="true"><?php echo e(memberInitials($st)); ?></span>
             <?php endif; ?>
-            <div class="wall-actions">
-              <?php if (empty($p['repost_of'])): ?>
-              <?php $rCounts = v70WallReactionCounts((int) $p['id']); $myReaction = v70MyWallReaction((int) $me['id'], (int) $p['id']); ?>
-              <span class="wall-reactions">
-                <?php foreach (v70Reactions() as $rKey => $rLabel): ?>
-                  <form method="post" action="<?php echo e($base); ?>" class="inline-form">
-                    <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-                    <input type="hidden" name="action" value="reaktion">
-                    <input type="hidden" name="id" value="<?php echo (int) $p['id']; ?>">
-                    <input type="hidden" name="reaktion" value="<?php echo $rKey; ?>">
-                    <button class="wall-btn<?php echo $myReaction === $rKey ? ' wall-btn-active' : ''; ?>" type="submit" title="<?php echo e($rLabel); ?>"><?php echo e(explode(' ', $rLabel)[0]); ?> <?php echo (int) $rCounts[$rKey]; ?></button>
-                  </form>
-                <?php endforeach; ?>
-              </span>
-              <form method="post" action="<?php echo e($base); ?>" class="inline-form">
-                <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-                <input type="hidden" name="action" value="merken">
-                <input type="hidden" name="id" value="<?php echo (int) $p['id']; ?>">
-                <button class="wall-btn<?php echo v70IsWallSaved((int) $me['id'], (int) $p['id']) ? ' wall-btn-active' : ''; ?>" type="submit">🔖 <?php echo v70IsWallSaved((int) $me['id'], (int) $p['id']) ? 'Gemerkt' : 'Merken'; ?></button>
-              </form>
-              <button class="wall-btn" type="button" onclick="navigator.clipboard && navigator.clipboard.writeText(window.location.origin + window.location.pathname + '?id=<?php echo (int) $p['id']; ?>'); this.textContent='Link kopiert ✓';">🔗 Teilen</button>
-              <?php if (memberCan($me, 'wall_repost')): ?>
-              <form method="post" action="wall.php" class="inline-form">
-                <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-                <input type="hidden" name="action" value="reposten">
-                <input type="hidden" name="id" value="<?php echo (int) $p['id']; ?>">
-                <button class="wall-btn<?php echo $p['reposted_by_me'] ? ' wall-btn-active' : ''; ?>" type="submit">↻ <?php echo (int) $p['repost_count']; ?> <?php echo $p['reposted_by_me'] ? 'Gerepostet' : 'Reposten'; ?></button>
-              </form>
-              <?php endif; ?>
-              <?php endif; ?>
-              <?php if (canDeleteWallPost($p, $me)): ?>
-              <form method="post" action="wall.php" class="inline-form" data-confirm="Beitrag wirklich löschen?">
-                <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-                <input type="hidden" name="action" value="loeschen">
-                <input type="hidden" name="id" value="<?php echo (int) $p['id']; ?>">
-                <button class="link-danger" type="submit">Löschen</button>
-              </form>
-              <?php endif; ?>
-              <a class="muted small" href="melden.php?typ=wall&amp;id=<?php echo (int) $p['id']; ?>">Melden</a>
-            </div>
-            <?php if (empty($p['repost_of'])): ?>
-            <div class="wall-comments">
-              <?php $comments = getWallComments((int) $p['id'], (int) $me['id']); ?>
-              <button class="wall-btn wall-comments-toggle" type="button" data-target="comments-<?php echo (int) $p['id']; ?>" aria-expanded="<?php echo $singleId === (int) $p['id'] ? 'true' : 'false'; ?>">💬 <?php echo (int) ($p['comment_count'] ?? count($comments)); ?> <?php echo ((int) ($p['comment_count'] ?? count($comments))) === 1 ? 'Kommentar' : 'Kommentare'; ?></button>
-              <div class="wall-comments-list" id="comments-<?php echo (int) $p['id']; ?>"<?php echo $singleId === (int) $p['id'] ? '' : ' hidden'; ?>>
-                <?php if ($comments === []): ?>
-                  <p class="muted small">Noch keine Kommentare.</p>
-                <?php else: ?>
-                  <ul class="comment-list">
-                    <?php foreach ($comments as $c): ?>
-                    <li class="comment-item">
-                      <a href="profil.php?user=<?php echo urlencode((string) $c['username']); ?>"><strong><?php echo e($c['display_name']); ?></strong></a> <?php echo verifiedBadgeHtml($c); ?> <?php echo groupBadgeHtml($c); ?> <?php echo levelBadgeHtml((int) ($c['points'] ?? 0)); ?>
-                      <span class="muted small"><?php echo e(formatDate($c['created_at'])); ?></span>
-                      <p><?php echo wallFormatContent((string) $c['content']); ?></p>
-                      <div class="comment-actions">
-                        <?php if (memberCan($me, 'wall_comment_like')): ?>
-                        <form method="post" action="<?php echo e($base); ?>" class="inline-form">
-                          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-                          <input type="hidden" name="action" value="kommentar_liken">
-                          <input type="hidden" name="kommentar_id" value="<?php echo (int) $c['id']; ?>">
-                          <button class="wall-btn<?php echo !empty($c['liked_by_me']) ? ' wall-btn-active' : ''; ?>" type="submit">♥ <?php echo (int) $c['like_count']; ?></button>
-                        </form>
-                        <?php endif; ?>
-                        <?php if (canDeleteWallComment($c, $me)): ?>
-                        <form method="post" action="wall.php" class="inline-form" data-confirm="Kommentar wirklich löschen?">
-                          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-                          <input type="hidden" name="action" value="kommentar_loeschen">
-                          <input type="hidden" name="kommentar_id" value="<?php echo (int) $c['id']; ?>">
-                          <button class="link-danger" type="submit">Löschen</button>
-                        </form>
-                        <?php endif; ?>
-                      </div>
-                    </li>
-                    <?php endforeach; ?>
-                  </ul>
-                <?php endif; ?>
-                <?php if (memberCan($me, 'wall_comment')): ?>
-                <form method="post" action="wall.php" class="form-block comment-form">
-                  <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-                  <input type="hidden" name="action" value="kommentieren">
-                  <input type="hidden" name="id" value="<?php echo (int) $p['id']; ?>">
-                  <label>Kommentar (max. 500 Zeichen)
-                    <input type="text" name="kommentar" maxlength="500" required placeholder="Schreib einen Kommentar …">
-                  </label>
-                  <button class="btn btn-small" type="submit" title="Kommentar senden" aria-label="Kommentar senden">➤</button>
-                </form>
-                <?php else: ?>
-                <p class="muted small"><?php echo e(memberCanError($me, 'wall_comment')); ?></p>
-                <?php endif; ?>
-              </div>
-            </div>
-            <?php endif; ?>
-          </li>
-        <?php endforeach; ?>
-      </ul>
-      <?php if ($pages > 1): ?>
-        <nav class="pagination" aria-label="Seiten">
-          <?php if ($page > 1): ?><a class="btn btn-small btn-ghost" href="<?php echo e($base . '&seite=' . ($page - 1)); ?>">← Zurück</a><?php endif; ?>
-          <span class="muted">Seite <?php echo $page; ?> von <?php echo $pages; ?> (<?php echo $total; ?> Beiträge)</span>
-          <?php if ($page < $pages): ?><a class="btn btn-small btn-ghost" href="<?php echo e($base . '&seite=' . ($page + 1)); ?>">Weiter →</a><?php endif; ?>
-        </nav>
+          </span>
+          <span class="wall-story-name"><?php echo e($st['display_name']); ?></span>
+          <?php if (trim((string) $st['text']) !== ''): ?><span class="wall-story-text"><?php echo e(mb_strlen((string) $st['text']) > 40 ? mb_substr((string) $st['text'], 0, 37) . '…' : (string) $st['text']); ?></span><?php endif; ?>
+        </a>
+      <?php endforeach; ?>
+    </div>
+    <form method="post" action="wall.php" enctype="multipart/form-data" class="wall-card wall-story-form" id="storyForm" hidden>
+      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+      <input type="hidden" name="action" value="story">
+      <label>Deine Story (max. 200 Zeichen, 24 Stunden sichtbar)
+        <input type="text" id="storyText" name="story_text" maxlength="200" placeholder="Was gibt's Neues?">
+      </label>
+      <label>Bild zur Story (optional)
+        <input type="file" name="story_image" accept="image/jpeg,image/png,image/gif,image/webp">
+      </label>
+      <button class="wall-btn-post" type="submit">Story posten</button>
+    </form>
+    <script>
+    (function () {
+      var btn = document.getElementById('storyAddToggle');
+      var form = document.getElementById('storyForm');
+      if (btn && form) {
+        btn.addEventListener('click', function () {
+          var open = form.hidden;
+          form.hidden = !open;
+          btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+          if (open) { var t = document.getElementById('storyText'); if (t) { t.focus(); } }
+        });
+      }
+    })();
+    </script>
+
+    <header class="wall-header">
+      <h1 class="wall-title">Community <span class="wall-title-gradient">Wall</span></h1>
+      <p class="wall-subtitle">Teile Neuigkeiten, Bilder und Videos mit der Community.</p>
+      <p class="wall-header-links muted small">
+        Willkommen zurück, <?php echo e($me['display_name']); ?>! · Nur für Mitglieder ·
+        <?php if ($showSaved): ?><a href="wall.php">Alle Beiträge</a><?php else: ?><a href="wall.php?gemerkt=1">🔖 Gemerkte Beiträge</a><?php endif; ?>
+      </p>
+      <?php if ($filterMember !== null): ?>
+        <p class="alert">Beiträge von <strong><?php echo e($filterMember['display_name']); ?></strong> · <a href="wall.php">Alle Beiträge ansehen →</a></p>
       <?php endif; ?>
-    <?php endif; ?>
+      <?php if ($tag !== ''): ?>
+        <p class="alert">Hashtag <strong>#<?php echo e($tag); ?></strong> · <a href="wall.php">Alle Beiträge ansehen →</a></p>
+      <?php endif; ?>
+      <?php if ($showSaved): ?><p class="alert">Gemerkte Beiträge · <a href="wall.php">Alle Beiträge ansehen →</a></p><?php endif; ?>
+      <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
+      <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
+    </header>
+
+    <div class="wall-layout">
+      <div class="wall-main wall-col-composer">
+        <?php // v7.3: Plugin Willkommens-Paket — Fortschritt für neue Mitglieder. ?>
+        <?php if (function_exists('welcomeProgressHtml')): echo welcomeProgressHtml($me); endif; ?>
+        <?php echo welcomeCardHtml($me, 'wall.php'); ?>
+
+        <?php if (memberCan($me, 'wall_post')): ?>
+        <form method="post" action="wall.php" enctype="multipart/form-data" class="wall-card wall-composer">
+          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+          <input type="hidden" name="action" value="posten">
+          <div class="wall-composer-head">
+            <?php echo $wallAvatar($me, 'wall-avatar-md'); ?>
+            <span class="wall-composer-who">
+              <strong><?php echo e($me['display_name']); ?></strong>
+              <span class="muted small">@<?php echo e($me['username']); ?> · Level <?php echo memberLevel((int) ($me['points'] ?? 0)); ?></span>
+            </span>
+          </div>
+          <div class="wall-toolbar" role="toolbar" aria-label="Formatierung">
+            <button class="wall-tool" type="button" title="Fett" onclick="wrapComposer('**','**')"><strong>B</strong></button>
+            <button class="wall-tool" type="button" title="Kursiv" onclick="wrapComposer('*','*')"><em>I</em></button>
+            <button class="wall-tool" type="button" title="Link einfügen" onclick="insertComposer('https://')">🔗</button>
+            <button class="wall-tool" type="button" title="Spoiler" onclick="wrapComposer('||','||')">👁</button>
+            <?php foreach (['😀','😂','🔥','❤️','🎮','👍'] as $em): ?><button class="wall-tool" type="button" title="Emoji einfügen" onclick="insertComposer('<?php echo $em; ?>')"><?php echo $em; ?></button><?php endforeach; ?>
+          </div>
+          <label class="wall-composer-label">Was gibt's Neues? (max. 500 Zeichen)
+            <textarea name="content" id="wallComposer" rows="3" maxlength="500" placeholder="Was gibt's Neues, <?php echo e($me['display_name']); ?>? Nutze @mentions und #hashtags …"><?php echo e((string) ($draft['content'] ?? '')); ?></textarea>
+          </label>
+          <p class="muted small composer-hint">Format: **fett**, *kursiv*, ||Spoiler||, Link einfach einfügen. Mindestens Text, Bild oder Video nötig.</p>
+          <script>
+          function wrapComposer(a, b) {
+            var t = document.getElementById('wallComposer');
+            var s = t.selectionStart, e = t.selectionEnd;
+            t.value = t.value.slice(0, s) + a + t.value.slice(s, e) + b + t.value.slice(e);
+            t.focus();
+          }
+          function insertComposer(txt) {
+            var t = document.getElementById('wallComposer');
+            var s = t.selectionStart;
+            t.value = t.value.slice(0, s) + txt + t.value.slice(s);
+            t.focus();
+          }
+          </script>
+          <label class="wall-field">YouTube-/Video-Link (optional, nur eingebetteter Player)
+            <input type="url" name="video_url" placeholder="https://www.youtube.com/watch?v=… / youtu.be / Twitch-Clip / Vimeo">
+          </label>
+          <p class="muted small">Erlaubt: YouTube, Twitch-Clips und Vimeo als https-Link. Fremde URLs werden abgelehnt.</p>
+          <label class="wall-field">Bild hochladen (optional, JPG/PNG/GIF/WebP, max. 2 MB)
+            <input type="file" name="wall_image" accept="image/jpeg,image/png,image/gif,image/webp">
+          </label>
+          <label class="wall-field">Bild-URL (optional, statt Upload)
+            <input type="url" name="image_url" placeholder="https://…/bild.jpg">
+          </label>
+          <div class="wall-composer-foot">
+            <label class="check"><input type="checkbox" name="anonym" value="1"> Anonym posten <span class="muted small">(Autor nur für Admins/Mods sichtbar)</span></label>
+            <span class="wall-composer-actions">
+              <button class="wall-btn-ghost" type="submit" onclick="this.form.querySelector('input[name=action]').value='entwurf';">Entwurf</button>
+              <button class="wall-btn-post" type="submit">Posten</button>
+            </span>
+          </div>
+          <?php if (trim((string) ($draft['content'] ?? '')) !== ''): ?><p class="muted small">Entwurf vom letzten Besuch geladen.</p><?php endif; ?>
+        </form>
+        <?php else: ?>
+        <p class="alert"><?php echo e(memberCanError($me, 'wall_post')); ?></p>
+        <?php endif; ?>
+
+      </div>
+
+      <div class="wall-main wall-col-posts">
+        <?php if ($posts === []): ?>
+          <div class="wall-card"><p class="muted">Noch keine Beiträge<?php echo $tag !== '' ? ' mit #' . e($tag) : ''; ?> — sei der Erste!</p></div>
+        <?php else: ?>
+          <ul class="wall-list">
+            <?php foreach ($posts as $p): ?>
+              <?php
+              $isAnon = !empty($p['anonymous']) && (int) $p['member_id'] !== (int) $me['id'] && !isCommunityModerator();
+              $authorOnline = !$isAnon && memberIsOnline($p['last_activity'] ?? null, !empty($p['invisible_mode']));
+              $isPinned = !empty($p['is_pinned']);
+              ?>
+              <li class="wall-card wall-post<?php echo $isPinned ? ' wall-post-pinned' : ''; ?>">
+                <div class="wall-head">
+                  <?php if ($isAnon): ?>
+                    <span class="wall-author">
+                      <span class="wall-avatar wall-avatar-md"><span class="wall-avatar-initials" aria-hidden="true">?</span></span>
+                      <span class="wall-author-meta">
+                        <strong>Anonym</strong><?php if ($isPinned): ?> <span class="wall-badge-pinned">📌 Angepinnt</span><?php endif; ?>
+                        <span class="muted small"><?php echo e(formatDateTime($p['created_at'])); ?></span>
+                      </span>
+                    </span>
+                  <?php else: ?>
+                  <a class="wall-author" href="profil.php?user=<?php echo urlencode((string) $p['username']); ?>">
+                    <?php echo $wallAvatar($p, 'wall-avatar-md', $authorOnline); ?>
+                    <span class="wall-author-meta">
+                      <span class="wall-author-name"><strong><?php echo e($p['display_name']); ?></strong> <?php echo verifiedBadgeHtml($p); ?> <?php echo groupBadgeHtml($p); ?><?php if ($isPinned): ?> <span class="wall-badge-pinned">📌 Angepinnt</span><?php endif; ?><?php if (!empty($p['repost_of'])): ?> <span class="badge-repost">↻ Repost</span><?php endif; ?></span>
+                      <span class="muted small">@<?php echo e($p['username']); ?> · <?php echo e(formatDateTime($p['created_at'])); ?></span>
+                    </span>
+                  </a>
+                  <?php if (!empty($p['anonymous'])): ?><span class="badge-repost">ANONYM (nur Mods sehen den Autor)</span><?php endif; ?>
+                  <?php endif; ?>
+                  <details class="wall-menu">
+                    <summary aria-label="Beitrag-Optionen">⋯</summary>
+                    <div class="wall-menu-box">
+                      <a href="wall.php?id=<?php echo (int) $p['id']; ?>">Beitrag öffnen</a>
+                      <a href="melden.php?typ=wall&amp;id=<?php echo (int) $p['id']; ?>">Melden</a>
+                      <?php if (isCommunityModerator() && wallPostColumnExists('is_pinned')): ?>
+                      <form method="post" action="<?php echo e($base); ?>">
+                        <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                        <input type="hidden" name="action" value="<?php echo $isPinned ? 'losloesen' : 'anpinnen'; ?>">
+                        <input type="hidden" name="id" value="<?php echo (int) $p['id']; ?>">
+                        <button type="submit"><?php echo $isPinned ? '📌 Loslösen' : '📌 Anpinnen'; ?></button>
+                      </form>
+                      <?php endif; ?>
+                      <?php if (canDeleteWallPost($p, $me)): ?>
+                      <form method="post" action="wall.php" data-confirm="Beitrag wirklich löschen?">
+                        <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                        <input type="hidden" name="action" value="loeschen">
+                        <input type="hidden" name="id" value="<?php echo (int) $p['id']; ?>">
+                        <button class="link-danger" type="submit">Löschen</button>
+                      </form>
+                      <?php endif; ?>
+                    </div>
+                  </details>
+                </div>
+                <?php if (!$isAnon): ?>
+                <p class="wall-level-row"><span class="wall-level-pill">⭐ Lvl <?php echo memberLevel((int) ($p['points'] ?? 0)); ?> · <?php echo (int) ($p['points'] ?? 0); ?> XP</span></p>
+                <?php endif; ?>
+                <?php if (!empty($p['repost_of'])): ?>
+                  <?php if ($p['original'] !== null): ?>
+                    <div class="wall-repost-box">
+                      <strong><a href="profil.php?user=<?php echo urlencode((string) $p['original']['username']); ?>"><?php echo e($p['original']['display_name']); ?></a></strong> <?php echo verifiedBadgeHtml($p['original']); ?> <?php echo groupBadgeHtml($p['original']); ?> <?php echo levelBadgeHtml((int) ($p['original']['points'] ?? 0)); ?>
+                      <span class="muted small"><?php echo e(formatDateTime($p['original']['created_at'])); ?></span>
+                      <p><?php echo wallFormatContent((string) $p['original']['content']); ?></p>
+                      <?php if (!empty($p['original']['image_path'])): ?><p><a class="wall-lightbox-link" href="<?php echo e($p['original']['image_path']); ?>"><img class="wall-image wall-upload-image" src="<?php echo e($p['original']['image_path']); ?>" alt="Hochgeladenes Bild" loading="lazy"></a></p><?php endif; ?>
+                      <?php echo wallVideoHtml((string) ($p['original']['video_url'] ?? '')); ?>
+                    </div>
+                  <?php else: ?>
+                    <p class="muted small">Das Original wurde gelöscht oder ist nicht mehr sichtbar.</p>
+                  <?php endif; ?>
+                <?php else: ?>
+                  <?php if (trim((string) $p['content']) !== ''): ?><p class="wall-content"><?php echo wallFormatContent((string) $p['content']); ?></p><?php endif; ?>
+                  <?php $postTags = wallExtractTags((string) $p['content']); ?>
+                  <?php if ($postTags !== []): ?>
+                  <p class="wall-tags"><?php foreach ($postTags as $pt): ?><a class="wall-tag-chip" href="wall.php?tag=<?php echo urlencode($pt); ?>">#<?php echo e($pt); ?></a><?php endforeach; ?></p>
+                  <?php endif; ?>
+                  <?php if (!empty($p['image_url'])): ?><p><img class="wall-image" src="<?php echo e($p['image_url']); ?>" alt="Bild zum Wall-Beitrag" loading="lazy"></p><?php endif; ?>
+                  <?php if (!empty($p['image_path'])): ?><p><a class="wall-lightbox-link" href="<?php echo e($p['image_path']); ?>"><img class="wall-image wall-upload-image" src="<?php echo e($p['image_path']); ?>" alt="Hochgeladenes Bild zum Wall-Beitrag" loading="lazy"></a></p><?php endif; ?>
+                  <?php echo wallVideoHtml((string) ($p['video_url'] ?? '')); ?>
+                  <?php // v7.3: Plugin Link-Vorschau — Vorschaukarte für den ersten externen Link. ?>
+                  <?php if (function_exists('linkPreviewHtml')): echo linkPreviewHtml((string) $p['content']); endif; ?>
+                <?php endif; ?>
+                <div class="wall-actions">
+                  <?php if (empty($p['repost_of'])): ?>
+                  <?php $rCounts = v70WallReactionCounts((int) $p['id']); $myReaction = v70MyWallReaction((int) $me['id'], (int) $p['id']); ?>
+                  <span class="wall-reactions">
+                    <?php foreach (['liebe', 'haha', 'wow', 'traurig', 'wuetend', 'like'] as $rKey): $rLabel = v70Reactions()[$rKey]; ?>
+                      <form method="post" action="<?php echo e($base); ?>" class="inline-form">
+                        <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                        <input type="hidden" name="action" value="reaktion">
+                        <input type="hidden" name="id" value="<?php echo (int) $p['id']; ?>">
+                        <input type="hidden" name="reaktion" value="<?php echo $rKey; ?>">
+                        <button class="wall-reaction<?php echo $myReaction === $rKey ? ' wall-reaction-active' : ''; ?>" type="submit" title="<?php echo e($rLabel); ?>" aria-label="<?php echo e($rLabel); ?>"><?php echo e(explode(' ', $rLabel)[0]); ?><?php if ((int) $rCounts[$rKey] > 0): ?><span class="wall-reaction-count"><?php echo (int) $rCounts[$rKey]; ?></span><?php endif; ?></button>
+                      </form>
+                    <?php endforeach; ?>
+                  </span>
+                  <span class="wall-actions-right">
+                    <?php if (memberCan($me, 'wall_repost')): ?>
+                    <form method="post" action="wall.php" class="inline-form">
+                      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                      <input type="hidden" name="action" value="reposten">
+                      <input type="hidden" name="id" value="<?php echo (int) $p['id']; ?>">
+                      <button class="wall-btn<?php echo $p['reposted_by_me'] ? ' wall-btn-active' : ''; ?>" type="submit" title="Reposten">↻ Repost<?php if ((int) $p['repost_count'] > 0): ?> <?php echo (int) $p['repost_count']; ?><?php endif; ?></button>
+                    </form>
+                    <?php endif; ?>
+                    <button class="wall-btn" type="button" onclick="navigator.clipboard && navigator.clipboard.writeText(window.location.origin + window.location.pathname + '?id=<?php echo (int) $p['id']; ?>'); this.textContent='Link kopiert ✓';">Teilen</button>
+                    <form method="post" action="<?php echo e($base); ?>" class="inline-form">
+                      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                      <input type="hidden" name="action" value="merken">
+                      <input type="hidden" name="id" value="<?php echo (int) $p['id']; ?>">
+                      <button class="wall-btn<?php echo v70IsWallSaved((int) $me['id'], (int) $p['id']) ? ' wall-btn-active' : ''; ?>" type="submit" title="Beitrag merken"><?php echo v70IsWallSaved((int) $me['id'], (int) $p['id']) ? '🔖 Gemerkt' : '🔖'; ?></button>
+                    </form>
+                  </span>
+                  <?php endif; ?>
+                </div>
+                <?php if (empty($p['repost_of'])): ?>
+                <div class="wall-comments">
+                  <?php $comments = getWallComments((int) $p['id'], (int) $me['id']); $commentTotal = (int) ($p['comment_count'] ?? count($comments)); ?>
+                  <button class="wall-btn wall-comments-toggle" type="button" data-target="comments-<?php echo (int) $p['id']; ?>" aria-expanded="<?php echo $singleId === (int) $p['id'] ? 'true' : 'false'; ?>">💬 <?php echo $commentTotal; ?> <?php echo $commentTotal === 1 ? 'Kommentar' : 'Kommentare'; ?></button>
+                  <div class="wall-comments-list" id="comments-<?php echo (int) $p['id']; ?>"<?php echo $singleId === (int) $p['id'] ? '' : ' hidden'; ?>>
+                    <?php if ($comments === []): ?>
+                      <p class="muted small">Noch keine Kommentare.</p>
+                    <?php else: ?>
+                      <ul class="comment-list">
+                        <?php foreach ($comments as $c): ?>
+                        <li class="comment-item">
+                          <a href="profil.php?user=<?php echo urlencode((string) $c['username']); ?>"><strong><?php echo e($c['display_name']); ?></strong></a> <?php echo verifiedBadgeHtml($c); ?> <?php echo groupBadgeHtml($c); ?> <?php echo levelBadgeHtml((int) ($c['points'] ?? 0)); ?>
+                          <span class="muted small"><?php echo e(formatDateTime($c['created_at'])); ?></span>
+                          <p><?php echo wallFormatContent((string) $c['content']); ?></p>
+                          <div class="comment-actions">
+                            <?php if (memberCan($me, 'wall_comment_like')): ?>
+                            <form method="post" action="<?php echo e($base); ?>" class="inline-form">
+                              <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                              <input type="hidden" name="action" value="kommentar_liken">
+                              <input type="hidden" name="kommentar_id" value="<?php echo (int) $c['id']; ?>">
+                              <button class="wall-btn<?php echo !empty($c['liked_by_me']) ? ' wall-btn-active' : ''; ?>" type="submit">♥ <?php echo (int) $c['like_count']; ?></button>
+                            </form>
+                            <?php endif; ?>
+                            <?php if (canDeleteWallComment($c, $me)): ?>
+                            <form method="post" action="wall.php" class="inline-form" data-confirm="Kommentar wirklich löschen?">
+                              <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                              <input type="hidden" name="action" value="kommentar_loeschen">
+                              <input type="hidden" name="kommentar_id" value="<?php echo (int) $c['id']; ?>">
+                              <button class="link-danger" type="submit">Löschen</button>
+                            </form>
+                            <?php endif; ?>
+                          </div>
+                        </li>
+                        <?php endforeach; ?>
+                      </ul>
+                    <?php endif; ?>
+                  </div>
+                  <?php if (memberCan($me, 'wall_comment')): ?>
+                  <form method="post" action="wall.php" class="wall-comment-form">
+                    <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                    <input type="hidden" name="action" value="kommentieren">
+                    <input type="hidden" name="id" value="<?php echo (int) $p['id']; ?>">
+                    <?php echo $wallAvatar($me, 'wall-avatar-sm'); ?>
+                    <input type="text" name="kommentar" maxlength="500" required placeholder="Kommentar schreiben …" aria-label="Kommentar schreiben (max. 500 Zeichen)">
+                    <button class="wall-btn-post wall-btn-comment" type="submit">Kommentar</button>
+                  </form>
+                  <?php else: ?>
+                  <p class="muted small"><?php echo e(memberCanError($me, 'wall_comment')); ?></p>
+                  <?php endif; ?>
+                </div>
+                <?php endif; ?>
+              </li>
+            <?php endforeach; ?>
+          </ul>
+          <?php if ($pages > 1): ?>
+            <nav class="pagination" aria-label="Seiten">
+              <?php if ($page > 1): ?><a class="btn btn-small btn-ghost" href="<?php echo e($base . '&seite=' . ($page - 1)); ?>">← Zurück</a><?php endif; ?>
+              <span class="muted">Seite <?php echo $page; ?> von <?php echo $pages; ?> (<?php echo $total; ?> Beiträge)</span>
+              <?php if ($page < $pages): ?><a class="btn btn-small btn-ghost" href="<?php echo e($base . '&seite=' . ($page + 1)); ?>">Weiter →</a><?php endif; ?>
+            </nav>
+          <?php endif; ?>
+        <?php endif; ?>
+      </div>
+
+      <aside class="wall-sidebar">
+        <article class="wall-card wall-widget">
+          <h2>🎯 Tägliche Quests</h2>
+          <ul class="wall-quest-list">
+            <?php foreach ($quests as $q): ?>
+              <li class="wall-quest<?php echo $q['done'] ? ' wall-quest-done' : ''; ?>">
+                <span class="wall-quest-row"><span><?php echo $q['done'] ? '✅' : '⬜'; ?> <?php echo e($q['label']); ?></span><span class="wall-quest-xp">+<?php echo (int) $q['points']; ?> XP</span></span>
+                <span class="wall-quest-progress"><span class="wall-quest-bar" style="width: <?php echo $q['done'] ? '100' : '0'; ?>%"></span></span>
+                <span class="muted small"><?php echo $q['done'] ? '1' : '0'; ?>/1</span>
+              </li>
+            <?php endforeach; ?>
+          </ul>
+          <p class="muted small">Reset jeden Tag um 0 Uhr.</p>
+        </article>
+
+        <article class="wall-card wall-widget">
+          <h2>🏆 Top 5 Mitglieder</h2>
+          <?php if ($top5 === []): ?><p class="muted small">Noch keine Punkte diese Woche.</p>
+          <?php else: ?>
+          <ol class="wall-top-list">
+            <?php foreach ($top5 as $i => $t): ?>
+            <li>
+              <span class="wall-top-rank"><?php echo $i + 1; ?></span>
+              <?php echo $wallAvatar($t, 'wall-avatar-sm'); ?>
+              <a class="wall-top-name" href="profil.php?user=<?php echo urlencode((string) $t['username']); ?>"><?php echo e((string) $t['display_name']); ?></a>
+              <span class="wall-top-xp"><?php echo (int) $t['wpoints']; ?> XP</span>
+            </li>
+            <?php endforeach; ?>
+          </ol>
+          <p class="muted small">Punkte der letzten 7 Tage.</p>
+          <?php endif; ?>
+        </article>
+
+        <article class="wall-card wall-widget">
+          <h2>🔥 Trends</h2>
+          <?php if ($trends === []): ?>
+            <p class="muted small">Noch keine Hashtags — schreib den ersten Beitrag mit #hashtag.</p>
+          <?php else: ?>
+          <ul class="wall-trend-list">
+            <?php foreach ($trends as $tr): ?>
+            <li><a href="wall.php?tag=<?php echo urlencode($tr['tag']); ?>">#<?php echo e($tr['tag']); ?></a><span class="muted small"><?php echo (int) $tr['count']; ?> <?php echo (int) $tr['count'] === 1 ? 'Beitrag' : 'Beiträge'; ?></span></li>
+            <?php endforeach; ?>
+          </ul>
+          <p class="muted small">Hashtags der letzten 30 Tage.</p>
+          <?php endif; ?>
+        </article>
+      </aside>
+    </div>
   </div>
 </section>
 <?php include __DIR__ . '/includes/footer.php'; ?>
