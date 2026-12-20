@@ -1,8 +1,8 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v8.1.6)
+# rusher2510 — Persönliche Website mit Admin-Panel (v8.1.7)
 
-**Neu in v8.1.6: Footer aufgeräumt** — Statt sechs Gruppen mit rund 50 Links nur noch Marke mit Social-Icons und drei Spalten (Community, Entdecken, Rechtliches, je max. 5 Links) plus schmale Unterleiste mit Copyright und Version. Entfernt: Suche-Formular, „Seiten“/„Mein Bereich“/„Folgen“/„Service“, Doppelungen. Die Spalten-Links kommen weiter aus dem Menü-Manager (Umbenennen, Deaktivieren und Sichtbarkeit werden respektiert), Mitglieder-Links bleiben für Gäste versteckt. Kein Schema-Wechsel, 118 Tabellen.
+**Neu in v8.1.7: Spielserver-Karte im Dark Mode lesbar** — Die Karte „Unser Spielserver“ war dunkel weiß mit fast weißer Schrift (Plugin nutzte die nicht existierende Variable `--card-bg`). Jetzt nutzt sie `--card`/`--text`/`--muted`/`--line`/`--bg2` wie die Discord-Karte, inkl. lesbarer Adress-Pille; das Core-CSS sichert auch alte Plugin-Stände ab. Dazu Plugin **Spielserver-Status v1.1.1** im Plugin Manager aktualisieren. Kein Schema-Wechsel, 118 Tabellen.
 
-**Update auf v8.1.6 (von v8.1.5, direkt auch von v8.1.4):** Admin → System → Update (Ein-Klick). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1`. Danach hart neu laden (Strg+F5), CSS/JS tragen `?v=8.1.6`. Demo-Inhalte NICHT anhaken.
+**Update auf v8.1.7 (von v8.1.6, direkt auch von v8.1.5):** Admin → System → Update (Ein-Klick). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1`. Danach hart neu laden (Strg+F5), CSS/JS tragen `?v=8.1.7`. Demo-Inhalte NICHT anhaken. Anschließend im Plugin Manager **Spielserver-Status** auf v1.1.1 aktualisieren.
 
 **Neu in v8.1.5: Hotfix Diagnose-Fehlalarm** — Die Diagnose meldete „Echter Raumname“ als Fehler, obwohl der Chat korrekt den echten Raumnamen zeigt: Im Prüf-Muster interpolierte PHP die Variable `$room` (undefiniert), das Muster konnte nie treffen. Muster jetzt in einfachen Anführungszeichen, alle Diagnose-Muster auf denselben Fehler geprüft. Kein Funktionswechsel, kein Schema-Wechsel, 118 Tabellen.
 

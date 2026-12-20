@@ -1,6 +1,6 @@
 <?php
 // Gemeinsamer Fußbereich (Frontend).
-// v8.1.6: Footer aufgeräumt — statt sechs Gruppen mit ~50 Links nur
+// v8.1.7: Footer aufgeräumt — statt sechs Gruppen mit ~50 Links nur
 // noch Marke + Socials und drei kuratierte Spalten (Community,
 // Entdecken, Rechtliches, je max. 5 Links). Die Spalten-Links kommen
 // weiter aus dem Menü-Manager (feste item_key-Auswahl unten): Label,

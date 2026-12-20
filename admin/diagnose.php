@@ -643,7 +643,16 @@ $addCheck('v8.1.6', 'Footer-Links kuratiert über Menü-Manager (item_key)', str
 $addCheck('v8.1.6', 'Footer ohne tote Links (Shoutbox/Nachrichten)', !str_contains($footerSrc816, 'shoutbox.php') && !str_contains($footerSrc816, 'nachrichten.php'), 'includes/footer.php veraltet');
 $addCheck('v8.1.6', 'Footer-Socials einmalig (Duplikate zusammengeführt)', str_contains($footerSrc816, 'footerSocials') && str_contains($footerSrc816, 'footer-socials'), 'includes/footer.php veraltet');
 $addCheck('v8.1.6', 'Footer-CSS kompakt + mobil gestapelt', str_contains($designCss816, '.footer-inner {') && str_contains($designCss816, 'grid-template-columns: repeat(3') && str_contains($designCss816, '.footer-bottom'), 'assets/css/design.css veraltet');
-$addCheck('v8.1.6', 'site_version steht auf 8.1.6', setting('site_version', '') === '8.1.6', 'aktuell: ' . setting('site_version', '(leer)'));
+$addCheck('v8.1.6', 'site_version steht auf 8.1.6 oder neuer', version_compare(setting('site_version', '0'), '8.1.6', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
+
+// v8.1.7: Spielserver-Karte im Dark Mode (Core-CSS sichert alte Plugins ab).
+$designCss817 = (string) @file_get_contents(__DIR__ . '/../assets/css/design.css');
+$addCheck('v8.1.7', 'Spielserver-Karte nutzt --card/--text statt --card-bg', str_contains($designCss817, '.ss-widget {') && str_contains($designCss817, 'background: var(--card, #fff);') && !str_contains($designCss817, ".ss-widget {\n  background: var(--card-bg"), 'assets/css/design.css veraltet');
+$addCheck('v8.1.7', 'Spielserver-Karte dunkel: Karte + Titel + Meta lesbar', str_contains($designCss817, 'html[data-color-mode="dark"] .ss-widget') && str_contains($designCss817, '.ss-widget-meta') && str_contains($designCss817, 'var(--muted, #C7D2E4)'), 'assets/css/design.css veraltet');
+$addCheck('v8.1.7', 'Spielserver-Adress-Pille dunkel lesbar (--bg2/--text)', str_contains($designCss817, '.ss-widget-addr') && str_contains($designCss817, 'background: var(--bg2, #16213B); color: var(--text, #E8EEF9);'), 'assets/css/design.css veraltet');
+$addCheck('v8.1.7', 'Online-Badge bleibt grün', str_contains($designCss817, '.ss-badge-online { background: #16A34A;'), 'assets/css/design.css veraltet');
+$addCheck('v8.1.7', 'Audit: wio/bst/prt-Karten dunkel abgesichert', str_contains($designCss817, '.wio-card') && str_contains($designCss817, '.bst-card') && str_contains($designCss817, '.prt-card'), 'assets/css/design.css veraltet');
+$addCheck('v8.1.7', 'site_version steht auf 8.1.7 oder neuer', version_compare(setting('site_version', '0'), '8.1.7', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
