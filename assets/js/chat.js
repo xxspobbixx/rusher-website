@@ -549,7 +549,7 @@
         html += '<div class="chat-quote"><strong>' + esc(m.reply.name || 'Antwort') + '</strong><br>' +
           esc(String(m.reply.body).slice(0, 160)) + '</div>';
       }
-      if (m.image) html += '<a href="' + esc(m.image) + '" target="_blank" rel="noopener"><img class="chat-msg-image" src="' + esc(m.image) + '" alt="Bild" loading="lazy"></a>';
+      if (m.image) { var isGif = /\.gif(\?|$)/i.test(m.image); html += '<a class="chat-msg-media" href="' + esc(m.image) + '" target="_blank" rel="noopener"><img class="chat-msg-image' + (isGif ? ' is-gif' : '') + '" src="' + esc(m.image) + '" alt="' + (isGif ? 'GIF' : 'Bild') + '" loading="lazy">' + (isGif ? '<span class="chat-gif-badge">GIF</span>' : '') + '</a>'; }
       if (m.voice) html += '<audio controls preload="metadata" src="' + esc(m.voice) + '"></audio>';
       if (m.body) html += bodyHtml(m.body);
       html += '<div class="chat-meta"><span>' + esc(fmtTime(m.createdAt)) + '</span>' +
@@ -848,25 +848,78 @@
     if (!ev.target.closest('.chat-menu-wrap')) els.convMenu.hidden = true;
   });
 
-  /* ---------- Sprachnachricht: Hinweis -> Erlaubnis -> Aufnahme ---------- */
+
+  /* ---------- GIFs (Giphy über Server-Proxy) ---------- */
+  function loadGifs(q) {
+    var grid = $('chatGifGrid');
+    grid.innerHTML = '<p class="chat-gif-state">GIFs werden geladen …</p>';
+    apiGet('gifs', q ? { q: q } : {}).then(function (data) {
+      if (!data.configured) {
+        grid.innerHTML = '<p class="chat-gif-state">GIFs sind noch nicht eingerichtet. Du kannst eine GIF-Datei über den Bild-Anhang 📷 hochladen.</p>';
+        return;
+      }
+      var list = asList(data.results);
+      if (!list.length) {
+        grid.innerHTML = '<p class="chat-gif-state">Keine GIFs gefunden. Versuch ein anderes Wort.</p>';
+        return;
+      }
+      grid.innerHTML = list.map(function (g) {
+        return '<button type="button" class="chat-gif-item" data-gif-url="' + esc(g.url) + '" title="' + esc(g.title || 'GIF') + '">' +
+          '<img src="' + esc(g.preview || g.url) + '" alt="' + esc(g.title || 'GIF') + '" loading="lazy"></button>';
+      }).join('');
+      grid.querySelectorAll('[data-gif-url]').forEach(function (btn) {
+        btn.addEventListener('click', function () { sendGif(btn.getAttribute('data-gif-url')); });
+      });
+    }).catch(function (err) {
+      grid.innerHTML = '<p class="chat-gif-state">' + esc(err.message || 'GIFs konnten nicht geladen werden.') + '</p>';
+    });
+  }
+  function sendGif(url) {
+    if (!state.current) { toast('Wähle zuerst einen Chat.'); return; }
+    if (!canWrite(state.current)) { toast('Hier kannst du gerade nicht schreiben.'); return; }
+    var fd = new FormData();
+    fd.append('conv', state.current.conv);
+    fd.append('gif_url', url);
+    if (state.replyTo) fd.append('reply_to', state.replyTo.id);
+    $('chatGifPanel').hidden = true;
+    apiPost('send', fd).then(function (data) {
+      clearReply();
+      afterSend(data);
+    }).catch(function (err) { toast(err.message); });
+  }
+  $('chatGifBtn').addEventListener('click', function () {
+    var panel = $('chatGifPanel');
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) {
+      $('chatGifSearch').value = '';
+      loadGifs('');
+      $('chatGifSearch').focus();
+    }
+  });
+  var gifTimer = null;
+  $('chatGifSearch').addEventListener('input', function () {
+    clearTimeout(gifTimer);
+    var q = $('chatGifSearch').value.trim();
+    gifTimer = setTimeout(function () { loadGifs(q); }, 450);
+  });
+
+  /* ---------- Sprachnachricht: Tipp -> Browser fragt Mikrofon -> Aufnahme ---------- */
   var recorder = null, recChunks = [], recStream = null, recTimer = null, recSeconds = 0, recMime = '';
   function voiceFallback(reason) {
-    showModal('🎙️ Sprachnachricht',
-      '<p>' + esc(reason) + '</p><p>Du kannst stattdessen eine Audiodatei hochladen (z. B. eine Aufnahme aus deiner Recorder-App).</p>',
-      [{ label: 'Abbrechen' }, { label: '🎵 Audiodatei wählen', primary: true, onClick: function () {
-        $('chatAudioInput').click();
-      } }]);
+    showModal('🎤 Sprachnachricht',
+      '<p>' + esc(reason) + '</p>' +
+      '<p>So erlaubst du das Mikrofon: Browser-Menü (⋮) → Einstellungen → Website-Einstellungen → Mikrofon → diese Seite auf <strong>„Zulassen“</strong> stellen. Danach hier erneut versuchen.</p>' +
+      '<p><button type="button" class="chat-voice-file-link" data-voice-file>Audiodatei stattdessen hochladen</button></p>',
+      [{ label: 'Abbrechen' },
+       { label: '🎤 Erneut versuchen', primary: true, onClick: startRecording }]);
+    var link = document.querySelector('[data-voice-file]');
+    if (link) link.addEventListener('click', function () { $('chatAudioInput').click(); });
   }
   $('chatMicBtn').addEventListener('click', function () {
     if (!state.current) { toast('Wähle zuerst einen Chat.'); return; }
     if (!canWrite(state.current)) { toast('Hier kannst du gerade nicht schreiben.'); return; }
-    showModal('🎙️ Sprachnachricht aufnehmen',
-      '<p>Zum Aufnehmen braucht der Browser Zugriff auf dein <strong>Mikrofon</strong>. ' +
-      'Nach dem Tippen auf „Aufnahme starten“ fragt dich der Browser um Erlaubnis — bitte auf <strong>„Zulassen“</strong> tippen.</p>' +
-      '<p>Die Aufnahme wird nur gesendet, wenn du danach auf „Senden“ tippst. Abbrechen geht jederzeit.</p>',
-      [{ label: 'Abbrechen' },
-       { label: '🎵 Stattdessen Datei', onClick: function () { $('chatAudioInput').click(); } },
-       { label: '🎙️ Aufnahme starten', primary: true, onClick: startRecording }]);
+    if (recorder) { finishRecording(true); return; }
+    startRecording();
   });
   function startRecording() {
     if (!window.isSecureContext) {

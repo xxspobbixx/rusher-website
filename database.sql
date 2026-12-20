@@ -2912,5 +2912,9 @@ INSERT INTO changelog (title, `text`, version, `public`, created_at)
 SELECT 'v8.1.2 — Hotfix: Diagnose-Fehlalarm behoben', 'Die Diagnose meldete einen Fehler bei der Chat-Leiste, obwohl der Chat korrekt lud: Die Prüfung verbot ein Muster, das in der Normalisierungs-Funktion selbst steht. Die Prüfung kontrolliert jetzt, dass die Unterhaltungs-Liste vor dem Iterieren normalisiert wird. Kein Funktionswechsel am Chat.', '8.1.2', 1, NOW()
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '8.1.2');
 
-INSERT INTO settings (`key`, `value`) VALUES ('site_version', '8.1.2')
-  ON DUPLICATE KEY UPDATE `value` = '8.1.2';
+INSERT INTO changelog (title, `text`, version, `public`, created_at)
+SELECT 'v8.1.3 — Direkte Sprachnachrichten + GIFs', 'Ein Mikrofon-Knopf in Chat-Leiste und Chat-Seite: Tippen fragt direkt den Browser um Mikrofon-Zugriff und nimmt in der Seite auf — keine App-Auswahl mehr. Ursache war die Permissions-Policy microphone=(), die jede Aufnahme blockierte; jetzt microphone=(self). Die Audiodatei-Auswahl gibt es nur noch als kleinen Ersatz-Link, wenn das Mikrofon abgelehnt wird. Neu: GIF-Knopf mit Giphy-Suche und Trending (API-Key im Admin-Panel unter Einstellungen, Key bleibt serverseitig, Rating PG), GIF-Upload über Bild-Anhang bleibt möglich.', '8.1.3', 1, NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '8.1.3');
+
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '8.1.3')
+  ON DUPLICATE KEY UPDATE `value` = '8.1.3';

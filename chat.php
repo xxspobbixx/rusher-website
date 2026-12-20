@@ -132,6 +132,11 @@ include __DIR__ . '/includes/header.php';
             <button type="button" class="btn btn-small" id="chatRecordSend">Senden</button>
           </div>
 
+          <div class="chat-gif-panel" id="chatGifPanel" hidden>
+            <input type="search" id="chatGifSearch" placeholder="GIFs suchen …" aria-label="GIFs suchen">
+            <div class="chat-gif-grid" id="chatGifGrid"></div>
+            <p class="chat-gif-credit">Powered by GIPHY</p>
+          </div>
           <form class="chat-composer" id="chatComposer">
             <div class="chat-emoji-wrap">
               <button type="button" class="chat-icon-btn" id="chatEmojiBtn" title="Emoji einfügen" aria-label="Emoji einfügen" aria-expanded="false">😊</button>
@@ -140,10 +145,9 @@ include __DIR__ . '/includes/header.php';
             <label class="chat-icon-btn" title="Bild anhängen" aria-label="Bild anhängen">📷
               <input type="file" id="chatImageInput" accept="image/*" hidden>
             </label>
-            <button type="button" class="chat-icon-btn" id="chatMicBtn" title="Sprachnachricht aufnehmen" aria-label="Sprachnachricht aufnehmen">🎙️</button>
-            <label class="chat-icon-btn" title="Audiodatei hochladen" aria-label="Audiodatei hochladen">🎵
-              <input type="file" id="chatAudioInput" accept="audio/*" hidden>
-            </label>
+            <button type="button" class="chat-icon-btn chat-gif-btn" id="chatGifBtn" title="GIF senden" aria-label="GIF senden">GIF</button>
+            <button type="button" class="chat-icon-btn" id="chatMicBtn" title="Sprachnachricht" aria-label="Sprachnachricht">🎤</button>
+            <input type="file" id="chatAudioInput" accept="audio/*" hidden>
             <textarea id="chatInput" rows="1" maxlength="4000" placeholder="Nachricht schreiben … (@Name erwähnt ein Mitglied)" aria-label="Nachricht schreiben"></textarea>
             <button type="submit" class="btn btn-small chat-send" id="chatSendBtn">Senden</button>
           </form>

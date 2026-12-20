@@ -67,6 +67,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute([':k' => 'captcha_' . $cp . '_secret_key', ':v' => trim((string) $_POST['captcha_' . $cp . '_secret_key'])]);
         }
     }
+    // v8.1.3: Giphy API-Key für GIFs im Chat (nie im Klartext anzeigen).
+    if (isset($_POST['giphy_api_key_clear']) && $_POST['giphy_api_key_clear'] === '1') {
+        $stmt->execute([':k' => 'giphy_api_key', ':v' => '']);
+    } elseif (trim((string) ($_POST['giphy_api_key'] ?? '')) !== '') {
+        $stmt->execute([':k' => 'giphy_api_key', ':v' => trim((string) $_POST['giphy_api_key'])]);
+    }
     // v7.9: Startseite nach dem Mitglieder-Login (Standard: Wall).
     $loginLanding = trim((string) ($_POST['login_landing'] ?? 'wall'));
     if (!in_array($loginLanding, ['wall', 'index', 'profil'], true)) {
@@ -136,6 +142,14 @@ foreach ($pdo->query('SELECT `key`, `value` FROM {settings}')->fetchAll() as $ro
   <label>Punkte für den abgeschlossenen Willkommens-Ablauf (einmalig, Standard 50)
     <input type="number" name="welcome_points" min="0" max="10000" value="<?php echo (int) ($values['welcome_points'] ?? 50); ?>">
   </label>
+  <h2>GIFs im Chat (Giphy, v8.1.3)</h2>
+  <p class="muted">Mit einem kostenlosen API-Key von <strong>developers.giphy.com</strong> (App anlegen → API-Key kopieren) können Mitglieder im Chat GIFs suchen und senden (Jugendschutz-Rating fest auf PG). Der Key bleibt auf dem Server und wird nie an Browser ausgeliefert; leer lassen heißt unverändert. Ohne Key zeigt der GIF-Knopf nur einen Hinweis, GIF-Dateien hochladen geht immer über den Bild-Anhang.</p>
+  <p class="muted"><strong>Datenschutz:</strong> Beim Öffnen der GIF-Suche fragt der Server bei Giphy (USA) an; beim Anzeigen der GIFs lädt der Browser des Mitglieds Bilder von media.giphy.com und übermittelt dabei die IP-Adresse an Giphy. Bitte in der Datenschutzerklärung erwähnen, sobald ein Key eingetragen ist. Textbaustein: „Für GIFs im Chat nutzen wir Giphy (Giphy, Inc., USA). Beim Öffnen der GIF-Auswahl werden Suchbegriffe an Giphy übermittelt; beim Anzeigen von GIFs wird deine IP-Adresse an Giphy übertragen. Rechtsgrundlage ist deine Einwilligung durch die aktive Nutzung der GIF-Funktion (Art. 6 Abs. 1 lit. a DSGVO).“</p>
+  <p class="muted">Status: <?php echo trim((string) ($values['giphy_api_key'] ?? '')) !== '' ? '✅ API-Key ist eingetragen — GIF-Suche aktiv.' : '⚠️ Noch kein API-Key eingetragen — GIF-Suche aus.'; ?></p>
+  <label>Giphy API-Key
+    <input type="password" name="giphy_api_key" value="" autocomplete="new-password" placeholder="<?php echo trim((string) ($values['giphy_api_key'] ?? '')) !== '' ? '•••••••• (eingetragen, leer = unverändert)' : 'API-Key hier einfügen'; ?>">
+  </label>
+  <label class="check"><input type="checkbox" name="giphy_api_key_clear" value="1"> Giphy API-Key löschen (GIF-Suche ausschalten)</label>
   <h2>Captcha bei der Registrierung (v7.7)</h2>
   <p class="muted">Spamschutz nur für die Registrierung (Kontakt- und Einspruch-Formular behalten die Mathe-Aufgabe). Standard ist die Mathe-Aufgabe ohne externen Dienst. Für Google reCAPTCHA v2, hCaptcha oder Cloudflare Turnstile brauchst du je einen Site-Key und einen Secret-Key vom Anbieter, eingetragen für deine Domain (z. B. forum.rusher2510.de): reCAPTCHA unter google.com/recaptcha/admin (Typ „reCAPTCHA v2“, „Ich bin kein Roboter“), hCaptcha unter hcaptcha.com, Turnstile im Cloudflare-Dashboard unter „Turnstile“. Die Schlüssel bleiben je Anbieter gespeichert, wenn du wechselst. Secret-Keys werden hier nie im Klartext angezeigt — leer lassen heißt unverändert.</p>
   <p class="muted"><strong>Datenschutz:</strong> Bei einem externen Anbieter lädt der Browser des Besuchers ein Skript von Google, hCaptcha bzw. Cloudflare und übermittelt dabei u. a. die IP-Adresse an den Anbieter. Bitte in der Datenschutzerklärung erwähnen, sobald du einen externen Anbieter einschaltest.</p>

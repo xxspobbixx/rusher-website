@@ -25,7 +25,7 @@ function securityCsp(): string
         'script-src' => ["'self'", "'unsafe-inline'"],
         'style-src' => ["'self'", "'unsafe-inline'"],
         'img-src' => ["'self'", 'data:', 'https:'],
-        'media-src' => ["'self'", 'https:'],
+        'media-src' => ["'self'", 'https:', 'blob:'],
         'frame-src' => ['https://www.youtube.com', 'https://www.youtube-nocookie.com', 'https://player.twitch.tv', 'https://player.vimeo.com'],
         'connect-src' => ["'self'"],
         'font-src' => ["'self'"],
@@ -64,7 +64,7 @@ function sendSecurityHeaders(): void
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: SAMEORIGIN');
     header('Referrer-Policy: strict-origin-when-cross-origin');
-    header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+    header('Permissions-Policy: camera=(), microphone=(self), geolocation=()');
     header('Content-Security-Policy: ' . securityCsp());
 }
 

@@ -2146,3 +2146,101 @@ function chatReportedMessageText(string $kind, int $messageId): array
         return [];
     }
 }
+
+/* ---------- v8.1.3: GIFs über Giphy (Proxy, Key bleibt serverseitig) ---------- */
+function chatGifConfigured(): bool
+{
+    return trim(setting('giphy_api_key', '')) !== '';
+}
+
+/** Nur echte Giphy-Media-URLs als GIF-Nachricht zulassen. */
+function chatGifValidateUrl(string $url): bool
+{
+    $url = trim($url);
+    if (strlen($url) > 500 || filter_var($url, FILTER_VALIDATE_URL) === false) {
+        return false;
+    }
+    $parts = parse_url($url);
+    if (($parts['scheme'] ?? '') !== 'https') {
+        return false;
+    }
+    $host = strtolower((string) ($parts['host'] ?? ''));
+    if (preg_match('/^media\d*\.giphy\.com$/', $host) !== 1) {
+        return false;
+    }
+    return preg_match('/\.gif$/i', (string) ($parts['path'] ?? '')) === 1;
+}
+
+/** Giphy-Antwort in schlanke Liste wandeln (testbar ohne Netz). */
+function chatGiphyParse(string $json): array
+{
+    $data = json_decode($json, true);
+    $out = [];
+    foreach ((array) ($data['data'] ?? []) as $item) {
+        if (!is_array($item)) {
+            continue;
+        }
+        $images = (array) ($item['images'] ?? []);
+        $full = (array) ($images['downsized_medium'] ?? ($images['original'] ?? []));
+        $prev = (array) ($images['fixed_width_small'] ?? ($images['preview_gif'] ?? $full));
+        $url = (string) ($full['url'] ?? '');
+        if (!chatGifValidateUrl($url)) {
+            continue;
+        }
+        $out[] = [
+            'id' => (string) ($item['id'] ?? ''),
+            'title' => (string) ($item['title'] ?? 'GIF'),
+            'url' => $url,
+            'preview' => chatGifValidateUrl((string) ($prev['url'] ?? '')) ? (string) $prev['url'] : $url,
+            'width' => (int) ($full['width'] ?? 0),
+            'height' => (int) ($full['height'] ?? 0),
+        ];
+    }
+    return $out;
+}
+
+/** Trending (Cache 10 Min.) oder Suche über die Giphy-API, Rating fest pg. */
+function chatGiphyFetch(string $query): array
+{
+    $key = trim(setting('giphy_api_key', ''));
+    if ($key === '') {
+        return ['ok' => true, 'configured' => false, 'results' => []];
+    }
+    $query = trim(mb_substr($query, 0, 80));
+    $cacheFile = __DIR__ . '/../cache/giphy-trending.json';
+    if ($query === '' && is_file($cacheFile) && filemtime($cacheFile) > time() - 600) {
+        $cached = json_decode((string) file_get_contents($cacheFile), true);
+        if (is_array($cached)) {
+            return ['ok' => true, 'configured' => true, 'results' => $cached, 'cached' => true];
+        }
+    }
+    $base = getenv('GIPHY_API_BASE') ?: 'https://api.giphy.com/v1/gifs';
+    $endpoint = $query === '' ? '/trending' : '/search';
+    $params = ['api_key' => $key, 'limit' => 24, 'rating' => 'pg', 'lang' => 'de'];
+    if ($query !== '') {
+        $params['q'] = $query;
+    }
+    $url = rtrim($base, '/') . $endpoint . '?' . http_build_query($params);
+    $json = false;
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 4]);
+        $json = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
+        if ($json === false || $code !== 200) {
+            return ['ok' => false, 'configured' => true, 'error' => 'GIFs konnten gerade nicht geladen werden. Bitte später erneut versuchen.'];
+        }
+    } else {
+        $ctx = stream_context_create(['http' => ['timeout' => 8, 'ignore_errors' => true]]);
+        $json = @file_get_contents($url, false, $ctx);
+        if ($json === false) {
+            return ['ok' => false, 'configured' => true, 'error' => 'GIFs konnten gerade nicht geladen werden. Bitte später erneut versuchen.'];
+        }
+    }
+    $results = chatGiphyParse((string) $json);
+    if ($query === '') {
+        @file_put_contents($cacheFile, json_encode($results));
+    }
+    return ['ok' => true, 'configured' => true, 'results' => $results];
+}

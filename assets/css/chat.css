@@ -268,3 +268,17 @@
   .chat-msg-actions { opacity: 1; }
   .chat-composer .chat-icon-btn { width: 38px; height: 44px; min-width: 38px; }
 }
+
+.chat-voice-file-link { background:none; border:0; padding:0; color:var(--accent,#2563eb); text-decoration:underline; font:inherit; font-size:.9em; cursor:pointer; }
+.chat-gif-btn { font-size:11px; font-weight:800; letter-spacing:.5px; }
+.chat-gif-panel { border-top:1px solid var(--line,#e5e7eb); padding:10px; background:var(--card,#fff); }
+.chat-gif-panel[hidden] { display:none; }
+.chat-gif-panel input[type="search"] { width:100%; box-sizing:border-box; height:42px; border-radius:12px; border:1px solid var(--line,#e5e7eb); padding:0 12px; background:var(--bg2,#f3f4f6); color:var(--text,#111); }
+.chat-gif-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:8px; max-height:320px; overflow-y:auto; margin-top:10px; }
+.chat-gif-item { border:0; padding:0; background:none; cursor:pointer; border-radius:12px; overflow:hidden; }
+.chat-gif-item img { width:100%; height:100px; object-fit:cover; display:block; }
+.chat-gif-state { grid-column:1/-1; margin:8px 2px; color:var(--muted,#6b7280); font-size:14px; }
+.chat-gif-credit { margin:6px 2px 0; font-size:10px; color:var(--muted,#9ca3af); text-align:right; }
+.chat-msg-media { position:relative; display:inline-block; }
+.chat-msg-image.is-gif { max-width:320px; border-radius:16px; }
+.chat-gif-badge { position:absolute; left:8px; bottom:8px; background:rgba(0,0,0,.65); color:#fff; font-size:10px; font-weight:800; padding:2px 6px; border-radius:6px; letter-spacing:.5px; }

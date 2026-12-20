@@ -1,8 +1,8 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v8.1.2)
+# rusher2510 — Persönliche Website mit Admin-Panel (v8.1.3)
 
-**Neu in v8.1.2: Hotfix Diagnose-Fehlalarm** — Die Diagnose meldete „Kein rohes convs.forEach“ als Fehler, obwohl Chat-Leiste und Chat-Seite die API-Liste korrekt über `asList`/`convList` normalisieren (`convs = convList(data)`); die Prüfung verbot ein Muster, das in `convList()` selbst steht. Die Prüfung kontrolliert jetzt die Normalisierung statt des Musters. Kein Schema-Wechsel, 118 Tabellen.
+**Neu in v8.1.3: Direkte Sprachnachrichten + GIFs** — Ein 🎤-Knopf in Chat-Leiste und Chat-Seite: Tippen fragt direkt den Browser um Mikrofon-Zugriff und nimmt in der Seite auf, keine App-Auswahl mehr. Ursache war `Permissions-Policy: microphone=()`, die jede Aufnahme blockierte; jetzt `microphone=(self)`. Audiodatei-Upload nur noch als kleiner Ersatz-Link im Fehler-Dialog. Kein Schema-Wechsel, 118 Tabellen.
 
-**Update auf v8.1.2 (von v8.1.1, direkt auch von v8.1.0):** Admin → System → Update (Ein-Klick). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1`. Danach hart neu laden (Strg+F5), CSS/JS tragen `?v=8.1.2`. Demo-Inhalte NICHT anhaken.
+**Update auf v8.1.3 (von v8.1.2, direkt auch von v8.1.1):** Admin → System → Update (Ein-Klick). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1`. Danach hart neu laden (Strg+F5), CSS/JS tragen `?v=8.1.3`. Demo-Inhalte NICHT anhaken.
 
 **Neu in v8.1.1: Hotfix Chat-Leiste + Raum-Duplikate** — „convs.forEach is not a function“ in der Chat-Leiste behoben (API lieferte Unterhaltungen als Objekt {rooms,privates,all}, JS erwartete eine Liste; beide Seiten jetzt robust normalisiert, API liefert zusätzlich `conversations_all`). Standard-Räume überspringen vorhandene Räume jetzt auch bei gleichem Namen (keine Duplikate wie Allgemein ×2). Raum löschen im Admin-Panel mit Zwei-Schritt-Bestätigung in der Seite statt Browser-Dialog. Kein Schema-Wechsel, 118 Tabellen.
 

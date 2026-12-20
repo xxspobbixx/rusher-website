@@ -152,6 +152,25 @@ try {
             chatApiOut(['ok' => true, 'results' => chatSearchMessages($me, (string) ($_GET['q'] ?? ''), (int) ($_GET['limit'] ?? 50))]);
         }
 
+        case 'gifs': {
+            if ($method !== 'GET') {
+                chatApiError('Nur GET erlaubt.', 405);
+            }
+            // Rate-Limit: max. 30 GIF-Anfragen pro Minute und Mitglied.
+            $now = time();
+            $hits = array_values(array_filter((array) ($_SESSION['gif_hits'] ?? []), static fn($ts) => $ts > $now - 60));
+            if (count($hits) >= 30) {
+                chatApiError('Zu viele GIF-Anfragen — bitte kurz warten.', 429);
+            }
+            $hits[] = $now;
+            $_SESSION['gif_hits'] = $hits;
+            $res = chatGiphyFetch((string) ($_GET['q'] ?? ''));
+            if (!($res['ok'] ?? false)) {
+                chatApiError((string) ($res['error'] ?? 'GIFs konnten nicht geladen werden.'), 502);
+            }
+            chatApiOut(['ok' => true, 'configured' => (bool) $res['configured'], 'results' => $res['results']]);
+        }
+
         case 'badges': {
             chatApiOut(['ok' => true, 'badges' => chatUnreadCounts($meId), 'online' => chatOnlineMembers($meId, 30)]);
         }
@@ -186,6 +205,13 @@ try {
                     chatApiError((string) $up['error'], 422);
                 }
                 $voicePath = (string) $up['path'];
+            }
+            $gifUrl = trim((string) ($_POST['gif_url'] ?? ''));
+            if ($gifUrl !== '') {
+                if (!chatGifValidateUrl($gifUrl)) {
+                    chatApiError('Dieses GIF ist nicht erlaubt (nur Giphy-GIFs).', 422);
+                }
+                $imagePath = $gifUrl;
             }
             $body = (string) ($_POST['body'] ?? ($_POST['text'] ?? ($_POST['message'] ?? '')));
             $replyTo = (int) ($_POST['reply_to'] ?? 0) ?: null;

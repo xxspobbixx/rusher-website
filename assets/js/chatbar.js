@@ -513,12 +513,17 @@
       '<span>Aufnahme läuft … <strong data-w="recordTime">0:00</strong></span>' +
       '<button type="button" class="btn btn-small btn-ghost" data-w="recordCancel">Abbrechen</button>' +
       '<button type="button" class="btn btn-small" data-w="recordSend">Senden</button></div>' +
+      '<div class="chatbar-gif-panel" data-w="gifPanel" hidden>' +
+      '<input type="search" data-w="gifSearch" placeholder="GIFs suchen …" aria-label="GIFs suchen">' +
+      '<div class="chatbar-gif-grid" data-w="gifGrid"></div>' +
+      '<p class="chatbar-gif-credit">Powered by GIPHY</p></div>' +
       '<form class="chatbar-composer" data-w="composer">' +
       '<div class="chatbar-emoji-wrap"><button type="button" class="chatbar-icon-btn" data-w="emojiBtn" title="Emoji einfügen" aria-label="Emoji einfügen">😊</button>' +
       '<div class="chatbar-emoji-panel" data-w="emojiPanel" hidden></div></div>' +
       '<label class="chatbar-icon-btn" title="Bild anhängen" aria-label="Bild anhängen">📷<input type="file" data-w="imageInput" accept="image/*" hidden></label>' +
-      '<button type="button" class="chatbar-icon-btn" data-w="micBtn" title="Sprachaufnahme" aria-label="Sprachaufnahme">🎙️</button>' +
-      '<label class="chatbar-icon-btn" title="Audiodatei hochladen" aria-label="Audiodatei hochladen">🎵<input type="file" data-w="audioInput" accept="audio/*" hidden></label>' +
+      '<button type="button" class="chatbar-icon-btn chatbar-gif-btn" data-w="gifBtn" title="GIF senden" aria-label="GIF senden">GIF</button>' +
+      '<button type="button" class="chatbar-icon-btn" data-w="micBtn" title="Sprachnachricht" aria-label="Sprachnachricht">🎤</button>' +
+      '<input type="file" data-w="audioInput" accept="audio/*" hidden>' +
       '<textarea data-w="input" rows="1" maxlength="4000" placeholder="Nachricht schreiben …" aria-label="Nachricht schreiben"></textarea>' +
       '<button type="submit" class="btn btn-small chatbar-send" data-w="sendBtn">Senden</button>' +
       '</form></div>';
@@ -692,7 +697,7 @@
         html += '<div class="chatbar-quote"><strong>' + esc(m.reply.name || 'Antwort') + '</strong><br>' +
           esc(String(m.reply.body).slice(0, 160)) + '</div>';
       }
-      if (m.image) html += '<a href="' + esc(m.image) + '" target="_blank" rel="noopener"><img class="chatbar-msg-image" src="' + esc(m.image) + '" alt="Bild" loading="lazy"></a>';
+      if (m.image) { var isGif = /\.gif(\?|$)/i.test(m.image); html += '<a class="chatbar-msg-media" href="' + esc(m.image) + '" target="_blank" rel="noopener"><img class="chatbar-msg-image' + (isGif ? ' is-gif' : '') + '" src="' + esc(m.image) + '" alt="' + (isGif ? 'GIF' : 'Bild') + '" loading="lazy">' + (isGif ? '<span class="chatbar-gif-badge">GIF</span>' : '') + '</a>'; }
       if (m.voice) html += '<audio controls preload="metadata" src="' + esc(m.voice) + '"></audio>';
       if (m.body) html += bodyHtml(m.body);
       html += '<div class="chatbar-meta"><span>' + esc(fmtTime(m.createdAt)) + '</span>' +
@@ -887,25 +892,23 @@
     win.els.input.focus();
   }
 
-  /* ---------- Sprachaufnahme: Hinweis -> Erlaubnis -> Aufnahme ---------- */
+  /* ---------- Sprachnachricht: Tipp -> Browser fragt Mikrofon -> Aufnahme ---------- */
   var recorder = null, recChunks = [], recStream = null, recTimer = null,
       recSeconds = 0, recMime = '', recWin = null;
   function voiceFallback(win, reason) {
-    showModal('🎙️ Sprachaufnahme',
-      '<p>' + esc(reason) + '</p><p>Du kannst stattdessen eine Audiodatei hochladen (z. B. eine Aufnahme aus deiner Recorder-App).</p>',
-      [{ label: 'Abbrechen' }, { label: '🎵 Audiodatei wählen', primary: true, onClick: function () {
-        win.els.audioInput.click();
-      } }]);
+    showModal('🎤 Sprachnachricht',
+      '<p>' + esc(reason) + '</p>' +
+      '<p>So erlaubst du das Mikrofon: Browser-Menü (⋮) → Einstellungen → Website-Einstellungen → Mikrofon → diese Seite auf <strong>„Zulassen“</strong> stellen. Danach hier erneut versuchen.</p>' +
+      '<p><button type="button" class="chat-voice-file-link" data-voice-file>Audiodatei stattdessen hochladen</button></p>',
+      [{ label: 'Abbrechen' },
+       { label: '🎤 Erneut versuchen', primary: true, onClick: function () { startRecording(win); } }]);
+    var link = document.querySelector('[data-voice-file]');
+    if (link) link.addEventListener('click', function () { win.els.audioInput.click(); });
   }
   function micClicked(win) {
     if (!canWrite(win.conv)) { toast('Hier kannst du gerade nicht schreiben.'); return; }
-    showModal('🎙️ Sprachaufnahme',
-      '<p>Zum Aufnehmen braucht der Browser Zugriff auf dein <strong>Mikrofon</strong>. ' +
-      'Nach dem Tippen auf „Aufnahme starten“ fragt dich der Browser um Erlaubnis — bitte auf <strong>„Zulassen“</strong> tippen.</p>' +
-      '<p>Die Aufnahme wird nur gesendet, wenn du danach auf „Senden“ tippst. Abbrechen geht jederzeit.</p>',
-      [{ label: 'Abbrechen' },
-       { label: '🎵 Stattdessen Datei', onClick: function () { win.els.audioInput.click(); } },
-       { label: '🎙️ Aufnahme starten', primary: true, onClick: function () { startRecording(win); } }]);
+    if (recorder) { finishRecording(true); return; }
+    startRecording(win);
   }
   function startRecording(win) {
     if (!window.isSecureContext) { voiceFallback(win, 'Aufnahmen gehen nur über eine sichere Verbindung (HTTPS).'); return; }
@@ -973,6 +976,54 @@
       if (win) sendVoiceFile(win, new File([blob], 'sprachnachricht.' + ext, { type: type }));
     });
     try { rec.stop(); } catch (e) { stopStream(); }
+  }
+
+
+  /* ---------- GIFs (Giphy über Server-Proxy) ---------- */
+  function loadGifs(win, q) {
+    var grid = win.els.gifGrid;
+    grid.innerHTML = '<p class="chatbar-gif-state">GIFs werden geladen …</p>';
+    apiGet('gifs', q ? { q: q } : {}).then(function (data) {
+      if (!data.configured) {
+        grid.innerHTML = '<p class="chatbar-gif-state">GIFs sind noch nicht eingerichtet. Du kannst eine GIF-Datei über den Bild-Anhang 📷 hochladen.</p>';
+        return;
+      }
+      var list = asList(data.results);
+      if (!list.length) {
+        grid.innerHTML = '<p class="chatbar-gif-state">Keine GIFs gefunden. Versuch ein anderes Wort.</p>';
+        return;
+      }
+      grid.innerHTML = list.map(function (g) {
+        return '<button type="button" class="chatbar-gif-item" data-gif-url="' + esc(g.url) + '" title="' + esc(g.title || 'GIF') + '">' +
+          '<img src="' + esc(g.preview || g.url) + '" alt="' + esc(g.title || 'GIF') + '" loading="lazy"></button>';
+      }).join('');
+      grid.querySelectorAll('[data-gif-url]').forEach(function (btn) {
+        btn.addEventListener('click', function () { sendGif(win, btn.getAttribute('data-gif-url')); });
+      });
+    }).catch(function (err) {
+      grid.innerHTML = '<p class="chatbar-gif-state">' + esc(err.message || 'GIFs konnten nicht geladen werden.') + '</p>';
+    });
+  }
+  function sendGif(win, url) {
+    if (!canWrite(win.conv)) { toast('Hier kannst du gerade nicht schreiben.'); return; }
+    var fd = new FormData();
+    fd.append('conv', win.conv.conv);
+    fd.append('gif_url', url);
+    if (win.replyTo) fd.append('reply_to', win.replyTo.id);
+    win.els.gifPanel.hidden = true;
+    apiPost('send', fd).then(function (data) {
+      clearReply(win);
+      afterSend(win, data);
+    }).catch(function (err) { toast(err.message); });
+  }
+  function toggleGifPanel(win) {
+    var panel = win.els.gifPanel;
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) {
+      win.els.gifSearch.value = '';
+      loadGifs(win, '');
+      win.els.gifSearch.focus();
+    }
   }
 
   function bindWindow(win) {
@@ -1087,6 +1138,13 @@
       sendVoiceFile(win, file);
     });
     e.micBtn.addEventListener('click', function () { micClicked(win); });
+    e.gifBtn.addEventListener('click', function () { toggleGifPanel(win); });
+    var gifTimer = null;
+    e.gifSearch.addEventListener('input', function () {
+      clearTimeout(gifTimer);
+      var q = e.gifSearch.value.trim();
+      gifTimer = setTimeout(function () { loadGifs(win, q); }, 450);
+    });
     e.recordCancel.addEventListener('click', function () { finishRecording(false); });
     e.recordSend.addEventListener('click', function () { finishRecording(true); });
     e.composer.addEventListener('submit', function (ev) {
