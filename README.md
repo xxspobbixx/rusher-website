@@ -1,4 +1,8 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v8.1.3)
+# rusher2510 — Persönliche Website mit Admin-Panel (v8.1.4)
+
+**Neu in v8.1.4: Hotfix Chat-Mobil-Layout** — Composer auf dem Handy zweizeilig (Textfeld + Senden oben, 📎 🎤 GIF 😊 darunter), Sprachnachricht als breite horizontale Blase (Player mind. 240px) in Chat-Leiste und Chat-Seite, Bild-/GIF-Nachrichten begrenzt, echter Raumname in der Kopfzeile. Kein Schema-Wechsel, 118 Tabellen.
+
+**Update auf v8.1.4 (von v8.1.3, direkt auch von v8.1.2):** Admin → System → Update (Ein-Klick). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1`. Danach hart neu laden (Strg+F5), CSS/JS tragen `?v=8.1.4`. Demo-Inhalte NICHT anhaken.
 
 **Neu in v8.1.3: Direkte Sprachnachrichten + GIFs** — Ein 🎤-Knopf in Chat-Leiste und Chat-Seite: Tippen fragt direkt den Browser um Mikrofon-Zugriff und nimmt in der Seite auf, keine App-Auswahl mehr. Ursache war `Permissions-Policy: microphone=()`, die jede Aufnahme blockierte; jetzt `microphone=(self)`. Audiodatei-Upload nur noch als kleiner Ersatz-Link im Fehler-Dialog. Kein Schema-Wechsel, 118 Tabellen.
 

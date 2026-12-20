@@ -285,3 +285,29 @@
 .chat-file-card { display:flex; gap:10px; align-items:center; text-decoration:none; color:inherit; background:var(--bg2,#f3f4f6); border:1px solid var(--line,#e5e7eb); border-radius:12px; padding:10px 12px; margin:4px 0; max-width:340px; word-break:break-all; }
 .chat-composer { flex-wrap:nowrap; }
 .chat-composer textarea { min-width:0; flex:1; }
+
+/* v8.1.4: Mobil-Layout — Composer zweizeilig, Voice-Bubble breit,
+   Bilder nicht riesig, Aktionen ohne Überlauf (360/390px getestet). */
+.chat-bubble-voice { min-width: min(282px, 80vw); }
+.chat-voice { display: block; width: 100%; min-width: 240px; }
+.chat-voice-label { display: block; font-size: .78rem; font-weight: 800; margin-bottom: 4px; opacity: .9; }
+.chat-bubble-voice audio { width: 100%; min-width: 240px; height: 44px; display: block; }
+.chat-bubble img.chat-msg-image { width: auto; height: auto; max-width: min(320px, 78vw); max-height: 320px; object-fit: contain; }
+.chat-msg-image.is-gif { max-width: min(300px, 78vw); }
+.chat-msg-actions { flex: 0 0 auto; }
+@media (max-width: 760px) {
+  .chat-messages { padding: 10px 8px; }
+  .chat-bubble-wrap { max-width: calc(100% - 116px); }
+  .chat-msg.mine .chat-bubble-wrap { max-width: calc(100% - 104px); }
+  .chat-bubble { padding: 8px 10px; }
+  .chat-bubble-voice { min-width: min(252px, calc(100vw - 140px)); }
+  .chat-voice, .chat-bubble-voice audio { min-width: min(240px, calc(100vw - 160px)); }
+  .chat-msg-actions button { width: 32px; height: 32px; }
+  .chat-composer { flex-wrap: wrap; gap: 6px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); }
+  .chat-composer textarea { order: 1; flex: 1 1 calc(100% - 104px); min-width: 0; min-height: 44px; }
+  .chat-composer textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chat-send { order: 2; flex: 0 0 auto; min-height: 44px; padding-left: 16px; padding-right: 16px; }
+  .chat-composer > .chat-icon-btn, .chat-composer > .chat-emoji-wrap { order: 3; }
+  .chat-composer .chat-icon-btn { width: 44px; height: 44px; min-width: 44px; }
+  .chat-emoji-panel { left: auto; right: 0; }
+}

@@ -455,6 +455,13 @@
   function applyConvInfo(data) {
     var info = data.conv_info || data.conversation || data.room || data.partner || null;
     if (!info || !state.current) return;
+    if (info.room && typeof info.room === 'object') {
+      var roomInfo = info.room;
+      info = Object.assign({}, roomInfo, info);
+      delete info.room;
+      if (!info.name && roomInfo.name) info.name = roomInfo.name;
+      if (!info.member_count && roomInfo.member_count) info.member_count = roomInfo.member_count;
+    }
     var n = normConv(info, state.current.joined);
     if (n && n.conv === state.current.conv) {
       // Platzhalter-Titel/-Avatar durch echte Daten ersetzen.
@@ -549,7 +556,7 @@
       html += '<p class="chat-msg-name">' + esc(m.senderName) +
         (m.senderRole && m.senderRole !== 'member' ? ' <span class="chat-role">· ' + esc(m.senderRole === 'owner' ? 'Besitzer' : m.senderRole === 'moderator' ? 'Moderator' : m.senderRole) + '</span>' : '') + '</p>';
     }
-    html += '<div class="chat-bubble">';
+    html += '<div class="chat-bubble' + (m.voice && !m.deleted ? ' chat-bubble-voice' : '') + '">';
     if (m.deleted) {
       html += '<span class="chat-deleted">🚫 Diese Nachricht wurde gelöscht.</span>';
     } else {
@@ -558,7 +565,7 @@
           esc(String(m.reply.body).slice(0, 160)) + '</div>';
       }
       if (m.image) { var isGif = /\.gif(\?|$)/i.test(m.image); html += '<a class="chat-msg-media" href="' + esc(m.image) + '" target="_blank" rel="noopener"><img class="chat-msg-image' + (isGif ? ' is-gif' : '') + '" src="' + esc(m.image) + '" alt="' + (isGif ? 'GIF' : 'Bild') + '" loading="lazy">' + (isGif ? '<span class="chat-gif-badge">GIF</span>' : '') + '</a>'; }
-      if (m.voice) html += '<audio controls preload="metadata" src="' + esc(m.voice) + '"></audio>';
+      if (m.voice) html += '<span class="chat-voice"><span class="chat-voice-label">🎤 Sprachnachricht</span><audio controls preload="metadata" src="' + esc(m.voice) + '"></audio></span>';
       if (m.file) html += '<a class="chat-file-card" href="' + esc(m.file) + '" download="' + esc(m.fileName || 'Datei') + '"><span>📎</span><span><strong>' + esc(m.fileName || 'Datei') + '</strong><br><small>' + esc(fmtSize(m.fileSize)) + ' · Herunterladen</small></span></a>';
       if (m.body) html += bodyHtml(m.body);
       html += '<div class="chat-meta"><span>' + esc(fmtTime(m.createdAt)) + '</span>' +

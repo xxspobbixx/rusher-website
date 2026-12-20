@@ -557,7 +557,7 @@ try {
     $oldMenu810 = -1;
 }
 $addCheck('v8.1.0', 'Menü ohne Shoutbox-/Nachrichten-Punkte', $oldMenu810 === 0, $oldMenu810 === 0 ? '' : 'alte Menüpunkte noch vorhanden — Migration ausführen');
-$addCheck('v8.1.0', 'site_version steht auf 8.1.0 oder neuer (8.1.1)', in_array(setting('site_version', ''), ['8.1.0', '8.1.1', '8.1.2', '8.1.3'], true), 'aktuell: ' . setting('site_version', '(leer)'));
+$addCheck('v8.1.0', 'site_version steht auf 8.1.0 oder neuer (8.1.1)', in_array(setting('site_version', ''), ['8.1.0', '8.1.1', '8.1.2', '8.1.3', '8.1.4'], true), 'aktuell: ' . setting('site_version', '(leer)'));
 
 // --- v8.1.1: Hotfix Chat-Leiste + Raum-Duplikate ---
 foreach (['migrate-v8.1.0-to-v8.1.1.sql','migrate-v8.0.2-to-v8.1.1.sql'] as $rel) {
@@ -575,7 +575,7 @@ $chatCore811 = (string) @file_get_contents(__DIR__ . '/../includes/chat.php');
 $addCheck('v8.1.1', 'Standard-Räume: Namens-Dedupe (LOWER(TRIM(name)))', str_contains($chatCore811, 'LOWER(TRIM(name))'), 'includes/chat.php veraltet');
 $adminRooms811 = (string) @file_get_contents(__DIR__ . '/../admin/chat-raeume.php');
 $addCheck('v8.1.1', 'Raum löschen ohne Browser-Dialog (Zwei-Schritt)', !str_contains($adminRooms811, 'confirm(') && str_contains($adminRooms811, 'Ja, endgültig löschen'), 'admin/chat-raeume.php veraltet');
-$addCheck('v8.1.1', 'site_version steht auf 8.1.1 oder neuer (8.1.2)', in_array(setting('site_version', ''), ['8.1.1', '8.1.2', '8.1.3'], true), 'aktuell: ' . setting('site_version', '(leer)'));
+$addCheck('v8.1.1', 'site_version steht auf 8.1.1 oder neuer (8.1.2)', in_array(setting('site_version', ''), ['8.1.1', '8.1.2', '8.1.3', '8.1.4'], true), 'aktuell: ' . setting('site_version', '(leer)'));
 
 // --- v8.1.2: Diagnose-Fehlalarm behoben ---
 foreach (['migrate-v8.1.1-to-v8.1.2.sql','migrate-v8.1.0-to-v8.1.2.sql'] as $rel) {
@@ -590,7 +590,7 @@ foreach (['Chat-Leiste' => $chatbarJs812, 'Chat-Seite' => $chatJs812] as $label8
         && str_contains($js812, 'var convs = convList(data);'),
         'JS veraltet');
 }
-$addCheck('v8.1.2', 'site_version steht auf 8.1.2 oder neuer (8.1.3)', in_array(setting('site_version', ''), ['8.1.2', '8.1.3'], true), 'aktuell: ' . setting('site_version', '(leer)'));
+$addCheck('v8.1.2', 'site_version steht auf 8.1.2 oder neuer (8.1.3)', in_array(setting('site_version', ''), ['8.1.2', '8.1.3', '8.1.4'], true), 'aktuell: ' . setting('site_version', '(leer)'));
 
 // --- v8.1.3: Sprachnachrichten direkt aufnehmen ---
 foreach (['migrate-v8.1.2-to-v8.1.3.sql','migrate-v8.1.1-to-v8.1.3.sql'] as $rel) {
@@ -610,7 +610,24 @@ $addCheck('v8.1.3', 'GIFs: Giphy-Proxy + Whitelist media*.giphy.com', str_contai
 $addCheck('v8.1.3', 'GIF-Knopf in Chat-Leiste und Chat-Seite', str_contains($chatbarJs813, 'gifBtn') && str_contains($chatPhp813, 'chatGifBtn'), 'JS/chat.php veraltet');
 $addCheck('v8.1.3', 'Composer nur 📎 🎤 GIF 😊 + Senden (kein Kamera-Knopf)', str_contains($chatbarJs813, 'Datei oder Bild anhängen') && str_contains($chatPhp813, 'Datei oder Bild anhängen') && !str_contains($chatbarJs813, 'Bild anhängen\">📷') && !str_contains($chatPhp813, '📷'), 'Composer veraltet');
 $addCheck('v8.1.3', 'Datei-Anhang: Whitelist-Handler vorhanden', str_contains($chatCore813, 'chatHandleFileUpload'), 'includes/chat.php veraltet');
-$addCheck('v8.1.3', 'site_version steht auf 8.1.3', setting('site_version', '') === '8.1.3', 'aktuell: ' . setting('site_version', '(leer)'));
+$addCheck('v8.1.3', 'site_version steht auf 8.1.3 oder neuer (8.1.4)', in_array(setting('site_version', ''), ['8.1.3', '8.1.4'], true), 'aktuell: ' . setting('site_version', '(leer)'));
+
+// --- v8.1.4: Chat-Mobil-Layout (Composer zweizeilig, Voice breit) ---
+foreach (['migrate-v8.1.3-to-v8.1.4.sql','migrate-v8.1.2-to-v8.1.4.sql'] as $rel) {
+    $ok = is_file(__DIR__ . '/../' . $rel);
+    $addCheck('v8.1.4', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v8.1.4-Dateien vollständig hochladen');
+}
+$chatbarCss814 = (string) @file_get_contents(__DIR__ . '/../assets/css/chatbar.css');
+$chatCss814 = (string) @file_get_contents(__DIR__ . '/../assets/css/chat.css');
+$addCheck('v8.1.4', 'Chat-Leiste mobil: Composer zweizeilig (Textfeld + Senden / 4 Knöpfe)', str_contains($chatbarCss814, '.chatbar-composer textarea { order: 1') && str_contains($chatbarCss814, '.chatbar-composer > .chatbar-icon-btn'), 'assets/css/chatbar.css veraltet');
+$addCheck('v8.1.4', 'Chat-Seite mobil: Composer zweizeilig (Textfeld + Senden / 4 Knöpfe)', str_contains($chatCss814, '.chat-composer textarea { order: 1') && str_contains($chatCss814, '.chat-composer > .chat-icon-btn'), 'assets/css/chat.css veraltet');
+$addCheck('v8.1.4', 'Sprachnachricht breit horizontal (min. 240px, Leiste + Seite)', str_contains($chatbarCss814, '.chatbar-bubble-voice audio') && str_contains($chatCss814, '.chat-bubble-voice audio') && str_contains($chatbarCss814, 'min-width: 240px') && str_contains($chatCss814, 'min-width: 240px'), 'CSS veraltet — Voice-Bubble gequetscht');
+$addCheck('v8.1.4', 'Bild/GIF-Nachrichten begrenzt (max. 78vw)', str_contains($chatbarCss814, 'max-width: min(300px, 72vw)') && str_contains($chatCss814, 'max-width: min(320px, 78vw)'), 'CSS veraltet');
+$chatbarJs814 = (string) @file_get_contents(__DIR__ . '/../assets/js/chatbar.js');
+$chatJs814 = (string) @file_get_contents(__DIR__ . '/../assets/js/chat.js');
+$chatCore814 = (string) @file_get_contents(__DIR__ . '/../includes/chat.php');
+$addCheck('v8.1.4', 'Echter Raumname in der Kopfzeile (conv_info entpackt + Name top-level)', str_contains($chatbarJs814, 'info.room') && str_contains($chatJs814, 'info.room') && str_contains($chatCore814, "'title' => $room !== null"), 'JS/includes/chat.php veraltet');
+$addCheck('v8.1.4', 'site_version steht auf 8.1.4', setting('site_version', '') === '8.1.4', 'aktuell: ' . setting('site_version', '(leer)'));
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);

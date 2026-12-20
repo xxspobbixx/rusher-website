@@ -1545,6 +1545,11 @@ function chatMessages(array|int $me, string $convKey, int $afterId = 0, int $bef
         $room = chatRoomById($parsed['id']);
         $role = chatRoomRole($memberId, $parsed['id']);
         $info += [
+            // v8.1.4: Name auch auf oberster Ebene (Kopfzeile der Chat-Leiste).
+            'name' => $room !== null ? (string) $room['name'] : 'Raum',
+            'title' => $room !== null ? (string) $room['name'] : 'Raum',
+            'icon' => $room !== null ? (string) ($room['icon'] ?? '💬') : '💬',
+            'member_count' => count(chatRoomMembers($parsed['id'])),
             'room' => $room !== null ? chatRoomShape($room, [
                 'member_count' => count(chatRoomMembers($parsed['id'])),
             ]) : null,
