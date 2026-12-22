@@ -17,7 +17,7 @@ require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
 
-/** Alle Tabellen, die v8.2.0 erwartet (122: 118 bis v8.1.7 + 4 Bridge-Tabellen). */
+/** Alle Tabellen, die v8.2.1 erwartet (122: 118 bis v8.1.7 + 4 Bridge-Tabellen). */
 function diagnoseExpectedTables(): array
 {
     return ['admin_audit_log', 'advent_opens', 'announcements', 'apk_downloads', 'apk_versions', 'apks', 'articles', 'badges', 'ban_appeals', 'banned_ips', 'blocks', 'changelog', 'chat_bot_log', 'chat_bridge_log', 'chat_bridge_mappings', 'chat_bridge_queue', 'chat_bridge_state', 'chat_messages', 'chat_prefs', 'chat_reactions', 'chat_reads', 'chat_reports', 'chat_room_members', 'chat_rooms', 'chat_sanctions', 'chat_typing', 'clip_comments', 'clip_likes', 'clips', 'competition_entries', 'competitions', 'contact_messages', 'content_revisions', 'daily_answers', 'daily_questions', 'email_blocklist', 'email_blocks_log', 'email_confirmations', 'error_log', 'event_registrations', 'events', 'faq', 'feedback_likes', 'feedback_posts', 'flood_log', 'forum_attachments', 'forum_categories', 'forum_post_votes', 'forum_posts', 'forum_subscriptions', 'forum_topic_reads', 'forum_topics', 'friends', 'game_scores', 'giveaway_entries', 'group_permissions', 'guestbook', 'integrations', 'ip_ban_hits', 'lfg_posts', 'link_blocks', 'link_domains', 'links', 'login_attempts', 'login_history', 'member_badges', 'member_daily_quests', 'member_favorites', 'member_groups', 'member_inventory', 'member_notify_prefs', 'member_pets', 'member_profile_extras', 'member_quiz_questions', 'member_quizzes', 'members', 'menu_items', 'news_posts', 'newsletter_subscribers', 'notifications', 'password_resets', 'permission_meta', 'pets', 'points_log', 'poll_votes', 'polls', 'profile_questions', 'profile_visitors', 'projects', 'quiz_questions', 'reports', 'rss_feeds', 'settings', 'shop_items', 'squad_members', 'squad_memberships', 'squad_posts', 'squad_search', 'squads', 'store_downloads_log', 'store_files', 'store_follows', 'store_items', 'store_reviews', 'store_screenshots', 'store_sync_excluded', 'stories', 'support_tickets', 'ticket_replies', 'user_sessions', 'users', 'visitor_stats', 'wall_comment_likes', 'wall_comments', 'wall_drafts', 'wall_likes', 'wall_posts', 'wall_reactions', 'wall_reposts', 'wall_saved', 'wall_stories', 'wheel_spins'];
@@ -663,6 +663,17 @@ $addCheck('v8.2.0', 'Bridge-Spalten an chat_messages (source/external_id/author_
 $addCheck('v8.2.0', 'Sync beim Chat-Polling (chatBridgesSyncThrottled)', str_contains($chatApi820, 'chatBridgesSyncThrottled'), 'chat-api.php veraltet');
 $addCheck('v8.2.0', 'Cron-Endpunkt mit Geheimnis (chat-bridge-cron.php)', is_file(__DIR__ . '/../chat-bridge-cron.php') && str_contains((string) @file_get_contents(__DIR__ . '/../chat-bridge-cron.php'), 'hash_equals'), 'chat-bridge-cron.php fehlt');
 $addCheck('v8.2.0', 'site_version steht auf 8.2.0 oder neuer', version_compare(setting('site_version', '0'), '8.2.0', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
+
+// v8.2.1: Quests & Rangliste eigene Seite, Wall ohne Sidebar-Karten.
+$wallSrc821 = (string) @file_get_contents(__DIR__ . '/../wall.php');
+$questsSrc821 = (string) @file_get_contents(__DIR__ . '/../quests.php');
+$menuSrc821 = (string) @file_get_contents(__DIR__ . '/../includes/menu.php');
+$addCheck('v8.2.1', 'Wall ohne Quests-/Top-/Trends-Sidebar', !str_contains($wallSrc821, 'wall-sidebar') && !str_contains($wallSrc821, '<h2>🎯 Tägliche Quests</h2>') && !str_contains($wallSrc821, 'Top 5 Mitglieder'), 'wall.php veraltet');
+$addCheck('v8.2.1', 'Wall mit schmalem Quests-Link-Chip', str_contains($wallSrc821, 'wall-quests-chip') && str_contains($wallSrc821, 'quests.php'), 'wall.php veraltet');
+$addCheck('v8.2.1', 'quests.php nur für Mitglieder (Login-Weiterleitung)', str_contains($questsSrc821, 'requireMemberLogin') && str_contains($questsSrc821, 'v70TodaysQuests') && str_contains($questsSrc821, 'v70WeeklyTop(10)'), 'quests.php fehlt/veraltet');
+$addCheck('v8.2.1', 'Menüpunkt Quests (Community, Mitglieder)', str_contains($menuSrc821, "'quests', 'Quests', 'quests.php'"), 'includes/menu.php veraltet');
+$addCheck('v8.2.1', 'Migrationen v8.2.1 vorhanden', is_file(__DIR__ . '/../migrate-v8.2.0-to-v8.2.1.sql') && is_file(__DIR__ . '/../migrate-v8.1.7-to-v8.2.1.sql'), 'Migrations-Dateien fehlen');
+$addCheck('v8.2.1', 'site_version steht auf 8.2.1 oder neuer', version_compare(setting('site_version', '0'), '8.2.1', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);

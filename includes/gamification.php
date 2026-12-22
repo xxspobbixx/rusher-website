@@ -788,8 +788,15 @@ function v70OnboardingSteps(array $member): array
 /** Wöchentliche Top 5 nach Punkten der letzten 7 Tage. */
 function v70WeeklyTop5(): array
 {
+    return v70WeeklyTop(5);
+}
+
+/** v8.2.1: Wöchentliche Top-Mitglieder (letzte 7 Tage), Limit frei wählbar. */
+function v70WeeklyTop(int $limit = 10): array
+{
+    $limit = max(1, min(50, $limit));
     try {
-        $stmt = getPDO()->query("SELECT m.username, m.display_name, m.avatar_url, SUM(pl.points) AS wpoints FROM {points_log} pl JOIN {members} m ON m.id = pl.member_id WHERE pl.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) AND m.status = 'active' GROUP BY pl.member_id ORDER BY wpoints DESC, m.username ASC LIMIT 5");
+        $stmt = getPDO()->query("SELECT m.id, m.username, m.display_name, m.avatar_url, m.points, SUM(pl.points) AS wpoints FROM {points_log} pl JOIN {members} m ON m.id = pl.member_id WHERE pl.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) AND m.status = 'active' GROUP BY pl.member_id ORDER BY wpoints DESC, m.username ASC LIMIT " . $limit);
         return $stmt->fetchAll();
     } catch (Throwable $ex) {
         return [];

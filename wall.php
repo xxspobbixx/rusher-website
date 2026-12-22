@@ -292,8 +292,6 @@ $showSaved = (string) ($_GET['gemerkt'] ?? '') === '1';
 $savedPosts = $showSaved ? v70MySavedPosts((int) $me['id']) : [];
 $stories = v70ActiveWallStories(20); // v7.0: Stories (24h)
 // v7.6: Willkommens-Ablauf ersetzt die alte v7.0-Onboarding-Liste.
-$quests = v70TodaysQuests((int) $me['id']); // v7.0: Tagesaufgaben
-$top5 = v70WeeklyTop5(); // v7.0: Wöchentliche Top 5
 $draft = v70LoadWallDraft((int) $me['id']); // v7.0: Entwurf
 $total = countWallPosts((int) $me['id'], ['tag' => $tag, 'member_id' => $filterMember !== null ? (int) $filterMember['id'] : 0]);
 $pages = max(1, (int) ceil($total / $perPage));
@@ -336,14 +334,14 @@ if ($singleId > 0) {
 $base = 'wall.php?' . http_build_query(array_filter(['tag' => $tag !== '' ? $tag : null, 'user' => $userFilter !== '' ? $userFilter : null]));
 // v7.8: Wall-Redesign nach dem Modell (test.srv-src.de, nur Design-Vorbild,
 // Code frisch): Stories-Reihe, zweifarbiger Titel, Composer-Karte,
-// Sidebar-Widgets (Tägliche Quests, Top 5, Trends), Beitrags-Karten mit
-// Online-Punkt, Angepinnt-Badge, Level-Pille, Hashtag-Chips und runden
-// Reaktions-Buttons. Alle bisherigen Funktionen bleiben: Posten (Text,
-// Bild-Upload/-URL, Video, anonym, Entwurf), Reaktionen, Repost, Merken,
-// Teilen, Kommentare + Kommentar-Likes, Löschen, Melden, Stories, Quests,
-// Top 5, Hashtag-/Profil-Filter, gemerkte Beiträge, Paginierung.
-// Neu: Trends (echte Hashtag-Zählung), Anpinnen für Mods/Admins.
-$trends = wallTrendingHashtags(8);
+// Beitrags-Karten mit Online-Punkt, Angepinnt-Badge, Level-Pille,
+// Hashtag-Chips und runden Reaktions-Buttons. Alle bisherigen Funktionen
+// bleiben: Posten, Reaktionen, Repost, Merken, Teilen, Kommentare,
+// Löschen, Melden, Stories, Hashtag-/Profil-Filter, gemerkte Beiträge,
+// Paginierung, Anpinnen für Mods/Admins.
+// v8.2.1: Tägliche Quests, Top-Mitglieder und Trends sind von der Wall
+// auf die eigene Seite quests.php umgezogen (Wall war zu voll) — hier
+// bleibt nur ein schmaler Link-Chip dorthin.
 $pageCss = ['assets/css/wall.css'];
 // Avatar-HTML (Bild oder Initialen) mit optionalem Online-Punkt.
 $wallAvatar = static function (array $m, string $cls = '', bool $online = false): string {
@@ -412,6 +410,7 @@ include __DIR__ . '/includes/header.php';
       <p class="wall-header-links muted small">
         Willkommen zurück, <?php echo e($me['display_name']); ?>! · Nur für Mitglieder ·
         <?php if ($showSaved): ?><a href="wall.php">Alle Beiträge</a><?php else: ?><a href="wall.php?gemerkt=1">🔖 Gemerkte Beiträge</a><?php endif; ?>
+        · <a class="wall-quests-chip" href="quests.php">🎯 Tägliche Quests &amp; Rangliste</a>
       </p>
       <?php if ($filterMember !== null): ?>
         <p class="alert">Beiträge von <strong><?php echo e($filterMember['display_name']); ?></strong> · <a href="wall.php">Alle Beiträge ansehen →</a></p>
@@ -670,53 +669,6 @@ include __DIR__ . '/includes/header.php';
         <?php endif; ?>
       </div>
 
-      <aside class="wall-sidebar">
-        <article class="wall-card wall-widget">
-          <h2>🎯 Tägliche Quests</h2>
-          <ul class="wall-quest-list">
-            <?php foreach ($quests as $q): ?>
-              <li class="wall-quest<?php echo $q['done'] ? ' wall-quest-done' : ''; ?>">
-                <span class="wall-quest-row"><span><?php echo $q['done'] ? '✅' : '⬜'; ?> <?php echo e($q['label']); ?></span><span class="wall-quest-xp">+<?php echo (int) $q['points']; ?> XP</span></span>
-                <span class="wall-quest-progress"><span class="wall-quest-bar" style="width: <?php echo $q['done'] ? '100' : '0'; ?>%"></span></span>
-                <span class="muted small"><?php echo $q['done'] ? '1' : '0'; ?>/1</span>
-              </li>
-            <?php endforeach; ?>
-          </ul>
-          <p class="muted small">Reset jeden Tag um 0 Uhr.</p>
-        </article>
-
-        <article class="wall-card wall-widget">
-          <h2>🏆 Top 5 Mitglieder</h2>
-          <?php if ($top5 === []): ?><p class="muted small">Noch keine Punkte diese Woche.</p>
-          <?php else: ?>
-          <ol class="wall-top-list">
-            <?php foreach ($top5 as $i => $t): ?>
-            <li>
-              <span class="wall-top-rank"><?php echo $i + 1; ?></span>
-              <?php echo $wallAvatar($t, 'wall-avatar-sm'); ?>
-              <a class="wall-top-name" href="profil.php?user=<?php echo urlencode((string) $t['username']); ?>"><?php echo e((string) $t['display_name']); ?></a>
-              <span class="wall-top-xp"><?php echo (int) $t['wpoints']; ?> XP</span>
-            </li>
-            <?php endforeach; ?>
-          </ol>
-          <p class="muted small">Punkte der letzten 7 Tage.</p>
-          <?php endif; ?>
-        </article>
-
-        <article class="wall-card wall-widget">
-          <h2>🔥 Trends</h2>
-          <?php if ($trends === []): ?>
-            <p class="muted small">Noch keine Hashtags — schreib den ersten Beitrag mit #hashtag.</p>
-          <?php else: ?>
-          <ul class="wall-trend-list">
-            <?php foreach ($trends as $tr): ?>
-            <li><a href="wall.php?tag=<?php echo urlencode($tr['tag']); ?>">#<?php echo e($tr['tag']); ?></a><span class="muted small"><?php echo (int) $tr['count']; ?> <?php echo (int) $tr['count'] === 1 ? 'Beitrag' : 'Beiträge'; ?></span></li>
-            <?php endforeach; ?>
-          </ul>
-          <p class="muted small">Hashtags der letzten 30 Tage.</p>
-          <?php endif; ?>
-        </article>
-      </aside>
     </div>
   </div>
 </section>

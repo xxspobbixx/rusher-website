@@ -63,6 +63,7 @@ function menuDefaultItems(): array
         ['chat', 'Chat', 'chat.php', '💬', 'community', 'members'],
         ['neuigkeiten', 'Was ist neu', 'neuigkeiten.php', '🆕', 'community', 'members'],
         ['punkte', 'Top-Punkte', 'punkte.php', '★', 'community', 'members'],
+        ['quests', 'Quests', 'quests.php', '🎯', 'community', 'members'],
         ['gaestebuch', 'Gästebuch', 'gaestebuch.php', '📖', 'community', 'members'],
         ['feedback', 'Feedback', 'feedback.php', '♥', 'community', 'members'],
         ['clips', 'Clips', 'clips.php', '▶', 'community', 'members'],

@@ -56,22 +56,22 @@
 .wall-subtitle { color: var(--muted); margin: 4px 0 0; font-size: 1.02rem; }
 .wall-header-links { margin: 8px 0 0; }
 
-/* ---------- Layout: Hauptspalte + Sidebar ---------- */
+/* ---------- Layout: eine Spalte (v8.2.1, Sidebar auf quests.php) ---------- */
 .wall-layout {
   display: grid; gap: 16px; align-items: start;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "composer" "sidebar" "posts";
+  grid-template-areas: "composer" "posts";
+  max-width: 760px; margin: 0 auto;
 }
 .wall-col-composer { grid-area: composer; min-width: 0; }
 .wall-col-posts { grid-area: posts; min-width: 0; }
-.wall-sidebar { grid-area: sidebar; display: grid; gap: 16px; min-width: 0; }
-@media (min-width: 1024px) {
-  .wall-layout {
-    grid-template-columns: minmax(0, 1fr) 320px;
-    grid-template-areas: "composer sidebar" "posts sidebar";
-  }
-  .wall-sidebar { position: sticky; top: 84px; }
+.wall-quests-chip {
+  display: inline-flex; align-items: center; gap: 6px; font-weight: 700;
+  padding: 4px 12px; border-radius: 999px; text-decoration: none;
+  background: var(--bg2, #e0e7ff); color: var(--accent, #4f46e5);
+  border: 1px solid var(--line, #e2e8f0);
 }
+.wall-quests-chip:hover { text-decoration: none; filter: brightness(1.05); }
 
 /* ---------- Karten ---------- */
 .wall-card {

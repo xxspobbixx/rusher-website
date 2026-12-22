@@ -1,0 +1,70 @@
+/* rusher2510 v8.2.1 — Quests & Rangliste (quests.php).
+   Eigene Seite für Tägliche Quests + Top 10, vorher Wall-Sidebar.
+   Nur Theme-Variablen (--card, --text, --muted, --line, --bg2),
+   damit hell und dunkel lesbar bleibt. */
+
+.quests-summary {
+  display: grid; gap: 12px; margin: 18px 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 720px) {
+  .quests-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.quests-stat {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  background: var(--card, #fff); color: var(--text);
+  border: 1px solid var(--line, #e2e8f0); border-radius: 16px; padding: 14px;
+}
+.quests-stat-icon { font-size: 1.3rem; }
+.quests-stat strong { font-size: 1.15rem; }
+.quests-card {
+  background: var(--card, #fff); color: var(--text);
+  border: 1px solid var(--line, #e2e8f0); border-radius: 18px;
+  padding: 16px; margin-bottom: 16px;
+}
+.quests-card h2 { font-size: 1.1rem; margin: 0 0 12px; }
+.quests-list, .quests-earn-list {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: 12px;
+}
+.quests-item { display: grid; gap: 3px; }
+.quests-row, .quests-earn-list li {
+  display: flex; justify-content: space-between; gap: 8px; font-size: .96rem;
+}
+.quests-done .quests-row { color: var(--muted); }
+.quests-xp { font-weight: 700; color: var(--accent, #4f46e5); white-space: nowrap; }
+.quests-progress {
+  display: block; width: 100%; height: 6px; border-radius: 999px;
+  background: var(--bg2, #e0e7ff); overflow: hidden;
+}
+.quests-bar {
+  display: block; height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, #6366f1, #06b6d4);
+}
+.quests-top-list {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: 10px;
+}
+.quests-top-list li {
+  display: flex; align-items: center; gap: 10px; min-width: 0;
+  padding: 6px 8px; border-radius: 12px;
+}
+.quests-top-me { background: var(--bg2, #e0e7ff); }
+.quests-top-rank {
+  flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--bg2, #e0e7ff); color: var(--accent, #4f46e5);
+  font-weight: 800; font-size: .85rem;
+}
+.quests-top-me .quests-top-rank { background: var(--card, #fff); }
+.quests-top-avatar {
+  flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%;
+  object-fit: cover; display: flex; align-items: center; justify-content: center;
+}
+.quests-top-initials {
+  background: linear-gradient(135deg, #6366f1, #06b6d4);
+  color: #fff; font-weight: 800; font-size: .78rem;
+}
+.quests-top-name {
+  flex: 1 1 auto; min-width: 0; font-weight: 600; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.quests-top-xp { font-weight: 700; color: var(--muted); white-space: nowrap; font-size: .9rem; }
