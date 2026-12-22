@@ -597,7 +597,7 @@ include __DIR__ . '/includes/header.php';
 <section class="section wall-section">
   <div class="container wall-container">
 
-    <!-- v8.3.0: Stories-Reihe mit Video, Viewer, Reaktionen (24h) -->
+    <!-- v8.3.2: Stories-Reihe mit Video, Viewer, Reaktionen (24h) -->
     <div class="wall-stories" aria-label="Stories">
       <div class="wall-story wall-story-mine">
         <button class="wall-story-add" type="button" id="storyAddToggle" aria-expanded="false" aria-controls="storyForm" title="Eigene Story posten">+</button>
@@ -664,28 +664,31 @@ include __DIR__ . '/includes/header.php';
     <script type="application/json" id="storyData"><?php echo json_encode($storyGroups, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
     <div class="story-viewer" id="storyViewer" hidden data-csrf="<?php echo e(csrf_token()); ?>" data-me="<?php echo (int) $me['id']; ?>" role="dialog" aria-label="Story ansehen">
       <div class="story-stage">
+        <img class="story-bg" alt="" aria-hidden="true" hidden>
+        <div class="story-media"></div>
+        <div class="story-gradient" aria-hidden="true"></div>
         <div class="story-progress"></div>
         <div class="story-head">
           <span class="story-head-avatar"></span>
           <span class="story-head-meta-wrap"><strong class="story-head-name"></strong><span class="story-head-meta"></span></span>
-          <button type="button" class="story-mute" aria-label="Ton an/aus">🔇</button>
+          <button type="button" class="story-mute story-mute-btn" aria-label="Ton an/aus">🔇</button>
           <button type="button" class="story-close" aria-label="Schließen">✕</button>
         </div>
-        <div class="story-media"></div>
-        <button type="button" class="story-nav-prev" aria-label="Vorherige Story">‹</button>
-        <button type="button" class="story-nav-next" aria-label="Nächste Story">›</button>
+        <button type="button" class="story-nav story-nav-prev" aria-label="Vorherige Story"><span class="story-nav-chevron" aria-hidden="true">‹</span></button>
+        <button type="button" class="story-nav story-nav-next" aria-label="Nächste Story"><span class="story-nav-chevron" aria-hidden="true">›</span></button>
+        <span class="story-paused-badge" aria-hidden="true">⏸</span>
         <p class="story-caption" hidden></p>
-        <div class="story-footer">
+        <div class="story-foot">
           <div class="story-reactions">
-            <?php foreach (['❤️', '🔥', '😂', '😮', '👏', '🎮'] as $em): ?><button type="button" data-story-emoji="<?php echo $em; ?>" aria-label="Reaktion <?php echo $em; ?>"><?php echo $em; ?></button><?php endforeach; ?>
+            <?php foreach (['❤️', '🔥', '😂', '😮', '👏', '🎮'] as $em): ?><button type="button" class="story-reaction" data-story-emoji="<?php echo $em; ?>" aria-label="Reaktion <?php echo $em; ?>"><?php echo $em; ?></button><?php endforeach; ?>
           </div>
           <form class="story-reply">
             <input type="text" maxlength="500" placeholder="Auf Story antworten …" aria-label="Auf Story antworten">
-            <button type="submit" aria-label="Antwort senden">➤</button>
+            <button type="submit" class="story-reply-send" aria-label="Antwort senden">➤</button>
           </form>
           <div class="story-own-bar" hidden>
-            <span class="story-own-views"></span>
-            <button type="button" class="story-delete">Story löschen</button>
+            <span class="story-own-views story-viewers"></span>
+            <button type="button" class="story-delete story-delete-btn">🗑 Story löschen</button>
           </div>
         </div>
         <p class="story-toast" hidden role="status"></p>

@@ -909,3 +909,87 @@ body.story-open {
   .story-toast,
   .story-viewers { background: rgba(10, 15, 30, .94); }
 }
+
+/* ============================================================
+   v8.3.2 — Mobile-Polish (Florian-Screenshots)
+   Ring ohne graue Box, Viewer immersiv über Chat-Leiste,
+   Antwort/Reaktionen unten, eigene Story ohne Überlappung.
+   ============================================================ */
+
+/* Ring-Button: globale Button-Styles (graue Box) zurücksetzen */
+button.wall-story, a.wall-story {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  box-shadow: none;
+  font: inherit;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.wall-story-ring { box-sizing: border-box; flex: 0 0 auto; }
+.wall-story-ring .wall-story-img { box-sizing: border-box; }
+.wall-story-name {
+  display: block;
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Viewer über Header (100), Chat-Leiste (900) und Menü-Overlay (1000) */
+.story-viewer { z-index: 1200; }
+body.story-open { overflow: hidden; overscroll-behavior: none; padding-bottom: 0; }
+body.story-open .site-header,
+body.story-open #chatbar,
+body.story-open .chatbar-panel,
+body.story-open .site-footer { display: none !important; }
+
+/* Kopf: Name über @Name/Zeit, kein Umbruch-Chaos */
+.story-head-meta-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  line-height: 1.25;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, .75);
+}
+.story-head-meta {
+  color: var(--story-ink-dim);
+  font-size: .82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.story-head-avatar { overflow: hidden; box-sizing: border-box; }
+.story-head-avatar:empty { background: var(--story-grad); }
+
+/* Fuß: Reaktionen + Antwort fest unten (Safe-Area), Caption darüber */
+.story-foot { pointer-events: none; }
+.story-foot > * { pointer-events: auto; }
+.story-reactions { justify-content: center; }
+.story-reactions[hidden], .story-reply[hidden], .story-own-bar[hidden] { display: none !important; }
+.story-reply input[type="text"] { font-size: 16px; /* kein iOS-Zoom */ }
+.story-caption { bottom: calc(138px + var(--story-safe-bottom)); }
+.story-toast[hidden] { display: none; }
+
+/* Eigene Story: Aufrufe + Löschen als Glas-Pillen unten */
+.story-own-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.story-own-views { cursor: default; }
+
+/* Tap-Zonen unter Kopf/Fuß, damit Buttons klickbar bleiben */
+.story-nav { top: 84px; bottom: 150px; }
+
+@media (max-width: 767px) {
+  .story-stage { width: 100%; height: 100vh; height: 100dvh; border-radius: 0; }
+  .story-reaction { width: 44px; height: 44px; font-size: 1.25rem; }
+  .story-head { top: calc(22px + var(--story-safe-top)); }
+}

@@ -720,6 +720,17 @@ $addCheck('v8.3.1', 'Clips-Top-Leiste mobil (Tabs nowrap, Suche Icon)', str_cont
 $addCheck('v8.3.1', 'Migrationen v8.3.1 vorhanden', is_file(__DIR__ . '/../migrate-v8.3.0-to-v8.3.1.sql') && is_file(__DIR__ . '/../migrate-v8.2.2-to-v8.3.1.sql'), 'Migrations-Dateien fehlen');
 $addCheck('v8.3.1', 'site_version steht auf 8.3.1 oder neuer', version_compare(setting('site_version', '0'), '8.3.1', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
+// v8.3.2: Stories mobil angepasst (Ring ohne graue Box, Viewer immersiv).
+$storiesCss832 = (string) @file_get_contents(__DIR__ . '/../assets/css/stories.css');
+$storiesJs832 = (string) @file_get_contents(__DIR__ . '/../assets/js/stories.js');
+$wallSrc832 = (string) @file_get_contents(__DIR__ . '/../wall.php');
+$addCheck('v8.3.2', 'Story-Ring ohne graue Box (Button-Reset + Verlauf)', str_contains($storiesCss832, 'button.wall-story') && str_contains($storiesCss832, 'background: none') && str_contains($storiesCss832, '.wall-story-ring.seen'), 'stories.css Ring-Fix fehlt');
+$addCheck('v8.3.2', 'Viewer immersiv über Chat-Leiste (z-index + story-open)', str_contains($storiesCss832, 'z-index: 1200') && str_contains($storiesCss832, 'body.story-open #chatbar') && str_contains($storiesJs832, "classList.add('story-open')"), 'Viewer nicht immersiv');
+$addCheck('v8.3.2', 'Viewer-Markup: Fuß unten, Reaktionen, Antwort, eigene Story', str_contains($wallSrc832, 'story-foot') && str_contains($wallSrc832, 'story-reaction') && str_contains($wallSrc832, 'story-reply-send') && str_contains($wallSrc832, 'story-delete-btn') && str_contains($wallSrc832, 'story-gradient'), 'wall.php Viewer-Markup veraltet');
+$addCheck('v8.3.2', 'Viewer mobil: Safe-Area, Caption über Fuß, kein iOS-Zoom', str_contains($storiesCss832, 'env(safe-area-inset-bottom') && str_contains($storiesCss832, 'bottom: calc(138px') && str_contains($storiesCss832, 'font-size: 16px'), 'stories.css Mobile-Fix fehlt');
+$addCheck('v8.3.2', 'Migrationen v8.3.2 vorhanden', is_file(__DIR__ . '/../migrate-v8.3.1-to-v8.3.2.sql') && is_file(__DIR__ . '/../migrate-v8.3.0-to-v8.3.2.sql'), 'Migrations-Dateien fehlen');
+$addCheck('v8.3.2', 'site_version steht auf 8.3.2 oder neuer', version_compare(setting('site_version', '0'), '8.3.2', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;

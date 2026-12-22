@@ -1,4 +1,4 @@
-// v8.3.0: Stories-Viewer (Bild + Video) — Fortschritts-Segmente,
+// v8.3.2: Stories-Viewer (Bild + Video) — Fortschritts-Segmente,
 // Tippen weiter/zurück, Halten = Pause, Ton, Reaktionen, Antwort.
 (function () {
   'use strict';
@@ -26,6 +26,8 @@
   var caption = viewer.querySelector('.story-caption');
   var replyForm = viewer.querySelector('.story-reply');
   var ownBar = viewer.querySelector('.story-own-bar');
+  var bgImg = viewer.querySelector('.story-bg');
+  var reactions = viewer.querySelector('.story-reactions');
 
   function post(data) {
     var body = new FormData();
@@ -33,6 +35,17 @@
     Object.keys(data).forEach(function (k) { body.append(k, data[k]); });
     return fetch('wall.php?ajax=1', { method: 'POST', body: body, credentials: 'same-origin' })
       .then(function (r) { return r.json().catch(function () { return { ok: false }; }); });
+  }
+
+  function relTime(ts) {
+    if (!ts) return '';
+    var t = new Date(String(ts).replace(' ', 'T')).getTime();
+    if (!t) return '';
+    var m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    if (m < 1) return ' · gerade eben';
+    if (m < 60) return ' · vor ' + m + ' Min.';
+    var h = Math.round(m / 60);
+    return ' · vor ' + h + (h === 1 ? ' Stunde' : ' Stunden');
   }
 
   function current() {
@@ -82,13 +95,17 @@
     if (!g || !story) { close(); return; }
     buildProgress();
     headName.textContent = g.display_name;
-    headMeta.textContent = '@' + g.username + ' · 👁 ' + story.views;
+    headMeta.textContent = '@' + g.username + relTime(story.created_at);
     headAvatar.innerHTML = g.avatar_url
       ? '<img src="' + g.avatar_url.replace(/"/g, '&quot;') + '" alt="">'
       : (g.display_name || '?').slice(0, 1).toUpperCase();
     caption.textContent = story.text || '';
     caption.hidden = !story.text;
     mediaBox.innerHTML = '';
+    if (bgImg) {
+      if (story.media_type !== 'video' && story.media_path) { bgImg.src = story.media_path; bgImg.hidden = false; }
+      else { bgImg.removeAttribute('src'); bgImg.hidden = true; }
+    }
     paused = false;
     viewer.classList.remove('paused');
     var durationMs = IMAGE_MS;
@@ -122,6 +139,7 @@
     }
     var isOwn = g.member_id === meId;
     if (replyForm) replyForm.hidden = isOwn;
+    if (reactions) reactions.hidden = isOwn;
     if (ownBar) {
       ownBar.hidden = !isOwn;
       var viewsEl = ownBar.querySelector('.story-own-views');
@@ -131,7 +149,7 @@
       if (res && res.ok) {
         story.views = res.views;
         story.seen = true;
-        headMeta.textContent = '@' + g.username + ' · 👁 ' + res.views;
+        headMeta.textContent = '@' + g.username + relTime(story.created_at);
         markRingSeen(g.member_id);
       }
     }).catch(function () {});
@@ -170,7 +188,7 @@
     si = firstUnseen >= 0 && groups[gi].member_id !== meId ? firstUnseen : 0;
     viewer.hidden = false;
     requestAnimationFrame(function () { viewer.classList.add('open'); });
-    document.body.style.overflow = 'hidden';
+    document.body.classList.add('story-open');
     show();
   }
   function close() {
@@ -179,7 +197,7 @@
     if (video) video.pause();
     viewer.classList.remove('open');
     viewer.hidden = true;
-    document.body.style.overflow = '';
+    document.body.classList.remove('story-open');
   }
 
   document.querySelectorAll('[data-story-group]').forEach(function (el) {
@@ -203,7 +221,8 @@
   }
   // Halten = Pause.
   ['pointerdown'].forEach(function (evt) {
-    mediaBox.addEventListener(evt, function () {
+    viewer.addEventListener(evt, function (ev) {
+      if (ev.target.closest('.story-foot, .story-head, .story-progress')) return;
       paused = true;
       viewer.classList.add('paused');
       var video = mediaBox.querySelector('video');
@@ -211,7 +230,8 @@
     });
   });
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (evt) {
-    mediaBox.addEventListener(evt, function () {
+    viewer.addEventListener(evt, function (ev) {
+      if (ev.target.closest('.story-foot, .story-head, .story-progress')) return;
       if (!paused) return;
       paused = false;
       viewer.classList.remove('paused');
@@ -254,7 +274,8 @@
         if (toast) {
           toast.textContent = res && res.ok ? 'Antwort gesendet ✓' : ((res && res.error) || 'Antwort fehlgeschlagen.');
           toast.hidden = false;
-          setTimeout(function () { toast.hidden = true; }, 2600);
+          requestAnimationFrame(function () { toast.classList.add('show'); });
+          setTimeout(function () { toast.classList.remove('show'); toast.hidden = true; }, 2600);
         }
       });
     });

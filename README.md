@@ -1,4 +1,8 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v8.3.1)
+# rusher2510 — Persönliche Website mit Admin-Panel (v8.3.2)
+
+**Neu in v8.3.2: Stories mobil angepasst** — Story-Ring ohne graue Box (runder Avatar, Farbverlauf-Ring, gesehen grau, Video-/Anzahl-Badge), Viewer immersiv mit Fortschritt/Kopf oben, Medium mittig, Reaktionen und Antwortfeld fest unten, eigene Story mit Aufrufen/Löschen unten, Chat-Leiste im Viewer ausgeblendet. Kein Schema-Wechsel (128 Tabellen).
+
+**Update auf v8.3.2 (von v8.3.1, direkt auch von v8.3.0):** Admin → System → Update (Ein-Klick). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1`. Danach hart neu laden (Strg+F5), CSS/JS tragen `?v=8.3.2`. Demo-Inhalte NICHT anhaken.
 
 **Neu in v8.3.1: Meldungen verbessert** — Melden wie bei Facebook/Reels mit standardisierten Gründen (Spam, Betrug/Scam, Hassrede/Diskriminierung, Belästigung/Mobbing, Gewalt, Nacktheit/sexuelle Inhalte, Falschinformationen, Urheberrechtsverletzung, Gefährliche Inhalte/Selbstverletzung, Illegale Inhalte, Sonstiges) plus optionalen Details — auf der Melden-Seite, bei Clips (Bottom-Sheet) und im Chat. Im Admin-Panel (Moderation + Meldungen) zeigen Karten eine Vorschau des gemeldeten Inhalts mit Autor, Kategorie-Badge und Ansehen-Link; direkt aus der Meldung: Ausblenden/Einblenden, Inhalt löschen, Mitglied verwarnen oder sperren, Geprüft/Ablehnen. Filter nach Typ/Status/Melde-Grund mit Zählern, Suche, mobil als Karten. Neue Spalten `reports.reason_category` + `chat_reports.reason_category`, Benachrichtigungs-Typ `moderation_warning` (128 Tabellen).
 
