@@ -45,7 +45,7 @@ foreach ($rows as $r) {
 <tr>
   <td><?php echo e(formatDate($r['created_at'])); ?></td>
   <td><?php echo e((string) ($r['reporter_display'] ?? '—')); ?> <span class="muted small">@<?php echo e((string) ($r['reporter_name'] ?? '')); ?></span></td>
-  <td><?php echo e(match ((string) $r['target_type']) { 'profil' => 'Profil', 'gaestebuch' => 'Gästebuch', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', default => (string) $r['target_type'] }); ?> #<?php echo (int) $r['target_id']; ?>
+  <td><?php echo e(match ((string) $r['target_type']) { 'profil' => 'Profil', 'gaestebuch' => 'Gästebuch', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', 'clip' => 'Clip', default => (string) $r['target_type'] }); ?> #<?php echo (int) $r['target_id']; ?>
     <?php if ($r['target_type'] === 'profil'): ?><br><a href="../mitglieder.php" target="_blank" rel="noopener">Mitgliederliste ansehen</a><?php endif; ?>
     <?php if ($r['target_type'] === 'gaestebuch'): ?><br><a href="gaestebuch.php">Gästebuch moderieren →</a><?php endif; ?>
     <?php if ($r['target_type'] === 'wall'): ?><br><a href="wall.php">Wall moderieren →</a><?php endif; ?>

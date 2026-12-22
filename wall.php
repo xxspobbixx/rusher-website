@@ -7,6 +7,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/includes/community.php';
 require_once __DIR__ . '/includes/gamification.php'; // v7.0
+require_once __DIR__ . '/includes/clips.php'; // v8.3.0: Clips + Video-Stories
 requireMemberLogin('Bitte einloggen, um die Wall zu sehen.');
 $me = currentMember();
 if ($me === null) {
@@ -38,6 +39,41 @@ $page = $isAjax ? max(1, (int) ($_GET['seite'] ?? 1)) : 1;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $action = (string) ($_POST['action'] ?? '');
+    // v8.3.0: Story-Ajax (Ansehen/Reaktion/Antwort/Löschen) als JSON.
+    if (in_array($action, ['story_view', 'story_reaction', 'story_reply', 'story_delete'], true)) {
+        header('Content-Type: application/json; charset=utf-8');
+        header('X-Content-Type-Options: nosniff');
+        if ($action === 'story_view') {
+            echo json_encode(clipsRecordStoryView((int) $me['id'], (int) ($_POST['id'] ?? 0)), JSON_UNESCAPED_UNICODE);
+        } elseif ($action === 'story_reaction') {
+            echo json_encode(clipsReactToStory((int) $me['id'], (int) ($_POST['id'] ?? 0), (string) ($_POST['emoji'] ?? '')), JSON_UNESCAPED_UNICODE);
+        } elseif ($action === 'story_delete') {
+            $sid = (int) ($_POST['id'] ?? 0);
+            $stmt = $pdo->prepare('SELECT member_id, image_path, media_path FROM {wall_stories} WHERE id = :id LIMIT 1');
+            $stmt->execute([':id' => $sid]);
+            $row = $stmt->fetch();
+            if ($row === false || ((int) $row['member_id'] !== (int) $me['id'] && !isCommunityModerator())) {
+                echo json_encode(['ok' => false, 'error' => 'Story nicht gefunden.'], JSON_UNESCAPED_UNICODE);
+            } else {
+                foreach (['image_path', 'media_path'] as $col) {
+                    if (!empty($row[$col]) && is_file(__DIR__ . '/' . (string) $row[$col])) { @unlink(__DIR__ . '/' . (string) $row[$col]); }
+                }
+                $pdo->prepare('DELETE FROM {wall_stories} WHERE id = :id')->execute([':id' => $sid]);
+                echo json_encode(['ok' => true], JSON_UNESCAPED_UNICODE);
+            }
+        } else { // story_reply: private Chat-Nachricht an den Story-Autor
+            $targetId = (int) ($_POST['member_id'] ?? 0);
+            $text = trim((string) ($_POST['text'] ?? ''));
+            if ($text === '' || mb_strlen($text) > 500 || $targetId <= 0) {
+                echo json_encode(['ok' => false, 'error' => 'Bitte eine Antwort eingeben (max. 500 Zeichen).'], JSON_UNESCAPED_UNICODE);
+            } else {
+                require_once __DIR__ . '/includes/chat.php';
+                $res = chatSendMessage($me, 'user:' . $targetId, '↩️ Antwort auf deine Story: ' . $text);
+                echo json_encode(['ok' => !empty($res['ok']), 'error' => (string) ($res['error'] ?? '')], JSON_UNESCAPED_UNICODE);
+            }
+        }
+        exit;
+    }
     if ($action === 'posten') {
         $content = trim((string) ($_POST['content'] ?? ''));
         $imageUrl = trim((string) ($_POST['image_url'] ?? ''));
@@ -255,15 +291,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'entwurf') { // v7.0: Entwurf speichern
         v70SaveWallDraft((int) $me['id'], trim((string) ($_POST['content'] ?? '')), trim((string) ($_POST['image_url'] ?? '')), trim((string) ($_POST['video_url'] ?? '')));
         $msg = 'Entwurf gespeichert — er liegt beim nächsten Besuch wieder im Composer.';
-    } elseif ($action === 'story') { // v7.0: Story (24h)
+    } elseif ($action === 'story') { // v8.3.0: Story mit Bild oder Video (24h)
         $storyText = trim((string) ($_POST['story_text'] ?? ''));
-        $storyImage = '';
-        if (!empty($_FILES['story_image']['name'] ?? '')) {
+        $storyMedia = '';
+        $storyType = 'text';
+        $storyDuration = max(0, min(600, (int) ($_POST['story_dauer'] ?? 0)));
+        if (!empty($_FILES['story_media']['name'] ?? '')) {
+            $mime = (string) (new finfo(FILEINFO_MIME_TYPE))->file((string) ($_FILES['story_media']['tmp_name'] ?? ''));
+            if (str_starts_with($mime, 'video/')) {
+                $up = clipsHandleVideoUpload($_FILES['story_media'], (int) $me['id'], 'stories', 50);
+                if (!$up['ok']) { $error = $up['error']; } else { $storyMedia = $up['path']; $storyType = 'video'; }
+            } else {
+                $up = handleWallImageUpload($_FILES['story_media'], (int) $me['id']);
+                if (!$up['ok']) { $error = $up['error']; } else { $storyMedia = $up['path']; $storyType = 'image'; }
+            }
+        } elseif (!empty($_FILES['story_image']['name'] ?? '')) {
             $up = handleWallImageUpload($_FILES['story_image'], (int) $me['id']);
-            if (!$up['ok']) { $error = $up['error']; } else { $storyImage = $up['path']; }
+            if (!$up['ok']) { $error = $up['error']; } else { $storyMedia = $up['path']; $storyType = 'image'; }
         }
         if ($error === '') {
-            $res = v70CreateWallStory((int) $me['id'], $storyText, $storyImage);
+            $res = clipsCreateStory((int) $me['id'], $storyText, $storyMedia, $storyType, $storyDuration);
             if ($res['ok']) { $msg = $res['msg']; } else { $error = $res['error']; }
         }
     } elseif ($action === 'onboarding_ausblenden') { // v7.0: Onboarding 3 Tage ausblenden
@@ -293,7 +340,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // v7.0: Gemerkte Beiträge (eigene Seite über ?gemerkt=1).
 $showSaved = (string) ($_GET['gemerkt'] ?? '') === '1';
 $savedPosts = $showSaved ? v70MySavedPosts((int) $me['id']) : [];
-$stories = v70ActiveWallStories(20); // v7.0: Stories (24h)
+$storyGroups = clipsActiveStoriesGrouped((int) $me['id']); // v8.3.0: Stories gruppiert + Gesehen-Status
 // v7.6: Willkommens-Ablauf ersetzt die alte v7.0-Onboarding-Liste.
 $draft = v70LoadWallDraft((int) $me['id']); // v7.0: Entwurf
 $total = countWallPosts((int) $me['id'], ['tag' => $tag, 'member_id' => $filterMember !== null ? (int) $filterMember['id'] : 0]);
@@ -345,7 +392,7 @@ $base = 'wall.php?' . http_build_query(array_filter(['tag' => $tag !== '' ? $tag
 // v8.2.1: Tägliche Quests, Top-Mitglieder und Trends sind von der Wall
 // auf die eigene Seite quests.php umgezogen (Wall war zu voll) — hier
 // bleibt nur ein schmaler Link-Chip dorthin.
-$pageCss = ['assets/css/wall.css'];
+$pageCss = ['assets/css/wall.css', 'assets/css/stories.css'];
 // Avatar-HTML (Bild oder Initialen) mit optionalem Online-Punkt.
 $wallAvatar = static function (array $m, string $cls = '', bool $online = false): string {
     $inner = !empty($m['avatar_url'])
@@ -432,6 +479,7 @@ $renderWallPost = static function (array $p) use ($me, $base, $singleId, $wallAv
                 <?php if (!empty($p['image_url'])): ?><p><img class="wall-image" src="<?php echo e($p['image_url']); ?>" alt="Bild zum Wall-Beitrag" loading="lazy"></p><?php endif; ?>
                 <?php if (!empty($p['image_path'])): ?><p><a class="wall-lightbox-link" href="<?php echo e($p['image_path']); ?>"><img class="wall-image wall-upload-image" src="<?php echo e($p['image_path']); ?>" alt="Hochgeladenes Bild zum Wall-Beitrag" loading="lazy"></a></p><?php endif; ?>
                 <?php echo wallVideoHtml((string) ($p['video_url'] ?? '')); ?>
+                <?php if (!empty($p['clip_id'])): $clipCard = clipsForWallPost((int) $p['clip_id']); if ($clipCard !== null) { echo clipsWallCardHtml($clipCard); } endif; ?>
                 <?php // v7.3: Plugin Link-Vorschau — Vorschaukarte für den ersten externen Link. ?>
                 <?php if (function_exists('linkPreviewHtml')): echo linkPreviewHtml((string) $p['content']); endif; ?>
               <?php endif; ?>
@@ -549,37 +597,42 @@ include __DIR__ . '/includes/header.php';
 <section class="section wall-section">
   <div class="container wall-container">
 
-    <!-- v7.8: Stories-Reihe (24h) wie im Modell -->
+    <!-- v8.3.0: Stories-Reihe mit Video, Viewer, Reaktionen (24h) -->
     <div class="wall-stories" aria-label="Stories">
       <div class="wall-story wall-story-mine">
         <button class="wall-story-add" type="button" id="storyAddToggle" aria-expanded="false" aria-controls="storyForm" title="Eigene Story posten">+</button>
         <span class="wall-story-name">Deine Story</span>
       </div>
-      <?php foreach ($stories as $st): ?>
-        <a class="wall-story" href="profil.php?user=<?php echo urlencode((string) $st['username']); ?>" title="<?php echo e((string) $st['text']); ?> (läuft <?php echo e(date('H:i', strtotime((string) $st['expires_at']))); ?> Uhr ab)">
-          <span class="wall-story-ring">
-            <?php if (!empty($st['image_path'])): ?>
-              <img class="wall-story-img" src="<?php echo e($st['image_path']); ?>" alt="Story von <?php echo e($st['display_name']); ?>" loading="lazy">
-            <?php elseif (!empty($st['avatar_url'])): ?>
-              <img class="wall-story-img" src="<?php echo e($st['avatar_url']); ?>" alt="Story von <?php echo e($st['display_name']); ?>" loading="lazy">
+      <?php foreach ($storyGroups as $group): $firstStory = $group['stories'][0]; $hasVideo = false; foreach ($group['stories'] as $gs) { if ($gs['media_type'] === 'video') { $hasVideo = true; break; } } ?>
+        <button class="wall-story" type="button" data-story-group="<?php echo (int) $group['member_id']; ?>" title="Story von <?php echo e($group['display_name']); ?> ansehen">
+          <span class="wall-story-ring<?php echo $group['all_seen'] ? ' seen' : ''; ?>">
+            <?php if ($group['avatar_url'] !== ''): ?>
+              <img class="wall-story-img" src="<?php echo e($group['avatar_url']); ?>" alt="" loading="lazy">
             <?php else: ?>
-              <span class="wall-story-img wall-story-initials" aria-hidden="true"><?php echo e(memberInitials($st)); ?></span>
+              <span class="wall-story-img wall-story-initials" aria-hidden="true"><?php echo e(mb_strtoupper(mb_substr($group['display_name'], 0, 1, 'UTF-8'), 'UTF-8')); ?></span>
             <?php endif; ?>
+            <?php if ($hasVideo): ?><span class="wall-story-video-badge" aria-hidden="true">▶</span><?php endif; ?>
+            <?php if (count($group['stories']) > 1): ?><span class="wall-story-count-badge"><?php echo count($group['stories']); ?></span><?php endif; ?>
           </span>
-          <span class="wall-story-name"><?php echo e($st['display_name']); ?></span>
-          <?php if (trim((string) $st['text']) !== ''): ?><span class="wall-story-text"><?php echo e(mb_strlen((string) $st['text']) > 40 ? mb_substr((string) $st['text'], 0, 37) . '…' : (string) $st['text']); ?></span><?php endif; ?>
-        </a>
+          <span class="wall-story-name"><?php echo e($group['display_name']); ?></span>
+        </button>
       <?php endforeach; ?>
+      <a class="wall-story wall-story-clips" href="clips.php" title="Zum Clips-Feed">
+        <span class="wall-story-ring wall-story-ring-clips"><span class="wall-story-img wall-story-initials" aria-hidden="true">🎬</span></span>
+        <span class="wall-story-name">Clips</span>
+      </a>
     </div>
     <form method="post" action="wall.php" enctype="multipart/form-data" class="wall-card wall-story-form" id="storyForm" hidden>
       <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
       <input type="hidden" name="action" value="story">
+      <input type="hidden" name="story_dauer" id="storyDauer" value="0">
       <label>Deine Story (max. 200 Zeichen, 24 Stunden sichtbar)
         <input type="text" id="storyText" name="story_text" maxlength="200" placeholder="Was gibt's Neues?">
       </label>
-      <label>Bild zur Story (optional)
-        <input type="file" name="story_image" accept="image/jpeg,image/png,image/gif,image/webp">
+      <label>Bild oder Video zur Story (Video MP4/WebM/MOV, max. 50 MB)
+        <input type="file" id="storyMedia" name="story_media" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime,.mov">
       </label>
+      <video id="storyPreview" class="wall-story-preview" muted playsinline controls hidden></video>
       <button class="wall-btn-post" type="submit">Story posten</button>
     </form>
     <script>
@@ -594,8 +647,51 @@ include __DIR__ . '/includes/header.php';
           if (open) { var t = document.getElementById('storyText'); if (t) { t.focus(); } }
         });
       }
+      var input = document.getElementById('storyMedia');
+      var preview = document.getElementById('storyPreview');
+      var dauer = document.getElementById('storyDauer');
+      if (input && preview) {
+        input.addEventListener('change', function () {
+          var file = input.files && input.files[0];
+          if (!file || file.type.indexOf('video/') !== 0) { preview.hidden = true; return; }
+          preview.src = URL.createObjectURL(file);
+          preview.hidden = false;
+          preview.onloadedmetadata = function () { if (dauer) dauer.value = String(Math.round(preview.duration || 0)); };
+        });
+      }
     })();
     </script>
+    <script type="application/json" id="storyData"><?php echo json_encode($storyGroups, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
+    <div class="story-viewer" id="storyViewer" hidden data-csrf="<?php echo e(csrf_token()); ?>" data-me="<?php echo (int) $me['id']; ?>" role="dialog" aria-label="Story ansehen">
+      <div class="story-stage">
+        <div class="story-progress"></div>
+        <div class="story-head">
+          <span class="story-head-avatar"></span>
+          <span class="story-head-meta-wrap"><strong class="story-head-name"></strong><span class="story-head-meta"></span></span>
+          <button type="button" class="story-mute" aria-label="Ton an/aus">🔇</button>
+          <button type="button" class="story-close" aria-label="Schließen">✕</button>
+        </div>
+        <div class="story-media"></div>
+        <button type="button" class="story-nav-prev" aria-label="Vorherige Story">‹</button>
+        <button type="button" class="story-nav-next" aria-label="Nächste Story">›</button>
+        <p class="story-caption" hidden></p>
+        <div class="story-footer">
+          <div class="story-reactions">
+            <?php foreach (['❤️', '🔥', '😂', '😮', '👏', '🎮'] as $em): ?><button type="button" data-story-emoji="<?php echo $em; ?>" aria-label="Reaktion <?php echo $em; ?>"><?php echo $em; ?></button><?php endforeach; ?>
+          </div>
+          <form class="story-reply">
+            <input type="text" maxlength="500" placeholder="Auf Story antworten …" aria-label="Auf Story antworten">
+            <button type="submit" aria-label="Antwort senden">➤</button>
+          </form>
+          <div class="story-own-bar" hidden>
+            <span class="story-own-views"></span>
+            <button type="button" class="story-delete">Story löschen</button>
+          </div>
+        </div>
+        <p class="story-toast" hidden role="status"></p>
+      </div>
+    </div>
+    <script src="<?php echo e(asset('assets/js/stories.js')); ?>" defer></script>
 
     <header class="wall-header">
       <h1 class="wall-title">Community <span class="wall-title-gradient">Wall</span></h1>
@@ -603,7 +699,7 @@ include __DIR__ . '/includes/header.php';
       <p class="wall-header-links muted small">
         Willkommen zurück, <?php echo e($me['display_name']); ?>! · Nur für Mitglieder ·
         <?php if ($showSaved): ?><a href="wall.php">Alle Beiträge</a><?php else: ?><a href="wall.php?gemerkt=1">🔖 Gemerkte Beiträge</a><?php endif; ?>
-        · <a class="wall-quests-chip" href="quests.php">🎯 Tägliche Quests &amp; Rangliste</a>
+        · <a class="wall-quests-chip" href="quests.php">🎯 Tägliche Quests &amp; Rangliste</a> · <a class="wall-quests-chip" href="clips.php">🎬 Clips-Feed</a>
       </p>
       <?php if ($filterMember !== null): ?>
         <p class="alert">Beiträge von <strong><?php echo e($filterMember['display_name']); ?></strong> · <a href="wall.php">Alle Beiträge ansehen →</a></p>

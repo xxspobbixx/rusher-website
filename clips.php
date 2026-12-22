@@ -1,13 +1,15 @@
 <?php
-// v7.0: Clips als Kurzvideo-Feed — Links wie bisher PLUS Kurzvideos
-// (MP4/WebM, max. 50 MB, Upload nur Mitglieder mit Berechtigung
-// clips_upload, Härtung wie Wall-Bilder). Tabs Featured/Meine,
-// Likes/Kommentare/Aufrufe. Nur eingeloggte Mitglieder. Der Admin kann
-// Einträge ausblenden und als Featured markieren.
+// v8.3.0: Clips — TikTok-Style Vollbild-Feed (besser als das Modell):
+// Autoplay stumm, Tap Pause/Ton, Doppel-Tap Like, Fortschrittsbalken,
+// unscharfer Hintergrund statt schwarzer Balken, Aktionen rechts
+// (Folgen/Like/Kommentare/Repost auf Wall/Teilen/Speichern/Melden),
+// Tabs Für dich/Folge ich/Neu, Suche + Hashtags, Upload mit Vorschau
+// und Cover, Kommentare als Bottom-Sheet. Nur Mitglieder.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/community.php';
 require_once __DIR__ . '/includes/gamification.php';
+require_once __DIR__ . '/includes/clips.php';
 requireMemberLogin('Bitte einloggen, um den Clips-Feed zu sehen.');
 $me = currentMember();
 if ($me === null) {
@@ -17,236 +19,410 @@ if ($me === null) {
 $pageTitle = 'Clips';
 $active = 'members';
 $pdo = getPDO();
-$msg = '';
-$error = '';
-$tab = (string) ($_GET['tab'] ?? 'alle');
-if (!in_array($tab, ['alle', 'featured', 'meine'], true)) {
-    $tab = 'alle';
-}
 $isMod = isCommunityModerator();
+$tab = (string) ($_GET['tab'] ?? 'fuer-dich');
+if (!in_array($tab, ['fuer-dich', 'folge', 'neu', 'meine', 'gespeichert', 'featured'], true)) {
+    $tab = 'fuer-dich';
+}
+$query = trim((string) ($_GET['q'] ?? ''));
+$tag = clipsNormalizeTags((string) ($_GET['tag'] ?? ''));
+$tag = $tag !== '' ? explode(',', $tag)[0] : '';
+$singleId = max(0, (int) ($_GET['clip'] ?? 0));
+$perPage = 5;
+
+$jsonOut = static function (array $data, int $status = 200): void {
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    header('X-Content-Type-Options: nosniff');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    exit;
+};
+
+$renderClip = static function (array $c) use ($me, $isMod): string {
+    $file = trim((string) ($c['file_path'] ?? ''));
+    $cover = trim((string) ($c['cover_path'] ?? ''));
+    $url = trim((string) ($c['url'] ?? ''));
+    $tags = array_filter(explode(',', (string) ($c['hashtags'] ?? '')));
+    $isOwn = (int) $c['member_id'] === (int) $me['id'];
+    ob_start();
+    ?>
+    <article class="clip-card" data-clip-id="<?php echo (int) $c['id']; ?>" data-author-id="<?php echo (int) $c['member_id']; ?>">
+      <?php if ($cover !== ''): ?><div class="clip-bg" style="background-image:url('<?php echo e($cover); ?>')" aria-hidden="true"></div><?php endif; ?>
+      <div class="clip-media">
+        <?php if ($file !== ''): ?>
+          <video class="clip-video" src="<?php echo e($file); ?>"<?php echo $cover !== '' ? ' poster="' . e($cover) . '"' : ''; ?> loop muted playsinline preload="metadata"></video>
+        <?php else: ?>
+          <a class="clip-external" href="<?php echo e($url); ?>" target="_blank" rel="noopener">
+            <span class="clip-external-icon" aria-hidden="true">▶</span>
+            <span>Externer Clip · <?php echo e((string) ($c['platform'] ?: 'Link')); ?><br><small>Tippen zum Öffnen ↗</small></span>
+          </a>
+        <?php endif; ?>
+        <span class="clip-play-indicator" aria-hidden="true">▶</span>
+        <span class="clip-heart-pop" aria-hidden="true">❤️</span>
+        <button class="clip-sound-btn" type="button" data-action="sound" aria-label="Ton an/aus">🔇</button>
+        <?php if ($file !== ''): ?><input class="clip-progress" type="range" min="0" max="1000" value="0" aria-label="Fortschritt"><?php endif; ?>
+      </div>
+      <div class="clip-gradient" aria-hidden="true"></div>
+      <div class="clip-caption">
+        <a class="clip-author" href="profil.php?user=<?php echo urlencode((string) $c['username']); ?>">@<?php echo e((string) $c['username']); ?></a>
+        <p class="clip-title"><?php echo e((string) $c['title']); ?></p>
+        <?php if (trim((string) ($c['caption'] ?? '')) !== ''): ?><p class="clip-desc"><?php echo e((string) $c['caption']); ?></p><?php endif; ?>
+        <?php if ($tags !== []): ?><p class="clip-tags"><?php foreach ($tags as $t): ?><a href="clips.php?tag=<?php echo urlencode($t); ?>">#<?php echo e($t); ?></a> <?php endforeach; ?></p><?php endif; ?>
+        <p class="clip-meta">
+          <?php if (!empty($c['game'])): ?><span class="clip-game-pill">🎮 <?php echo e((string) $c['game']); ?></span><?php endif; ?>
+          <span class="clip-sound-line">🎵 Original-Sound · <?php echo e((string) $c['display_name']); ?></span>
+          <span class="clip-views">👁 <span data-count="views"><?php echo (int) ($c['views'] ?? 0); ?></span></span>
+        </p>
+      </div>
+      <div class="clip-rail">
+        <span class="clip-avatar-wrap">
+          <a class="clip-avatar" href="profil.php?user=<?php echo urlencode((string) $c['username']); ?>" aria-label="Profil von <?php echo e((string) $c['display_name']); ?>">
+            <?php if (!empty($c['avatar_url'])): ?><img src="<?php echo e((string) $c['avatar_url']); ?>" alt=""><?php else: ?><?php echo e(memberInitials($c)); ?><?php endif; ?>
+          </a>
+          <?php if (!$isOwn): ?><button class="clip-follow-btn<?php echo !empty($c['following_author']) ? ' active' : ''; ?>" type="button" data-action="follow" aria-label="Folgen"><?php echo !empty($c['following_author']) ? '✓' : '+'; ?></button><?php endif; ?>
+        </span>
+        <button class="clip-action<?php echo !empty($c['liked_by_me']) ? ' active' : ''; ?>" type="button" data-action="like" aria-label="Liken"><span class="clip-action-icon">❤️</span><span class="clip-count" data-count="likes"><?php echo (int) ($c['like_count'] ?? 0); ?></span></button>
+        <button class="clip-action" type="button" data-action="comments" aria-label="Kommentare"><span class="clip-action-icon">💬</span><span class="clip-count" data-count="comments"><?php echo (int) ($c['comment_count'] ?? 0); ?></span></button>
+        <button class="clip-action" type="button" data-action="repost" aria-label="Auf die Wall reposten"><span class="clip-action-icon">↻</span><span class="clip-count">Wall</span></button>
+        <button class="clip-action<?php echo !empty($c['saved_by_me']) ? ' active' : ''; ?>" type="button" data-action="save" aria-label="Speichern"><span class="clip-action-icon">🔖</span><span class="clip-count">Merken</span></button>
+        <button class="clip-action" type="button" data-action="share" aria-label="Teilen"><span class="clip-action-icon">↗</span><span class="clip-count">Teilen</span></button>
+        <button class="clip-action clip-action-small" type="button" data-action="report" aria-label="Melden"><span class="clip-action-icon">⚑</span></button>
+        <?php if ($isOwn || $isMod): ?><button class="clip-action clip-action-small" type="button" data-action="delete" aria-label="Clip löschen"><span class="clip-action-icon">🗑</span></button><?php endif; ?>
+      </div>
+    </article>
+    <?php
+    return (string) ob_get_clean();
+};
+
+$feedPage = static function (int $page) use ($me, $tab, $query, $tag, $singleId, $perPage, $renderClip): array {
+    $html = '';
+    if ($singleId > 0 && $page === 1) {
+        $rows = clipsFeed((int) $me['id'], $tab, '', '', 1, 0, $singleId);
+        $more = clipsFeed((int) $me['id'], $tab, $query, $tag, $perPage, 0);
+        foreach ($more as $r) {
+            if ((int) $r['id'] !== $singleId && count($rows) < $perPage) {
+                $rows[] = $r;
+            }
+        }
+        $hasMore = count($more) >= $perPage;
+    } else {
+        $offset = ($page - 1) * $perPage - ($singleId > 0 ? 1 : 0);
+        $rows = clipsFeed((int) $me['id'], $tab, $query, $tag, $perPage + 1, max(0, $offset));
+        $hasMore = count($rows) > $perPage;
+        $rows = array_slice($rows, 0, $perPage);
+        if ($singleId > 0) {
+            $rows = array_values(array_filter($rows, static fn(array $r): bool => (int) $r['id'] !== $singleId));
+        }
+    }
+    foreach ($rows as $r) {
+        $html .= $renderClip($r);
+    }
+    return ['html' => $html, 'has_more' => $hasMore, 'page' => $page, 'count' => count($rows)];
+};
+
+if ((string) ($_GET['ajax'] ?? '') === 'feed') {
+    $jsonOut($feedPage(max(1, (int) ($_GET['seite'] ?? 1))));
+}
+if ((string) ($_GET['ajax'] ?? '') === 'comments') {
+    $clipId = (int) ($_GET['id'] ?? 0);
+    $stmt = $pdo->prepare(
+        'SELECT cc.*, m.username, m.display_name, m.avatar_url,'
+        . (clipsTableExists('clip_comment_likes')
+            ? ' (SELECT COUNT(*) FROM {clip_comment_likes} cl WHERE cl.comment_id = cc.id) AS like_count,'
+              . ' EXISTS (SELECT 1 FROM {clip_comment_likes} cl2 WHERE cl2.comment_id = cc.id AND cl2.member_id = :me) AS liked_by_me'
+            : ' 0 AS like_count, 0 AS liked_by_me')
+        . ' FROM {clip_comments} cc JOIN {members} m ON m.id = cc.member_id'
+        . ' WHERE cc.clip_id = :id AND m.status = \'active\' ORDER BY cc.created_at ASC, cc.id ASC LIMIT 200'
+    );
+    $stmt->bindValue(':id', $clipId, PDO::PARAM_INT);
+    if (clipsTableExists('clip_comment_likes')) {
+        $stmt->bindValue(':me', (int) $me['id'], PDO::PARAM_INT);
+    }
+    $stmt->execute();
+    $comments = [];
+    foreach ($stmt->fetchAll() as $c) {
+        $comments[] = [
+            'id' => (int) $c['id'], 'username' => (string) $c['username'],
+            'display_name' => (string) $c['display_name'], 'avatar_url' => (string) ($c['avatar_url'] ?? ''),
+            'content' => (string) $c['content'], 'created_at' => formatDateTime($c['created_at']),
+            'like_count' => (int) $c['like_count'], 'liked_by_me' => !empty($c['liked_by_me']),
+            'can_delete' => (int) $c['member_id'] === (int) $me['id'] || $isMod,
+        ];
+    }
+    $jsonOut(['ok' => true, 'comments' => $comments]);
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $action = (string) ($_POST['action'] ?? '');
-    if ($action === 'posten') {
-        $title = trim((string) ($_POST['titel'] ?? ''));
-        $url = trim((string) ($_POST['url'] ?? ''));
-        $filePath = '';
-        if (!empty($_FILES['video']['name'] ?? '')) {
-            if (!memberCan($me, 'clips_upload')) {
-                $error = memberCanError($me, 'clips_upload');
-            } else {
-                $up = v70HandleClipUpload($_FILES['video'], (int) $me['id']);
-                if (!$up['ok']) {
-                    $error = $up['error'];
-                } else {
-                    $filePath = $up['path'];
-                }
-            }
+    $clipId = (int) ($_POST['id'] ?? 0);
+    if ($action === 'like') {
+        $res = v70ToggleClipLike((int) $me['id'], $clipId);
+        $stats = v70ClipStats($clipId);
+        $jsonOut(['ok' => $res['ok'], 'liked' => $res['liked'] ?? false, 'likes' => $stats['likes'], 'error' => $res['error'] ?? '']);
+    }
+    if ($action === 'save') {
+        $jsonOut(clipsToggleSave((int) $me['id'], $clipId));
+    }
+    if ($action === 'follow') {
+        $jsonOut(clipsToggleFollow((int) $me['id'], (int) ($_POST['author_id'] ?? 0)));
+    }
+    if ($action === 'repost') {
+        $jsonOut(clipsRepostToWall((int) $me['id'], $clipId));
+    }
+    if ($action === 'view') {
+        $jsonOut(clipsRecordView((int) $me['id'], $clipId));
+    }
+    if ($action === 'report') {
+        $reason = trim((string) ($_POST['reason'] ?? ''));
+        if ($reason === '' || mb_strlen($reason) > 500) {
+            $jsonOut(['ok' => false, 'error' => 'Bitte einen Meldegrund angeben (max. 500 Zeichen).'], 422);
         }
-        if ($error === '') {
-            if (!memberCan($me, 'clips_share')) {
-                $error = memberCanError($me, 'clips_share');
-            } elseif ($title === '') {
-                $error = 'Bitte einen Titel angeben.';
-            } elseif (mb_strlen($title) > 150) {
-                $error = 'Der Titel darf höchstens 150 Zeichen lang sein.';
-            } elseif ($filePath === '' && $url === '') {
-                $error = 'Bitte einen Link angeben oder ein Video hochladen.';
-            } elseif ($url !== '' && !isValidProfileUrl($url)) {
-                $error = 'Bitte eine gültige http(s)-URL angeben.';
-            } elseif ($url !== '' && ($linkCheck = linkCheckUrl($url, (int) $me['id'], 'clips')) && !$linkCheck['ok']) {
-                $error = 'Dieser Link ist nicht erlaubt: ' . $linkCheck['domain'];
-            } elseif (($titleCheck = linkCheckText($title, (int) $me['id'], 'clips')) && !$titleCheck['ok']) {
-                $error = 'Dieser Link ist nicht erlaubt: ' . $titleCheck['domain'];
-            } else {
-                $type = $filePath !== '' ? 'upload' : 'link';
-                if (v70ColumnExists('clips', 'file_path')) {
-                    $pdo->prepare("INSERT INTO {clips} (member_id, title, url, platform, file_path, `type`) VALUES (:m, :t, :u, :p, :f, :ty)")
-                        ->execute([':m' => (int) $me['id'], ':t' => $title, ':u' => $url, ':p' => $url !== '' ? clipPlatformFromUrl($url) : 'Upload', ':f' => $filePath, ':ty' => $type]);
-                } else {
-                    $pdo->prepare('INSERT INTO {clips} (member_id, title, url, platform) VALUES (:m, :t, :u, :p)')
-                        ->execute([':m' => (int) $me['id'], ':t' => $title, ':u' => $url, ':p' => $url !== '' ? clipPlatformFromUrl($url) : 'Upload']);
-                }
-                $msg = 'Clip hinzugefügt!';
-            }
+        try {
+            $pdo->prepare("INSERT INTO {reports} (reporter_id, target_type, target_id, reason, status) VALUES (:r, 'clip', :id, :reason, 'open')")
+                ->execute([':r' => (int) $me['id'], ':id' => $clipId, ':reason' => $reason]);
+            $jsonOut(['ok' => true, 'msg' => 'Danke, der Clip wurde gemeldet.']);
+        } catch (Throwable $ex) {
+            $jsonOut(['ok' => false, 'error' => 'Melden ist gerade nicht möglich.'], 500);
         }
-    } elseif ($action === 'loeschen') {
-        $id = (int) ($_POST['id'] ?? 0);
-        $stmt = $pdo->prepare('SELECT member_id, file_path FROM {clips} WHERE id = :id LIMIT 1');
-        $stmt->execute([':id' => $id]);
+    }
+    if ($action === 'delete') {
+        $stmt = $pdo->prepare('SELECT member_id, file_path, cover_path FROM {clips} WHERE id = :id LIMIT 1');
+        $stmt->execute([':id' => $clipId]);
         $row = $stmt->fetch();
-        if ($row !== false && ((int) $row['member_id'] === (int) $me['id'] || $isMod)) {
-            if (!empty($row['file_path']) && is_file(__DIR__ . '/' . (string) $row['file_path'])) {
-                @unlink(__DIR__ . '/' . (string) $row['file_path']);
-            }
-            $pdo->prepare('DELETE FROM {clips} WHERE id = :id')->execute([':id' => $id]);
-            try {
-                $pdo->prepare('DELETE FROM {clip_likes} WHERE clip_id = :id')->execute([':id' => $id]);
-                $pdo->prepare('DELETE FROM {clip_comments} WHERE clip_id = :id')->execute([':id' => $id]);
-            } catch (Throwable $ex) {
-            }
-            $msg = 'Clip gelöscht.';
+        if ($row === false || ((int) $row['member_id'] !== (int) $me['id'] && !$isMod)) {
+            $jsonOut(['ok' => false, 'error' => 'Clip nicht gefunden oder keine Berechtigung.'], 403);
         }
-    } elseif ($action === 'liken') {
-        $res = v70ToggleClipLike((int) $me['id'], (int) ($_POST['id'] ?? 0));
-        if ($res['ok']) {
-            $msg = $res['msg'];
-        } else {
-            $error = $res['error'];
+        foreach (['file_path', 'cover_path'] as $col) {
+            if (!empty($row[$col]) && is_file(__DIR__ . '/' . (string) $row[$col])) {
+                @unlink(__DIR__ . '/' . (string) $row[$col]);
+            }
         }
-    } elseif ($action === 'kommentieren') {
-        $id = (int) ($_POST['id'] ?? 0);
+        foreach (['clip_likes', 'clip_comments', 'clip_saves', 'clip_views'] as $t) {
+            if (clipsTableExists($t)) {
+                try {
+                    $pdo->prepare('DELETE FROM {' . $t . '} WHERE clip_id = :id')->execute([':id' => $clipId]);
+                } catch (Throwable $ex) {
+                }
+            }
+        }
+        if (clipsColumnExists('wall_posts', 'clip_id')) {
+            $pdo->prepare('UPDATE {wall_posts} SET clip_id = NULL WHERE clip_id = :id')->execute([':id' => $clipId]);
+        }
+        $pdo->prepare('DELETE FROM {clips} WHERE id = :id')->execute([':id' => $clipId]);
+        $jsonOut(['ok' => true, 'msg' => 'Clip gelöscht.']);
+    }
+    if ($action === 'featured' && $isMod) {
+        $pdo->prepare('UPDATE {clips} SET featured = 1 - featured WHERE id = :id')->execute([':id' => $clipId]);
+        $jsonOut(['ok' => true]);
+    }
+    if ($action === 'comment') {
         $text = trim((string) ($_POST['kommentar'] ?? ''));
         if ($text === '' || mb_strlen($text) > 500) {
-            $error = 'Bitte einen Kommentar eingeben (max. 500 Zeichen).';
-        } else {
-            $pdo->prepare('INSERT INTO {clip_comments} (clip_id, member_id, content) VALUES (:c, :m, :t)')->execute([':c' => $id, ':m' => (int) $me['id'], ':t' => $text]);
-            $msg = 'Kommentar gepostet.';
+            $jsonOut(['ok' => false, 'error' => 'Bitte einen Kommentar eingeben (max. 500 Zeichen).'], 422);
         }
-    } elseif ($action === 'featured' && $isMod) {
-        $pdo->prepare('UPDATE {clips} SET featured = 1 - featured WHERE id = :id')->execute([':id' => (int) ($_POST['id'] ?? 0)]);
-        $msg = 'Featured-Status umgeschaltet.';
-    } elseif ($action === 'ansehen') {
-        // Aufruf zählen (einmal je Seitenaufruf, kein Missbrauchsschutz nötig).
-        $pdo->prepare('UPDATE {clips} SET views = views + 1 WHERE id = :id')->execute([':id' => (int) ($_POST['id'] ?? 0)]);
-        $stmt = $pdo->prepare('SELECT * FROM {clips} WHERE id = :id LIMIT 1');
-        $stmt->execute([':id' => (int) ($_POST['id'] ?? 0)]);
-        $clip = $stmt->fetch();
-        if ($clip !== false && !empty($clip['file_path'])) {
-            header('Location: ' . (string) $clip['file_path']);
-            exit;
+        if (!floodCheck('clip_comment', 'member:' . (int) $me['id'], 5, 1)) {
+            $jsonOut(['ok' => false, 'error' => 'Bitte kurz warten, bevor du wieder kommentierst.'], 429);
         }
-        if ($clip !== false && !empty($clip['url'])) {
-            header('Location: ' . (string) $clip['url']);
-            exit;
-        }
+        $pdo->prepare('INSERT INTO {clip_comments} (clip_id, member_id, content) VALUES (:c, :m, :t)')
+            ->execute([':c' => $clipId, ':m' => (int) $me['id'], ':t' => $text]);
+        $jsonOut(['ok' => true, 'comments' => v70ClipStats($clipId)['comments']]);
     }
+    if ($action === 'comment_like') {
+        $commentId = (int) ($_POST['comment_id'] ?? 0);
+        if (!clipsTableExists('clip_comment_likes')) {
+            $jsonOut(['ok' => false, 'error' => 'Kommentar-Likes sind noch nicht eingerichtet.'], 500);
+        }
+        $stmt = $pdo->prepare('SELECT id FROM {clip_comment_likes} WHERE comment_id = :c AND member_id = :m LIMIT 1');
+        $stmt->execute([':c' => $commentId, ':m' => (int) $me['id']]);
+        if ($stmt->fetch() !== false) {
+            $pdo->prepare('DELETE FROM {clip_comment_likes} WHERE comment_id = :c AND member_id = :m')->execute([':c' => $commentId, ':m' => (int) $me['id']]);
+            $liked = false;
+        } else {
+            $pdo->prepare('INSERT IGNORE INTO {clip_comment_likes} (comment_id, member_id) VALUES (:c, :m)')->execute([':c' => $commentId, ':m' => (int) $me['id']]);
+            $liked = true;
+        }
+        $count = (int) $pdo->query('SELECT COUNT(*) FROM {clip_comment_likes} WHERE comment_id = ' . $commentId)->fetchColumn();
+        $jsonOut(['ok' => true, 'liked' => $liked, 'likes' => $count]);
+    }
+    if ($action === 'comment_delete') {
+        $commentId = (int) ($_POST['comment_id'] ?? 0);
+        $stmt = $pdo->prepare('SELECT member_id FROM {clip_comments} WHERE id = :id LIMIT 1');
+        $stmt->execute([':id' => $commentId]);
+        $row = $stmt->fetch();
+        if ($row === false || ((int) $row['member_id'] !== (int) $me['id'] && !$isMod)) {
+            $jsonOut(['ok' => false, 'error' => 'Kommentar nicht gefunden oder keine Berechtigung.'], 403);
+        }
+        if (clipsTableExists('clip_comment_likes')) {
+            $pdo->prepare('DELETE FROM {clip_comment_likes} WHERE comment_id = :id')->execute([':id' => $commentId]);
+        }
+        $pdo->prepare('DELETE FROM {clip_comments} WHERE id = :id')->execute([':id' => $commentId]);
+        $jsonOut(['ok' => true]);
+    }
+    if ($action === 'upload' || $action === 'posten') {
+        if (!memberCan($me, 'clips_share')) {
+            $jsonOut(['ok' => false, 'error' => memberCanError($me, 'clips_share')], 403);
+        }
+        $title = trim((string) ($_POST['titel'] ?? ''));
+        $caption = trim((string) ($_POST['beschreibung'] ?? ''));
+        $tags = clipsNormalizeTags((string) ($_POST['hashtags'] ?? '') . ' ' . $caption);
+        $game = trim((string) ($_POST['spiel'] ?? ''));
+        $url = trim((string) ($_POST['url'] ?? ''));
+        $visibility = (string) ($_POST['visibility'] ?? 'members');
+        if (!in_array($visibility, ['members', 'public'], true)) {
+            $visibility = 'members';
+        }
+        $duration = max(0, min(3600, (int) ($_POST['dauer'] ?? 0)));
+        if ($title === '' || mb_strlen($title) > 150) {
+            $jsonOut(['ok' => false, 'error' => 'Bitte einen Titel angeben (max. 150 Zeichen).'], 422);
+        }
+        if (mb_strlen($caption) > 500 || mb_strlen($game) > 80) {
+            $jsonOut(['ok' => false, 'error' => 'Beschreibung oder Spielname ist zu lang.'], 422);
+        }
+        $filePath = '';
+        $coverPath = '';
+        if (!empty($_FILES['video']['name'] ?? '')) {
+            if (!memberCan($me, 'clips_upload')) {
+                $jsonOut(['ok' => false, 'error' => memberCanError($me, 'clips_upload')], 403);
+            }
+            $up = clipsHandleVideoUpload($_FILES['video'], (int) $me['id'], 'clips', 100);
+            if (!$up['ok']) {
+                $jsonOut(['ok' => false, 'error' => $up['error']], 422);
+            }
+            $filePath = $up['path'];
+            if (!empty($_FILES['cover']['name'] ?? '')) {
+                $coverPath = clipsHandleCoverUpload($_FILES['cover'], (int) $me['id'])['path'];
+            }
+        }
+        if ($filePath === '' && $url === '') {
+            $jsonOut(['ok' => false, 'error' => 'Bitte ein Video hochladen oder einen Link angeben.'], 422);
+        }
+        if ($url !== '' && !isValidProfileUrl($url)) {
+            $jsonOut(['ok' => false, 'error' => 'Bitte eine gültige http(s)-URL angeben.'], 422);
+        }
+        if ($url !== '' && ($lc = linkCheckUrl($url, (int) $me['id'], 'clips')) && !$lc['ok']) {
+            $jsonOut(['ok' => false, 'error' => 'Dieser Link ist nicht erlaubt: ' . $lc['domain']], 422);
+        }
+        $type = $filePath !== '' ? 'upload' : 'link';
+        $platform = $url !== '' ? clipPlatformFromUrl($url) : 'Upload';
+        if (clipsColumnExists('clips', 'caption')) {
+            $pdo->prepare('INSERT INTO {clips} (member_id, title, caption, hashtags, game, url, platform, file_path, cover_path, duration, visibility, `type`) VALUES (:m, :t, :cap, :tags, :g, :u, :p, :f, :cov, :d, :v, :ty)')
+                ->execute([':m' => (int) $me['id'], ':t' => $title, ':cap' => $caption, ':tags' => $tags, ':g' => $game, ':u' => $url, ':p' => $platform, ':f' => $filePath, ':cov' => $coverPath, ':d' => $duration, ':v' => $visibility, ':ty' => $type]);
+        } elseif (clipsColumnExists('clips', 'file_path')) {
+            $pdo->prepare("INSERT INTO {clips} (member_id, title, url, platform, file_path, `type`) VALUES (:m, :t, :u, :p, :f, :ty)")
+                ->execute([':m' => (int) $me['id'], ':t' => $title, ':u' => $url, ':p' => $platform, ':f' => $filePath, ':ty' => $type]);
+        } else {
+            $pdo->prepare('INSERT INTO {clips} (member_id, title, url, platform) VALUES (:m, :t, :u, :p)')
+                ->execute([':m' => (int) $me['id'], ':t' => $title, ':u' => $url, ':p' => $platform]);
+        }
+        $newId = (int) $pdo->lastInsertId();
+        $wallPostId = 0;
+        if ((string) ($_POST['wall_post'] ?? '1') === '1') {
+            $wallPostId = clipsCreateWallPost((int) $me['id'], $newId, $title, $tags);
+        }
+        $jsonOut(['ok' => true, 'id' => $newId, 'wall_post_id' => $wallPostId, 'msg' => 'Clip veröffentlicht!' . ($wallPostId > 0 ? ' Er steht auch auf der Wall.' : '')]);
+    }
+    $jsonOut(['ok' => false, 'error' => 'Unbekannte Aktion.'], 400);
 }
 
-$where = "c.visible = 1";
-$params = [];
-if ($tab === 'featured') {
-    $where .= ' AND c.featured = 1';
-} elseif ($tab === 'meine') {
-    $where .= ' AND c.member_id = :me';
-    $params[':me'] = (int) $me['id'];
-}
-$stmt = $pdo->prepare('SELECT c.*, m.username, m.display_name FROM {clips} c JOIN {members} m ON m.id = c.member_id WHERE ' . $where . " AND m.status = 'active' ORDER BY c.created_at DESC, c.id DESC LIMIT 30");
-$stmt->execute($params);
-$rows = $stmt->fetchAll();
-$commentsByClip = [];
-$likedByMe = [];
-if ($rows !== []) {
-    $ids = array_column($rows, 'id');
-    $in = implode(',', array_fill(0, count($ids), '?'));
-    try {
-        $cStmt = $pdo->prepare('SELECT cc.*, m.username, m.display_name FROM {clip_comments} cc JOIN {members} m ON m.id = cc.member_id WHERE cc.clip_id IN (' . $in . ') ORDER BY cc.created_at ASC, cc.id ASC');
-        $cStmt->execute($ids);
-        foreach ($cStmt->fetchAll() as $cRow) {
-            $commentsByClip[(int) $cRow['clip_id']][] = $cRow;
-        }
-        $lStmt = $pdo->prepare('SELECT clip_id FROM {clip_likes} WHERE member_id = :m AND clip_id IN (' . $in . ')');
-        $lStmt->bindValue(':m', (int) $me['id'], PDO::PARAM_INT);
-        foreach ($ids as $i => $cid) { $lStmt->bindValue($i + 1, (int) $cid, PDO::PARAM_INT); }
-        $lStmt->execute();
-        $likedByMe = array_map('intval', $lStmt->fetchAll(PDO::FETCH_COLUMN));
-    } catch (Throwable $ex) {
-    }
-}
+$first = $feedPage(1);
+$bodyClass = 'clips-immersive';
+$pageCss = ['assets/css/clips.css'];
 include __DIR__ . '/includes/header.php';
 ?>
-<section class="section">
-  <div class="container narrow">
-    <p class="eyebrow">Community · Nur für Mitglieder</p>
-    <h1>Clips-Feed</h1>
-    <p class="muted">Die besten Clips aus der Community — als Link (Twitch, YouTube u. a.) oder als hochgeladenes Kurzvideo (MP4/WebM, max. 50 MB). Nur Mitglieder sehen den Feed.</p>
-    <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
-    <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
-
-    <p>
-      <a class="btn btn-small<?php echo $tab === 'alle' ? '' : ' btn-ghost'; ?>" href="clips.php?tab=alle">Alle</a>
-      <a class="btn btn-small<?php echo $tab === 'featured' ? '' : ' btn-ghost'; ?>" href="clips.php?tab=featured">⭐ Featured</a>
-      <a class="btn btn-small<?php echo $tab === 'meine' ? '' : ' btn-ghost'; ?>" href="clips.php?tab=meine">Meine Clips</a>
-    </p>
-
-    <form method="post" action="clips.php" enctype="multipart/form-data" class="form-block">
-      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-      <input type="hidden" name="action" value="posten">
-      <label>Titel (max. 150 Zeichen)
-        <input type="text" name="titel" maxlength="150" required placeholder="z. B. Bester Clutch der Woche">
-      </label>
-      <label>Link zum Clip (optional, wenn kein Upload)
-        <input type="url" name="url" placeholder="https://www.twitch.tv/…/clip/… oder https://youtu.be/…">
-      </label>
-      <label>Video hochladen (optional, MP4/WebM, max. 50 MB)
-        <input type="file" name="video" accept="video/mp4,video/webm">
-      </label>
-      <button class="btn" type="submit">Clip teilen</button>
+<main class="clips-app" id="clipsApp"
+      data-csrf="<?php echo e(csrf_token()); ?>"
+      data-tab="<?php echo e($tab); ?>"
+      data-q="<?php echo e($query); ?>"
+      data-tag="<?php echo e($tag); ?>"
+      data-clip="<?php echo $singleId; ?>"
+      data-page="1"
+      data-has-more="<?php echo $first['has_more'] ? '1' : '0'; ?>">
+  <div class="clips-topbar">
+    <a class="clips-back" href="wall.php" aria-label="Zur Wall">‹</a>
+    <nav class="clips-tabs" aria-label="Clips-Feed">
+      <a class="clips-tab<?php echo $tab === 'folge' ? ' active' : ''; ?>" href="clips.php?tab=folge">Folge ich</a>
+      <a class="clips-tab<?php echo $tab === 'fuer-dich' ? ' active' : ''; ?>" href="clips.php?tab=fuer-dich">Für dich</a>
+      <a class="clips-tab<?php echo $tab === 'neu' ? ' active' : ''; ?>" href="clips.php?tab=neu">Neu</a>
+    </nav>
+    <form class="clips-search" method="get" action="clips.php" role="search">
+      <input type="hidden" name="tab" value="<?php echo e($tab); ?>">
+      <input type="search" name="q" value="<?php echo e($query); ?>" placeholder="🔎 Suchen" aria-label="Clips suchen">
     </form>
-
-    <?php if ($rows === []): ?>
-      <p class="muted">Noch keine Clips<?php echo $tab === 'featured' ? ' mit Featured-Status' : ($tab === 'meine' ? ' von dir' : ''); ?> — teile den ersten!</p>
-    <?php else: ?>
-      <ul class="news-list">
-        <?php foreach ($rows as $r): $stats = v70ClipStats((int) $r['id']); ?>
-          <li>
-            <span class="eyebrow"><?php echo e($r['platform']); ?><?php echo !empty($r['featured']) ? ' · ⭐ FEATURED' : ''; ?><?php echo !empty($r['file_path']) ? ' · 📹 Upload' : ''; ?></span><br>
-            <strong><?php echo e($r['title']); ?></strong>
-            <span class="muted small">von <a href="profil.php?user=<?php echo urlencode((string) $r['username']); ?>"><?php echo e($r['display_name']); ?></a> · <?php echo e(formatDate($r['created_at'])); ?> · 👁 <?php echo (int) $stats['views']; ?> Aufrufe · ♥ <?php echo (int) $stats['likes']; ?> · 💬 <?php echo (int) $stats['comments']; ?></span>
-            <p>
-              <?php if (!empty($r['file_path'])): ?>
-                <video src="<?php echo e($r['file_path']); ?>" controls preload="metadata" class="clip-video"></video><br>
-              <?php endif; ?>
-              <form method="post" action="clips.php?tab=<?php echo e($tab); ?>" class="inline-form">
-                <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-                <input type="hidden" name="action" value="ansehen">
-                <input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">
-                <button class="btn btn-small" type="submit">Clip ansehen ↗</button>
-              </form>
-              <form method="post" action="clips.php?tab=<?php echo e($tab); ?>" class="inline-form">
-                <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-                <input type="hidden" name="action" value="liken">
-                <input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">
-                <button class="wall-btn<?php echo in_array((int) $r['id'], $likedByMe, true) ? ' wall-btn-active' : ''; ?>" type="submit">♥ <?php echo (int) $stats['likes']; ?></button>
-              </form>
-              <?php if ($isMod): ?>
-                <form method="post" action="clips.php?tab=<?php echo e($tab); ?>" class="inline-form">
-                  <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-                  <input type="hidden" name="action" value="featured">
-                  <input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">
-                  <button class="btn btn-small btn-ghost" type="submit"><?php echo !empty($r['featured']) ? 'Featured entfernen' : 'Als Featured markieren'; ?></button>
-                </form>
-              <?php endif; ?>
-              <?php if ((int) $r['member_id'] === (int) $me['id'] || $isMod): ?>
-                <form method="post" action="clips.php?tab=<?php echo e($tab); ?>" class="inline-form" data-confirm="Clip wirklich löschen?">
-                  <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-                  <input type="hidden" name="action" value="loeschen">
-                  <input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">
-                  <button class="link-danger" type="submit">Löschen</button>
-                </form>
-              <?php endif; ?>
-            </p>
-            <?php if (!empty($commentsByClip[(int) $r['id']])): ?>
-              <ul class="comment-list">
-                <?php foreach ($commentsByClip[(int) $r['id']] as $c): ?>
-                  <li class="comment-item"><a href="profil.php?user=<?php echo urlencode((string) $c['username']); ?>"><strong><?php echo e($c['display_name']); ?></strong></a> <span class="muted small"><?php echo e(formatDate($c['created_at'])); ?></span><p><?php echo nl2br(e((string) $c['content'])); ?></p></li>
-                <?php endforeach; ?>
-              </ul>
-            <?php endif; ?>
-            <form method="post" action="clips.php?tab=<?php echo e($tab); ?>" class="form-block comment-form">
-              <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-              <input type="hidden" name="action" value="kommentieren">
-              <input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">
-              <label>Kommentar (max. 500 Zeichen)
-                <input type="text" name="kommentar" maxlength="500" required placeholder="Schreib einen Kommentar …">
-              </label>
-              <button class="btn btn-small" type="submit">Kommentieren</button>
-            </form>
-          </li>
-        <?php endforeach; ?>
-      </ul>
-    <?php endif; ?>
+    <button class="clips-upload-btn" type="button" id="clipUploadOpen" aria-label="Clip hochladen">＋</button>
   </div>
-</section>
+  <?php if ($tag !== '' || $query !== ''): ?>
+    <p class="clips-filter-note"><?php echo $tag !== '' ? 'Hashtag <strong>#' . e($tag) . '</strong>' : 'Suche: <strong>' . e($query) . '</strong>'; ?> · <a href="clips.php">Filter entfernen</a></p>
+  <?php endif; ?>
+  <div class="clips-feed" id="clipsFeed">
+    <?php echo $first['html']; ?>
+    <?php if ($first['count'] === 0): ?>
+      <section class="clip-card clips-empty">
+        <div>
+          <p class="clips-empty-icon" aria-hidden="true">🎬</p>
+          <h1>Noch keine Clips<?php echo $tab === 'folge' ? ' von Leuten, denen du folgst' : ''; ?></h1>
+          <p>Lade den ersten Clip hoch und teile ihn mit der Community — er erscheint auch auf der Wall.</p>
+          <button class="btn" type="button" data-open-upload>＋ Clip hochladen</button>
+          <?php if ($tab === 'folge'): ?><p><a href="clips.php?tab=fuer-dich">Stattdessen „Für dich“ ansehen →</a></p><?php endif; ?>
+        </div>
+      </section>
+    <?php endif; ?>
+    <div class="clips-sentinel" id="clipsSentinel" aria-hidden="true"></div>
+  </div>
+  <div class="clip-sheet-backdrop" id="clipSheetBackdrop" hidden></div>
+  <section class="clip-sheet" id="clipCommentsSheet" hidden aria-label="Kommentare">
+    <header class="clip-sheet-head">
+      <strong>Kommentare <span id="clipCommentsCount"></span></strong>
+      <button type="button" class="clip-sheet-close" data-close-sheet aria-label="Schließen">✕</button>
+    </header>
+    <div class="clip-comments-list" id="clipCommentsList"></div>
+    <p class="clip-emoji-row" aria-label="Schnell-Emoji">
+      <?php foreach (['❤️', '🔥', '😂', '😮', '👏', '🎮'] as $em): ?><button type="button" data-emoji="<?php echo $em; ?>"><?php echo $em; ?></button><?php endforeach; ?>
+    </p>
+    <form class="clip-comment-form" id="clipCommentForm">
+      <input type="text" id="clipCommentInput" maxlength="500" placeholder="Kommentar schreiben …" aria-label="Kommentar schreiben" required>
+      <button type="submit">Posten</button>
+    </form>
+  </section>
+  <section class="clip-sheet clip-upload-sheet" id="clipUploadSheet" hidden aria-label="Clip hochladen">
+    <header class="clip-sheet-head">
+      <strong>🎬 Clip hochladen</strong>
+      <button type="button" class="clip-sheet-close" data-close-sheet aria-label="Schließen">✕</button>
+    </header>
+    <form id="clipUploadForm">
+      <label class="clip-upload-drop" id="clipUploadDrop">
+        <input type="file" id="clipVideoInput" name="video" accept="video/mp4,video/webm,video/quicktime,.mov" hidden>
+        <span id="clipUploadDropText">📹 Video hierher ziehen oder tippen<br><small>MP4, WebM oder MOV · max. 100 MB · Hochformat wirkt am besten</small></span>
+        <video id="clipUploadPreview" class="clip-upload-preview" muted playsinline controls hidden></video>
+      </label>
+      <label>Titel *
+        <input type="text" name="titel" maxlength="150" required placeholder="z. B. Bester Clutch der Woche 🔥">
+      </label>
+      <label>Beschreibung
+        <textarea name="beschreibung" rows="2" maxlength="500" placeholder="Worum geht's? #hashtags gehen auch hier"></textarea>
+      </label>
+      <label>Hashtags
+        <input type="text" name="hashtags" placeholder="#gaming #clutch">
+      </label>
+      <label>Spiel
+        <input type="text" name="spiel" maxlength="80" placeholder="z. B. Minecraft, Valorant …">
+      </label>
+      <label>… oder externer Link (Twitch/YouTube, statt Upload)
+        <input type="url" name="url" placeholder="https://www.twitch.tv/…/clip/…">
+      </label>
+      <label class="clip-check"><input type="checkbox" name="wall_post" value="1" checked> Auch auf der Wall posten</label>
+      <label>Sichtbarkeit
+        <select name="visibility">
+          <option value="members" selected>Nur Mitglieder</option>
+          <option value="public">Öffentlich (Feed bleibt Mitgliederbereich)</option>
+        </select>
+      </label>
+      <div class="clip-upload-progress" id="clipUploadProgress" hidden><i></i><span>0 %</span></div>
+      <p class="clip-upload-error" id="clipUploadError" hidden></p>
+      <button class="btn clip-upload-submit" type="submit">Clip veröffentlichen</button>
+    </form>
+  </section>
+  <div class="clips-toast" id="clipsToast" hidden role="status"></div>
+</main>
+<script src="<?php echo e(asset('assets/js/clips.js')); ?>" defer></script>
 <?php include __DIR__ . '/includes/footer.php'; ?>

@@ -66,7 +66,7 @@ function menuDefaultItems(): array
         ['quests', 'Quests', 'quests.php', '🎯', 'community', 'members'],
         ['gaestebuch', 'Gästebuch', 'gaestebuch.php', '📖', 'community', 'members'],
         ['feedback', 'Feedback', 'feedback.php', '♥', 'community', 'members'],
-        ['clips', 'Clips', 'clips.php', '▶', 'community', 'members'],
+        ['clips', 'Clips', 'clips.php', '🎬', 'community', 'members'],
         ['punkte-shop', 'Punkte-Shop', 'shop.php', '🛒', 'community', 'members'],
         ['pets', 'Haustiere', 'pets.php', '🐾', 'community', 'members'],
         ['rad', 'Glücksrad', 'rad.php', '🎡', 'community', 'members'],

@@ -102,7 +102,7 @@ if ($headerMember !== null) {
 ?>
 <?php echo customCssHtml(); ?>
 </head>
-<body>
+<body<?php echo !empty($bodyClass) ? ' class="' . e((string) $bodyClass) . '"' : ''; ?>>
 <header class="site-header">
   <div class="container header-inner">
     <a class="logo" href="index.php"><span class="logo-mark">&lt;/&gt;</span> rusher<span>2510</span><span class="logo-dot">_</span></a>
