@@ -675,6 +675,15 @@ $addCheck('v8.2.1', 'Menüpunkt Quests (Community, Mitglieder)', str_contains($m
 $addCheck('v8.2.1', 'Migrationen v8.2.1 vorhanden', is_file(__DIR__ . '/../migrate-v8.2.0-to-v8.2.1.sql') && is_file(__DIR__ . '/../migrate-v8.1.7-to-v8.2.1.sql'), 'Migrations-Dateien fehlen');
 $addCheck('v8.2.1', 'site_version steht auf 8.2.1 oder neuer', version_compare(setting('site_version', '0'), '8.2.1', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
+// v8.2.2: Wall-Autoload statt Seiten-Navigation.
+$wallSrc822 = (string) @file_get_contents(__DIR__ . '/../wall.php');
+$addCheck('v8.2.2', 'Wall ohne Seiten-Navigation', !str_contains($wallSrc822, 'class="pagination"') , 'wall.php veraltet');
+$addCheck('v8.2.2', 'Wall-Autoload mit IntersectionObserver + Sentinel', str_contains($wallSrc822, 'IntersectionObserver') && str_contains($wallSrc822, 'wallAutoload') && str_contains($wallSrc822, 'wallSentinel'), 'wall.php veraltet');
+$addCheck('v8.2.2', 'Autoload-Endpunkt nur Mitglieder (JSON + has_more)', str_contains($wallSrc822, 'requireMemberLogin') && str_contains($wallSrc822, "'has_more'") && str_contains($wallSrc822, 'application/json'), 'wall.php veraltet');
+$addCheck('v8.2.2', 'Ende-Hinweis + Retry + Dedupe per data-post-id', str_contains($wallSrc822, 'Du bist am Ende') && str_contains($wallSrc822, 'wallRetry') && str_contains($wallSrc822, 'data-post-id'), 'wall.php veraltet');
+$addCheck('v8.2.2', 'Migrationen v8.2.2 vorhanden', is_file(__DIR__ . '/../migrate-v8.2.1-to-v8.2.2.sql') && is_file(__DIR__ . '/../migrate-v8.2.0-to-v8.2.2.sql'), 'Migrations-Dateien fehlen');
+$addCheck('v8.2.2', 'site_version steht auf 8.2.2 oder neuer', version_compare(setting('site_version', '0'), '8.2.2', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;
