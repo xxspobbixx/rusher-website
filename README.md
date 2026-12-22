@@ -1,4 +1,8 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v8.3.2)
+# rusher2510 — Persönliche Website mit Admin-Panel (v8.3.3)
+
+**Neu in v8.3.3: Clips-Player mobil + Ton-Fix** — rechte Leiste kompakt wie TikTok (Avatar+Folgen, Like, Kommentare, Teilen, Merken), Repost auf die Wall/Link kopieren/Melden/Löschen im Teilen-&-mehr-Sheet. Videos starten stumm (Browser-Regel), erster Tipp oder die Ton-an-Pille schaltet den Ton ein ohne Pause; Einstellung + Lautstärke werden gemerkt. Aufrufe inline statt über Hashtags, Avatar mittig, Pause als weißes SVG, Suche als Glas-Kreis. Kein Schema-Wechsel (128 Tabellen).
+
+**Update auf v8.3.3 (von v8.3.2, direkt auch von v8.3.1):** Admin → System → Update (Ein-Klick). Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1`. Danach hart neu laden (Strg+F5), CSS/JS tragen `?v=8.3.3`. Demo-Inhalte NICHT anhaken.
 
 **Neu in v8.3.2: Stories mobil angepasst** — Story-Ring ohne graue Box (runder Avatar, Farbverlauf-Ring, gesehen grau, Video-/Anzahl-Badge), Viewer immersiv mit Fortschritt/Kopf oben, Medium mittig, Reaktionen und Antwortfeld fest unten, eigene Story mit Aufrufen/Löschen unten, Chat-Leiste im Viewer ausgeblendet. Kein Schema-Wechsel (128 Tabellen).
 

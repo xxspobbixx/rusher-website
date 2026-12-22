@@ -1686,3 +1686,186 @@ video.clip-upload-preview {
   .clips-back, .clips-icon-btn { width: 36px; height: 36px; }
   .clips-search { flex-basis: 38px; width: 38px; max-width: 38px; }
 }
+
+/* ============================================================
+   v8.3.3: Clips-Player mobil kompakt + Ton-Fix (Florian-Screenshot)
+   Rail nur Avatar/Like/Kommentare/Teilen/Merken, Rest im Sheet.
+   ============================================================ */
+:root { --clip-rail-w: 52px; }
+
+/* Suche: Glas-Kreis mit sichtbarem SVG-Icon, klappt bei Fokus auf */
+.clips-search-icon { flex: 0 0 auto; width: 19px; height: 19px; color: #fff; }
+@media (max-width: 640px) {
+  .clips-search {
+    border-radius: 50%;
+    background: var(--clip-glass);
+    border: 1px solid var(--clip-glass-line);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+    backdrop-filter: blur(14px) saturate(1.4);
+  }
+  .clips-search input { width: 0; opacity: 0; padding: 0; }
+  .clips-topbar:focus-within .clips-search { border-radius: 999px; }
+  .clips-topbar:focus-within .clips-search input { width: 100%; opacity: 1; }
+  .clips-upload-btn { width: 40px; padding: 0; justify-content: center; border-radius: 50%; font-size: 1.15rem; }
+}
+
+/* Ton-Pille: sichtbar, solange stumm; als Glas-Kreis wenn Ton an */
+.clip-sound-btn {
+  position: absolute;
+  z-index: 8;
+  top: calc(var(--clip-topbar-h) + var(--clip-safe-top) + 10px);
+  right: calc(12px + var(--clip-safe-right));
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--clip-glass-line);
+  border-radius: 999px;
+  background: var(--clip-glass-strong);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  color: #fff;
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .45);
+  animation: clip-muted-pulse 2.2s ease-in-out infinite;
+}
+.clip-sound-btn svg { width: 20px; height: 20px; flex: 0 0 auto; }
+.clip-sound-btn .clip-icon-sound { display: none; }
+.clip-sound-btn.sound-on {
+  width: 40px;
+  padding: 0;
+  justify-content: center;
+  animation: none;
+  background: var(--clip-glass);
+}
+.clip-sound-btn.sound-on .clip-icon-muted { display: none; }
+.clip-sound-btn.sound-on .clip-icon-sound { display: block; }
+.clip-sound-btn.sound-on .clip-sound-label { display: none; }
+.clip-sound-btn:active { transform: scale(.93); }
+
+/* Kompakte Rail wie TikTok: kleinere Glas-Buttons, nur Zähler */
+.clip-rail { gap: 15px; bottom: calc(40px + var(--clip-safe-bottom)); }
+.clip-avatar-wrap { margin-bottom: 10px; }
+.clip-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  text-decoration: none;
+}
+.clip-avatar img,
+.clip-avatar .clip-avatar-initials {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1;
+}
+.clip-follow-btn.active { background: #fff; color: var(--clip-pink); }
+.clip-action { gap: 3px; }
+.clip-action .clip-action-icon {
+  width: 46px;
+  height: 46px;
+  font-size: 1.28rem;
+}
+.clip-action .clip-action-icon svg { width: 24px; height: 24px; }
+.clip-count { font-size: .76rem; line-height: 1.1; }
+
+/* Caption: Aufrufe inline in der Meta-Zeile, keine Überlappung */
+.clip-caption { bottom: calc(26px + var(--clip-safe-bottom)); gap: 6px; }
+.clip-title, .clip-desc, .clip-tags { margin: 0; }
+.clip-desc { font-size: .92rem; line-height: 1.4; overflow-wrap: anywhere; }
+.clip-tags { flex-wrap: wrap; }
+.clip-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0;
+  max-width: 100%;
+}
+.clip-views {
+  position: static;
+  padding: 0;
+  border: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  font-size: .85rem;
+  color: var(--clip-ink-dim);
+  pointer-events: none;
+}
+.clip-sound-line { min-width: 0; }
+
+/* Pause/Play: weißes SVG im Glas-Kreis, kein Emoji */
+.clip-play-indicator { width: 76px; height: 76px; color: #fff; }
+.clip-play-indicator svg { width: 34px; height: 34px; display: none; }
+.clip-card.paused .clip-play-indicator .clip-icon-play,
+.clip-play-indicator.show .clip-icon-play { display: block; margin-left: 4px; }
+.clip-play-indicator.show-pause { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.clip-play-indicator.show-pause .clip-icon-pause { display: block; }
+.clip-play-indicator.show-pause .clip-icon-play { display: none; }
+.clip-heart-pop {
+  top: 50%;
+  left: 50%;
+  width: 92px;
+  height: 92px;
+  margin: 0;
+  transform: translate(-50%, -50%);
+}
+.clip-heart-pop svg { width: 100%; height: 100%; }
+@keyframes clip-heart-pop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.3) rotate(-14deg); }
+  22% { opacity: 1; transform: translate(-50%, -50%) scale(1.18) rotate(5deg); }
+  42% { transform: translate(-50%, -50%) scale(.94) rotate(-2deg); }
+  62% { opacity: 1; transform: translate(-50%, -58%) scale(1.02); }
+  100% { opacity: 0; transform: translate(-50%, -82%) scale(1.12) rotate(3deg); }
+}
+
+/* Teilen-&-mehr-Sheet */
+.clip-more-list { display: flex; flex-direction: column; padding: 6px 10px calc(14px + var(--clip-safe-bottom)); }
+.clip-more-list button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 10px;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, .07);
+  background: none;
+  color: var(--text, #E8EEF9);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+.clip-more-list button:last-child { border-bottom: 0; }
+.clip-more-list button:active { background: rgba(255, 255, 255, .07); border-radius: 12px; }
+.clip-more-list button > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .08);
+  font-size: 1.15rem;
+}
+.clip-more-list button.danger { color: #F87171; }
+
+@media (min-width: 768px) {
+  .clip-views { position: static; }
+  .clip-sound-btn { top: 16px; right: 16px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .clip-rail { gap: 10px; }
+  .clip-action .clip-action-icon { width: 40px; height: 40px; }
+}

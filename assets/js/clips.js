@@ -9,7 +9,19 @@
   var page = parseInt(app.dataset.page || '1', 10);
   var hasMore = app.dataset.hasMore === '1';
   var loading = false;
+  // v8.3.3: Ton-Einstellung merken (Browser erlauben Autoplay nur stumm,
+  // erster Tap schaltet den Ton ein, ohne zu pausieren).
+  var SOUND_KEY = 'rusher-clips-sound';
+  var VOLUME_KEY = 'rusher-clips-volume';
   var soundOn = false;
+  var volume = 1;
+  try {
+    soundOn = window.localStorage.getItem(SOUND_KEY) === 'on';
+    var savedVolume = parseFloat(window.localStorage.getItem(VOLUME_KEY) || '1');
+    if (!isNaN(savedVolume)) volume = Math.min(1, Math.max(0, savedVolume));
+    if (volume === 0) volume = 1;
+  } catch (e) {}
+  var soundGestureDone = false;
   var currentCard = null;
   var viewed = {};
   var toastTimer = null;
@@ -40,6 +52,42 @@
     if (el && value !== undefined && value !== null) el.textContent = value;
   }
 
+  /* ---------- Ton (v8.3.3) ---------- */
+  function persistSound() {
+    try {
+      window.localStorage.setItem(SOUND_KEY, soundOn ? 'on' : 'off');
+      window.localStorage.setItem(VOLUME_KEY, String(volume));
+    } catch (e) {}
+  }
+  function syncSoundUi() {
+    document.querySelectorAll('.clip-sound-btn').forEach(function (b) {
+      b.classList.toggle('sound-on', soundOn);
+      b.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
+      b.setAttribute('aria-label', soundOn ? 'Ton ausschalten' : 'Ton einschalten');
+      var label = b.querySelector('.clip-sound-label');
+      if (label) label.textContent = soundOn ? '' : 'Ton an';
+    });
+    var moreLabel = document.querySelector('[data-more-sound-label]');
+    if (moreLabel) moreLabel.textContent = soundOn ? 'Ton ausschalten' : 'Ton einschalten';
+  }
+  function applySound() {
+    document.querySelectorAll('.clip-video').forEach(function (v) {
+      v.volume = volume;
+      v.muted = !soundOn;
+    });
+    syncSoundUi();
+  }
+  function setSound(on, card) {
+    soundOn = !!on;
+    soundGestureDone = true;
+    persistSound();
+    applySound();
+    var target = (card && card.querySelector('.clip-video'))
+      || (currentCard && currentCard.querySelector('.clip-video'));
+    if (target && target.paused) target.play().catch(function () {});
+    if (soundOn) toast('Ton an 🔊');
+  }
+
   /* ---------- Wiedergabe ---------- */
   function playCard(card) {
     if (!card) return;
@@ -52,10 +100,18 @@
     card.classList.remove('paused');
     var video = card.querySelector('.clip-video');
     if (video) {
+      video.volume = volume;
       video.muted = !soundOn;
       var p = video.play();
-      if (p && p.catch) p.catch(function () { video.muted = true; video.play().catch(function () {}); });
+      if (p && p.catch) p.catch(function () {
+        // Autoplay mit Ton blockiert: stumm starten, „Ton an“-Pille zeigen.
+        // Die gespeicherte Einstellung bleibt, erster Tap entstummt.
+        video.muted = true;
+        video.play().catch(function () {});
+        syncSoundUi();
+      });
     }
+    syncSoundUi();
     var id = card.dataset.clipId;
     if (id && !viewed[id]) {
       viewed[id] = true;
@@ -100,6 +156,12 @@
       var pct = (video.currentTime / video.duration) * 100;
       bar.value = String(Math.round(pct * 10));
       bar.style.setProperty('--clip-progress', pct + '%');
+    });
+    video.addEventListener('volumechange', function () {
+      if (!video.muted && video.volume > 0) {
+        volume = video.volume;
+        persistSound();
+      }
     });
     bar.addEventListener('input', function () {
       bar.dataset.seeking = '1';
@@ -291,6 +353,65 @@
     });
   }
 
+  /* ---------- Teilen & mehr (v8.3.3: Repost/Melden/Löschen im Sheet) ---------- */
+  var moreCard = null;
+  function openMoreSheet(card) {
+    moreCard = card;
+    var del = document.getElementById('clipMoreDelete');
+    if (del) del.hidden = card.dataset.canDelete !== '1';
+    syncSoundUi();
+    openSheet('clipMoreSheet');
+  }
+  function clipLink(card) {
+    return window.location.origin + window.location.pathname + '?clip=' + card.dataset.clipId;
+  }
+  document.querySelectorAll('[data-more-action]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (!moreCard) return;
+      var card = moreCard;
+      var id = card.dataset.clipId;
+      var act = btn.dataset.moreAction;
+      if (act === 'repost') {
+        closeSheets();
+        post({ action: 'repost', id: id }).then(function (res) {
+          toast(res && res.ok ? (res.msg || 'Auf die Wall repostet!') : ((res && res.error) || 'Repost fehlgeschlagen.'));
+        });
+      } else if (act === 'share-native') {
+        closeSheets();
+        if (navigator.share) {
+          navigator.share({ title: 'Clip auf rusher2510', url: clipLink(card) }).catch(function () {});
+        } else if (navigator.clipboard) {
+          navigator.clipboard.writeText(clipLink(card)).then(function () { toast('Link kopiert ✓'); });
+        }
+      } else if (act === 'copy') {
+        closeSheets();
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(clipLink(card)).then(function () { toast('Link kopiert ✓'); });
+        } else {
+          toast(clipLink(card));
+        }
+      } else if (act === 'sound') {
+        setSound(!soundOn, card);
+      } else if (act === 'report') {
+        openReportSheet(id);
+      } else if (act === 'delete') {
+        if (!confirm('Clip wirklich löschen?')) return;
+        closeSheets();
+        post({ action: 'delete', id: id }).then(function (res) {
+          if (res && res.ok) {
+            var next = card.nextElementSibling;
+            card.remove();
+            toast('Clip gelöscht.');
+            if (next && next.classList.contains('clip-card')) {
+              next.scrollIntoView({ behavior: 'smooth' });
+              playCard(next);
+            }
+          } else toast((res && res.error) || 'Löschen fehlgeschlagen.');
+        });
+      }
+    });
+  });
+
   /* ---------- Aktionen ---------- */
   function doLike(card, forceOn) {
     var btn = card.querySelector('[data-action="like"]');
@@ -332,54 +453,33 @@
             toast(res.following ? 'Du folgst jetzt 🎉' : 'Nicht mehr gefolgt.');
           } else toast((res && res.error) || 'Folgen fehlgeschlagen.');
         });
-      } else if (action === 'repost') {
-        post({ action: 'repost', id: id }).then(function (res) {
-          toast(res && res.ok ? (res.msg || 'Auf die Wall repostet!') : ((res && res.error) || 'Repost fehlgeschlagen.'));
-        });
       } else if (action === 'share') {
-        var link = window.location.origin + window.location.pathname + '?clip=' + id;
-        if (navigator.share) {
-          navigator.share({ title: 'Clip auf rusher2510', url: link }).catch(function () {});
-        } else if (navigator.clipboard) {
-          navigator.clipboard.writeText(link).then(function () { toast('Link kopiert ✓'); });
-        }
-      } else if (action === 'report') {
-        openReportSheet(id);
-      } else if (action === 'delete') {
-        if (!confirm('Clip wirklich löschen?')) return;
-        post({ action: 'delete', id: id }).then(function (res) {
-          if (res && res.ok) {
-            var next = card.nextElementSibling;
-            card.remove();
-            toast('Clip gelöscht.');
-            if (next && next.classList.contains('clip-card')) {
-              next.scrollIntoView({ behavior: 'smooth' });
-              playCard(next);
-            }
-          } else toast((res && res.error) || 'Löschen fehlgeschlagen.');
-        });
+        openMoreSheet(card);
       } else if (action === 'sound') {
-        soundOn = !soundOn;
-        document.querySelectorAll('.clip-video').forEach(function (v) { v.muted = !soundOn; });
-        document.querySelectorAll('.clip-sound-btn').forEach(function (b) { b.textContent = soundOn ? '🔊' : '🔇'; });
-        var video = card.querySelector('.clip-video');
-        if (video && video.paused) video.play().catch(function () {});
+        setSound(!soundOn, card);
       }
       return;
     }
-    // Tap auf Video: Pause/Play (Doppel-Tap = Like, siehe dblclick).
+    // Tap auf Video: ist es stumm, schaltet der erste Tap den Ton ein
+    // (ohne zu pausieren); danach Tap = Pause/Play. Doppel-Tap = Like.
     if (ev.target.closest('.clip-media') && !ev.target.closest('a') && !ev.target.closest('.clip-progress')) {
       var video2 = card.querySelector('.clip-video');
       if (!video2) return;
+      if (video2.muted) {
+        setSound(true, card);
+        card.classList.remove('paused');
+        if (video2.paused) video2.play().catch(function () {});
+        return;
+      }
       var indicator = card.querySelector('.clip-play-indicator');
       if (video2.paused) {
         video2.play().catch(function () {});
         card.classList.remove('paused');
-        if (indicator) { indicator.textContent = '▶'; indicator.classList.add('show'); setTimeout(function () { indicator.classList.remove('show'); }, 500); }
+        if (indicator) { indicator.classList.remove('show-pause'); indicator.classList.add('show'); setTimeout(function () { indicator.classList.remove('show'); }, 500); }
       } else {
         video2.pause();
         card.classList.add('paused');
-        if (indicator) { indicator.textContent = '⏸'; indicator.classList.add('show'); }
+        if (indicator) { indicator.classList.add('show-pause'); setTimeout(function () { indicator.classList.remove('show-pause'); }, 650); }
       }
     }
   });
@@ -393,6 +493,8 @@
       void heart.offsetWidth;
       heart.classList.add('pop');
     }
+    var dv = card.querySelector('.clip-video');
+    if (dv && dv.muted) setSound(true, card);
     doLike(card, true);
   });
 
@@ -405,7 +507,11 @@
     } else if (ev.key === ' ' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) {
       ev.preventDefault();
       var v = currentCard.querySelector('.clip-video');
-      if (v) { if (v.paused) v.play().catch(function () {}); else v.pause(); }
+      if (v) {
+        if (v.muted) { setSound(true, currentCard); if (v.paused) v.play().catch(function () {}); }
+        else if (v.paused) v.play().catch(function () {});
+        else v.pause();
+      }
     } else if (ev.key === 'Escape') {
       closeSheets();
     }
@@ -524,6 +630,7 @@
   }
 
   observeCards(feed);
+  applySound();
   var first = feed.querySelector('.clip-card[data-clip-id]');
   if (first) playCard(first);
 })();

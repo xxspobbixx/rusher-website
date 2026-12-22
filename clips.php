@@ -47,7 +47,7 @@ $renderClip = static function (array $c) use ($me, $isMod): string {
     $isOwn = (int) $c['member_id'] === (int) $me['id'];
     ob_start();
     ?>
-    <article class="clip-card" data-clip-id="<?php echo (int) $c['id']; ?>" data-author-id="<?php echo (int) $c['member_id']; ?>">
+    <article class="clip-card" data-clip-id="<?php echo (int) $c['id']; ?>" data-author-id="<?php echo (int) $c['member_id']; ?>" data-can-delete="<?php echo ($isOwn || $isMod) ? '1' : '0'; ?>" data-external="<?php echo $file === '' ? '1' : '0'; ?>">
       <?php if ($cover !== ''): ?><div class="clip-bg" style="background-image:url('<?php echo e($cover); ?>')" aria-hidden="true"></div><?php endif; ?>
       <div class="clip-media">
         <?php if ($file !== ''): ?>
@@ -58,9 +58,9 @@ $renderClip = static function (array $c) use ($me, $isMod): string {
             <span>Externer Clip · <?php echo e((string) ($c['platform'] ?: 'Link')); ?><br><small>Tippen zum Öffnen ↗</small></span>
           </a>
         <?php endif; ?>
-        <span class="clip-play-indicator" aria-hidden="true">▶</span>
-        <span class="clip-heart-pop" aria-hidden="true">❤️</span>
-        <button class="clip-sound-btn" type="button" data-action="sound" aria-label="Ton an/aus">🔇</button>
+        <span class="clip-play-indicator" aria-hidden="true"><svg class="clip-icon-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v13.72c0 .8.87 1.3 1.56.88l10.5-6.86a1.04 1.04 0 0 0 0-1.76L9.56 4.26A1.04 1.04 0 0 0 8 5.14z"/></svg><svg class="clip-icon-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg></span>
+        <span class="clip-heart-pop" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></span>
+        <?php if ($file !== ''): ?><button class="clip-sound-btn" type="button" data-action="sound" aria-label="Ton einschalten" aria-pressed="false"><svg class="clip-icon-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></svg><svg class="clip-icon-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.4 5.6a9 9 0 0 1 0 12.8"/></svg><span class="clip-sound-label">Ton an</span></button><?php endif; ?>
         <?php if ($file !== ''): ?><input class="clip-progress" type="range" min="0" max="1000" value="0" aria-label="Fortschritt"><?php endif; ?>
       </div>
       <div class="clip-gradient" aria-hidden="true"></div>
@@ -71,24 +71,21 @@ $renderClip = static function (array $c) use ($me, $isMod): string {
         <?php if ($tags !== []): ?><p class="clip-tags"><?php foreach ($tags as $t): ?><a href="clips.php?tag=<?php echo urlencode($t); ?>">#<?php echo e($t); ?></a> <?php endforeach; ?></p><?php endif; ?>
         <p class="clip-meta">
           <?php if (!empty($c['game'])): ?><span class="clip-game-pill">🎮 <?php echo e((string) $c['game']); ?></span><?php endif; ?>
-          <span class="clip-sound-line">🎵 Original-Sound · <?php echo e((string) $c['display_name']); ?></span>
-          <span class="clip-views">👁 <span data-count="views"><?php echo (int) ($c['views'] ?? 0); ?></span></span>
+          <span class="clip-sound-line">🎵 <?php echo $file !== '' ? 'Original-Sound · ' . e((string) $c['display_name']) : 'Externer Clip — Ton läuft auf ' . e((string) ($c['platform'] ?: 'der Zielseite')); ?></span>
+          <span class="clip-views" title="Aufrufe">👁 <span data-count="views"><?php echo (int) ($c['views'] ?? 0); ?></span></span>
         </p>
       </div>
       <div class="clip-rail">
         <span class="clip-avatar-wrap">
           <a class="clip-avatar" href="profil.php?user=<?php echo urlencode((string) $c['username']); ?>" aria-label="Profil von <?php echo e((string) $c['display_name']); ?>">
-            <?php if (!empty($c['avatar_url'])): ?><img src="<?php echo e((string) $c['avatar_url']); ?>" alt=""><?php else: ?><?php echo e(memberInitials($c)); ?><?php endif; ?>
+            <?php if (!empty($c['avatar_url'])): ?><img src="<?php echo e((string) $c['avatar_url']); ?>" alt=""><?php else: ?><span class="clip-avatar-initials"><?php echo e(memberInitials($c)); ?></span><?php endif; ?>
           </a>
           <?php if (!$isOwn): ?><button class="clip-follow-btn<?php echo !empty($c['following_author']) ? ' active' : ''; ?>" type="button" data-action="follow" aria-label="Folgen"><?php echo !empty($c['following_author']) ? '✓' : '+'; ?></button><?php endif; ?>
         </span>
         <button class="clip-action<?php echo !empty($c['liked_by_me']) ? ' active' : ''; ?>" type="button" data-action="like" aria-label="Liken"><span class="clip-action-icon">❤️</span><span class="clip-count" data-count="likes"><?php echo (int) ($c['like_count'] ?? 0); ?></span></button>
         <button class="clip-action" type="button" data-action="comments" aria-label="Kommentare"><span class="clip-action-icon">💬</span><span class="clip-count" data-count="comments"><?php echo (int) ($c['comment_count'] ?? 0); ?></span></button>
-        <button class="clip-action" type="button" data-action="repost" aria-label="Auf die Wall reposten"><span class="clip-action-icon">↻</span><span class="clip-count">Wall</span></button>
-        <button class="clip-action<?php echo !empty($c['saved_by_me']) ? ' active' : ''; ?>" type="button" data-action="save" aria-label="Speichern"><span class="clip-action-icon">🔖</span><span class="clip-count">Merken</span></button>
-        <button class="clip-action" type="button" data-action="share" aria-label="Teilen"><span class="clip-action-icon">↗</span><span class="clip-count">Teilen</span></button>
-        <button class="clip-action clip-action-small" type="button" data-action="report" aria-label="Melden"><span class="clip-action-icon">⚑</span></button>
-        <?php if ($isOwn || $isMod): ?><button class="clip-action clip-action-small" type="button" data-action="delete" aria-label="Clip löschen"><span class="clip-action-icon">🗑</span></button><?php endif; ?>
+        <button class="clip-action" type="button" data-action="share" aria-label="Teilen und mehr"><span class="clip-action-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 5.5V3l8 7-8 7v-2.5c-4.5 0-7.5 1.6-10 5 1-6 4-10.5 10-11z" transform="scale(-1 1) translate(-24 0)"/></svg></span></button>
+        <button class="clip-action<?php echo !empty($c['saved_by_me']) ? ' active' : ''; ?>" type="button" data-action="save" aria-label="Speichern"><span class="clip-action-icon">🔖</span></button>
       </div>
     </article>
     <?php
@@ -353,7 +350,8 @@ include __DIR__ . '/includes/header.php';
     </nav>
     <form class="clips-search" method="get" action="clips.php" role="search">
       <input type="hidden" name="tab" value="<?php echo e($tab); ?>">
-      <input type="search" name="q" value="<?php echo e($query); ?>" placeholder="🔎 Suchen" aria-label="Clips suchen">
+      <svg class="clips-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
+      <input type="search" name="q" value="<?php echo e($query); ?>" placeholder="Suchen" aria-label="Clips suchen">
     </form>
     <button class="clips-upload-btn" type="button" id="clipUploadOpen" aria-label="Clip hochladen">＋</button>
   </div>
@@ -389,6 +387,20 @@ include __DIR__ . '/includes/header.php';
       <input type="text" id="clipCommentInput" maxlength="500" placeholder="Kommentar schreiben …" aria-label="Kommentar schreiben" required>
       <button type="submit">Posten</button>
     </form>
+  </section>
+  <section class="clip-sheet clip-more-sheet" id="clipMoreSheet" hidden aria-label="Teilen und mehr">
+    <header class="clip-sheet-head">
+      <strong>Teilen &amp; mehr</strong>
+      <button type="button" class="clip-sheet-close" data-close-sheet aria-label="Schließen">✕</button>
+    </header>
+    <div class="clip-more-list">
+      <button type="button" data-more-action="repost"><span aria-hidden="true">↻</span> Auf die Wall reposten</button>
+      <button type="button" data-more-action="share-native"><span aria-hidden="true">↗</span> Teilen …</button>
+      <button type="button" data-more-action="copy"><span aria-hidden="true">🔗</span> Link kopieren</button>
+      <button type="button" data-more-action="sound"><span aria-hidden="true">🔊</span> <span data-more-sound-label>Ton einschalten</span></button>
+      <button type="button" data-more-action="report"><span aria-hidden="true">⚑</span> Clip melden</button>
+      <button type="button" class="danger" data-more-action="delete" id="clipMoreDelete" hidden><span aria-hidden="true">🗑</span> Clip löschen</button>
+    </div>
   </section>
   <section class="clip-sheet" id="clipReportSheet" hidden aria-label="Clip melden">
     <header class="clip-sheet-head">

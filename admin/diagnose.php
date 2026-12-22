@@ -731,6 +731,17 @@ $addCheck('v8.3.2', 'Viewer mobil: Safe-Area, Caption über Fuß, kein iOS-Zoom'
 $addCheck('v8.3.2', 'Migrationen v8.3.2 vorhanden', is_file(__DIR__ . '/../migrate-v8.3.1-to-v8.3.2.sql') && is_file(__DIR__ . '/../migrate-v8.3.0-to-v8.3.2.sql'), 'Migrations-Dateien fehlen');
 $addCheck('v8.3.2', 'site_version steht auf 8.3.2 oder neuer', version_compare(setting('site_version', '0'), '8.3.2', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
+// v8.3.3: Clips-Player mobil kompakt + Ton-Fix.
+$clipsSrc833 = (string) @file_get_contents(__DIR__ . '/../clips.php');
+$clipsJs833 = (string) @file_get_contents(__DIR__ . '/../assets/js/clips.js');
+$clipsCss833 = (string) @file_get_contents(__DIR__ . '/../assets/css/clips.css');
+$addCheck('v8.3.3', 'Kompakte Rail + Teilen-&-mehr-Sheet (Repost/Melden/Löschen)', str_contains($clipsSrc833, 'clipMoreSheet') && str_contains($clipsSrc833, 'data-more-action="repost"') && str_contains($clipsSrc833, 'data-can-delete') && str_contains($clipsJs833, 'openMoreSheet'), 'Clips-Sheet fehlt');
+$addCheck('v8.3.3', 'Ton: erster Tap entstummt ohne Pause, Einstellung gemerkt', str_contains($clipsJs833, 'rusher-clips-sound') && str_contains($clipsJs833, 'rusher-clips-volume') && str_contains($clipsJs833, 'setSound(true, card)') && str_contains($clipsSrc833, 'clip-sound-label'), 'Ton-Fix fehlt');
+$addCheck('v8.3.3', 'Caption ohne Überlappung (Aufrufe inline, Avatar mittig)', str_contains($clipsCss833, '.clip-views') && str_contains($clipsCss833, 'position: static') && str_contains($clipsSrc833, 'clip-avatar-initials'), 'Caption-Fix fehlt');
+$addCheck('v8.3.3', 'Pause-SVG + Suche als Glas-Kreis mit Icon', str_contains($clipsSrc833, 'clip-icon-pause') && str_contains($clipsSrc833, 'clips-search-icon') && str_contains($clipsCss833, '.clip-sound-btn.sound-on'), 'Player-Icons veraltet');
+$addCheck('v8.3.3', 'Migrationen v8.3.3 vorhanden', is_file(__DIR__ . '/../migrate-v8.3.2-to-v8.3.3.sql') && is_file(__DIR__ . '/../migrate-v8.3.1-to-v8.3.3.sql'), 'Migrations-Dateien fehlen');
+$addCheck('v8.3.3', 'site_version steht auf 8.3.3 oder neuer', version_compare(setting('site_version', '0'), '8.3.3', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;
