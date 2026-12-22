@@ -1,82 +1,112 @@
 <?php
-// v4 Admin: Meldungen prüfen (reports) — annehmen (erledigt) / ablehnen / löschen.
+// v8.3.1 Admin: Meldungen prüfen — Karten mit Ziel-Vorschau, Melde-Grund-
+// Kategorie, Ansehen-Link und direkten Aktionen (Ausblenden, Inhalt
+// löschen, Verwarnen, Geprüft/Ablehnen). Filter: Typ, Status, Kategorie,
+// Suche. Aktionen zentral in includes/reports.php.
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/reports.php';
 require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
 $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
-    $action = (string) ($_POST['action'] ?? '');
-    $id = (int) ($_POST['id'] ?? 0);
-    if ($action === 'erledigt') {
-        $pdo->prepare("UPDATE {reports} SET status = 'reviewed' WHERE id = :id")->execute([':id' => $id]);
-        $msg = 'Meldung als geprüft markiert.';
-    } elseif ($action === 'ablehnen') {
-        $pdo->prepare("UPDATE {reports} SET status = 'dismissed' WHERE id = :id")->execute([':id' => $id]);
-        $msg = 'Meldung abgelehnt.';
-    } elseif ($action === 'loeschen') {
-        $pdo->prepare('DELETE FROM {reports} WHERE id = :id')->execute([':id' => $id]);
-        $msg = 'Meldung gelöscht.';
-    }
+    $msg = reportHandleAdminAction((string) ($_POST['action'] ?? ''), (int) ($_POST['id'] ?? 0));
 }
-$rows = $pdo->query("SELECT r.*, m.username AS reporter_name, m.display_name AS reporter_display FROM {reports} r LEFT JOIN {members} m ON m.id = r.reporter_id ORDER BY r.created_at DESC, r.id DESC")->fetchAll();
+
+$typFilter = (string) ($_GET['typ'] ?? '');
+if ($typFilter !== '' && !isset(reportTypeLabels()[$typFilter])) {
+    $typFilter = '';
+}
+$statusFilter = (string) ($_GET['status'] ?? 'offen');
+if (!in_array($statusFilter, ['offen', 'erledigt', 'alle'], true)) {
+    $statusFilter = 'offen';
+}
+$kategorie = (string) ($_GET['kategorie'] ?? '');
+if ($kategorie !== '' && !reportReasonCategoryValid($kategorie)) {
+    $kategorie = '';
+}
+$suche = trim((string) ($_GET['q'] ?? ''));
+
 $open = 0;
-foreach ($rows as $r) {
-    if (($r['status'] ?? '') === 'open') {
-        $open++;
+$categoryCounts = [];
+$typeCounts = [];
+try {
+    $open = (int) $pdo->query("SELECT COUNT(*) FROM {reports} WHERE status = 'open'")->fetchColumn();
+    foreach ($pdo->query("SELECT reason_category, COUNT(*) AS n FROM {reports} WHERE status = 'open' GROUP BY reason_category")->fetchAll() as $cc) {
+        $categoryCounts[(string) $cc['reason_category']] = (int) $cc['n'];
+    }
+    foreach ($pdo->query("SELECT target_type, COUNT(*) AS n FROM {reports} WHERE status = 'open' GROUP BY target_type")->fetchAll() as $tc) {
+        $typeCounts[(string) $tc['target_type']] = (int) $tc['n'];
+    }
+} catch (Throwable $ex) {
+}
+
+$where = ['1 = 1'];
+$params = [];
+if ($statusFilter === 'offen') {
+    $where[] = "r.status = 'open'";
+} elseif ($statusFilter === 'erledigt') {
+    $where[] = "r.status <> 'open'";
+}
+if ($typFilter !== '') {
+    $where[] = 'r.target_type = ?';
+    $params[] = $typFilter;
+}
+if ($kategorie !== '') {
+    try {
+        $pdo->query('SELECT reason_category FROM {reports} LIMIT 1');
+        $where[] = 'r.reason_category = ?';
+        $params[] = $kategorie;
+    } catch (Throwable $ex) {
     }
 }
+if ($suche !== '') {
+    $where[] = '(r.reason LIKE ? OR m.username LIKE ? OR m.display_name LIKE ? OR CAST(r.target_id AS CHAR) = ?)';
+    $like = '%' . $suche . '%';
+    array_push($params, $like, $like, $like, $suche);
+}
+$stmt = $pdo->prepare('SELECT r.*, m.username AS reporter_name, m.display_name AS reporter_display FROM {reports} r LEFT JOIN {members} m ON m.id = r.reporter_id WHERE ' . implode(' AND ', $where) . ' ORDER BY r.created_at DESC, r.id DESC LIMIT 50');
+$stmt->execute($params);
+$rows = $stmt->fetchAll();
+$keepQuery = 'status=' . urlencode($statusFilter)
+    . ($typFilter !== '' ? '&typ=' . urlencode($typFilter) : '')
+    . ($kategorie !== '' ? '&kategorie=' . urlencode($kategorie) : '')
+    . ($suche !== '' ? '&q=' . urlencode($suche) : '');
+
+admin_page_start('Meldungen (' . $open . ' offen)', 'meldungen', [
+    'subtitle' => 'Alle Meldungen mit Vorschau des gemeldeten Inhalts, Melde-Grund und direkten Aktionen: Ansehen, Ausblenden, Inhalt löschen, Verwarnen, Geprüft/Ablehnen. Der Melder bleibt anonym — nur der Admin sieht, wer gemeldet hat.',
+]);
 ?>
-<?php admin_page_start(('Meldungen (' . $open . ' offen)'), 'meldungen', [
-    'subtitle' => 'Mitglieder melden Gästebuch-Einträge, Profile, Wall-Beiträge, Feedback und AMA-Fragen. Der Melder bleibt anonym — nur der Admin sieht, wer gemeldet hat.',
-]); ?>
-<p class="muted">Mitglieder melden Gästebuch-Einträge und Profile. Der Melder bleibt anonym — nur der Admin sieht, wer gemeldet hat.</p>
 <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
-<?php if ($rows === []): ?><p class="muted">Keine Meldungen.</p>
+<form method="get" action="meldungen.php" class="filter-bar">
+  <select name="status" aria-label="Nach Status filtern">
+    <option value="offen"<?php echo $statusFilter === 'offen' ? ' selected' : ''; ?>>Nur offene</option>
+    <option value="erledigt"<?php echo $statusFilter === 'erledigt' ? ' selected' : ''; ?>>Nur erledigte</option>
+    <option value="alle"<?php echo $statusFilter === 'alle' ? ' selected' : ''; ?>>Offene + erledigte</option>
+  </select>
+  <select name="typ" aria-label="Nach Typ filtern">
+    <option value="">Alle Typen</option>
+    <?php foreach (reportTypeLabels() as $tKey => $tLabel): ?>
+      <option value="<?php echo e($tKey); ?>"<?php echo $typFilter === $tKey ? ' selected' : ''; ?>><?php echo e($tLabel); ?> (<?php echo (int) ($typeCounts[$tKey] ?? 0); ?> offen)</option>
+    <?php endforeach; ?>
+  </select>
+  <select name="kategorie" aria-label="Nach Melde-Grund filtern">
+    <option value="">Alle Melde-Gründe</option>
+    <?php foreach (reportReasonCategories() as $catKey => $catLabel): ?>
+      <option value="<?php echo e($catKey); ?>"<?php echo $kategorie === $catKey ? ' selected' : ''; ?>><?php echo e($catLabel); ?> (<?php echo (int) ($categoryCounts[$catKey] ?? 0); ?> offen)</option>
+    <?php endforeach; ?>
+  </select>
+  <input type="search" name="q" value="<?php echo e($suche); ?>" placeholder="Suchen (Grund, Melder, Ziel-ID) …" aria-label="Meldungen suchen">
+  <button class="btn btn-small" type="submit">Filtern</button>
+  <a class="btn btn-small btn-ghost" href="moderation.php?typ=meldung">Moderations-Queue →</a>
+</form>
+<h2>Meldungen (<?php echo count($rows); ?>)</h2>
+<?php if ($rows === []): ?><p class="muted">Keine Meldungen in dieser Auswahl.</p>
 <?php else: ?>
-<input type="search" class="table-search" placeholder="In Tabelle suchen …" aria-label="In Tabelle suchen">
-<div class="card"><div class="table-wrap">
-<table class="admin-table">
-<thead><tr><th>Datum</th><th>Melder</th><th>Ziel</th><th>Grund</th><th>Status</th><th>Aktionen</th></tr></thead>
-<tbody>
 <?php foreach ($rows as $r): ?>
-<tr>
-  <td><?php echo e(formatDate($r['created_at'])); ?></td>
-  <td><?php echo e((string) ($r['reporter_display'] ?? '—')); ?> <span class="muted small">@<?php echo e((string) ($r['reporter_name'] ?? '')); ?></span></td>
-  <td><?php echo e(match ((string) $r['target_type']) { 'profil' => 'Profil', 'gaestebuch' => 'Gästebuch', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', 'clip' => 'Clip', default => (string) $r['target_type'] }); ?> #<?php echo (int) $r['target_id']; ?>
-    <?php if ($r['target_type'] === 'profil'): ?><br><a href="../mitglieder.php" target="_blank" rel="noopener">Mitgliederliste ansehen</a><?php endif; ?>
-    <?php if ($r['target_type'] === 'gaestebuch'): ?><br><a href="gaestebuch.php">Gästebuch moderieren →</a><?php endif; ?>
-    <?php if ($r['target_type'] === 'wall'): ?><br><a href="wall.php">Wall moderieren →</a><?php endif; ?>
-    <?php if ($r['target_type'] === 'feedback'): ?><br><a href="feedback.php">Feedback ansehen →</a><?php endif; ?>
-    <?php if ($r['target_type'] === 'frage'): ?><br><span class="muted small">AMA-Frage (Profil des Mitglieds prüfen)</span><?php endif; ?>
-  </td>
-  <td><?php echo e($r['reason']); ?></td>
-  <td><?php echo $r['status'] === 'open' ? admin_badge('Offen', 'warn') : ($r['status'] === 'reviewed' ? admin_badge('Geprüft', 'ok') : admin_badge('Abgelehnt', 'muted')); ?></td>
-  <td>
-    <?php if ($r['status'] === 'open'): ?>
-    <form method="post" action="meldungen.php" class="inline-form">
-      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-      <input type="hidden" name="action" value="erledigt"><input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">
-      <button class="btn btn-small" type="submit">Geprüft</button>
-    </form>
-    <form method="post" action="meldungen.php" class="inline-form">
-      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-      <input type="hidden" name="action" value="ablehnen"><input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">
-      <button class="btn btn-small btn-secondary" type="submit">Ablehnen</button>
-    </form>
-    <?php endif; ?>
-    <form method="post" action="meldungen.php" class="inline-form">
-      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-      <input type="hidden" name="action" value="loeschen"><input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">
-      <button class="btn btn-small btn-danger" type="submit">Löschen</button>
-    </form>
-  </td>
-</tr>
+<?php echo reportCardHtml($r, 'meldungen.php', $keepQuery); ?>
 <?php endforeach; ?>
-</tbody>
-</table>
-</div></div>
 <?php endif; ?>
 <?php admin_page_end(); ?>

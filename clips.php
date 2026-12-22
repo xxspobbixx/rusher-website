@@ -10,6 +10,7 @@ require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/community.php';
 require_once __DIR__ . '/includes/gamification.php';
 require_once __DIR__ . '/includes/clips.php';
+require_once __DIR__ . '/includes/reports.php'; // v8.3.1: Melde-Grund-Kategorien
 requireMemberLogin('Bitte einloggen, um den Clips-Feed zu sehen.');
 $me = currentMember();
 if ($me === null) {
@@ -174,17 +175,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $jsonOut(clipsRecordView((int) $me['id'], $clipId));
     }
     if ($action === 'report') {
-        $reason = trim((string) ($_POST['reason'] ?? ''));
-        if ($reason === '' || mb_strlen($reason) > 500) {
-            $jsonOut(['ok' => false, 'error' => 'Bitte einen Meldegrund angeben (max. 500 Zeichen).'], 422);
+        // v8.3.1: Standardisierte Melde-Gründe (Kategorie + optionale Details).
+        $category = (string) ($_POST['category'] ?? $_POST['kategorie'] ?? '');
+        $details = trim((string) ($_POST['reason'] ?? ''));
+        if (!reportReasonCategoryValid($category)) {
+            $jsonOut(['ok' => false, 'error' => 'Bitte einen Melde-Grund auswählen.'], 422);
         }
-        try {
-            $pdo->prepare("INSERT INTO {reports} (reporter_id, target_type, target_id, reason, status) VALUES (:r, 'clip', :id, :reason, 'open')")
-                ->execute([':r' => (int) $me['id'], ':id' => $clipId, ':reason' => $reason]);
+        if (mb_strlen($details) > 500) {
+            $jsonOut(['ok' => false, 'error' => 'Die Details dürfen höchstens 500 Zeichen lang sein.'], 422);
+        }
+        if ($category === 'sonstiges' && mb_strlen($details) < 5) {
+            $jsonOut(['ok' => false, 'error' => 'Bitte bei „Sonstiges“ kurz beschreiben, was los ist.'], 422);
+        }
+        if (reportCreate((int) $me['id'], 'clip', '', $clipId, $category, $details)) {
             $jsonOut(['ok' => true, 'msg' => 'Danke, der Clip wurde gemeldet.']);
-        } catch (Throwable $ex) {
-            $jsonOut(['ok' => false, 'error' => 'Melden ist gerade nicht möglich.'], 500);
         }
+        $jsonOut(['ok' => false, 'error' => 'Melden ist gerade nicht möglich.'], 500);
     }
     if ($action === 'delete') {
         $stmt = $pdo->prepare('SELECT member_id, file_path, cover_path FROM {clips} WHERE id = :id LIMIT 1');
@@ -384,16 +390,41 @@ include __DIR__ . '/includes/header.php';
       <button type="submit">Posten</button>
     </form>
   </section>
+  <section class="clip-sheet" id="clipReportSheet" hidden aria-label="Clip melden">
+    <header class="clip-sheet-head">
+      <strong>⚑ Clip melden</strong>
+      <button type="button" class="clip-sheet-close" data-close-sheet aria-label="Schließen">✕</button>
+    </header>
+    <form id="clipReportForm">
+      <p class="clip-report-intro">Warum meldest du diesen Clip? Die Moderation prüft deine Meldung — der Autor erfährt nicht, wer gemeldet hat.</p>
+      <div class="clip-report-reasons">
+        <?php foreach (reportReasonCategories() as $catKey => $catLabel): ?>
+        <label class="clip-report-option">
+          <input type="radio" name="category" value="<?php echo e($catKey); ?>" required>
+          <span><?php echo e($catLabel); ?></span>
+        </label>
+        <?php endforeach; ?>
+      </div>
+      <label>Details (optional, bei „Sonstiges“ nötig)
+        <textarea id="clipReportDetails" rows="2" maxlength="500" placeholder="Beschreibe kurz, was los ist …"></textarea>
+      </label>
+      <p class="clip-upload-error" id="clipReportError" hidden></p>
+      <button class="btn clip-upload-submit" type="submit">Meldung senden</button>
+    </form>
+  </section>
   <section class="clip-sheet clip-upload-sheet" id="clipUploadSheet" hidden aria-label="Clip hochladen">
     <header class="clip-sheet-head">
       <strong>🎬 Clip hochladen</strong>
       <button type="button" class="clip-sheet-close" data-close-sheet aria-label="Schließen">✕</button>
     </header>
-    <form id="clipUploadForm">
+    <form id="clipUploadForm" class="clip-upload-form">
+      <div class="clip-upload-preview-wrap" id="clipUploadPreviewWrap" hidden>
+        <video id="clipUploadPreview" muted playsinline controls></video>
+        <button class="btn btn-ghost clip-upload-change" type="button" id="clipUploadChange">🔄 Anderes Video wählen</button>
+      </div>
       <label class="clip-upload-drop" id="clipUploadDrop">
         <input type="file" id="clipVideoInput" name="video" accept="video/mp4,video/webm,video/quicktime,.mov" hidden>
-        <span id="clipUploadDropText">📹 Video hierher ziehen oder tippen<br><small>MP4, WebM oder MOV · max. 100 MB · Hochformat wirkt am besten</small></span>
-        <video id="clipUploadPreview" class="clip-upload-preview" muted playsinline controls hidden></video>
+        <span id="clipUploadDropText"><span class="clip-upload-pick">📹 Video auswählen</span><br><small>oder hierher ziehen · MP4, WebM oder MOV · max. 100 MB · Hochformat wirkt am besten</small></span>
       </label>
       <label>Titel *
         <input type="text" name="titel" maxlength="150" required placeholder="z. B. Bester Clutch der Woche 🔥">

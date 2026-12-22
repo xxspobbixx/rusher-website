@@ -295,7 +295,8 @@ try {
                 chatApiError('Nur POST erlaubt.', 405);
             }
             $result = chatReportMessage($me, (int) ($_POST['message_id'] ?? ($_POST['id'] ?? 0)),
-                (string) ($_POST['reason'] ?? ($_POST['grund'] ?? '')));
+                (string) ($_POST['reason'] ?? ($_POST['grund'] ?? '')),
+                (string) ($_POST['category'] ?? ($_POST['kategorie'] ?? '')));
             if (!($result['ok'] ?? false)) {
                 chatApiError((string) $result['error'], 422);
             }

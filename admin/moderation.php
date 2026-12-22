@@ -11,6 +11,7 @@ require_once __DIR__ . '/../includes/forum.php'; // v6.7: Forum-Moderation
 require_once __DIR__ . '/../includes/chat.php'; // v7.0: gemeldete Chat-Nachrichten
 require_once __DIR__ . '/../includes/apk.php'; // v7.3: APK-Freigabe
 require_once __DIR__ . '/../plugins/quiz-editor/plugin.php'; // v7.3: Quiz-Freigabe (Moderations-Queue, Typ quiz)
+require_once __DIR__ . '/../includes/reports.php'; // v8.3.1: Meldungs-Karten + Aktionen
 require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
@@ -42,19 +43,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $kind = (string) ($_POST['kind'] ?? '');
     $id = (int) ($_POST['id'] ?? 0);
     if ($kind === 'meldung') {
-        if ($action === 'geprueft') {
-            $pdo->prepare("UPDATE {reports} SET status = 'reviewed' WHERE id = :id")->execute([':id' => $id]);
-            $msg = 'Meldung als geprüft markiert.';
-            auditLog('moderation', 'Meldung #' . $id . ' als geprüft markiert.');
-        } elseif ($action === 'ablehnen') {
-            $pdo->prepare("UPDATE {reports} SET status = 'dismissed' WHERE id = :id")->execute([':id' => $id]);
-            $msg = 'Meldung abgelehnt.';
-            auditLog('moderation', 'Meldung #' . $id . ' abgelehnt.');
-        } elseif ($action === 'loeschen') {
-            $pdo->prepare('DELETE FROM {reports} WHERE id = :id')->execute([':id' => $id]);
-            $msg = 'Meldung gelöscht.';
-            auditLog('moderation', 'Meldung #' . $id . ' gelöscht.');
-        }
+        // v8.3.1: Alle Meldungs-Aktionen zentral in includes/reports.php
+        // (Geprüft/Ablehnen/Meldung löschen + Ziel aus-/einblenden,
+        // Inhalt löschen, Verwarnen — schließt verwandte Meldungen).
+        $msg = reportHandleAdminAction($action, $id);
     } elseif ($kind === 'chat_nachricht') {
         // v8.1.0: Gemeldete Chat-Nachricht (neues Chat-System,
         // chat_messages für Raum + privat) — Löschen markiert die
@@ -214,7 +206,7 @@ if (!in_array($tab, ['alle', 'mitglieder', 'beitraege', 'gruppen', 'nachrichten'
 }
 $tabTypes = [
     'mitglieder' => ['profil'],
-    'beitraege' => ['wall', 'gaestebuch', 'feedback', 'frage', 'forum_thema', 'forum_antwort'],
+    'beitraege' => ['wall', 'clip', 'gaestebuch', 'feedback', 'frage', 'forum_thema', 'forum_antwort'],
     'gruppen' => ['gruppe'],
     'nachrichten' => ['nachricht'],
     'chat' => ['chat_nachricht'], // v7.0: gemeldete Chat-Nachrichten
@@ -229,6 +221,22 @@ try {
     $tabCounts['bearbeitet'] = (int) $pdo->query("SELECT COUNT(*) FROM {reports} WHERE status <> 'open'")->fetchColumn();
 } catch (Throwable $ex) {
     $tabCounts = ['alle' => 0, 'mitglieder' => 0, 'beitraege' => 0, 'gruppen' => 0, 'nachrichten' => 0, 'chat' => 0, 'bearbeitet' => 0];
+}
+
+// v8.3.1: Filter nach Melde-Grund-Kategorie + Suche (Grund/Melder/Ziel-ID),
+// Zähler je Kategorie für offene Meldungen.
+$kategorie = (string) ($_GET['kategorie'] ?? '');
+if ($kategorie !== '' && !reportReasonCategoryValid($kategorie)) {
+    $kategorie = '';
+}
+$suche = trim((string) ($_GET['q'] ?? ''));
+$categoryCounts = [];
+try {
+    foreach ($pdo->query("SELECT reason_category, COUNT(*) AS n FROM {reports} WHERE status = 'open' GROUP BY reason_category")->fetchAll() as $cc) {
+        $categoryCounts[(string) $cc['reason_category']] = (int) $cc['n'];
+    }
+} catch (Throwable $ex) {
+    $categoryCounts = [];
 }
 
 // --- Daten je Typ (neueste zuerst, je max. 30) ---
@@ -246,6 +254,19 @@ if ($typ === 'alle' || $typ === 'meldung') {
         $rWhere[] = "r.status = 'open'";
     } elseif ($status === 'erledigt') {
         $rWhere[] = "r.status <> 'open'";
+    }
+    if ($kategorie !== '') {
+        try {
+            $pdo->query('SELECT reason_category FROM {reports} LIMIT 1');
+            $rWhere[] = 'r.reason_category = ?';
+            $rParams[] = $kategorie;
+        } catch (Throwable $ex) {
+        }
+    }
+    if ($suche !== '') {
+        $rWhere[] = '(r.reason LIKE ? OR m.username LIKE ? OR m.display_name LIKE ? OR CAST(r.target_id AS CHAR) = ?)';
+        $like = '%' . $suche . '%';
+        array_push($rParams, $like, $like, $like, $suche);
     }
     $stmt = $pdo->prepare('SELECT r.*, m.username AS reporter_name, m.display_name AS reporter_display FROM {reports} r LEFT JOIN {members} m ON m.id = r.reporter_id WHERE ' . implode(' AND ', $rWhere) . ' ORDER BY r.created_at DESC, r.id DESC LIMIT 30');
     $stmt->execute($rParams);
@@ -313,7 +334,7 @@ admin_page_start('Moderation (' . $openCount . ' offen)', 'moderation', [
 <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
 <p>
   <?php foreach (['alle' => 'Alle Meldungen', 'mitglieder' => 'Mitglieder', 'beitraege' => 'Beiträge', 'gruppen' => 'Gruppen', 'nachrichten' => 'Private Nachrichten', 'chat' => 'Chat-Nachrichten', 'bearbeitet' => 'Bearbeitet'] as $tKey => $tLabel): ?>
-    <a class="btn btn-small<?php echo $tab === $tKey ? '' : ' btn-ghost'; ?>" href="moderation.php?typ=meldung&amp;tab=<?php echo $tKey; ?>&amp;status=<?php echo e($status); ?>"><?php echo e($tLabel); ?> (<?php echo (int) ($tabCounts[$tKey] ?? 0); ?>)</a>
+    <a class="btn btn-small<?php echo $tab === $tKey ? '' : ' btn-ghost'; ?>" href="moderation.php?typ=meldung&amp;tab=<?php echo $tKey; ?>&amp;status=<?php echo e($status); ?><?php echo $kategorie !== '' ? '&amp;kategorie=' . e($kategorie) : ''; ?><?php echo $suche !== '' ? '&amp;q=' . e(urlencode($suche)) : ''; ?>"><?php echo e($tLabel); ?> (<?php echo (int) ($tabCounts[$tKey] ?? 0); ?>)</a>
   <?php endforeach; ?>
   <a class="btn btn-small btn-ghost" href="modlog.php">Mod-Log →</a>
 </p>
@@ -334,6 +355,13 @@ admin_page_start('Moderation (' . $openCount . ' offen)', 'moderation', [
     <option value="erledigt"<?php echo $status === 'erledigt' ? ' selected' : ''; ?>>Nur erledigte</option>
     <option value="alle"<?php echo $status === 'alle' ? ' selected' : ''; ?>>Offene + erledigte</option>
   </select>
+  <select name="kategorie" aria-label="Nach Melde-Grund filtern">
+    <option value="">Alle Melde-Gründe</option>
+    <?php foreach (reportReasonCategories() as $catKey => $catLabel): ?>
+      <option value="<?php echo e($catKey); ?>"<?php echo $kategorie === $catKey ? ' selected' : ''; ?>><?php echo e($catLabel); ?> (<?php echo (int) ($categoryCounts[$catKey] ?? 0); ?> offen)</option>
+    <?php endforeach; ?>
+  </select>
+  <input type="search" name="q" value="<?php echo e($suche); ?>" placeholder="Meldungen suchen (Grund, Melder, Ziel-ID) …" aria-label="Meldungen suchen">
   <button class="btn btn-small" type="submit">Filtern</button>
 </form>
 
@@ -341,50 +369,10 @@ admin_page_start('Moderation (' . $openCount . ' offen)', 'moderation', [
 <h2>Meldungen (<?php echo count($reports); ?>)</h2>
 <?php if ($reports === []): ?><p class="muted">Keine Meldungen.</p>
 <?php else: ?>
-<div class="card"><div class="table-wrap"><table class="admin-table">
-<thead><tr><th>Datum</th><th>Melder</th><th>Ziel</th><th>Grund</th><th>Status</th><th>Aktionen</th></tr></thead>
-<tbody>
+<?php $reportKeepQuery = 'typ=meldung&tab=' . urlencode($tab) . '&status=' . urlencode($status) . ($kategorie !== '' ? '&kategorie=' . urlencode($kategorie) : '') . ($suche !== '' ? '&q=' . urlencode($suche) : ''); ?>
 <?php foreach ($reports as $r): ?>
-<tr>
-  <td><?php echo e(formatDate($r['created_at'])); ?></td>
-  <td><?php echo e((string) ($r['reporter_display'] ?? '—')); ?></td>
-  <td><?php echo e(match ((string) $r['target_type']) { 'profil' => 'Profil', 'gaestebuch' => 'Gästebuch', 'wall' => 'Wall-Beitrag', 'feedback' => 'Feedback', 'frage' => 'AMA-Frage', 'clip' => 'Clip', 'forum_thema' => 'Forum-Thema', 'forum_antwort' => 'Forum-Antwort', 'gruppe' => 'Gruppe/Squad', 'nachricht' => 'Private Nachricht', 'chat_nachricht' => 'Chat-Nachricht (' . (in_array((string) ($r['target_kind'] ?? ''), ['group', 'room'], true) ? 'Raum' : 'privat') . ')', default => (string) $r['target_type'] }); ?> #<?php echo (int) $r['target_id']; ?><?php if ((string) $r['target_type'] === 'chat_nachricht'): $chatMsg = function_exists('chatReportedMessageText') ? chatReportedMessageText((string) ($r['target_kind'] ?? 'private'), (int) $r['target_id']) : []; if ($chatMsg !== []): ?><br><span class="muted small">„<?php echo e(mb_strlen((string) ($chatMsg['message'] ?? $chatMsg['body'] ?? '')) > 120 ? mb_substr((string) ($chatMsg['message'] ?? $chatMsg['body'] ?? ''), 0, 117) . '…' : (string) ($chatMsg['message'] ?? $chatMsg['body'] ?? '')); ?>“ — von <?php echo e((string) ($chatMsg['sender_display'] ?? '')); ?></span><?php endif; endif; ?></td>
-  <td><?php echo e($r['reason']); ?></td>
-  <td><?php echo $r['status'] === 'open' ? admin_badge('Offen', 'warn') : ($r['status'] === 'reviewed' ? admin_badge('Geprüft', 'ok') : admin_badge('Abgelehnt', 'muted')); ?></td>
-  <td>
-    <?php if ($r['status'] === 'open'): ?>
-    <?php if ((string) $r['target_type'] === 'chat_nachricht'): ?>
-    <form method="post" action="moderation.php?typ=meldung&amp;status=<?php echo e($status); ?>" class="inline-form" data-confirm="Gemeldete Chat-Nachricht wirklich löschen?">
-      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-      <input type="hidden" name="kind" value="chat_nachricht"><input type="hidden" name="action" value="loeschen"><input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">
-      <button class="btn btn-small btn-danger" type="submit">Nachricht löschen</button>
-    </form>
-    <form method="post" action="moderation.php?typ=meldung&amp;status=<?php echo e($status); ?>" class="inline-form">
-      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-      <input type="hidden" name="kind" value="chat_nachricht"><input type="hidden" name="action" value="freigeben"><input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">
-      <button class="btn btn-small" type="submit">Freigeben (Sperre aufheben)</button>
-    </form>
-    <?php endif; ?>
-    <form method="post" action="moderation.php?typ=meldung&amp;status=<?php echo e($status); ?>" class="inline-form">
-      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-      <input type="hidden" name="kind" value="meldung"><input type="hidden" name="action" value="geprueft"><input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">
-      <button class="btn btn-small" type="submit">Geprüft</button>
-    </form>
-    <form method="post" action="moderation.php?typ=meldung&amp;status=<?php echo e($status); ?>" class="inline-form">
-      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-      <input type="hidden" name="kind" value="meldung"><input type="hidden" name="action" value="ablehnen"><input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">
-      <button class="btn btn-small btn-secondary" type="submit">Ablehnen</button>
-    </form>
-    <?php endif; ?>
-    <form method="post" action="moderation.php?typ=meldung&amp;status=<?php echo e($status); ?>" class="inline-form">
-      <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-      <input type="hidden" name="kind" value="meldung"><input type="hidden" name="action" value="loeschen"><input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>">
-      <button class="btn btn-small btn-danger" type="submit">Löschen</button>
-    </form>
-  </td>
-</tr>
+<?php echo reportCardHtml($r, 'moderation.php', $reportKeepQuery); ?>
 <?php endforeach; ?>
-</tbody></table></div></div>
 <?php endif; ?>
 <?php endif; ?>
 

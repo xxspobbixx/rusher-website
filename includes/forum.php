@@ -213,7 +213,8 @@ function deleteForumTopicCompletely(int $topicId): void
     }
     $pdo->prepare('DELETE FROM {forum_posts} WHERE topic_id = :t')->execute([':t' => $topicId]);
     $pdo->prepare('DELETE FROM {forum_topic_reads} WHERE topic_id = :t')->execute([':t' => $topicId]);
-    $pdo->prepare("DELETE FROM {reports} WHERE target_type = 'forum_thema' AND target_id = :t")->execute([':t' => $topicId]);
+    // v8.3.1: Meldungen zum Thema als geprüft schließen (Verlauf bleibt).
+    $pdo->prepare("UPDATE {reports} SET status = 'reviewed' WHERE target_type = 'forum_thema' AND target_id = :t AND status = 'open'")->execute([':t' => $topicId]);
     $pdo->prepare('DELETE FROM {forum_topics} WHERE id = :t')->execute([':t' => $topicId]);
 }
 
@@ -227,7 +228,8 @@ function deleteForumPostCompletely(int $postId): void
     }
     forumDeletePostAttachments($postId);
     $pdo->prepare('DELETE FROM {forum_posts} WHERE id = :id')->execute([':id' => $postId]);
-    $pdo->prepare("DELETE FROM {reports} WHERE target_type = 'forum_antwort' AND target_id = :id")->execute([':id' => $postId]);
+    // v8.3.1: Meldungen zur Antwort als geprüft schließen (Verlauf bleibt).
+    $pdo->prepare("UPDATE {reports} SET status = 'reviewed' WHERE target_type = 'forum_antwort' AND target_id = :id AND status = 'open'")->execute([':id' => $postId]);
     refreshForumTopicStats((int) $post['topic_id']);
 }
 

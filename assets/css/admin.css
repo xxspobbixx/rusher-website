@@ -420,3 +420,19 @@ textarea { resize: vertical; min-height: 90px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* v8.3.1: Meldungs-Karten (Moderation/Meldungen, mobil statt breiter Tabelle) */
+.report-card{margin:0 0 14px;padding:14px 16px}
+.report-card-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.report-reason{margin:8px 0}
+.report-preview{display:flex;gap:12px;align-items:flex-start;background:rgba(127,127,127,.08);border-radius:10px;padding:10px 12px;margin:8px 0}
+.report-thumb{width:72px;height:72px;object-fit:cover;border-radius:8px;flex:0 0 auto}
+.report-preview-body{min-width:0;overflow-wrap:anywhere}
+.report-preview-text{white-space:pre-wrap}
+.report-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.report-actions .btn{min-height:40px}
+@media (max-width:640px){
+  .report-preview{flex-direction:column}
+  .report-thumb{width:100%;height:auto;max-height:220px}
+  .report-actions .btn{flex:1 1 auto;text-align:center}
+}

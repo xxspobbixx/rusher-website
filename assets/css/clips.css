@@ -1534,3 +1534,155 @@ progress.clip-upload-progress::-moz-progress-bar {
   .clip-play-indicator,
   .clips-toast { background: rgba(10, 15, 30, .94); }
 }
+
+/* v8.3.1: Clip melden — Grund-Liste wie Facebook/Reels */
+.clip-report-intro{margin:0 0 10px;opacity:.85}
+.clip-report-reasons{display:flex;flex-direction:column;gap:2px;margin-bottom:12px;max-height:46dvh;overflow-y:auto}
+.clip-report-option{display:flex;align-items:center;gap:12px;padding:12px 10px;border-radius:10px;cursor:pointer;min-height:48px;font-size:1rem}
+.clip-report-option:hover{background:rgba(127,127,127,.14)}
+.clip-report-option input{width:22px;height:22px;flex:0 0 auto;accent-color:#8b5cf6}
+
+/* v8.3.1 Mobile-Fix: Upload-/Melde-Sheet scrollbar, Vorschau begrenzt,
+   Top-Leiste ohne Überlappung (Florian-Screenshot). */
+body.clips-sheet-open { overflow: hidden; }
+body.clips-sheet-open .clips-feed { overflow: hidden; }
+.clip-upload-sheet,
+#clipReportSheet {
+  max-height: 100dvh;
+}
+.clip-sheet-head {
+  position: relative;
+  z-index: 3;
+  padding-top: calc(12px + var(--clip-safe-top));
+}
+.clip-sheet-close { width: 44px; height: 44px; flex: 0 0 auto; }
+#clipUploadForm,
+#clipReportForm {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 14px 18px calc(16px + var(--clip-safe-bottom));
+  box-sizing: border-box;
+}
+#clipUploadForm label,
+#clipReportForm label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+  font-size: .9rem;
+  font-weight: 700;
+}
+#clipUploadForm .clip-upload-drop { margin-top: 0; padding: 24px 18px; min-height: 132px; }
+#clipUploadForm .clip-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+#clipUploadForm .clip-check input { width: 22px; height: 22px; flex: 0 0 auto; }
+#clipUploadForm input[type="text"],
+#clipUploadForm input[type="url"],
+#clipUploadForm textarea,
+#clipUploadForm select,
+#clipReportForm textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .06);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+.clip-upload-pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background: var(--clip-grad);
+  color: #fff;
+  font-weight: 800;
+  font-size: 1rem;
+  box-shadow: 0 8px 24px rgba(37, 99, 235, .45);
+}
+.clip-upload-preview-wrap { margin-bottom: 4px; }
+.clip-upload-preview-wrap video,
+.clip-upload-preview video,
+video.clip-upload-preview {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  max-height: 38dvh;
+  object-fit: contain;
+  background: #000;
+  border-radius: 16px;
+}
+.clip-upload-change {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 10px;
+}
+#clipUploadForm .clip-upload-submit,
+#clipReportForm .clip-upload-submit {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  min-height: 54px;
+  margin-top: 18px;
+  box-shadow: 0 -10px 28px rgba(2, 6, 17, .55), 0 10px 28px rgba(37, 99, 235, .45);
+}
+/* Top-Leiste mobil: Tabs einzeilig kleiner, Suche nur Icon */
+@media (max-width: 640px) {
+  .clips-topbar {
+    gap: 6px;
+    padding-inline: calc(8px + var(--clip-safe-left)) calc(8px + var(--clip-safe-right));
+    background: linear-gradient(180deg, rgba(0, 0, 0, .72), rgba(0, 0, 0, .25) 70%, rgba(0, 0, 0, 0));
+  }
+  .clips-back, .clips-icon-btn { width: 38px; height: 38px; }
+  .clips-tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: center;
+    gap: 0;
+    overflow: hidden;
+  }
+  .clips-tab {
+    white-space: nowrap;
+    font-size: .86rem;
+    padding: 8px 6px 10px;
+  }
+  .clips-search {
+    flex: 0 0 40px;
+    width: 40px;
+    max-width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+  .clips-search input {
+    width: 100%;
+    text-align: center;
+    font-size: 16px;
+  }
+  .clips-search input::placeholder { font-size: .95rem; }
+  .clips-topbar:focus-within .clips-tabs { display: none; }
+  .clips-topbar:focus-within .clips-search {
+    flex: 1 1 auto;
+    width: auto;
+    max-width: none;
+    padding: 0 14px;
+  }
+  .clips-topbar:focus-within .clips-search input { text-align: left; }
+  .clips-upload-btn { height: 38px; padding: 0 13px; }
+}
+@media (max-width: 380px) {
+  .clips-tab { font-size: .8rem; padding-inline: 4px; }
+  .clips-back, .clips-icon-btn { width: 36px; height: 36px; }
+  .clips-search { flex-basis: 38px; width: 38px; max-width: 38px; }
+}

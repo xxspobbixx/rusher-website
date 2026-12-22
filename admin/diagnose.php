@@ -698,6 +698,28 @@ $addCheck('v8.3.0', 'Clips/Stories-Assets vorhanden', is_file(__DIR__ . '/../ass
 $addCheck('v8.3.0', 'Migrationen v8.3.0 vorhanden', is_file(__DIR__ . '/../migrate-v8.2.2-to-v8.3.0.sql') && is_file(__DIR__ . '/../migrate-v8.2.1-to-v8.3.0.sql'), 'Migrations-Dateien fehlen');
 $addCheck('v8.3.0', 'site_version steht auf 8.3.0 oder neuer', version_compare(setting('site_version', '0'), '8.3.0', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
+// v8.3.1: Meldungen verbessert (Kategorien, Vorschau-Karten, Aktionen).
+$reportsLib831 = (string) @file_get_contents(__DIR__ . '/../includes/reports.php');
+$reasonsLib831 = (string) @file_get_contents(__DIR__ . '/../includes/report_reasons.php');
+$meldenSrc831 = (string) @file_get_contents(__DIR__ . '/../melden.php');
+$moderationSrc831 = (string) @file_get_contents(__DIR__ . '/../admin/moderation.php');
+$meldungenSrc831 = (string) @file_get_contents(__DIR__ . '/../admin/meldungen.php');
+$clipsSrc831 = (string) @file_get_contents(__DIR__ . '/../clips.php');
+$clipsJs831 = (string) @file_get_contents(__DIR__ . '/../assets/js/clips.js');
+$chatJs831 = (string) @file_get_contents(__DIR__ . '/../assets/js/chat.js');
+$addCheck('v8.3.1', 'Melde-Grund-Kategorien (11 Gründe wie Facebook/Reels)', str_contains($reasonsLib831, 'function reportReasonCategories') && str_contains($reasonsLib831, "'hassrede'") && str_contains($reasonsLib831, "'sonstiges'") && str_contains($reasonsLib831, 'Urheberrechtsverletzung'), 'includes/report_reasons.php fehlt');
+$addCheck('v8.3.1', 'Spalten reports/chat_reports.reason_category', $colExists('reports', 'reason_category') && $colExists('chat_reports', 'reason_category'), 'Migration v8.3.1 fehlt');
+$addCheck('v8.3.1', 'Melden-Seite mit Radio-Gründen + Clip-Typ', str_contains($meldenSrc831, 'reportReasonCategories()') && str_contains($meldenSrc831, "name=\"kategorie\"") && str_contains($meldenSrc831, "'clip'"), 'melden.php veraltet');
+$addCheck('v8.3.1', 'Clips melden per Sheet mit Kategorie', str_contains($clipsSrc831, 'clipReportSheet') && str_contains($clipsSrc831, 'reportCreate') && str_contains($clipsJs831, 'openReportSheet'), 'Clips-Melden veraltet');
+$addCheck('v8.3.1', 'Chat melden mit Kategorie', str_contains($chatJs831, 'REPORT_CATEGORIES') && str_contains($chatJs831, 'category: category'), 'Chat-Melden veraltet');
+$addCheck('v8.3.1', 'Meldungs-Bibliothek (Vorschau/Aktionen/Verwarnen)', str_contains($reportsLib831, 'function reportTargetPreview') && str_contains($reportsLib831, 'function reportHandleAdminAction') && str_contains($reportsLib831, 'function reportCardHtml') && str_contains($reportsLib831, 'moderation_warning'), 'includes/reports.php fehlt');
+$addCheck('v8.3.1', 'Moderation + Meldungen als Karten mit Kategorie-Filter', str_contains($moderationSrc831, 'reportCardHtml') && str_contains($moderationSrc831, 'kategorie') && str_contains($meldungenSrc831, 'reportCardHtml') && str_contains($meldungenSrc831, 'categoryCounts'), 'Admin-Meldungen veraltet');
+$clipsCss831 = (string) @file_get_contents(__DIR__ . '/../assets/css/clips.css');
+$addCheck('v8.3.1', 'Upload-Sheet mobil scrollbar + Vorschau max. 38dvh', str_contains($clipsCss831, '#clipUploadForm') && str_contains($clipsCss831, 'overflow-y: auto') && str_contains($clipsCss831, 'max-height: 38dvh') && str_contains($clipsCss831, 'position: sticky'), 'clips.css Mobile-Fix fehlt');
+$addCheck('v8.3.1', 'Clips-Top-Leiste mobil (Tabs nowrap, Suche Icon)', str_contains($clipsCss831, 'white-space: nowrap') && str_contains($clipsCss831, '.clips-topbar:focus-within .clips-tabs'), 'clips.css Top-Leiste veraltet');
+$addCheck('v8.3.1', 'Migrationen v8.3.1 vorhanden', is_file(__DIR__ . '/../migrate-v8.3.0-to-v8.3.1.sql') && is_file(__DIR__ . '/../migrate-v8.2.2-to-v8.3.1.sql'), 'Migrations-Dateien fehlen');
+$addCheck('v8.3.1', 'site_version steht auf 8.3.1 oder neuer', version_compare(setting('site_version', '0'), '8.3.1', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;

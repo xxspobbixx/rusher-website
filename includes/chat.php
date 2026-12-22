@@ -48,6 +48,7 @@ require_once __DIR__ . '/security.php';       // floodCheck()
 require_once __DIR__ . '/link_security.php';  // linkCheckText()
 require_once __DIR__ . '/notifications.php';  // notifyMember()
 require_once __DIR__ . '/permissions.php';    // memberCan()
+require_once __DIR__ . '/report_reasons.php'; // v8.3.1: Melde-Grund-Kategorien
 
 /* ================= Grundhelfer ================= */
 
@@ -1818,12 +1819,25 @@ function chatDeleteMessage(array|int $me, int $messageId, bool $isPanelAdmin = f
 }
 
 /** Nachricht melden (chat_reports, Moderation prüft im Admin-Panel). */
-function chatReportMessage(array|int $me, int $messageId, string $reason): array
+function chatReportMessage(array|int $me, int $messageId, string $reason, string $category = ''): array
 {
     $memberId = chatMeId($me);
     $reason = trim($reason);
-    if (mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
-        return ['ok' => false, 'error' => 'Bitte einen Grund angeben (5–500 Zeichen).'];
+    // v8.3.1: Standardisierte Melde-Gründe (Kategorie + optionale Details).
+    if ($category !== '' && !reportReasonCategoryValid($category)) {
+        return ['ok' => false, 'error' => 'Bitte einen Melde-Grund auswählen.'];
+    }
+    if (mb_strlen($reason) > 500) {
+        return ['ok' => false, 'error' => 'Die Details dürfen höchstens 500 Zeichen lang sein.'];
+    }
+    if ($category === 'sonstiges' && mb_strlen($reason) < 5) {
+        return ['ok' => false, 'error' => 'Bitte bei „Sonstiges“ kurz beschreiben, was los ist.'];
+    }
+    if ($category === '' && mb_strlen($reason) < 5) {
+        return ['ok' => false, 'error' => 'Bitte einen Melde-Grund auswählen.'];
+    }
+    if ($reason === '') {
+        $reason = reportReasonCategoryLabel($category);
     }
     $message = chatMessageRow($messageId);
     if ($message === null || !chatCanAccessMessage($memberId, $message)) {
@@ -1839,8 +1853,13 @@ function chatReportMessage(array|int $me, int $messageId, string $reason): array
         if ((int) $stmt->fetchColumn() > 0) {
             return ['ok' => false, 'error' => 'Du hast diese Nachricht schon gemeldet — die Moderation prüft sie.'];
         }
-        $pdo->prepare("INSERT INTO {chat_reports} (message_id, reporter_id, reason, status) VALUES (:m, :r, :reason, 'open')")
-            ->execute([':m' => $messageId, ':r' => $memberId, ':reason' => $reason]);
+        try {
+            $pdo->prepare("INSERT INTO {chat_reports} (message_id, reporter_id, reason_category, reason, status) VALUES (:m, :r, :cat, :reason, 'open')")
+                ->execute([':m' => $messageId, ':r' => $memberId, ':cat' => $category, ':reason' => $reason]);
+        } catch (Throwable $ex) {
+            $pdo->prepare("INSERT INTO {chat_reports} (message_id, reporter_id, reason, status) VALUES (:m, :r, :reason, 'open')")
+                ->execute([':m' => $messageId, ':r' => $memberId, ':reason' => $reason]);
+        }
         return ['ok' => true, 'msg' => 'Danke! Deine Meldung wurde an die Moderation geschickt.'];
     } catch (Throwable $ex) {
         return ['ok' => false, 'error' => 'Melden ist noch nicht eingerichtet (Migration fehlt).'];

@@ -701,14 +701,34 @@
           .catch(function (err) { toast(err.message); });
       } }]);
   }
+  var REPORT_CATEGORIES = [
+    ['spam', 'Spam'], ['betrug', 'Betrug / Scam'], ['hassrede', 'Hassrede / Diskriminierung'],
+    ['belaestigung', 'Belästigung / Mobbing'], ['gewalt', 'Gewalt'],
+    ['nacktheit', 'Nacktheit / sexuelle Inhalte'], ['falschinfo', 'Falschinformationen'],
+    ['urheberrecht', 'Urheberrechtsverletzung'], ['gefaehrlich', 'Gefährliche Inhalte / Selbstverletzung'],
+    ['illegal', 'Illegale Inhalte'], ['sonstiges', 'Sonstiges']
+  ];
+  function reportReasonsHtml(name) {
+    return '<div style="display:flex;flex-direction:column;max-height:42dvh;overflow-y:auto;margin:8px 0">' +
+      REPORT_CATEGORIES.map(function (c) {
+        return '<label style="display:flex;align-items:center;gap:10px;padding:10px 8px;min-height:44px;cursor:pointer">' +
+          '<input type="radio" name="' + name + '" value="' + c[0] + '" style="width:20px;height:20px;flex:0 0 auto">' +
+          '<span>' + c[1] + '</span></label>';
+      }).join('') + '</div>';
+  }
   function reportMsg(m) {
     showModal('Nachricht melden',
       '<p>Die Moderation schaut sich diese Nachricht an. Gemeldete Einträge kann der Autor nicht mehr löschen.</p>' +
-      '<textarea id="chatReportReason" rows="3" maxlength="500" placeholder="Grund (optional) …"></textarea>',
-      [{ label: 'Abbrechen' }, { label: 'Melden', primary: true, onClick: function () {
+      reportReasonsHtml('chatReportCategory') +
+      '<textarea id="chatReportReason" rows="2" maxlength="500" placeholder="Details (optional, bei „Sonstiges“ nötig) …"></textarea>',
+      [{ label: 'Abbrechen' }, { label: 'Melden', primary: true, keepOpen: true, onClick: function () {
         var reason = (($('chatReportReason') || {}).value || '').trim();
-        apiPost('report', { message_id: m.id, id: m.id, reason: reason })
-          .then(function () { toast('Danke — die Meldung ist bei der Moderation.'); })
+        var catEl = document.querySelector('input[name="chatReportCategory"]:checked');
+        var category = catEl ? catEl.value : '';
+        if (!category) { toast('Bitte einen Melde-Grund auswählen.'); return; }
+        if (category === 'sonstiges' && reason.length < 5) { toast('Bitte bei „Sonstiges“ kurz beschreiben, was los ist.'); return; }
+        apiPost('report', { message_id: m.id, id: m.id, reason: reason, category: category })
+          .then(function () { closeModal(); toast('Danke — die Meldung ist bei der Moderation.'); })
           .catch(function (err) { toast(err.message); });
       } }]);
   }

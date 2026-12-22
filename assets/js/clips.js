@@ -154,20 +154,54 @@
     var sheet = document.getElementById(id);
     if (!sheet) return;
     sheet.hidden = false;
+    document.body.classList.add('clips-sheet-open');
     requestAnimationFrame(function () { sheet.classList.add('open'); });
-    if (backdrop) backdrop.hidden = false;
+    if (backdrop) { backdrop.hidden = false; backdrop.classList.add('open'); }
   }
   function closeSheets() {
     document.querySelectorAll('.clip-sheet').forEach(function (s) {
       s.classList.remove('open');
       s.hidden = true;
     });
-    if (backdrop) backdrop.hidden = true;
+    document.body.classList.remove('clips-sheet-open');
+    if (backdrop) { backdrop.hidden = true; backdrop.classList.remove('open'); }
   }
   if (backdrop) backdrop.addEventListener('click', closeSheets);
   document.querySelectorAll('[data-close-sheet]').forEach(function (b) {
     b.addEventListener('click', closeSheets);
   });
+
+  /* ---------- Melden (v8.3.1: Gründe wie Facebook/Reels) ---------- */
+  var reportClipId = null;
+  function openReportSheet(clipId) {
+    reportClipId = clipId;
+    var form = document.getElementById('clipReportForm');
+    if (form) form.reset();
+    var err = document.getElementById('clipReportError');
+    if (err) err.hidden = true;
+    openSheet('clipReportSheet');
+  }
+  var reportForm = document.getElementById('clipReportForm');
+  if (reportForm) {
+    reportForm.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var checked = reportForm.querySelector('input[name="category"]:checked');
+      var details = (document.getElementById('clipReportDetails') || {}).value || '';
+      var err = document.getElementById('clipReportError');
+      function fail(text) { if (err) { err.textContent = text; err.hidden = false; } }
+      if (!checked) { fail('Bitte einen Melde-Grund auswählen.'); return; }
+      if (checked.value === 'sonstiges' && details.trim().length < 5) {
+        fail('Bitte bei „Sonstiges“ kurz beschreiben, was los ist.');
+        return;
+      }
+      post({ action: 'report', id: reportClipId, category: checked.value, reason: details.trim() })
+        .then(function (res) {
+          if (res && res.ok) { closeSheets(); toast(res.msg || 'Danke, der Clip wurde gemeldet.'); }
+          else fail((res && res.error) || 'Melden fehlgeschlagen.');
+        })
+        .catch(function () { fail('Melden fehlgeschlagen.'); });
+    });
+  }
 
   /* ---------- Kommentare ---------- */
   var commentsClipId = null;
@@ -310,12 +344,7 @@
           navigator.clipboard.writeText(link).then(function () { toast('Link kopiert ✓'); });
         }
       } else if (action === 'report') {
-        var reason = prompt('Warum meldest du diesen Clip?');
-        if (reason) {
-          post({ action: 'report', id: id, reason: reason }).then(function (res) {
-            toast(res && res.ok ? res.msg : ((res && res.error) || 'Melden fehlgeschlagen.'));
-          });
-        }
+        openReportSheet(id);
       } else if (action === 'delete') {
         if (!confirm('Clip wirklich löschen?')) return;
         post({ action: 'delete', id: id }).then(function (res) {
@@ -403,8 +432,9 @@
     }
     var url = URL.createObjectURL(file);
     preview.src = url;
-    preview.hidden = false;
-    document.getElementById('clipUploadDropText').hidden = true;
+    var wrap = document.getElementById('clipUploadPreviewWrap');
+    if (wrap) wrap.hidden = false;
+    if (drop) drop.hidden = true;
     preview.onloadedmetadata = function () {
       durationSec = Math.round(preview.duration || 0);
       // Cover aus der ersten Sekunde greifen.
@@ -423,6 +453,10 @@
   }
   if (videoInput) {
     videoInput.addEventListener('change', function () { handleFile(videoInput.files[0]); });
+  }
+  var changeBtn = document.getElementById('clipUploadChange');
+  if (changeBtn && videoInput) {
+    changeBtn.addEventListener('click', function () { videoInput.click(); });
   }
   if (drop) {
     ['dragover', 'dragenter'].forEach(function (evt) {
