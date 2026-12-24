@@ -1,4 +1,4 @@
-/* rusher2510 — Admin-Panel, Theme "Weihnachten" (v7.2).
+/* rusher2510 — Admin-Panel, Theme "Weihnachten" (v8.4.0, modernisiert).
    WordPress-ähnlicher Theme-Manager: nur EIN Theme ist aktiv (Admin-Panel
    -> System -> Themes). Diese Datei ist das komplette Admin-CSS des Themes.
    Responsive: Breakpoints 320 / 375 / 425 / 768 / 1024 / 1280 / 1440 /
@@ -416,3 +416,8 @@ textarea { resize: vertical; min-height: 90px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* v8.4.0: Gold-Akzente im Admin-Panel (Weihnachts-Theme). */
+.card { border-color: rgba(212, 160, 32, .35); }
+h1, h2 { letter-spacing: -.01em; }
+.btn { border-color: rgba(243, 210, 122, .55); }

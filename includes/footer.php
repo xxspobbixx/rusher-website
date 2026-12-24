@@ -82,6 +82,11 @@ $footerVersion = setting('site_version', defined('SITE_VERSION') ? SITE_VERSION 
     <div class="footer-brand">
       <span class="footer-logo">rusher<span class="accent">2510</span></span>
       <p class="muted">Gaming · Coding · Streaming<br>BUILD · PLAY · REPEAT</p>
+      <?php if (activeThemeSlug() === 'weihnachten'): ?>
+      <p class="xmas-footer-greeting">Merry Christmas</p>
+      <p class="muted small">🎄 Frohe Weihnachten von Rusher2510 🎁</p>
+      <p class="xmas-footer-ornaments" aria-hidden="true">🔴 🟡 🟢 🔴 🟡 🟢</p>
+      <?php endif; ?>
       <?php if ($footerSocials !== []): ?>
       <nav class="footer-socials" aria-label="Social Media">
         <?php foreach ($footerSocials as $footerSocialUrl => [$footerSocialLabel, $footerSocialIcon]): ?>
@@ -243,5 +248,12 @@ endif;
 <?php // v7.3: Plugin Countdown (JS-Ticker) + Plugin Saison-Effekte (Schnee/Konfetti). ?>
 <script src="<?php echo e(asset('assets/js/countdown.js')); ?>"></script>
 <?php if (function_exists('saisonEffectsHtml')): echo saisonEffectsHtml(); endif; ?>
+<?php // v8.4.0: Schneefall nur im Weihnachts-Theme, im Admin abschaltbar
+// (Admin -> System -> Themes), nicht im immersiven Clips-Feed.
+if (activeThemeSlug() === 'weihnachten'
+    && setting('christmas_snow', '1') === '1'
+    && basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')) !== 'clips.php'): ?>
+<script src="<?php echo e(asset('assets/js/christmas.js')); ?>" defer></script>
+<?php endif; ?>
 </body>
 </html>

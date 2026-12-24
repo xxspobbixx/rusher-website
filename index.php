@@ -35,6 +35,11 @@ include __DIR__ . '/includes/header.php';
 ?>
 <section class="hero">
   <div class="container">
+    <?php if (activeThemeSlug() === 'weihnachten'): ?>
+    <p class="xmas-hero-ornaments" aria-hidden="true">🎄 ✨ 🎁 ✨ 🎄</p>
+    <p class="xmas-merry-hero">Merry Christmas</p>
+    <p class="xmas-greeting">Frohe Weihnachten von Rusher2510</p>
+    <?php endif; ?>
     <p class="eyebrow">Gaming · Coding · Streaming</p>
     <h1><?php echo e($heroTitle); ?></h1>
     <p class="hero-text"><?php echo e($heroText); ?></p>

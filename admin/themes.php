@@ -141,6 +141,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = 'Theme „' . ($meta['name'] ?? $slug) . '" ist jetzt aktiv (gilt für die ganze Seite, Frontend + Admin-Panel).';
             auditLog('theme_aktiviert', 'Theme aktiviert: ' . $slug . ' („' . ($meta['name'] ?? $slug) . '").');
         }
+    } elseif ($action === 'schnee') {
+        // v8.4.0: Schneefall des Weihnachts-Themes an/aus.
+        setSetting('christmas_snow', isset($_POST['christmas_snow']) ? '1' : '0');
+        $msg = 'Schneefall im Weihnachts-Theme ist jetzt ' . (isset($_POST['christmas_snow']) ? 'an' : 'aus') . '.';
+        auditLog('theme_schnee', 'Weihnachts-Schneefall: ' . (isset($_POST['christmas_snow']) ? 'an' : 'aus') . '.');
     } elseif ($action === 'loeschen') {
         $slug = normalizeThemeSlug((string) ($_POST['slug'] ?? ''));
         $active = activeThemeSlug();
@@ -216,6 +221,17 @@ $active = activeThemeSlug();
       <input type="file" name="theme_zip" accept=".zip" required>
     </label>
     <button class="btn" type="submit">Theme hochladen</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>🎄 Weihnachts-Theme</h2>
+  <p class="muted">Das modernisierte Weihnachts-Theme (Tannengrün, Rot, Gold, Lichterkette, „Merry Christmas“-Schriftzug) wird mit v8.4.0 automatisch aktiviert. Zurück geht es jederzeit unten über „Aktivieren“ beim Primetime-Theme.</p>
+  <form method="post" action="themes.php">
+    <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+    <input type="hidden" name="action" value="schnee">
+    <label class="check"><input type="checkbox" name="christmas_snow" value="1"<?php echo setting('christmas_snow', '1') === '1' ? ' checked' : ''; ?>> ❄️ Schneefall im Weihnachts-Theme anzeigen</label>
+    <button class="btn btn-small" type="submit">Speichern</button>
   </form>
 </div>
 

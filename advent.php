@@ -44,7 +44,7 @@ include __DIR__ . '/includes/header.php'; ?>
     <div class="advent-grid">
       <?php for ($d = 1; $d <= 24; $d++): ?>
         <?php $isOpen = in_array($d, $opened, true); $canOpen = $d <= $today && !$isOpen; ?>
-        <div class="advent-door<?php echo $isOpen ? ' open' : ''; ?><?php echo $d === $today ? ' today' : ''; ?>">
+        <div class="advent-door<?php echo $isOpen ? ' open' : ''; ?><?php echo $d === $today ? ' today' : ''; ?><?php echo $d === 24 ? ' advent-door-24' : ''; ?>">
           <span class="advent-num"><?php echo $d; ?></span>
           <?php if ($isOpen): ?><span class="advent-state">✅ geöffnet</span>
           <?php elseif ($canOpen): ?>

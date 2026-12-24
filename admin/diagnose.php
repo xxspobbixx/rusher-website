@@ -742,6 +742,23 @@ $addCheck('v8.3.3', 'Pause-SVG + Suche als Glas-Kreis mit Icon', str_contains($c
 $addCheck('v8.3.3', 'Migrationen v8.3.3 vorhanden', is_file(__DIR__ . '/../migrate-v8.3.2-to-v8.3.3.sql') && is_file(__DIR__ . '/../migrate-v8.3.1-to-v8.3.3.sql'), 'Migrations-Dateien fehlen');
 $addCheck('v8.3.3', 'site_version steht auf 8.3.3 oder neuer', version_compare(setting('site_version', '0'), '8.3.3', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
+// v8.4.0: Weihnachts-Theme modernisiert + aktiviert.
+$xmasCss840 = (string) @file_get_contents(__DIR__ . '/../assets/css/christmas.css');
+$xmasJs840 = (string) @file_get_contents(__DIR__ . '/../assets/js/christmas.js');
+$headerSrc840 = (string) @file_get_contents(__DIR__ . '/../includes/header.php');
+$footerSrc840 = (string) @file_get_contents(__DIR__ . '/../includes/footer.php');
+$indexSrc840 = (string) @file_get_contents(__DIR__ . '/../index.php');
+$adventSrc840 = (string) @file_get_contents(__DIR__ . '/../advent.php');
+$themeJson840 = (string) @file_get_contents(__DIR__ . '/../themes/weihnachten/theme.json');
+$addCheck('v8.4.0', 'Weihnachts-CSS: Palette hell+dunkel, Glas, Girlande, Schriftzug', str_contains($xmasCss840, 'html.theme-weihnachten[data-color-mode="dark"]') && str_contains($xmasCss840, '.xmas-garland') && str_contains($xmasCss840, '.xmas-merry-hero') && str_contains($xmasCss840, 'backdrop-filter'), 'christmas.css fehlt/veraltet');
+$addCheck('v8.4.0', 'Header: Lichterkette, Santa-Hat, Merry Christmas klein', str_contains($headerSrc840, 'xmas-garland') && str_contains($headerSrc840, 'xmas-santa-hat') && str_contains($headerSrc840, 'xmas-merry-small') && str_contains($headerSrc840, 'assets/css/christmas.css'), 'Header-Weihnachten fehlt');
+$addCheck('v8.4.0', 'Startseite: Merry-Christmas-Schriftzug + Gruß', str_contains($indexSrc840, 'xmas-merry-hero') && str_contains($indexSrc840, 'Frohe Weihnachten von Rusher2510'), 'Hero-Schriftzug fehlt');
+$addCheck('v8.4.0', 'Footer: Gruß, Ornamente, Schneefall-Script mit Schalter', str_contains($footerSrc840, 'xmas-footer-greeting') && str_contains($footerSrc840, 'christmas_snow') && str_contains($footerSrc840, 'assets/js/christmas.js'), 'Footer-Weihnachten fehlt');
+$addCheck('v8.4.0', 'Schneefall: Deckel, Reduced-Motion, kein Clips-Feed', str_contains($xmasJs840, 'MAX_FLAKES = 70') && str_contains($xmasJs840, 'prefers-reduced-motion') && str_contains($xmasJs840, 'clips') && str_contains($xmasCss840, 'body.story-open #xmasSnow'), 'christmas.js veraltet');
+$addCheck('v8.4.0', 'Advent-Türchen 24 leuchtet golden', str_contains($adventSrc840, 'advent-door-24') && str_contains($xmasCss840, '.advent-door-24'), 'Türchen-24-Glow fehlt');
+$addCheck('v8.4.0', 'Theme-Metadaten v8.4 + Migrationen vorhanden', str_contains($themeJson840, '"version": "8.4"') && is_file(__DIR__ . '/../migrate-v8.3.3-to-v8.4.0.sql') && is_file(__DIR__ . '/../migrate-v8.3.2-to-v8.4.0.sql'), 'Theme/Migrationen fehlen');
+$addCheck('v8.4.0', 'site_version steht auf 8.4.0 oder neuer', version_compare(setting('site_version', '0'), '8.4.0', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;

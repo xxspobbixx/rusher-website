@@ -1,0 +1,380 @@
+/* rusher2510 v8.4.0 — Weihnachts-Theme, modernisiert.
+   Wird nur geladen, wenn das Theme "weihnachten" aktiv ist
+   (includes/header.php, nach design.css). Überschreibt die
+   Design-System-Variablen mit Tannengrün/Rot/Gold — hell wie dunkel
+   lesbar, Glas-Karten, Lichterkette im Header, Merry-Christmas-
+   Schriftzug (System-Schriften, keine externe Font), Schneefall-
+   Canvas (assets/js/christmas.js). Kein fremder Code. */
+
+/* ---------- Palette hell (Creme + Tannengrün + Rot + Gold) ---------- */
+html.theme-weihnachten {
+  color-scheme: light;
+  --bg: #f6f1e3;
+  --bg2: #efe6cf;
+  --card: rgba(255, 252, 244, .88);
+  --card-hover: rgba(255, 248, 230, .96);
+  --line: #ddd0ac;
+  --line-strong: #c9b67e;
+  --text: #1d3325;
+  --muted: #5c6b58;
+  --accent: #b3271e;
+  --accent-hover: #8f1d16;
+  --accent-soft: rgba(179, 39, 30, .12);
+  --accent2: #14663c;
+  --danger: #b3271e;
+  --warn: #b45309;
+  --ok: #15803d;
+  --header-bg: rgba(20, 52, 36, .96);
+  --hero-glow: rgba(212, 160, 32, .35);
+  --btn-text: #ffffff;
+  --input-bg: #fffdf6;
+  --focus: rgba(212, 160, 32, .55);
+  --shadow-sm: 0 2px 10px rgba(29, 51, 37, .10);
+  --shadow: 0 10px 28px rgba(29, 51, 37, .14);
+  --shadow-lg: 0 18px 44px rgba(29, 51, 37, .22);
+  --info: #14663c;
+  --info-soft: rgba(20, 102, 60, .12);
+  --gradient: linear-gradient(135deg, #14663c, #b3271e 58%, #d4a020);
+  --footer-bg: #143424;
+  --footer-text: #f6f1e3;
+  --footer-muted: #cdbf9a;
+  --chatbar-bg: rgba(20, 52, 36, .97);
+  --xmas-gold: #d4a020;
+  --xmas-gold-soft: #f3d27a;
+  --xmas-red: #b3271e;
+  --xmas-green: #14663c;
+  --xmas-deep: #0e2a1c;
+  --xmas-script: "Segoe Script", "Brush Script MT", "Apple Chancery", "Snell Roundhand", cursive;
+}
+
+/* ---------- Palette dunkel (tiefes Tannengrün) ---------- */
+html.theme-weihnachten[data-color-mode="dark"] {
+  color-scheme: dark;
+  --bg: #0b2016;
+  --bg2: #10291d;
+  --card: rgba(22, 52, 38, .82);
+  --card-hover: rgba(28, 64, 46, .92);
+  --line: #2b5240;
+  --line-strong: #3d7057;
+  --text: #f3ecd9;
+  --muted: #c4b995;
+  --accent: #e0524a;
+  --accent-hover: #f0716a;
+  --accent-soft: rgba(224, 82, 74, .18);
+  --accent2: #f3d27a;
+  --danger: #f0716a;
+  --warn: #fbbf24;
+  --ok: #4ade80;
+  --header-bg: rgba(9, 30, 20, .94);
+  --hero-glow: rgba(212, 160, 32, .28);
+  --input-bg: #0f2a1e;
+  --focus: rgba(243, 210, 122, .5);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, .35);
+  --shadow: 0 10px 28px rgba(0, 0, 0, .42);
+  --shadow-lg: 0 18px 44px rgba(0, 0, 0, .55);
+  --info: #7dd3a8;
+  --info-soft: rgba(125, 211, 168, .14);
+  --footer-bg: #07180f;
+  --footer-text: #f3ecd9;
+  --footer-muted: #b7a97f;
+  --chatbar-bg: rgba(9, 30, 20, .97);
+}
+
+/* ---------- Basis: festlicher Hintergrund, Glas-Karten ---------- */
+html.theme-weihnachten body {
+  background:
+    radial-gradient(1100px 480px at 85% -120px, rgba(212, 160, 32, .20), transparent 60%),
+    radial-gradient(900px 520px at -10% 0, rgba(179, 39, 30, .12), transparent 55%),
+    var(--bg);
+}
+html.theme-weihnachten[data-color-mode="dark"] body {
+  background:
+    radial-gradient(1100px 480px at 85% -120px, rgba(212, 160, 32, .16), transparent 60%),
+    radial-gradient(900px 520px at -10% 0, rgba(20, 102, 60, .35), transparent 55%),
+    var(--bg);
+}
+html.theme-weihnachten .card,
+html.theme-weihnachten .wall-post,
+html.theme-weihnachten .wall-form,
+html.theme-weihnachten .forum-post,
+html.theme-weihnachten .news-list li,
+html.theme-weihnachten .member-card,
+html.theme-weihnachten .details-card {
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-color: color-mix(in srgb, var(--xmas-gold) 35%, var(--line));
+}
+html.theme-weihnachten .card:hover,
+html.theme-weihnachten .wall-post:hover {
+  border-color: var(--xmas-gold);
+  box-shadow: 0 12px 32px rgba(212, 160, 32, .22);
+}
+html.theme-weihnachten ::selection { background: var(--xmas-red); color: #fff; }
+html.theme-weihnachten a { color: var(--accent2); }
+html.theme-weihnachten[data-color-mode="dark"] a { color: var(--xmas-gold-soft); }
+html.theme-weihnachten a:hover { color: var(--xmas-red); }
+html.theme-weihnachten[data-color-mode="dark"] a:hover { color: #ffb3ab; }
+
+/* ---------- Header: Tannengrün, Girlande + Lichterkette ---------- */
+html.theme-weihnachten .site-header {
+  background: var(--header-bg);
+  border-bottom: 2px solid var(--xmas-gold);
+  color: #f6f1e3;
+  overflow: visible;
+}
+html.theme-weihnachten .site-header .logo,
+html.theme-weihnachten .site-header .main-nav a,
+html.theme-weihnachten .site-header .nav-group-btn { color: #f6f1e3; }
+html.theme-weihnachten .site-header .logo span { color: var(--xmas-gold-soft); }
+html.theme-weihnachten .site-header .logo-dot { color: #ff8a7a; }
+html.theme-weihnachten .site-header .main-nav a:hover,
+html.theme-weihnachten .site-header .main-nav a.active,
+html.theme-weihnachten .site-header .nav-group-btn:hover {
+  background: rgba(243, 210, 122, .16);
+  color: var(--xmas-gold-soft);
+}
+html.theme-weihnachten .logo-mark {
+  background: linear-gradient(135deg, #14663c, #b3271e 60%, #d4a020);
+  position: relative;
+  overflow: visible;
+}
+/* Weihnachtsmütze auf dem Logo */
+.xmas-santa-hat {
+  position: absolute;
+  top: -13px;
+  right: -9px;
+  width: 22px;
+  height: 18px;
+  background: linear-gradient(160deg, #e0524a, #b3271e);
+  clip-path: polygon(8% 100%, 55% 0, 100% 100%);
+  transform: rotate(18deg);
+  pointer-events: none;
+}
+.xmas-santa-hat::before {
+  content: "";
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  bottom: -3px;
+  height: 6px;
+  border-radius: 999px;
+  background: #fff;
+}
+.xmas-santa-hat::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
+}
+/* Girlande mit blinkenden Lichtern unter der Header-Kante */
+.xmas-garland {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -13px;
+  height: 16px;
+  pointer-events: none;
+  z-index: 5;
+  background:
+    radial-gradient(circle at 8px 4px, #1d5c3a 7px, transparent 8px),
+    radial-gradient(circle at 26px 8px, #14663c 8px, transparent 9px),
+    radial-gradient(circle at 44px 4px, #1d5c3a 7px, transparent 8px);
+  background-size: 54px 16px;
+  background-repeat: repeat-x;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .35));
+}
+.xmas-garland i {
+  position: absolute;
+  top: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  animation: xmas-twinkle 1.6s ease-in-out infinite alternate;
+}
+.xmas-garland i:nth-child(6n+1) { background: #ffd75e; box-shadow: 0 0 10px 3px rgba(255, 215, 94, .8); }
+.xmas-garland i:nth-child(6n+2) { background: #ff6b5e; box-shadow: 0 0 10px 3px rgba(255, 107, 94, .8); animation-delay: .3s; }
+.xmas-garland i:nth-child(6n+3) { background: #7dd3a8; box-shadow: 0 0 10px 3px rgba(125, 211, 168, .8); animation-delay: .6s; }
+.xmas-garland i:nth-child(6n+4) { background: #f3d27a; box-shadow: 0 0 10px 3px rgba(243, 210, 122, .8); animation-delay: .9s; }
+.xmas-garland i:nth-child(6n+5) { background: #ff9d5c; box-shadow: 0 0 10px 3px rgba(255, 157, 92, .8); animation-delay: 1.2s; }
+.xmas-garland i:nth-child(6n)   { background: #fff3c4; box-shadow: 0 0 10px 3px rgba(255, 243, 196, .85); animation-delay: .15s; }
+@keyframes xmas-twinkle {
+  from { opacity: .45; transform: scale(.82); }
+  to   { opacity: 1;   transform: scale(1.12); }
+}
+/* Kleiner Merry-Christmas-Schriftzug im Header */
+.xmas-merry-small {
+  font-family: var(--xmas-script);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--xmas-gold-soft);
+  text-shadow: 0 1px 8px rgba(212, 160, 32, .55);
+  white-space: nowrap;
+  margin-left: 2px;
+}
+@media (max-width: 900px) { .xmas-merry-small { display: none; } }
+
+/* ---------- Hero / Startseite ---------- */
+html.theme-weihnachten .hero {
+  background:
+    radial-gradient(700px 320px at 88% -40px, rgba(243, 210, 122, .38), transparent 60%),
+    radial-gradient(560px 300px at 4% 110%, rgba(179, 39, 30, .45), transparent 60%),
+    linear-gradient(135deg, #0e2a1c 0%, #14663c 52%, #7a1a12 115%);
+  border-bottom: 2px solid var(--xmas-gold);
+  position: relative;
+  overflow: hidden;
+}
+html.theme-weihnachten .hero .accent { color: var(--xmas-gold-soft); }
+html.theme-weihnachten .hero .btn { background: linear-gradient(135deg, #d4a020, #f3d27a); border-color: transparent; color: #3a2a05; }
+html.theme-weihnachten .hero .btn:hover { color: #3a2a05; }
+html.theme-weihnachten .hero-tags span { border-color: rgba(243, 210, 122, .55); background: rgba(243, 210, 122, .14); }
+.xmas-merry-hero {
+  font-family: var(--xmas-script);
+  font-size: clamp(2.6rem, 8vw, 4.6rem);
+  line-height: 1.12;
+  font-weight: 700;
+  margin: 0 0 6px;
+  background: linear-gradient(92deg, #fff3c4, #f3d27a 38%, #ffb3ab 72%, #fff3c4);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 14px rgba(212, 160, 32, .45));
+}
+.xmas-greeting {
+  font-family: var(--xmas-script);
+  font-size: clamp(1.25rem, 3.4vw, 1.7rem);
+  color: #ffe9b0;
+  margin: 2px 0 14px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .35);
+}
+.xmas-hero-ornaments { font-size: 1.15rem; letter-spacing: .35em; margin: 0 0 10px; }
+
+/* ---------- Buttons, Badges, Chips ---------- */
+html.theme-weihnachten .btn {
+  background: linear-gradient(135deg, #c22e24, #8f1d16);
+  border-color: rgba(243, 210, 122, .65);
+  box-shadow: 0 6px 18px rgba(179, 39, 30, .30);
+}
+html.theme-weihnachten .btn:hover { box-shadow: 0 10px 24px rgba(179, 39, 30, .38); }
+html.theme-weihnachten .btn-ghost {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--xmas-gold);
+  box-shadow: none;
+}
+html.theme-weihnachten .btn-ghost:hover { background: rgba(212, 160, 32, .16); color: var(--text); }
+html.theme-weihnachten .btn-secondary { background: var(--bg2); color: var(--text); border-color: var(--line-strong); box-shadow: none; }
+html.theme-weihnachten .hero .btn-ghost { color: #fff; border-color: rgba(255, 255, 255, .7); }
+html.theme-weihnachten .role-badge,
+html.theme-weihnachten .level-badge,
+html.theme-weihnachten .group-badge,
+html.theme-weihnachten .status-badge {
+  border: 1px solid color-mix(in srgb, var(--xmas-gold) 55%, transparent);
+}
+html.theme-weihnachten .level-badge { background: linear-gradient(135deg, #d4a020, #b3271e); color: #fff; }
+html.theme-weihnachten .hashtag { color: var(--xmas-red); }
+html.theme-weihnachten[data-color-mode="dark"] .hashtag { color: var(--xmas-gold-soft); }
+html.theme-weihnachten .announcement-banner {
+  background: linear-gradient(90deg, #14663c, #b3271e 55%, #d4a020);
+}
+
+/* ---------- Wall / Clips / Chat Akzente ---------- */
+html.theme-weihnachten .wall-story-ring,
+html.theme-weihnachten .story-img {
+  background: linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(135deg, #14663c, #d4a020, #b3271e) border-box;
+}
+html.theme-weihnachten .wall-btn-active,
+html.theme-weihnachten .wall-reactions .wall-btn-active {
+  background: linear-gradient(135deg, #c22e24, #8f1d16);
+  border-color: var(--xmas-gold);
+  color: #fff;
+}
+html.theme-weihnachten .clip-progress-bar,
+html.theme-weihnachten .progress-bar,
+html.theme-weihnachten .level-bar-fill,
+html.theme-weihnachten .quiz-progress-bar {
+  background: linear-gradient(90deg, #14663c, #d4a020, #b3271e);
+}
+html.theme-weihnachten .msg-mine .msg-bubble {
+  background: linear-gradient(135deg, #14663c, #0e2a1c);
+  border-color: rgba(243, 210, 122, .5);
+}
+html.theme-weihnachten #chatbar {
+  background: var(--chatbar-bg);
+  border-top: 2px solid var(--xmas-gold);
+  color: #f6f1e3;
+}
+html.theme-weihnachten .shoutbox-card-head {
+  background: linear-gradient(135deg, #0e2a1c, #b3271e);
+}
+
+/* ---------- Adventskalender: Türchen 24 leuchtet ---------- */
+html.theme-weihnachten .advent-door {
+  border: 1px solid color-mix(in srgb, var(--xmas-gold) 45%, var(--line));
+  background: linear-gradient(160deg, rgba(20, 102, 60, .16), rgba(179, 39, 30, .10));
+}
+html.theme-weihnachten .advent-door.today {
+  border-color: var(--xmas-gold);
+  box-shadow: 0 0 0 2px rgba(212, 160, 32, .45), 0 10px 26px rgba(212, 160, 32, .28);
+}
+html.theme-weihnachten .advent-door-24 {
+  border: 2px solid var(--xmas-gold);
+  background:
+    radial-gradient(120px 80px at 50% -10%, rgba(243, 210, 122, .55), transparent 70%),
+    linear-gradient(160deg, rgba(179, 39, 30, .28), rgba(212, 160, 32, .22));
+  box-shadow: 0 0 22px rgba(243, 210, 122, .65), 0 14px 34px rgba(179, 39, 30, .30);
+  animation: xmas-door-glow 2.2s ease-in-out infinite alternate;
+}
+html.theme-weihnachten .advent-door-24 .advent-num {
+  font-family: var(--xmas-script);
+  font-size: 2rem;
+  color: var(--xmas-red);
+}
+html.theme-weihnachten[data-color-mode="dark"] .advent-door-24 .advent-num { color: var(--xmas-gold-soft); }
+@keyframes xmas-door-glow {
+  from { box-shadow: 0 0 14px rgba(243, 210, 122, .45), 0 14px 34px rgba(179, 39, 30, .25); }
+  to   { box-shadow: 0 0 30px rgba(243, 210, 122, .85), 0 14px 38px rgba(179, 39, 30, .38); }
+}
+
+/* ---------- Footer: Ornamente + Gruß ---------- */
+html.theme-weihnachten .site-footer {
+  background:
+    radial-gradient(700px 240px at 90% -60px, rgba(212, 160, 32, .22), transparent 60%),
+    var(--footer-bg);
+  border-top: 2px solid var(--xmas-gold);
+}
+.xmas-footer-greeting {
+  font-family: var(--xmas-script);
+  font-size: 1.6rem;
+  color: var(--xmas-gold-soft);
+  margin: 10px 0 2px;
+  text-shadow: 0 2px 12px rgba(212, 160, 32, .45);
+}
+.xmas-footer-ornaments { letter-spacing: .4em; font-size: 1rem; margin: 6px 0 0; }
+
+/* ---------- Schneefall-Canvas (JS) ---------- */
+#xmasSnow {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 60;
+}
+body.story-open #xmasSnow { display: none; }
+
+/* ---------- Mobil + reduzierte Bewegung ---------- */
+@media (max-width: 720px) {
+  .xmas-garland { bottom: -11px; height: 13px; background-size: 44px 13px; }
+  .xmas-santa-hat { width: 18px; height: 15px; top: -11px; right: -7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xmas-garland i,
+  html.theme-weihnachten .advent-door-24 { animation: none; }
+  #xmasSnow { display: none; }
+}

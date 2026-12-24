@@ -3117,3 +3117,18 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '8.3.3');
 -- Version setzen — bewusst als LETZTE Anweisung (Lehre aus v7.3.1).
 INSERT INTO settings (`key`, `value`) VALUES ('site_version', '8.3.3')
   ON DUPLICATE KEY UPDATE `value` = '8.3.3';
+
+-- ================= v8.4.0 =================
+-- v8.4.0 Weihnachts-Theme modernisiert. Frischinstallation startet
+-- weiter mit Primetime als Standard-Theme; nur das Update aktiviert
+-- Weihnachten (Migration). Kein Schema-Wechsel (128 Tabellen).
+INSERT INTO changelog (title, `text`, version, `public`, created_at)
+SELECT 'v8.4.0 — Weihnachts-Theme modernisiert + aktiviert', 'Das Weihnachts-Theme ist komplett aufgefrischt und wird mit diesem Update automatisch aktiviert: Tannengrün, Rot und Gold statt altem Violett, Glas-Karten, hell und dunkel lesbar, auch auf dem Handy. Im Header hängt eine Girlande mit blinkenden Lichtern, das Logo trägt eine Weihnachtsmütze und daneben steht klein „Merry Christmas“. Auf der Startseite begrüßt ein großer Merry-Christmas-Schriftzug mit „Frohe Weihnachten von Rusher2510“, im Footer gibt es Ornamente und den Gruß noch einmal. Sanfter Schneefall rieselt über die Seite (max. 70 Flocken, pausiert bei verstecktem Tab, aus bei reduzierter Bewegung, nicht im Clips-Feed und nicht über dem Story-Viewer) — abschaltbar in Admin → System → Themes. Buttons, Badges, Wall, Clips und Chat bekommen festliche Akzente, Türchen 24 im Adventskalender leuchtet golden. Zurück zum normalen Design: Admin → System → Themes → Primetime aktivieren. Kein Schema-Wechsel (128 Tabellen).', '8.4.0', 1, NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '8.4.0');
+
+INSERT INTO settings (`key`, `value`) VALUES ('christmas_snow', '1')
+  ON DUPLICATE KEY UPDATE `value` = `value`;
+
+-- Version setzen — bewusst als LETZTE Anweisung (Lehre aus v7.3.1).
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '8.4.0')
+  ON DUPLICATE KEY UPDATE `value` = '8.4.0';

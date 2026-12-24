@@ -50,6 +50,9 @@ if ($colorModeMemberPref !== null
 // Aktive Gruppe aus der aktuellen Datei ableiten (robust gegen $active-Werte
 // der einzelnen Seiten): 'home' | 'content' | 'community' | 'account' | 'about' | 'search' | ''.
 $navScript = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+// v8.4.0: Weihnachts-Theme modernisiert — christmas.css/JS, Girlande,
+// Merry-Christmas-Schriftzug und Santa-Hat nur bei aktivem Theme.
+$isChristmas = activeThemeSlug() === 'weihnachten';
 $navGroup = match ($navScript) {
     'index.php' => 'home',
     'ueber-mich.php' => 'about',
@@ -83,6 +86,7 @@ $navGroup = match ($navScript) {
 <?php foreach ((array) ($pageCss ?? []) as $pageCssFile): ?><link rel="stylesheet" href="<?php echo e(asset((string) $pageCssFile)); ?>"><?php endforeach; ?>
 <?php // v8.0: Einheitliches Design-System + Dark-Palette — bewusst NACH Theme- und Seiten-CSS, damit Buttons/Karten/Felder überall gleich aussehen; Admin-Custom-CSS (customCssHtml) gewinnt weiterhin. ?>
 <link rel="stylesheet" href="<?php echo e(asset('assets/css/design.css')); ?>">
+<?php if ($isChristmas): ?><link rel="stylesheet" href="<?php echo e(asset('assets/css/christmas.css')); ?>"><?php endif; ?>
 <?php
 // v7.3: Emoji-Pack aus dem Shop — Flag für assets/js/emoji-picker.js.
 if ($headerMember !== null) {
@@ -104,8 +108,9 @@ if ($headerMember !== null) {
 </head>
 <body<?php echo !empty($bodyClass) ? ' class="' . e((string) $bodyClass) . '"' : ''; ?>>
 <header class="site-header">
+  <?php if ($isChristmas): ?><div class="xmas-garland" aria-hidden="true"><?php for ($xmasBulb = 0; $xmasBulb < 36; $xmasBulb++): ?><i style="left:<?php echo round($xmasBulb * 2.78, 2); ?>%"></i><?php endfor; ?></div><?php endif; ?>
   <div class="container header-inner">
-    <a class="logo" href="index.php"><span class="logo-mark">&lt;/&gt;</span> rusher<span>2510</span><span class="logo-dot">_</span></a>
+    <a class="logo" href="index.php"><span class="logo-mark">&lt;/&gt;<?php if ($isChristmas): ?><span class="xmas-santa-hat" aria-hidden="true"></span><?php endif; ?></span> rusher<span>2510</span><span class="logo-dot">_</span><?php if ($isChristmas): ?> <span class="xmas-merry-small">Merry Christmas</span><?php endif; ?></a>
     <button class="menu-toggle" id="menuToggle" aria-label="Menü öffnen" aria-expanded="false" aria-controls="mobileMenu">☰</button>
     <?php
     // v7.9: Navigation aus dem Menü-Manager (admin/menue-manager.php).
