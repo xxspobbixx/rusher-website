@@ -32,6 +32,16 @@
     });
   });
 
+  document.querySelectorAll('[data-stream-countdown]').forEach(function (out) {
+    var target = parseInt(out.getAttribute('data-stream-countdown'), 10) * 1000;
+    function tickStream() {
+      var diff = target - Date.now();
+      if (diff <= 0) { out.textContent = 'Stream startet jetzt! 🎉'; return; }
+      var d = Math.floor(diff / 86400000), h = Math.floor(diff % 86400000 / 3600000), m = Math.floor(diff % 3600000 / 60000);
+      out.textContent = 'noch ' + (d > 0 ? d + ' Tage, ' : '') + h + ' Std. ' + m + ' Min.';
+    }
+    tickStream(); setInterval(tickStream, 30000);
+  });
   document.querySelectorAll('.home-event-card[data-countdown]').forEach(function (box) {
     var target = new Date(box.getAttribute('data-countdown')).getTime();
     var out = box.querySelector('[data-countdown-text]');

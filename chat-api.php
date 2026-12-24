@@ -291,6 +291,13 @@ try {
             chatApiOut($result);
         }
 
+        case 'pin': {
+            if ($method !== 'POST') chatApiError('Nur POST erlaubt.', 405);
+            $result = chatPinMessage($me, (int) ($_POST['message_id'] ?? ($_POST['id'] ?? 0)), (($_POST['pin'] ?? '1') !== '0'));
+            if (!($result['ok'] ?? false)) chatApiError((string) $result['error'], 422);
+            chatApiOut($result);
+        }
+
         case 'report': {
             if ($method !== 'POST') {
                 chatApiError('Nur POST erlaubt.', 405);

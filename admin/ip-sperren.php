@@ -7,6 +7,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/ip_bans.php';
+require_once __DIR__ . '/../includes/ip_guard.php';
 require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
@@ -38,6 +39,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'hit_loeschen') {
             $pdo->prepare('DELETE FROM {ip_ban_hits} WHERE id = :id')->execute([':id' => (int) ($_POST['id'] ?? 0)]);
             $msg = 'Treffer gelöscht.';
+        } elseif ($action === 'guard_save') {
+            $countries = array_filter(array_map(static fn($c) => strtoupper(trim((string) $c)), (array) ($_POST['countries'] ?? [])));
+            setSetting('ip_guard_country_enabled', isset($_POST['country_enabled']) ? '1' : '0');
+            setSetting('ip_guard_country_mode', ($_POST['country_mode'] ?? 'block') === 'allow' ? 'allow' : 'block');
+            setSetting('ip_guard_countries', implode(',', $countries));
+            setSetting('ip_guard_country_scopes', implode(',', array_intersect(['site','register','login'], (array) ($_POST['country_scopes'] ?? []))) ?: 'site');
+            setSetting('ip_guard_vpn_enabled', isset($_POST['vpn_enabled']) ? '1' : '0');
+            setSetting('ip_guard_vpn_sensitivity', in_array($_POST['vpn_sensitivity'] ?? 'vpn', ['vpn','proxy','hosting'], true) ? (string) $_POST['vpn_sensitivity'] : 'vpn');
+            setSetting('ip_guard_vpn_scopes', implode(',', array_intersect(['site','register','login'], (array) ($_POST['vpn_scopes'] ?? []))) ?: 'site');
+            setSetting('ip_guard_whitelist_ips', trim((string) ($_POST['whitelist_ips'] ?? '')));
+            setSetting('ip_guard_whitelist_members', trim((string) ($_POST['whitelist_members'] ?? '')));
+            $msg = 'Länder-/VPN-Sperre gespeichert.';
+            auditLog('ip_guard', 'Länder-/VPN-Sperre-Einstellungen geändert.');
         } elseif ($action === 'hits_leeren') {
             $pdo->exec('DELETE FROM {ip_ban_hits}');
             $msg = 'Alle Treffer gelöscht.';
@@ -114,6 +128,65 @@ admin_page_start('IP-Sperren', 'ip-sperren', [
     </tbody>
   </table></div>
   <?php endif; ?>
+</div>
+
+<?php $guard = ipGuardConfig(); $guardCountries = ipGuardCountries(); $selCountries = array_filter(explode(',', $guard['countries'])); ?>
+<div class="card">
+  <h2>🌍 Länder- &amp; VPN-Sperre</h2>
+  <p class="muted">Standard <strong>AUS</strong>. Erkennung über ip-api.com (Land, Proxy/VPN, Hosting), Ergebnis 24 Std. gecacht (nur IP-Hash gespeichert), bei API-Fehler wird niemand blockiert (Fail-open). Admins und Whitelist werden nie blockiert. Datenschutz-Hinweis: Für die Prüfung wird die IP-Adresse an ip-api.com übermittelt — bitte in der Datenschutzerklärung erwähnen.</p>
+  <form method="post" action="ip-sperren.php" class="form-block">
+    <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+    <input type="hidden" name="action" value="guard_save">
+    <label><input type="checkbox" name="country_enabled" value="1" <?php echo $guard['country_enabled'] ? 'checked' : ''; ?>> Länder-Sperre aktiv</label>
+    <label>Modus
+      <select name="country_mode">
+        <option value="block" <?php echo $guard['country_mode'] === 'block' ? 'selected' : ''; ?>>Ausgewählte Länder sperren (Blocklist)</option>
+        <option value="allow" <?php echo $guard['country_mode'] === 'allow' ? 'selected' : ''; ?>>Nur ausgewählte Länder erlauben (Allowlist)</option>
+      </select>
+    </label>
+    <label>Länder (Mehrfachauswahl, Strg/Cmd gedrückt halten)
+      <select name="countries[]" multiple size="10">
+        <?php foreach ($guardCountries as $code => $name): ?>
+        <option value="<?php echo e($code); ?>" <?php echo in_array($code, $selCountries, true) ? 'selected' : ''; ?>><?php echo e($name); ?> (<?php echo e($code); ?>)</option>
+        <?php endforeach; ?>
+      </select>
+    </label>
+    <fieldset><legend>Länder-Sperre gilt für</legend>
+      <?php foreach (['site'=>'Ganze Website','register'=>'Registrierung','login'=>'Login'] as $sc=>$lbl): ?>
+      <label><input type="checkbox" name="country_scopes[]" value="<?php echo $sc; ?>" <?php echo in_array($sc, explode(',', $guard['country_scopes']), true) ? 'checked' : ''; ?>> <?php echo $lbl; ?></label>
+      <?php endforeach; ?>
+    </fieldset>
+    <label><input type="checkbox" name="vpn_enabled" value="1" <?php echo $guard['vpn_enabled'] ? 'checked' : ''; ?>> VPN-/Proxy-Erkennung aktiv</label>
+    <label>Empfindlichkeit
+      <select name="vpn_sensitivity">
+        <option value="vpn" <?php echo $guard['vpn_sensitivity'] === 'vpn' ? 'selected' : ''; ?>>Nur VPN/Proxy</option>
+        <option value="proxy" <?php echo $guard['vpn_sensitivity'] === 'proxy' ? 'selected' : ''; ?>>VPN/Proxy + Hosting</option>
+        <option value="hosting" <?php echo $guard['vpn_sensitivity'] === 'hosting' ? 'selected' : ''; ?>>VPN/Proxy + Hosting + Server-IPs</option>
+      </select>
+    </label>
+    <fieldset><legend>VPN-Sperre gilt für</legend>
+      <?php foreach (['site'=>'Ganze Website','register'=>'Registrierung','login'=>'Login'] as $sc=>$lbl): ?>
+      <label><input type="checkbox" name="vpn_scopes[]" value="<?php echo $sc; ?>" <?php echo in_array($sc, explode(',', $guard['vpn_scopes']), true) ? 'checked' : ''; ?>> <?php echo $lbl; ?></label>
+      <?php endforeach; ?>
+    </fieldset>
+    <label>Whitelist IPs (kommagetrennt, nie blockiert)
+      <input type="text" name="whitelist_ips" value="<?php echo e($guard['whitelist_ips']); ?>" placeholder="z.B. 203.0.113.42">
+    </label>
+    <label>Whitelist Mitglieder-IDs (kommagetrennt)
+      <input type="text" name="whitelist_members" value="<?php echo e($guard['whitelist_members']); ?>" placeholder="z.B. 1,2">
+    </label>
+    <p class="muted">Gesperrte Besucher sehen eine Sperr-Seite: bei Land mit „Zugang aus deinem Land (Name / Code) ist gesperrt“, bei VPN mit eigenem Grund — jeweils mit Kontakt-Link. Kontakt-/Impressum-/Datenschutz-Seite bleiben erreichbar.</p>
+    <button class="btn" type="submit">Speichern</button>
+  </form>
+  <?php
+    $guardLog = [];
+    try { $guardLog = $pdo->query('SELECT * FROM {ip_guard_log} ORDER BY created_at DESC, id DESC LIMIT 30')->fetchAll(); } catch (Throwable $ex) {}
+  ?>
+  <h3>Letzte blockierte Zugriffe (<?php echo count($guardLog); ?>)</h3>
+  <?php if ($guardLog === []): ?><p class="muted">Keine blockierten Zugriffe bisher.</p>
+  <?php else: ?><div class="table-wrap"><table class="admin-table"><thead><tr><th>Grund</th><th>Land</th><th>Bereich</th><th>Zeit</th></tr></thead><tbody>
+    <?php foreach ($guardLog as $g): ?><tr><td><?php echo e((string) $g['reason']); ?></td><td><?php echo e((string) $g['country_code']); ?></td><td><?php echo e((string) $g['scope']); ?></td><td><?php echo e(formatDate((string) $g['created_at'])); ?></td></tr><?php endforeach; ?>
+  </tbody></table></div><?php endif; ?>
 </div>
 <div class="card">
   <h2>Letzte Sperr-Treffer (<?php echo count($hits); ?>)</h2>

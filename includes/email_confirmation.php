@@ -124,6 +124,12 @@ function sendSystemMail(string $to, string $subject, string $body): bool
         return false;
     }
     $siteTitle = trim(setting('site_title', 'rusher2510')) ?: 'rusher2510';
+    // v9.0.0: Kern-SMTP (Admin → E-Mail & SMTP) hat Vorrang.
+    if (!function_exists('v90SmtpReady') && is_file(__DIR__ . '/v90.php')) require_once __DIR__ . '/v90.php';
+    if (function_exists('v90SmtpReady') && v90SmtpReady()) {
+        [$smtpOk] = v90SmtpSend($to, $subject, $body);
+        if ($smtpOk) return true;
+    }
     // 1. Plugin „E-Mail-Benachrichtigungen“ mit eingerichtetem Versand.
     if (function_exists('emnSendMail') && function_exists('emnSetting')) {
         try {

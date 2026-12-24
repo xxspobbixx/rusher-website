@@ -52,6 +52,8 @@ function adminNavGroups(): array
             'wettbewerbe' => ['wettbewerbe.php', 'Wettbewerbe', '🏆'],
             'changelog'  => ['changelog.php', 'Changelog', '📰'],
             'export'     => ['export.php', 'Export & Backup', '⇩'],
+            'backups'    => ['backups.php', 'Backups', '💾'], // v9.0.0
+            'mail'       => ['mail.php', 'E-Mail & SMTP', '✉'], // v9.0.0
             // v8.1.0: Neues Chat-System — Räume legt nur der Panel-Admin an.
             'chat-raeume' => ['chat-raeume.php', 'Chat-Räume', '💬'],
             'newsletter' => ['newsletter.php', 'Newsletter', '✉︎'],

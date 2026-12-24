@@ -9,6 +9,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/admin_layout.php';
+require_once __DIR__ . '/../includes/v90.php'; // v9.0.0
 requireLogin();
 $pdo = getPDO();
 $msg = '';
@@ -79,6 +80,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = 'Neue Backup-Codes erzeugt — die alten sind jetzt ungültig.';
             auditLog('2fa_backup_neu', 'Neue Backup-Codes für Admin-Account erzeugt.');
         }
+    } elseif ($action === 'enforce_2fa') {
+        setSetting('admin_2fa_required', !empty($_POST['admin_2fa_required']) ? '1' : '0');
+        unset($GLOBALS['__r2510_settings_cache']);
+        $msg = settingBool('admin_2fa_required', false)
+            ? '2FA-Pflicht ist AN: Admins ohne eingerichtete 2FA landen ab jetzt auf dieser Seite, bis sie sie einrichten.'
+            : '2FA-Pflicht ist AUS (2FA bleibt empfohlen).';
+        auditLog('2fa_pflicht', $msg);
     } elseif ($action === 'unlock_user') {
         $u = trim((string) ($_POST['username'] ?? ''));
         if ($u !== '') {
@@ -177,6 +185,27 @@ admin_page_start('Sicherheit', 'sicherheit', [
 ?>
 <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
 <?php if ($err !== ''): ?><p class="alert alert-error"><?php echo e($err); ?></p><?php endif; ?>
+<?php $v90sec = v90SecuritySummary(); ?>
+<?php if (isset($_GET['2fa-pflicht'])): ?><p class="alert alert-error">🔐 2FA ist Pflicht: Bitte richte unten die Zwei-Faktor-Authentifizierung ein, danach ist das Admin-Panel wieder frei.</p><?php endif; ?>
+<div class="card">
+  <h2>🛡️ Sicherheits-Status (v9.0.0)</h2>
+  <p>Fehlgeschlagene Logins (24 Std.): <strong><?php echo (int) $v90sec['failed_24h']; ?></strong><?php echo $v90sec['failed_24h'] >= 10 ? ' ⚠️ Auffällig viele — Login-Verlauf unten prüfen!' : ''; ?><br>
+  Aktive Login-Sperren: <?php echo count($v90sec['locks']); ?></p>
+  <table class="admin-table"><thead><tr><th>Admin</th><th>2FA</th><th>Backup-Codes übrig</th></tr></thead><tbody>
+  <?php foreach ($v90sec['admins'] as $a): ?>
+    <tr><td><?php echo e($a['username']); ?></td>
+    <td><?php echo (int) $a['totp_enabled'] === 1 ? '✅ aktiv' : '⚠️ nicht eingerichtet'; ?></td>
+    <td><?php echo (int) $a['backup_codes']; ?><?php echo (int) $a['totp_enabled'] === 1 && (int) $a['backup_codes'] <= 2 ? ' ⚠️ bald neue erzeugen' : ''; ?></td></tr>
+  <?php endforeach; ?>
+  </tbody></table>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+    <input type="hidden" name="action" value="enforce_2fa">
+    <label class="check"><input type="checkbox" name="admin_2fa_required" value="1"<?php echo $v90sec['enforce_2fa'] ? ' checked' : ''; ?>> 2FA-Pflicht für alle Panel-Admins (ohne 2FA nur diese Seite)</label>
+    <button class="btn" type="submit">Speichern</button>
+  </form>
+  <p class="muted">Einrichten geht unten auf dieser Seite: Authenticator-App (z. B. Google/Microsoft Authenticator, Aegis) installieren, „Einrichten“ klicken, QR-Code scannen, Code bestätigen, Backup-Codes sicher aufbewahren.</p>
+</div>
 
 <?php if ($showBackupCodes !== null): ?>
 <div class="card">

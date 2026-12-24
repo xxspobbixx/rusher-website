@@ -241,6 +241,13 @@ include __DIR__ . '/includes/header.php';
       </div>
     </div>
 
+    <nav class="profile-tabs" data-profile-tabs role="tablist" aria-label="Profil-Bereiche">
+      <button type="button" data-tab="uebersicht" role="tab">Übersicht</button>
+      <button type="button" data-tab="wall" role="tab">Wall</button>
+      <button type="button" data-tab="galerie" role="tab">Galerie</button>
+      <button type="button" data-tab="badges" role="tab">Badges</button>
+      <button type="button" data-tab="aktivitaeten" role="tab">Aktivitäten</button>
+    </nav>
     <?php if ($pinnedBadges !== [] || $restBadges !== []): ?>
     <div class="profile-card">
       <h2>🏅 Badges (<?php echo count($pinnedBadges) + count($restBadges); ?>)</h2>
@@ -448,6 +455,15 @@ include __DIR__ . '/includes/header.php';
         <p class="muted small">Nur du siehst diese Liste. Unsichtbare Mitglieder werden nicht erfasst.</p>
       <?php endif; ?>
     <?php endif; ?>
+    <?php require_once __DIR__ . '/includes/v90.php'; $v90acts = $viewer !== null ? v90ProfileActivity((int) $member['id']) : []; ?>
+    <div class="profile-card">
+      <h2>🕘 Aktivitäten</h2>
+      <?php if ($v90acts === []): ?><p class="muted">Noch keine Aktivitäten.</p><?php else: ?>
+      <ul class="news-list">
+      <?php foreach ($v90acts as $act): ?><li><span class="muted small"><?php echo e($act['kind']); ?> · <?php echo e(formatDate($act['at'])); ?></span><br><?php echo e($act['text']); ?></li><?php endforeach; ?>
+      </ul><?php endif; ?>
+    </div>
   </div>
 </section>
+<script src="<?php echo e(asset('assets/js/profile-tabs.js')); ?>"></script>
 <?php include __DIR__ . '/includes/footer.php'; ?>

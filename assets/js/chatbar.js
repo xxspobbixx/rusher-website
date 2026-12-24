@@ -167,7 +167,8 @@
       locked: !!(c.is_locked || c.locked),
       slowmode: parseInt(c.slowmode_seconds || c.slowmode || 0, 10) || 0,
       myRole: c.my_role || c.role || '',
-      canWrite: c.can_write !== undefined ? !!c.can_write : null
+      canWrite: c.can_write !== undefined ? !!c.can_write : null,
+      canModerate: !!c.can_moderate, pinned: c.pinned || null
     };
   }
   function fmtSize(n) {
@@ -631,6 +632,7 @@
         if (n[k] !== '' && n[k] !== 0 && n[k] !== false && n[k] !== null) win.conv[k] = n[k];
       });
       if (info.joined !== undefined || info.is_member !== undefined) win.conv.joined = n.joined;
+      win.conv.pinned = info.pinned || null; win.conv.canModerate = !!info.can_moderate;
     } else if (info.display_name || info.username) {
       win.conv.title = info.display_name || info.username;
       win.conv.username = info.username || win.conv.username;
@@ -755,6 +757,10 @@
     var html = '';
     var lastDay = '';
     var prev = null;
+    if (win.conv && win.conv.pinned) {
+      var pin = win.conv.pinned;
+      html += '<div class="chatbar-pinned">📌 <strong>Angepinnt:</strong> ' + esc(String(pin.body || '📷 Bild').slice(0, 200)) + '</div>';
+    }
     if (!win.messages.length) {
       html = '<p class="chatbar-empty">Noch keine Einträge hier — schreib die erste Nachricht! 💬</p>';
     }
@@ -870,6 +876,14 @@
       } });
     }
     if (!m.mine) actions.push({ label: '🚩 Melden', onClick: function () { reportMsg(win, m); } });
+    if (win.conv.kind === 'room' && win.conv.canModerate) {
+      var isPinned = win.conv.pinned && win.conv.pinned.id === m.id;
+      actions.push({ label: isPinned ? '📌 Pin entfernen' : '📌 Anpinnen', onClick: function () {
+        apiPost('pin', { message_id: m.id, pin: isPinned ? '0' : '1' })
+          .then(function () { toast(isPinned ? 'Pin entfernt.' : 'Nachricht angepinnt.'); loadWinMessages(win, win.token, false); })
+          .catch(function (err) { toast(err.message); });
+      } });
+    }
     actions.push({ label: 'Abbrechen' });
     showModal('Nachricht', '<p>' + esc(String(m.body || (m.image ? '📷 Bild' : m.voice ? '🎙️ Sprachaufnahme' : '')).slice(0, 200)) + '</p>', actions);
   }

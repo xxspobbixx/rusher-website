@@ -105,6 +105,13 @@ include __DIR__ . '/includes/header.php';
         <div class="profile-stat"><strong><?php echo e(formatDate($member['created_at'])); ?></strong><span>Dabei seit</span></div>
       </div>
     </div>
+    <nav class="profile-tabs" data-profile-tabs role="tablist" aria-label="Profil-Bereiche">
+      <button type="button" data-tab="uebersicht" role="tab">Übersicht</button>
+      <button type="button" data-tab="wall" role="tab">Wall</button>
+      <button type="button" data-tab="galerie" role="tab">Galerie</button>
+      <button type="button" data-tab="badges" role="tab">Badges</button>
+      <button type="button" data-tab="aktivitaeten" role="tab">Aktivitäten</button>
+    </nav>
     <?php if ($pinnedBadges !== [] || $favoriteGames !== []): ?>
     <div class="profile-card">
       <h2>🎨 Mein Discord-Profil</h2>
@@ -230,6 +237,16 @@ include __DIR__ . '/includes/header.php';
         <?php endforeach; ?>
       </ul>
     <?php endif; ?>
+    <?php require_once __DIR__ . '/includes/v90.php'; $v90acts = v90ProfileActivity((int) $member['id']); ?>
+    <div class="profile-card">
+      <h2>🕘 Aktivitäten</h2>
+      <?php if ($v90acts === []): ?><p class="muted">Noch keine Aktivitäten.</p><?php else: ?>
+      <ul class="news-list">
+      <?php foreach ($v90acts as $act): ?><li><span class="muted small"><?php echo e($act['kind']); ?> · <?php echo e(formatDate($act['at'])); ?></span><br><?php echo e($act['text']); ?></li><?php endforeach; ?>
+      </ul><?php endif; ?>
+      <p class="muted small"><a href="wall.php?user=<?php echo urlencode((string) $member['username']); ?>">Meine Wall</a> · <a href="galerie.php">Meine Galerie</a> · <a href="badges.php">Meine Badges</a></p>
+    </div>
   </div>
 </section>
+<script src="<?php echo e(asset('assets/js/profile-tabs.js')); ?>"></script>
 <?php include __DIR__ . '/includes/footer.php'; ?>

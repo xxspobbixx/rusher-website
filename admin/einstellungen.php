@@ -80,6 +80,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $loginLanding = 'wall';
     }
     $stmt->execute([':k' => 'login_landing', ':v' => $loginLanding]);
+    // v9.0.0: Nächster Stream-Termin (Startseiten-Karte).
+    $stmt->execute([':k' => 'stream_next_title', ':v' => trim((string) ($_POST['stream_next_title'] ?? ''))]);
+    $streamAt = trim((string) ($_POST['stream_next_at'] ?? ''));
+    $stmt->execute([':k' => 'stream_next_at', ':v' => ($streamAt !== '' && strtotime($streamAt) !== false) ? date('Y-m-d H:i:s', strtotime($streamAt)) : '']);
     // v8.5.0: Startseiten-Bereiche ein-/ausblenden (Standard: alle an).
     foreach (array_keys(homeSectionKeys()) as $homeKey) {
         $stmt->execute([':k' => $homeKey, ':v' => isset($_POST[$homeKey]) && $_POST[$homeKey] === '1' ? '1' : '0']);
@@ -195,6 +199,10 @@ foreach ($pdo->query('SELECT `key`, `value` FROM {settings}')->fetchAll() as $ro
   <?php foreach (homeSectionKeys() as $homeKey => $homeLabel): ?>
     <label class="check"><input type="checkbox" name="<?php echo e($homeKey); ?>" value="1"<?php echo ((string) ($values[$homeKey] ?? '1')) === '1' ? ' checked' : ''; ?>> <?php echo e($homeLabel); ?></label>
   <?php endforeach; ?>
+  <h2>Nächster Stream (v9.0.0)</h2>
+  <p class="muted">Erscheint als Karte auf der Startseite mit Countdown, solange der Termin in der Zukunft liegt. Ist der Kanal live (Plugin „Twitch-Status“), zeigt die Karte stattdessen „LIVE“. Leer lassen = keine Termin-Karte.</p>
+  <label>Stream-Titel <input type="text" name="stream_next_title" value="<?php echo e((string) ($values['stream_next_title'] ?? '')); ?>" placeholder="z. B. Minecraft Community-Abend"></label>
+  <label>Termin <input type="datetime-local" name="stream_next_at" value="<?php echo e(!empty($values['stream_next_at']) ? date('Y-m-d\TH:i', strtotime((string) $values['stream_next_at'])) : ''); ?>"></label>
   <h2>Wartungsmodus</h2>
   <p class="muted">Wenn der Wartungsmodus an ist, sehen Mitglieder und Gäste nur die Wartungsseite (wartung.php). Panel-Admins kommen trotzdem rein, und der Admin-Login bleibt erreichbar.</p>
   <label class="check"><input type="checkbox" name="maintenance_mode" value="1"<?php echo ((string) ($values['maintenance_mode'] ?? '0')) === '1' ? ' checked' : ''; ?>> Wartungsmodus einschalten</label>

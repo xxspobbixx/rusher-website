@@ -37,7 +37,7 @@ $heroTitle = setting('hero_title', 'Hey, ich bin rusher2510.');
 $heroText = setting('hero_text', 'Gamer aus Leidenschaft, Entwickler aus Neugier. Hier findest du mehr über mich, meine Projekte und meine Streams.');
 $homeMc = homeSectionEnabled('home_show_status') ? homeMinecraftStatus($indexLoggedIn) : null;
 $homeDiscord = homeSectionEnabled('home_show_status') ? homeDiscordStatus($indexLoggedIn) : null;
-$homeTwitch = homeSectionEnabled('home_show_twitch') ? homeTwitchLive() : null;
+$homeTwitch = homeSectionEnabled('home_show_twitch') ? homeStreamCard() : null;
 $homeWall = ($indexLoggedIn && $indexMe !== null && homeSectionEnabled('home_show_wall'))
     ? homeWallPreview((int) $indexMe['id'], 3) : [];
 $latestProjects = homeSectionEnabled('home_show_projects') ? array_slice(getProjects(), 0, 3) : [];
@@ -132,12 +132,17 @@ include __DIR__ . '/includes/header.php';
 <?php endif; ?>
 
 <?php if ($homeTwitch !== null): ?>
-<section class="home-twitch" aria-label="Twitch live">
+<section class="home-twitch" aria-label="Stream">
   <div class="container">
     <a class="home-twitch-banner" href="<?php echo e($homeTwitch['url']); ?>" target="_blank" rel="noopener">
+      <?php if ($homeTwitch['live']): ?>
       <span class="home-live-dot" aria-hidden="true"></span>
       <strong>🔴 LIVE auf Twitch</strong>
       <span>rusher2510 ist gerade live — jetzt zuschauen ↗</span>
+      <?php else: ?>
+      <strong>📺 Nächster Stream: <?php echo e($homeTwitch['next']['title']); ?></strong>
+      <span><?php echo e(date('d.m.Y H:i', (int) $homeTwitch['next']['ts'])); ?> Uhr · <span data-stream-countdown="<?php echo (int) $homeTwitch['next']['ts']; ?>">Countdown läuft …</span> · Zum Kanal ↗</span>
+      <?php endif; ?>
     </a>
   </div>
 </section>

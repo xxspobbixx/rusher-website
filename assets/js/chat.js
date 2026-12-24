@@ -170,7 +170,8 @@
       locked: !!(c.is_locked || c.locked),
       slowmode: parseInt(c.slowmode_seconds || c.slowmode || 0, 10) || 0,
       myRole: c.my_role || c.role || '',
-      canWrite: c.can_write !== undefined ? !!c.can_write : null
+      canWrite: c.can_write !== undefined ? !!c.can_write : null,
+      canModerate: !!c.can_moderate, pinned: c.pinned || null
     };
   }
   function fmtSize(n) {
@@ -472,6 +473,7 @@
         if (n[k] !== '' && n[k] !== 0 && n[k] !== false && n[k] !== null) state.current[k] = n[k];
       });
       if (info.joined !== undefined || info.is_member !== undefined) state.current.joined = n.joined;
+      state.current.pinned = info.pinned || null; state.current.canModerate = !!info.can_moderate;
       renderConvHead();
     } else if (info.display_name || info.username) {
       state.current.title = info.display_name || info.username;
@@ -610,6 +612,12 @@
     var html = '';
     var lastDay = '';
     var prev = null;
+    if (state.current && state.current.pinned) {
+      var pin = state.current.pinned;
+      var pinBody = pin.body || (pin.image_url ? '📷 Bild' : pin.voice_url ? '🎤 Sprachnachricht' : '');
+      html += '<div class="chat-pinned">📌 <strong>Angepinnt:</strong> ' + esc(pinBody.slice(0, 200)) +
+        (state.current.canModerate ? ' <button type="button" data-unpin="' + pin.id + '">Pin entfernen</button>' : '') + '</div>';
+    }
     if (!state.messages.length) {
       html = '<p class="chat-empty">Noch keine Einträge hier — schreib die erste Nachricht! 💬</p>';
     }
@@ -681,6 +689,14 @@
       } });
     }
     if (!m.mine) actions.push({ label: '🚩 Melden', onClick: function () { reportMsg(m); } });
+    if (state.current && state.current.kind === 'room' && state.current.canModerate) {
+      var isPinned = state.current.pinned && state.current.pinned.id === m.id;
+      actions.push({ label: isPinned ? '📌 Pin entfernen' : '📌 Anpinnen', onClick: function () {
+        apiPost('pin', { message_id: m.id, pin: isPinned ? '0' : '1' })
+          .then(function () { toast(isPinned ? 'Pin entfernt.' : 'Nachricht angepinnt.'); loadMessages(state.token, false); })
+          .catch(function (err) { toast(err.message); });
+      } });
+    }
     actions.push({ label: 'Abbrechen' });
     showModal('Nachricht', '<p>' + esc(String(m.body || (m.image ? '📷 Bild' : m.voice ? '🎙️ Sprachnachricht' : '')).slice(0, 200)) + '</p>', actions);
   }
@@ -748,6 +764,8 @@
   }
   $('chatReplyCancel').addEventListener('click', clearReply);
   els.messageList.addEventListener('click', function (ev) {
+    var unpin = ev.target.closest('[data-unpin]');
+    if (unpin) { apiPost('pin', { message_id: unpin.getAttribute('data-unpin'), pin: '0' }).then(function () { loadMessages(state.token, false); }).catch(function (err) { toast(err.message); }); return; }
     var reactBtn = ev.target.closest('[data-react]');
     if (reactBtn) { doReact(parseInt(reactBtn.getAttribute('data-msg-id'), 10), reactBtn.getAttribute('data-react')); return; }
     var btn = ev.target.closest('[data-act]');

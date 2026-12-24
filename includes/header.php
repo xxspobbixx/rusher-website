@@ -11,6 +11,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/member_auth.php';
 require_once __DIR__ . '/seo.php'; // v7.4: zentrales SEO-Modul (Core).
 require_once __DIR__ . '/menu.php'; // v7.9: Menü-Manager (DB-Menü mit Fallback).
+require_once __DIR__ . '/ip_guard.php'; // v9.0.0: Länder-/VPN-Sperre (Standard AUS).
+ipGuardCheck();
 touchMemberActivity();
 // v6.8: Besucher-Statistik (einmal je Sitzung und Tag).
 recordVisit();

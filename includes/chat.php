@@ -1655,6 +1655,7 @@ function chatMessages(array|int $me, string $convKey, int $afterId = 0, int $bef
                 && !((int) ($room['is_locked'] ?? 0) === 1 && !chatCanModerateRoom($memberId, $parsed['id']))
                 && chatSanctionCheck($memberId, $parsed['id']) === null,
             'can_moderate' => chatCanModerateRoom($memberId, $parsed['id']),
+            'pinned' => chatPinnedMessage($parsed['id'], $memberId),
         ];
     } else {
         $partner = chatMemberRow($parsed['id']);
@@ -1682,6 +1683,40 @@ function chatMessages(array|int $me, string $convKey, int $afterId = 0, int $bef
         'conv_info' => $info,
         'has_more_before' => $afterId === 0 && count($messages) === $limit,
     ];
+}
+
+/* ================= v9.0.0: Angepinnte Nachricht pro Raum ================= */
+function chatPinnedMessage(int $roomId, int $meId): ?array
+{
+    try {
+        $stmt = getPDO()->prepare('SELECT pinned_message_id FROM {chat_rooms} WHERE id = :r LIMIT 1');
+        $stmt->execute([':r' => $roomId]);
+        $pid = (int) $stmt->fetchColumn();
+        if ($pid <= 0) return null;
+        $row = chatMessageRow($pid);
+        if ($row === null || (int) $row['is_deleted'] === 1 || (int) ($row['room_id'] ?? 0) !== $roomId) return null;
+        return chatFormatMessages([$row], $meId)[0] ?? null;
+    } catch (Throwable $ex) { return null; }
+}
+function chatPinMessage(array|int $me, int $messageId, bool $pin = true): array
+{
+    $memberId = chatMeId($me);
+    $message = chatMessageRow($messageId);
+    if ($message === null || empty($message['room_id']) || (int) $message['is_deleted'] === 1) {
+        return ['ok' => false, 'error' => 'Nur Raumnachrichten können angepinnt werden.'];
+    }
+    $roomId = (int) $message['room_id'];
+    if (!chatCanModerateRoom($memberId, $roomId)) {
+        return ['ok' => false, 'error' => 'Anpinnen dürfen nur Moderatoren und Admins.'];
+    }
+    try {
+        getPDO()->prepare('UPDATE {chat_rooms} SET pinned_message_id = :p WHERE id = :r')
+            ->execute([':p' => $pin ? $messageId : null, ':r' => $roomId]);
+    } catch (Throwable $ex) {
+        return ['ok' => false, 'error' => 'Anpinnen ist noch nicht eingerichtet (Migration fehlt).'];
+    }
+    return ['ok' => true, 'pinned' => $pin ? chatPinnedMessage($roomId, $memberId) : null,
+        'msg' => $pin ? 'Nachricht angepinnt.' : 'Pin entfernt.'];
 }
 
 /* ================= Reaktionen / Bearbeiten / Löschen / Melden ================= */

@@ -183,3 +183,7 @@
 .image-editor-preview.is-circle{border-radius:50%}
 .image-editor-preview.is-square{border-radius:16px}
 .image-editor-preview.is-banner-preview{width:min(420px,100%);height:auto;aspect-ratio:4/1;border-radius:12px;margin-top:8px}
+/* v9.0.0 Profil-Tabs */
+.profile-tabs{display:flex;gap:8px;overflow-x:auto;padding:10px 2px;scrollbar-width:none}
+.profile-tabs button{min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--line,#444);background:var(--card,transparent);color:inherit;font-weight:700;white-space:nowrap;cursor:pointer}
+.profile-tabs button.is-active{background:linear-gradient(90deg,#7C3AED,#2563EB);color:#fff;border-color:transparent}

@@ -311,3 +311,5 @@
   .chat-composer .chat-icon-btn { width: 44px; height: 44px; min-width: 44px; }
   .chat-emoji-panel { left: auto; right: 0; }
 }
+.chat-pinned{position:sticky;top:0;z-index:2;background:var(--card,#1e1b4b);border:1px solid var(--line,#444);border-radius:12px;padding:10px 12px;margin:8px 0;font-size:.92rem}
+.chat-pinned button{min-height:36px;margin-left:8px}

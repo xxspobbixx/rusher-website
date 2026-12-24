@@ -22,6 +22,23 @@ function requireLogin(): void
         header('Location: login.php');
         exit;
     }
+    // v9.0.0: 2FA-Pflicht (Admin → Sicherheit) — ohne eingerichtete 2FA
+    // geht es nur auf die Sicherheits-Seite (Einrichten) und zum Logout.
+    if (settingBool('admin_2fa_required', false)) {
+        $script = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+        if (!in_array($script, ['sicherheit.php', 'logout.php', 'login.php', 'login-2fa.php'], true)) {
+            try {
+                $stmt = getPDO()->prepare('SELECT totp_enabled, totp_secret FROM {users} WHERE id = :id LIMIT 1');
+                $stmt->execute([':id' => (int) $_SESSION['admin_id']]);
+                $row = $stmt->fetch();
+                if ($row === false || (int) ($row['totp_enabled'] ?? 0) !== 1 || empty($row['totp_secret'])) {
+                    header('Location: sicherheit.php?2fa-pflicht=1');
+                    exit;
+                }
+            } catch (Throwable $ex) {
+            }
+        }
+    }
 }
 
 function loginUser(int $id, string $username): void

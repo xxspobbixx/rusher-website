@@ -335,6 +335,16 @@ function homeDiscordStatus(bool $loggedIn): ?array
  * Twitch-Live-Banner-Daten oder null (offline / nicht eingerichtet /
  * Plugin aus → Banner bleibt komplett versteckt).
  */
+function homeStreamCard(): ?array
+{
+    // v9.0.0: Live-Karte oder nächster Termin mit Countdown.
+    $live = homeTwitchLive();
+    if ($live !== null) return ['live' => true, 'url' => $live['url'], 'channel' => $live['channel'], 'next' => null];
+    require_once __DIR__ . '/v90.php';
+    $next = v90NextStream();
+    if ($next === null) return null;
+    return ['live' => false, 'url' => $next['url'], 'channel' => '', 'next' => $next];
+}
 function homeTwitchLive(): ?array
 {
     try {
