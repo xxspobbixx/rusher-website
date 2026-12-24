@@ -1,4 +1,6 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v9.0.0)
+# rusher2510 — Persönliche Website mit Admin-Panel (v9.1.0)
+
+**Neu in v9.1.0:** Galerie-Viewer repariert und Forum groß ausgebaut (Archiv, Sperre, Verschieben, Gelöst/Beste Antwort, Tags, Soft-Delete/Wiederherstellen, Hervorheben, Lesezeichen, Zitat, Reaktionen per AJAX, Suche mit Filtern). Galerie: große Pfeile, Zähler, Thumbnail-Leiste, Wischen, Kommentar-Panel mit Schreiben ohne Neuladen, Kommentar-Likes und Melden; Album-Kommentare auf der Album-Seite. Update von v9.0.0 per Ein-Klick, Demo-Inhalte NICHT anhaken, hart neu laden.
 
 **Neu in v9.0.0:** SMTP-Kern mit Test-Mail und Verwaltung unbestätigter Konten (Admin → E-Mail & SMTP), 2FA-Pflicht und Sicherheits-Status, automatische Backups mit Cron/Download/Wiederherstellung (Admin → Backups), Stream-Karte mit nächstem Termin und Countdown, angepinnte Chat-Nachricht pro Raum, Profil-Tabs (Übersicht/Wall/Galerie/Badges/Aktivitäten).
 

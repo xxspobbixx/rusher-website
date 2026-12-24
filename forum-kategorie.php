@@ -19,6 +19,7 @@ if ($category === null || (int) ($category['visible'] ?? 0) !== 1) {
 if (!forumCanReadCategory($me, $category)) {
     requireMemberLogin('Bitte einloggen, um diese Forum-Kategorie zu sehen.');
 }
+$pageCss = ['assets/css/forum.css'];
 $pageTitle = (string) $category['name'] . ' · Forum';
 $active = 'forum';
 $msg = '';
@@ -51,8 +52,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'neues
                 } else {
                     $hideTopic = $wfAction === 'hide';
                     $pdo = getPDO();
-                    $pdo->prepare('INSERT INTO {forum_topics} (category_id, member_id, title, status, last_post_at, last_post_member_id) VALUES (:c, :m, :t, :s, NOW(), :lm)')->execute([
-                        ':c' => $catId, ':m' => (int) $me['id'], ':t' => $title, ':s' => $hideTopic ? 'hidden' : 'open', ':lm' => (int) $me['id'],
+                    $pdo->prepare('INSERT INTO {forum_topics} (category_id, member_id, title, tags, status, last_post_at, last_post_member_id) VALUES (:c, :m, :t, :tags, :s, NOW(), :lm)')->execute([
+                        ':c' => $catId, ':m' => (int) $me['id'], ':t' => $title, ':tags' => forumNormalizeTags((string) ($_POST['tags'] ?? '')), ':s' => $hideTopic ? 'hidden' : 'open', ':lm' => (int) $me['id'],
                     ]);
                     $topicId = (int) $pdo->lastInsertId();
                     $pdo->prepare('INSERT INTO {forum_posts} (topic_id, member_id, content, status) VALUES (:t, :m, :c, :s)')->execute([
@@ -88,8 +89,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'neues
 }
 $page = max(1, (int) ($_GET['seite'] ?? 1));
 $perPage = 20;
-$total = countForumTopics($catId);
-$topics = getForumTopics($catId, $perPage, ($page - 1) * $perPage, $me !== null ? (int) $me['id'] : 0);
+$filter = in_array(($_GET['filter'] ?? ''), ['alle', 'offen', 'geloest', 'archiviert', 'geschlossen', 'hervorgehoben', 'lesezeichen'], true) ? (string) $_GET['filter'] : 'alle';
+$tagFilter = forumNormalizeTags((string) ($_GET['tag'] ?? ''));
+$total = countForumTopics($catId, $filter, $tagFilter, $me !== null ? (int) $me['id'] : 0);
+$topics = getForumTopics($catId, $perPage, ($page - 1) * $perPage, $me !== null ? (int) $me['id'] : 0, $filter, $tagFilter);
 include __DIR__ . '/includes/header.php';
 ?>
 <section class="section">
@@ -107,6 +110,12 @@ include __DIR__ . '/includes/header.php';
     <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
     <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
     <?php if ($canPost): ?><p><a class="btn" href="#neues-thema">＋ Neues Thema</a></p><?php endif; ?>
+    <nav class="forum-filter-chips" aria-label="Themen filtern">
+      <?php foreach (['alle' => 'Alle', 'offen' => 'Offen', 'geloest' => '✓ Gelöst', 'archiviert' => '🗄️ Archiviert', 'geschlossen' => 'Geschlossen', 'hervorgehoben' => '⭐ Hervorgehoben', 'lesezeichen' => '🔖 Meine Lesezeichen'] as $fk => $fl): ?>
+      <a class="btn btn-small<?php echo $filter === $fk ? '' : ' btn-ghost'; ?>" href="forum-kategorie.php?id=<?php echo $catId; ?>&amp;filter=<?php echo $fk; ?>"><?php echo $fl; ?></a>
+      <?php endforeach; ?>
+      <?php if ($tagFilter !== ''): ?><span class="forum-badge forum-badge-tag">#<?php echo e($tagFilter); ?></span> <a href="forum-kategorie.php?id=<?php echo $catId; ?>">Tag-Filter entfernen</a><?php endif; ?>
+    </nav>
     <?php if ($topics === []): ?>
       <div class="empty-state">
         <h3>Noch keine Themen in dieser Kategorie.</h3>
@@ -122,8 +131,7 @@ include __DIR__ . '/includes/header.php';
               <h3>
                 <?php if ($unread): ?><span class="forum-unread-dot" title="Ungelesen"></span><?php endif; ?>
                 <a class="forum-topic-title<?php echo $unread ? ' forum-unread' : ''; ?>" href="forum-thema.php?id=<?php echo (int) $t['id']; ?>"><?php echo e((string) $t['title']); ?></a>
-                <?php if (!empty($t['is_pinned'])): ?><span class="forum-badge forum-badge-pinned">ANGEHEFTET</span><?php endif; ?>
-                <?php if ((string) $t['status'] === 'closed'): ?><span class="forum-badge forum-badge-closed">GESCHLOSSEN</span><?php endif; ?>
+                <?php echo forumTopicBadgesHtml($t); ?>
               </h3>
               <p class="forum-topic-meta">von <?php echo e((string) ($t['display_name'] ?? $t['username'])); ?> · <?php echo e(formatDate((string) $t['created_at'])); ?></p>
             </div>
@@ -140,9 +148,9 @@ include __DIR__ . '/includes/header.php';
       </div>
       <?php if ($total > $perPage): ?>
         <div class="pagination">
-          <?php if ($page > 1): ?><a class="btn btn-small btn-ghost" href="forum-kategorie.php?id=<?php echo $catId; ?>&amp;seite=<?php echo $page - 1; ?>">← Zurück</a><?php endif; ?>
+          <?php if ($page > 1): ?><a class="btn btn-small btn-ghost" href="forum-kategorie.php?id=<?php echo $catId; ?>&amp;filter=<?php echo e($filter); ?>&amp;seite=<?php echo $page - 1; ?>">← Zurück</a><?php endif; ?>
           <span>Seite <?php echo $page; ?> von <?php echo (int) ceil($total / $perPage); ?></span>
-          <?php if ($page * $perPage < $total): ?><a class="btn btn-small btn-ghost" href="forum-kategorie.php?id=<?php echo $catId; ?>&amp;seite=<?php echo $page + 1; ?>">Weiter →</a><?php endif; ?>
+          <?php if ($page * $perPage < $total): ?><a class="btn btn-small btn-ghost" href="forum-kategorie.php?id=<?php echo $catId; ?>&amp;filter=<?php echo e($filter); ?>&amp;seite=<?php echo $page + 1; ?>">Weiter →</a><?php endif; ?>
         </div>
       <?php endif; ?>
     <?php endif; ?>
@@ -154,6 +162,9 @@ include __DIR__ . '/includes/header.php';
           <input type="hidden" name="action" value="neues_thema">
           <label>Titel *
             <input type="text" name="titel" required minlength="3" maxlength="150" placeholder="Worum geht es?">
+          </label>
+          <label>Tags (optional, Komma-getrennt, max. 5)
+            <input type="text" name="tags" maxlength="255" placeholder="z. B. gaming, hilfe">
           </label>
           <label>Text * (max. 5000 Zeichen)
             <textarea name="text" rows="6" required minlength="3" maxlength="5000" placeholder="Schreibe hier deinen Beitrag …" oninput="document.getElementById('themaCounter').textContent = this.value.length + ' / 5000 Zeichen';"></textarea>

@@ -3548,3 +3548,54 @@ INSERT IGNORE INTO settings (`key`, value) VALUES
  ('ip_guard_country_enabled','0'),('ip_guard_country_mode','block'),('ip_guard_countries',''),('ip_guard_country_scopes','site'),
  ('ip_guard_vpn_enabled','0'),('ip_guard_vpn_sensitivity','vpn'),('ip_guard_vpn_scopes','site'),
  ('ip_guard_whitelist_ips',''),('ip_guard_whitelist_members','');
+
+-- ================= v9.1.0 (Galerie-Teil) =================
+-- v9.0.0 -> v9.0.1: Galerie-Viewer/Kommentare repariert, Kommentar-Likes.
+-- Idempotent, Version zuletzt.
+CREATE TABLE IF NOT EXISTS gallery_comment_likes (
+  comment_id INT UNSIGNED NOT NULL,
+  member_id INT UNSIGNED NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (comment_id, member_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO changelog (title, `text`, version, `public`, created_at)
+SELECT 'v9.1.0 — Galerie-Viewer & Kommentare repariert', 'Foto-Viewer in der Galerie neu: große Vor-/Zurück-Pfeile, Zähler (z. B. 2 / 5), Thumbnail-Leiste zum Antippen, Wischen auf dem Foto, Tastatur und Deep-Link, der beim Blättern mitwandert. Kommentare als eigenes Panel unter dem Foto (Handy) bzw. daneben (Desktop): Liste mit Datum, schreiben ohne Neuladen, Kommentar-Likes, eigene Kommentare löschen, fremde Kommentare und Fotos melden. Auf der Album-Seite stehen jetzt alle Kommentare des Albums mit Foto-Vorschau; Antippen öffnet das Foto im Viewer. Leere Zustände werden klar angezeigt.', '9.1.0', 1, NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '9.1.0');
+
+-- Version setzen — bewusst als LETZTE Anweisung (Lehre aus v7.3.1).
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '9.1.0')
+  ON DUPLICATE KEY UPDATE `value` = '9.1.0';
+
+-- v9.1.0 Forum-Ausbau: Archiv/Sperre/Feature/Gelöst/Tags/Soft-Delete,
+-- Lesezeichen + Beitrags-Reaktionen. Idempotent, Version zuletzt.
+ALTER TABLE forum_topics ADD COLUMN IF NOT EXISTS tags VARCHAR(255) NOT NULL DEFAULT '' AFTER title;
+ALTER TABLE forum_topics ADD COLUMN IF NOT EXISTS is_archived TINYINT(1) NOT NULL DEFAULT 0 AFTER is_pinned;
+ALTER TABLE forum_topics ADD COLUMN IF NOT EXISTS is_locked TINYINT(1) NOT NULL DEFAULT 0 AFTER is_archived;
+ALTER TABLE forum_topics ADD COLUMN IF NOT EXISTS is_featured TINYINT(1) NOT NULL DEFAULT 0 AFTER is_locked;
+ALTER TABLE forum_topics ADD COLUMN IF NOT EXISTS is_solved TINYINT(1) NOT NULL DEFAULT 0 AFTER is_featured;
+ALTER TABLE forum_topics ADD COLUMN IF NOT EXISTS deleted_at DATETIME NULL DEFAULT NULL;
+ALTER TABLE forum_topics ADD COLUMN IF NOT EXISTS deleted_by INT UNSIGNED NULL DEFAULT NULL;
+ALTER TABLE forum_posts ADD COLUMN IF NOT EXISTS deleted_at DATETIME NULL DEFAULT NULL;
+ALTER TABLE forum_posts ADD COLUMN IF NOT EXISTS deleted_by INT UNSIGNED NULL DEFAULT NULL;
+CREATE TABLE IF NOT EXISTS forum_bookmarks (
+  member_id INT UNSIGNED NOT NULL,
+  topic_id INT UNSIGNED NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (member_id, topic_id),
+  INDEX idx_topic (topic_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS forum_post_reactions (
+  post_id INT UNSIGNED NOT NULL,
+  member_id INT UNSIGNED NOT NULL,
+  emoji VARCHAR(16) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (post_id, member_id, emoji),
+  INDEX idx_post (post_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO changelog (title, `text`, version, `public`, created_at)
+SELECT 'v9.1.0 — Forum groß ausgebaut', 'Themen schließen/wieder öffnen, archivieren (nur lesen), sperren, anpinnen, hervorheben, verschieben, Titel/Tags bearbeiten, Gelöst/Beste Antwort, Soft-Delete und Wiederherstellen für Themen und Beiträge. Beobachten, Lesezeichen, Zitat, Emoji-Reaktionen ohne Neuladen, Suche mit Filtern.', '9.1.0', 1, NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '9.1.0' AND title LIKE '%Forum%');
+
+-- Version setzen — bewusst als LETZTE Anweisung (Lehre aus v7.3.1).
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '9.1.0')
+  ON DUPLICATE KEY UPDATE `value` = '9.1.0';

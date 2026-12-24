@@ -1321,8 +1321,8 @@ function v70SetBestAnswer(int $memberId, int $topicId, int $postId, bool $isCrea
     if ($stmt->fetch() === false) {
         return ['ok' => false, 'error' => 'Antwort nicht gefunden.'];
     }
-    $pdo->prepare('UPDATE {forum_topics} SET best_post_id = :p WHERE id = :t')->execute([':p' => $postId, ':t' => $topicId]);
-    return ['ok' => true, 'msg' => 'Beste Antwort markiert.'];
+    $pdo->prepare('UPDATE {forum_topics} SET best_post_id = :p, is_solved = 1 WHERE id = :t')->execute([':p' => $postId, ':t' => $topicId]);
+    return ['ok' => true, 'msg' => 'Beste Antwort markiert — Thema ist gelöst.'];
 }
 
 function v70ToggleForumSubscription(int $memberId, int $topicId): array

@@ -1,5 +1,5 @@
 <?php
-// v8.9.0: Profil-Galerie — Alben/Fotos, Likes, Kommentare, Melden.
+// v9.0.1: Profil-Galerie — Alben/Fotos, Likes, Kommentare, Melden.
 // Gäste sehen nichts; private Alben nur der Inhaber.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
@@ -50,28 +50,40 @@ if (isset($_GET['ajax'])) {
     }
     if ($ajax === 'comments') {
         $out = [];
-        foreach (galleryComments($photoId) as $c) {
+        foreach (galleryComments($photoId, (int) $me['id']) as $c) {
             $out[] = ['id' => (int) $c['id'], 'name' => (string) $c['display_name'], 'username' => (string) $c['username'],
                 'avatar' => (string) $c['avatar_url'], 'body' => (string) $c['body'], 'created' => (string) $c['created_at'],
-                'own' => (int) $c['member_id'] === (int) $me['id']];
+                'own' => (int) $c['member_id'] === (int) $me['id'], 'likes' => (int) ($c['like_count'] ?? 0), 'liked' => !empty($c['liked'])];
         }
-        galleryJson(['ok' => true, 'comments' => $out]);
+        galleryJson(['ok' => true, 'comments' => $out, 'count' => count($out)]);
     }
     if ($ajax === 'comment_add') {
         $body = trim((string) ($_POST['body'] ?? ''));
         if ($body === '' || mb_strlen($body) > 1000) galleryJson(['ok' => false, 'error' => 'Kommentar: 1–1000 Zeichen.'], 422);
         getPDO()->prepare('INSERT INTO {gallery_comments} (photo_id, member_id, body) VALUES (:p,:m,:b)')
             ->execute([':p' => $photoId, ':m' => (int) $me['id'], ':b' => $body]);
+        $newId = (int) getPDO()->lastInsertId(); // vor notifyMember sichern
         notifyMember((int) $photo['member_id'], 'gallery_comment', (int) $me['id'], $photoId,
             '💬 ' . $me['display_name'] . ' hat dein Foto kommentiert: „' . mb_substr($body, 0, 80) . '“',
             'galerie.php?album=' . (int) $photo['album_id'] . '&foto=' . $photoId);
-        galleryJson(['ok' => true, 'id' => (int) getPDO()->lastInsertId()]);
+        $all = galleryComments($photoId, (int) $me['id']);
+        galleryJson(['ok' => true, 'id' => $newId, 'count' => count($all),
+            'comment' => ['id' => $newId, 'name' => (string) $me['display_name'], 'username' => (string) $me['username'],
+                'avatar' => (string) ($me['avatar_url'] ?? ''), 'body' => $body, 'created' => date('Y-m-d H:i:s'),
+                'own' => true, 'likes' => 0, 'liked' => false]]);
     }
     if ($ajax === 'comment_delete') {
         $cid = (int) ($_POST['comment_id'] ?? 0);
         $stmt = getPDO()->prepare('DELETE FROM {gallery_comments} WHERE id = :id AND member_id = :m');
         $stmt->execute([':id' => $cid, ':m' => (int) $me['id']]);
-        galleryJson(['ok' => $stmt->rowCount() > 0]);
+        galleryJson(['ok' => $stmt->rowCount() > 0, 'count' => count(galleryComments($photoId, (int) $me['id']))]);
+    }
+    if ($ajax === 'comment_like') {
+        $cid = (int) ($_POST['comment_id'] ?? 0);
+        $stmt = getPDO()->prepare('SELECT COUNT(*) FROM {gallery_comments} WHERE id = :id AND photo_id = :p AND status = \'visible\'');
+        $stmt->execute([':id' => $cid, ':p' => $photoId]);
+        if ((int) $stmt->fetchColumn() === 0) galleryJson(['ok' => false, 'error' => 'Kommentar nicht gefunden.'], 404);
+        galleryJson(galleryToggleCommentLike($cid, (int) $me['id']));
     }
     if ($ajax === 'report_photo' || $ajax === 'report_comment') {
         $category = (string) ($_POST['category'] ?? '');
@@ -273,6 +285,7 @@ include __DIR__ . '/includes/header.php';
           <button type="button" class="gallery-thumb" data-gallery-open="<?php echo $idx; ?>"
             data-photo-id="<?php echo (int) $photo['id']; ?>"
             data-full="<?php echo e((string) $photo['file_path']); ?>"
+            data-thumb="<?php echo e((string) ($photo['thumb_path'] !== '' ? $photo['thumb_path'] : $photo['file_path'])); ?>"
             data-caption="<?php echo e((string) $photo['caption']); ?>"
             data-likes="<?php echo (int) $photo['like_count']; ?>"
             data-liked="<?php echo !empty($photo['liked']) ? '1' : '0'; ?>"
@@ -315,6 +328,34 @@ include __DIR__ . '/includes/header.php';
         <?php endforeach; ?>
       </div>
       <?php endif; ?>
+      <?php $albumComments = galleryAlbumComments((int) $album['id'], (int) $me['id']); ?>
+      <section class="gallery-album-comments" data-gallery-album-comments>
+        <h2>💬 Kommentare im Album (<?php echo count($albumComments); ?>)</h2>
+        <p class="muted small">Tippe auf ein Foto, um es groß zu sehen, durchzublättern und zu kommentieren.</p>
+        <?php if ($albumComments === []): ?>
+          <p class="muted" data-gallery-album-comments-empty>Noch keine Kommentare in diesem Album. Öffne ein Foto und schreib den ersten Kommentar.</p>
+        <?php else: ?>
+          <div class="gallery-album-comment-list">
+          <?php foreach ($albumComments as $ac):
+              $acIdx = -1;
+              foreach ($photos as $pi => $pp) { if ((int) $pp['id'] === (int) $ac['photo_id']) { $acIdx = $pi; break; } }
+          ?>
+            <article class="gallery-album-comment">
+              <?php if ($acIdx >= 0): ?>
+              <button type="button" class="gallery-album-comment-thumb" data-gallery-open="<?php echo $acIdx; ?>" aria-label="Foto öffnen">
+                <img src="<?php echo e((string) $ac['photo_thumb']); ?>" alt="" loading="lazy">
+              </button>
+              <?php endif; ?>
+              <div class="gallery-album-comment-body">
+                <strong><?php echo e((string) $ac['display_name']); ?></strong>
+                <span class="muted small"><?php echo e(date('d.m.Y H:i', strtotime((string) $ac['created_at']) ?: time())); ?><?php echo (int) ($ac['like_count'] ?? 0) > 0 ? ' · ❤️ ' . (int) $ac['like_count'] : ''; ?></span>
+                <p><?php echo e((string) $ac['body']); ?></p>
+              </div>
+            </article>
+          <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
+      </section>
     <?php else:
         $isOwn = (int) $owner['id'] === (int) $me['id'];
         $albums = galleryAlbumsFor((int) $owner['id'], $me);
@@ -358,18 +399,26 @@ include __DIR__ . '/includes/header.php';
 </section>
 
 <div class="gallery-lightbox" data-gallery-lightbox hidden role="dialog" aria-modal="true" aria-label="Foto-Ansicht">
-  <button type="button" class="gallery-lb-close" data-lb-close aria-label="Schließen">✕</button>
-  <button type="button" class="gallery-lb-nav is-prev" data-lb-prev aria-label="Vorheriges Foto">‹</button>
-  <figure class="gallery-lb-main">
-    <img data-lb-img alt="">
-    <figcaption data-lb-caption></figcaption>
-  </figure>
-  <button type="button" class="gallery-lb-nav is-next" data-lb-next aria-label="Nächstes Foto">›</button>
-  <aside class="gallery-lb-side">
-    <p>
+  <div class="gallery-lb-topbar">
+    <span class="gallery-lb-counter" data-lb-counter aria-live="polite">1 / 1</span>
+    <span class="gallery-lb-topbar-title" data-lb-title></span>
+    <button type="button" class="gallery-lb-close" data-lb-close aria-label="Schließen">✕</button>
+  </div>
+  <div class="gallery-lb-stage" data-lb-stage>
+    <button type="button" class="gallery-lb-nav is-prev" data-lb-prev aria-label="Vorheriges Foto">‹</button>
+    <figure class="gallery-lb-main">
+      <img data-lb-img alt="">
+      <figcaption data-lb-caption></figcaption>
+    </figure>
+    <button type="button" class="gallery-lb-nav is-next" data-lb-next aria-label="Nächstes Foto">›</button>
+  </div>
+  <nav class="gallery-lb-thumbs" data-lb-thumbs aria-label="Fotos im Album"></nav>
+  <aside class="gallery-lb-side" data-lb-side>
+    <div class="gallery-lb-actions">
       <button type="button" class="btn btn-small" data-lb-like>❤️ <span data-lb-like-count>0</span></button>
+      <button type="button" class="btn btn-small btn-ghost" data-lb-comments-jump>💬 <span data-lb-comment-count>0</span> Kommentare</button>
       <button type="button" class="btn btn-small btn-ghost" data-lb-report-toggle>🚩 Melden</button>
-    </p>
+    </div>
     <form data-lb-report-form hidden>
       <label>Grund
         <select name="category" required>
@@ -385,11 +434,12 @@ include __DIR__ . '/includes/header.php';
       <button class="btn btn-small" type="submit">Meldung senden</button>
       <p class="muted small" data-lb-report-msg></p>
     </form>
-    <h3>💬 Kommentare</h3>
+    <h3>💬 Kommentare (<span data-lb-comment-count>0</span>)</h3>
     <div class="gallery-comments" data-lb-comments></div>
-    <form data-lb-comment-form>
+    <form data-lb-comment-form class="gallery-lb-comment-form">
       <textarea name="body" rows="2" maxlength="1000" placeholder="Kommentar schreiben…" required></textarea>
       <button class="btn btn-small" type="submit">Kommentieren</button>
+      <p class="muted small" data-lb-comment-msg role="status"></p>
     </form>
   </aside>
 </div>

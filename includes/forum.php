@@ -48,23 +48,47 @@ function getForumCategory(int $id): ?array
 }
 
 /** Themen einer Kategorie: angepinnt zuerst, dann letzter Beitrag. */
-function getForumTopics(int $categoryId, int $limit = 30, int $offset = 0, int $viewerId = 0): array
+function getForumTopics(int $categoryId, int $limit = 30, int $offset = 0, int $viewerId = 0, string $filter = 'alle', string $tag = ''): array
 {
+    $filterSql = match ($filter) {
+        'offen' => " AND t.status = 'open' AND t.is_archived = 0 AND t.is_locked = 0",
+        'geloest' => ' AND (t.is_solved = 1 OR t.best_post_id IS NOT NULL)',
+        'archiviert' => ' AND t.is_archived = 1',
+        'geschlossen' => " AND t.status = 'closed'",
+        'hervorgehoben' => ' AND t.is_featured = 1',
+        'lesezeichen' => ' AND EXISTS(SELECT 1 FROM {forum_bookmarks} b WHERE b.topic_id = t.id AND b.member_id = :sb_me)',
+        default => '',
+    };
+    $tagSql = $tag !== '' ? " AND FIND_IN_SET(:tag, t.tags)" : '';
     // v6.8: Shadow-Ban — Themen shadow-gebannter Autoren sieht nur der Autor.
     $stmt = getPDO()->prepare('SELECT t.*, m.username, m.display_name, m.group_id, m.role, m.verified, m.avatar_url, lm.display_name AS last_display_name, lm.username AS last_username, lm.avatar_url AS last_avatar FROM {forum_topics} t JOIN {members} m ON m.id = t.member_id LEFT JOIN {members} lm ON lm.id = t.last_post_member_id WHERE t.category_id = :c AND t.status <> \'hidden\' AND ' . shadowBanWhere('m') . ' ORDER BY t.is_pinned DESC, COALESCE(t.last_post_at, t.created_at) DESC, t.id DESC LIMIT :lim OFFSET :off');
     $stmt->bindValue(':c', $categoryId, PDO::PARAM_INT);
     $stmt->bindValue(':sb_me', $viewerId, PDO::PARAM_INT);
     $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
     $stmt->bindValue(':off', $offset, PDO::PARAM_INT);
+    if ($tag !== '') $stmt->bindValue(':tag', $tag);
     $stmt->execute();
     return $stmt->fetchAll();
 }
 
 /** Anzahl sichtbarer Themen in einer Kategorie. */
-function countForumTopics(int $categoryId): int
+function countForumTopics(int $categoryId, string $filter = 'alle', string $tag = '', int $viewerId = 0): int
 {
-    $stmt = getPDO()->prepare('SELECT COUNT(*) FROM {forum_topics} WHERE category_id = :c AND status <> \'hidden\'');
-    $stmt->execute([':c' => $categoryId]);
+    $filterSql = match ($filter) {
+        'offen' => " AND status = 'open' AND is_archived = 0 AND is_locked = 0",
+        'geloest' => ' AND (is_solved = 1 OR best_post_id IS NOT NULL)',
+        'archiviert' => ' AND is_archived = 1',
+        'geschlossen' => " AND status = 'closed'",
+        'hervorgehoben' => ' AND is_featured = 1',
+        'lesezeichen' => ' AND EXISTS(SELECT 1 FROM {forum_bookmarks} b WHERE b.topic_id = forum_topics.id AND b.member_id = :v)',
+        default => '',
+    };
+    $tagSql = $tag !== '' ? ' AND FIND_IN_SET(:tag, tags)' : '';
+    $stmt = getPDO()->prepare('SELECT COUNT(*) FROM {forum_topics} WHERE category_id = :c AND status <> \'hidden\' AND deleted_at IS NULL' . $filterSql . $tagSql);
+    $params = [':c' => $categoryId];
+    if ($tag !== '') $params[':tag'] = $tag;
+    if ($filter === 'lesezeichen') $params[':v'] = $viewerId;
+    $stmt->execute($params);
     return (int) $stmt->fetchColumn();
 }
 
@@ -179,24 +203,29 @@ function countForumUnread(int $memberId): int
 }
 
 /** Forum-Suche (nur lesbare Kategorien, Titel + Beiträge, max. 20). */
-function searchForum(string $q, ?array $member): array
+function searchForum(string $q, ?array $member, array $filters = []): array
 {
     $q = trim($q);
-    if ($q === '') {
-        return [];
-    }
     $like = '%' . $q . '%';
+    $filterSql = '';
+    $params = [':q1' => $like, ':q2' => $like, ':q3' => $like, ':sb_me' => (int) ($member['id'] ?? 0)];
+    if (!empty($filters['geloest'])) $filterSql .= ' AND (t.is_solved = 1 OR t.best_post_id IS NOT NULL)';
+    if (!empty($filters['archiviert'])) $filterSql .= ' AND t.is_archived = 1';
+    if (!empty($filters['offen'])) $filterSql .= " AND t.status = 'open' AND t.is_archived = 0";
+    if (!empty($filters['tag'])) { $filterSql .= ' AND FIND_IN_SET(:tag, t.tags)'; $params[':tag'] = forumNormalizeTags((string) $filters['tag']); }
+    if (!empty($filters['kategorie'])) { $filterSql .= ' AND t.category_id = :cat'; $params[':cat'] = (int) $filters['kategorie']; }
+    if ($q === '' && $filterSql === '') return [];
     $pdo = getPDO();
     $results = [];
     // v6.8: Shadow-Ban auch in der Forum-Suche (Autor sieht eigene Themen).
     $shadow = shadowBanColumnExists() ? ' AND (m.shadow_banned = 0 OR m.id = :sb_me)' : '';
-    $stmt = $pdo->prepare('SELECT t.id, t.title, t.category_id, c.name AS category_name, c.public_read, p.content AS text FROM {forum_topics} t JOIN {forum_categories} c ON c.id = t.category_id JOIN {forum_posts} p ON p.topic_id = t.id JOIN {members} m ON m.id = t.member_id WHERE t.status <> \'hidden\' AND p.status = \'visible\'' . $shadow . ' AND (t.title LIKE :q1 OR p.content LIKE :q2) GROUP BY t.id ORDER BY t.last_post_at DESC, t.id DESC LIMIT 20');
-    $stmt->execute([':q1' => $like, ':q2' => $like, ':sb_me' => (int) ($member['id'] ?? 0)]);
+    $stmt = $pdo->prepare('SELECT t.id, t.title, t.tags, t.is_solved, t.is_archived, t.is_featured, t.best_post_id, t.category_id, c.name AS category_name, c.public_read, p.content AS text FROM {forum_topics} t JOIN {forum_categories} c ON c.id = t.category_id JOIN {forum_posts} p ON p.topic_id = t.id JOIN {members} m ON m.id = t.member_id WHERE t.status <> \'hidden\' AND t.deleted_at IS NULL AND p.status = \'visible\' AND p.deleted_at IS NULL' . $shadow . $filterSql . ' AND (:q3 = \'%%\' OR t.title LIKE :q1 OR p.content LIKE :q2) GROUP BY t.id ORDER BY t.is_featured DESC, t.last_post_at DESC, t.id DESC LIMIT 30');
+    $stmt->execute($params);
     foreach ($stmt->fetchAll() as $r) {
         if (!forumCanReadCategory($member, $r)) {
             continue;
         }
-        $results[] = ['type' => 'Forum', 'title' => (string) $r['title'], 'text' => (string) $r['text'], 'url' => 'forum-thema.php?id=' . (int) $r['id']];
+        $results[] = ['type' => 'Forum', 'title' => (string) $r['title'], 'text' => (string) $r['text'], 'url' => 'forum-thema.php?id=' . (int) $r['id'], 'tags' => (string) ($r['tags'] ?? ''), 'category_name' => (string) $r['category_name'], 'solved' => !empty($r['is_solved']) || !empty($r['best_post_id']), 'archived' => !empty($r['is_archived']), 'featured' => !empty($r['is_featured'])];
     }
     return $results;
 }
@@ -433,4 +462,169 @@ function forumCountView(int $topicId): void
         $_SESSION['forum_viewed'][$topicId] = 1;
     } catch (Throwable $ex) {
     }
+}
+
+/* ================= v9.1.0: Forum-Ausbau ================= */
+
+/** Tags normalisieren: "Gaming, Hilfe , gaming" -> "gaming,hilfe" (max. 5). */
+function forumNormalizeTags(string $raw): string
+{
+    $tags = [];
+    foreach (preg_split('/[,;]+/', $raw) ?: [] as $t) {
+        $t = mb_strtolower(trim($t));
+        $t = preg_replace('/[^\p{L}\p{N}\- ]/u', '', $t) ?? '';
+        $t = trim(preg_replace('/\s+/', '-', $t) ?? '');
+        if ($t !== '' && mb_strlen($t) <= 30 && !in_array($t, $tags, true)) {
+            $tags[] = $t;
+        }
+        if (count($tags) >= 5) break;
+    }
+    return implode(',', $tags);
+}
+
+/** Status-Badges eines Themas als HTML. */
+function forumTopicBadgesHtml(array $t): string
+{
+    $out = '';
+    if (!empty($t['is_featured'])) $out .= ' <span class="forum-badge forum-badge-featured">⭐ HERVORGEHOBEN</span>';
+    if (!empty($t['is_pinned'])) $out .= ' <span class="forum-badge forum-badge-pinned">📌 ANGEHEFTET</span>';
+    if (!empty($t['is_solved']) || !empty($t['best_post_id'])) $out .= ' <span class="forum-badge forum-badge-solved">✓ GELÖST</span>';
+    if (!empty($t['is_archived'])) $out .= ' <span class="forum-badge forum-badge-archived">🗄️ ARCHIVIERT</span>';
+    if (!empty($t['is_locked'])) $out .= ' <span class="forum-badge forum-badge-closed">🔒 GESPERRT</span>';
+    if ((string) ($t['status'] ?? '') === 'closed') $out .= ' <span class="forum-badge forum-badge-closed">GESCHLOSSEN</span>';
+    if (!empty($t['deleted_at'])) $out .= ' <span class="forum-badge forum-badge-hidden">🗑️ GELÖSCHT</span>';
+    foreach (array_filter(explode(',', (string) ($t['tags'] ?? ''))) as $tag) {
+        $out .= ' <a class="forum-badge forum-badge-tag" href="forum-suche.php?tag=' . urlencode($tag) . '">#' . e($tag) . '</a>';
+    }
+    return $out;
+}
+
+/** Darf Mitglied Thema moderieren (Mod) bzw. als Autor verwalten? */
+function forumCanManageTopic(?array $member, array $topic): bool
+{
+    if ($member === null) return false;
+    return forumIsModerator($member) || (int) $topic['member_id'] === (int) $member['id'];
+}
+
+/** Thema schreibgeschützt? (archiviert/gesperrt/geschlossen/gelöscht) */
+function forumTopicReadOnly(array $topic, bool $isMod): bool
+{
+    if (!empty($topic['deleted_at'])) return true;
+    if (!empty($topic['is_archived'])) return true; // Archiv: auch Mods erst entarchivieren
+    if ($isMod) return false;
+    return !empty($topic['is_locked']) || (string) ($topic['status'] ?? '') === 'closed';
+}
+
+function forumToggleBookmark(int $memberId, int $topicId): array
+{
+    try {
+        $pdo = getPDO();
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM {forum_bookmarks} WHERE member_id = :m AND topic_id = :t');
+        $stmt->execute([':m' => $memberId, ':t' => $topicId]);
+        $has = (int) $stmt->fetchColumn() > 0;
+        if ($has) {
+            $pdo->prepare('DELETE FROM {forum_bookmarks} WHERE member_id = :m AND topic_id = :t')->execute([':m' => $memberId, ':t' => $topicId]);
+        } else {
+            $pdo->prepare('INSERT IGNORE INTO {forum_bookmarks} (member_id, topic_id) VALUES (:m,:t)')->execute([':m' => $memberId, ':t' => $topicId]);
+        }
+        return ['ok' => true, 'bookmarked' => !$has, 'msg' => !$has ? 'Lesezeichen gesetzt.' : 'Lesezeichen entfernt.'];
+    } catch (Throwable $ex) { return ['ok' => false, 'error' => 'Lesezeichen fehlgeschlagen.']; }
+}
+
+function forumIsBookmarked(int $memberId, int $topicId): bool
+{
+    try {
+        $stmt = getPDO()->prepare('SELECT COUNT(*) FROM {forum_bookmarks} WHERE member_id = :m AND topic_id = :t');
+        $stmt->execute([':m' => $memberId, ':t' => $topicId]);
+        return (int) $stmt->fetchColumn() > 0;
+    } catch (Throwable $ex) { return false; }
+}
+
+/** Erlaubte Beitrags-Reaktionen. */
+function forumReactionEmojis(): array
+{
+    return ['👍', '❤️', '😂', '🎮', '🔥', '👏'];
+}
+
+function forumTogglePostReaction(int $memberId, int $postId, string $emoji): array
+{
+    if (!in_array($emoji, forumReactionEmojis(), true)) {
+        return ['ok' => false, 'error' => 'Reaktion nicht erlaubt.'];
+    }
+    try {
+        $pdo = getPDO();
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM {forum_post_reactions} WHERE post_id = :p AND member_id = :m AND emoji = :e');
+        $stmt->execute([':p' => $postId, ':m' => $memberId, ':e' => $emoji]);
+        $has = (int) $stmt->fetchColumn() > 0;
+        if ($has) {
+            $pdo->prepare('DELETE FROM {forum_post_reactions} WHERE post_id = :p AND member_id = :m AND emoji = :e')->execute([':p' => $postId, ':m' => $memberId, ':e' => $emoji]);
+        } else {
+            $pdo->prepare('INSERT IGNORE INTO {forum_post_reactions} (post_id, member_id, emoji) VALUES (:p,:m,:e)')->execute([':p' => $postId, ':m' => $memberId, ':e' => $emoji]);
+        }
+        return ['ok' => true, 'reactions' => forumPostReactions($postId, $memberId)];
+    } catch (Throwable $ex) { return ['ok' => false, 'error' => 'Reaktion fehlgeschlagen.']; }
+}
+
+/** Reaktionen eines Beitrags: [emoji => ['count'=>n,'mine'=>bool]] */
+function forumPostReactions(int $postId, int $viewerId = 0): array
+{
+    $out = [];
+    foreach (forumReactionEmojis() as $e) $out[$e] = ['count' => 0, 'mine' => false];
+    try {
+        $stmt = getPDO()->prepare('SELECT emoji, COUNT(*) AS c, MAX(member_id = :v) AS mine FROM {forum_post_reactions} WHERE post_id = :p GROUP BY emoji');
+        $stmt->execute([':p' => $postId, ':v' => $viewerId]);
+        foreach ($stmt->fetchAll() ?: [] as $r) {
+            if (isset($out[(string) $r['emoji']])) {
+                $out[(string) $r['emoji']] = ['count' => (int) $r['c'], 'mine' => !empty($r['mine'])];
+            }
+        }
+    } catch (Throwable $ex) {}
+    return $out;
+}
+
+/** Autor + Beobachter (Abo) über Moderations-Aktion informieren. */
+function forumNotifyTopicAction(array $topic, int $actorId, string $text): void
+{
+    if (!function_exists('notifyMember')) return;
+    $ids = [(int) $topic['member_id']];
+    try {
+        $stmt = getPDO()->prepare('SELECT member_id FROM {forum_subscriptions} WHERE topic_id = :t');
+        $stmt->execute([':t' => (int) $topic['id']]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) ?: [] as $mid) $ids[] = (int) $mid;
+    } catch (Throwable $ex) {}
+    foreach (array_unique($ids) as $mid) {
+        if ($mid !== $actorId) {
+            notifyMember($mid, 'forum_reply', $actorId, (int) $topic['id'],
+                $text . ' („' . mb_substr((string) $topic['title'], 0, 70) . '“)', 'forum-thema.php?id=' . (int) $topic['id']);
+        }
+    }
+}
+
+/** Ungelesene Themen in einer Kategorie (für Karten-Badge). */
+function forumCategoryUnread(array $member, int $categoryId): int
+{
+    try {
+        $stmt = getPDO()->prepare('SELECT t.* FROM {forum_topics} t WHERE t.category_id = :c AND t.status <> \'hidden\' AND t.deleted_at IS NULL');
+        $stmt->execute([':c' => $categoryId]);
+        $n = 0;
+        foreach ($stmt->fetchAll() ?: [] as $t) {
+            if (forumTopicIsUnread($member, $t)) $n++;
+        }
+        return $n;
+    } catch (Throwable $ex) { return 0; }
+}
+
+/** Hervorgehobene Themen für die Forum-Startseite. */
+function forumFeaturedTopics(?array $member, int $limit = 5): array
+{
+    try {
+        $stmt = getPDO()->prepare('SELECT t.*, c.name AS category_name, c.public_read, m.display_name, m.username FROM {forum_topics} t JOIN {forum_categories} c ON c.id = t.category_id JOIN {members} m ON m.id = t.member_id WHERE t.is_featured = 1 AND t.status <> \'hidden\' AND t.deleted_at IS NULL ORDER BY COALESCE(t.last_post_at, t.created_at) DESC LIMIT :lim');
+        $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
+        $stmt->execute();
+        $out = [];
+        foreach ($stmt->fetchAll() ?: [] as $r) {
+            if (forumCanReadCategory($member, $r)) $out[] = $r;
+        }
+        return $out;
+    } catch (Throwable $ex) { return []; }
 }

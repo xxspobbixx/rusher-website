@@ -1,5 +1,5 @@
 <?php
-// v8.9.0: Profil-Galerie — Alben, Fotos, Likes, Kommentare, Melden.
+// v9.0.1: Profil-Galerie — Alben, Fotos, Likes, Kommentare, Melden.
 // Sichtbarkeit: Gäste nie; private Alben nur Inhaber; Mitglieder-Alben
 // nur, wenn Profil sichtbar (canViewMemberProfile) und keine Blockierung.
 declare(strict_types=1);
@@ -15,6 +15,7 @@ function galleryEnsureTables(): void
         $pdo->exec("CREATE TABLE IF NOT EXISTS {gallery_photos} (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, album_id INT UNSIGNED NOT NULL, member_id INT UNSIGNED NOT NULL, file_path VARCHAR(500) NOT NULL, thumb_path VARCHAR(500) NOT NULL DEFAULT '', caption VARCHAR(500) NOT NULL DEFAULT '', width INT NOT NULL DEFAULT 0, height INT NOT NULL DEFAULT 0, sort_order INT NOT NULL DEFAULT 0, status ENUM('visible','hidden') NOT NULL DEFAULT 'visible', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX idx_album (album_id, sort_order), INDEX idx_member (member_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $pdo->exec("CREATE TABLE IF NOT EXISTS {gallery_photo_likes} (photo_id INT UNSIGNED NOT NULL, member_id INT UNSIGNED NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (photo_id, member_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $pdo->exec("CREATE TABLE IF NOT EXISTS {gallery_album_likes} (album_id INT UNSIGNED NOT NULL, member_id INT UNSIGNED NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (album_id, member_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS {gallery_comment_likes} (comment_id INT UNSIGNED NOT NULL, member_id INT UNSIGNED NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (comment_id, member_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $pdo->exec("CREATE TABLE IF NOT EXISTS {gallery_comments} (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, photo_id INT UNSIGNED NOT NULL, member_id INT UNSIGNED NOT NULL, body VARCHAR(1000) NOT NULL, status ENUM('visible','hidden') NOT NULL DEFAULT 'visible', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX idx_photo (photo_id, status, created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     } catch (Throwable $ex) {
     }
@@ -118,6 +119,7 @@ function galleryDeletePhotoRow(array $photo): void
         }
     }
     $pdo = getPDO();
+    try { $pdo->prepare('DELETE cl FROM {gallery_comment_likes} cl JOIN {gallery_comments} c ON c.id = cl.comment_id WHERE c.photo_id = :id')->execute([':id' => (int) $photo['id']]); } catch (Throwable $ex) {}
     foreach (['gallery_photo_likes', 'gallery_comments'] as $t) {
         try { $pdo->prepare('DELETE FROM {' . $t . '} WHERE photo_id = :id')->execute([':id' => (int) $photo['id']]); } catch (Throwable $ex) {}
     }
@@ -228,12 +230,50 @@ function galleryToggleLike(string $kind, int $targetId, int $memberId): array
     } catch (Throwable $ex) { return ['ok' => false, 'error' => 'Like fehlgeschlagen.']; }
 }
 
-function galleryComments(int $photoId): array
+function galleryComments(int $photoId, int $viewerId = 0): array
 {
     galleryEnsureTables();
     try {
-        $stmt = getPDO()->prepare('SELECT c.*, m.username, m.display_name, m.avatar_url FROM {gallery_comments} c JOIN {members} m ON m.id = c.member_id WHERE c.photo_id = :p AND c.status = \'visible\' ORDER BY c.created_at, c.id');
-        $stmt->execute([':p' => $photoId]);
+        $stmt = getPDO()->prepare('SELECT c.*, m.username, m.display_name, m.avatar_url,'
+            . ' (SELECT COUNT(*) FROM {gallery_comment_likes} cl WHERE cl.comment_id = c.id) AS like_count,'
+            . ' EXISTS(SELECT 1 FROM {gallery_comment_likes} cl2 WHERE cl2.comment_id = c.id AND cl2.member_id = :v) AS liked'
+            . ' FROM {gallery_comments} c JOIN {members} m ON m.id = c.member_id WHERE c.photo_id = :p AND c.status = \'visible\' ORDER BY c.created_at, c.id');
+        $stmt->execute([':p' => $photoId, ':v' => $viewerId]);
         return $stmt->fetchAll() ?: [];
     } catch (Throwable $ex) { return []; }
+}
+
+/** Neueste Kommentare im ganzen Album (für die Album-Seite). */
+function galleryAlbumComments(int $albumId, int $viewerId = 0, int $limit = 30): array
+{
+    galleryEnsureTables();
+    try {
+        $stmt = getPDO()->prepare('SELECT c.*, m.username, m.display_name, m.avatar_url,'
+            . ' p.caption AS photo_caption, COALESCE(NULLIF(p.thumb_path,\'\'), p.file_path) AS photo_thumb,'
+            . ' (SELECT COUNT(*) FROM {gallery_comment_likes} cl WHERE cl.comment_id = c.id) AS like_count,'
+            . ' EXISTS(SELECT 1 FROM {gallery_comment_likes} cl2 WHERE cl2.comment_id = c.id AND cl2.member_id = :v) AS liked'
+            . ' FROM {gallery_comments} c JOIN {gallery_photos} p ON p.id = c.photo_id AND p.album_id = :a AND p.status = \'visible\''
+            . ' JOIN {members} m ON m.id = c.member_id WHERE c.status = \'visible\' ORDER BY c.created_at DESC, c.id DESC LIMIT ' . max(1, min(100, $limit)));
+        $stmt->execute([':a' => $albumId, ':v' => $viewerId]);
+        return $stmt->fetchAll() ?: [];
+    } catch (Throwable $ex) { return []; }
+}
+
+function galleryToggleCommentLike(int $commentId, int $memberId): array
+{
+    galleryEnsureTables();
+    try {
+        $pdo = getPDO();
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM {gallery_comment_likes} WHERE comment_id = :c AND member_id = :m');
+        $stmt->execute([':c' => $commentId, ':m' => $memberId]);
+        $liked = (int) $stmt->fetchColumn() > 0;
+        if ($liked) {
+            $pdo->prepare('DELETE FROM {gallery_comment_likes} WHERE comment_id = :c AND member_id = :m')->execute([':c' => $commentId, ':m' => $memberId]);
+        } else {
+            $pdo->prepare('INSERT IGNORE INTO {gallery_comment_likes} (comment_id, member_id) VALUES (:c,:m)')->execute([':c' => $commentId, ':m' => $memberId]);
+        }
+        $cnt = $pdo->prepare('SELECT COUNT(*) FROM {gallery_comment_likes} WHERE comment_id = :c');
+        $cnt->execute([':c' => $commentId]);
+        return ['ok' => true, 'liked' => !$liked, 'count' => (int) $cnt->fetchColumn()];
+    } catch (Throwable $ex) { return ['ok' => false, 'error' => 'Like fehlgeschlagen.']; }
 }

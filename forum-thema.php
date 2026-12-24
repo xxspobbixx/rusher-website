@@ -1,5 +1,5 @@
 <?php
-// v6.7: Forum-Thema — Startbeitrag + Antworten, Antwort-Formular,
+// v9.1.0: Forum-Thema — Startbeitrag + Antworten, Antwort-Formular,
 // eigene Antwort bearbeiten/löschen, Mod: anpinnen/schließen,
 // Antworten ausblenden/löschen, Thema löschen. Antwort auf ein eigenes
 // Thema meldet sich beim Autor (Benachrichtigung forum_reply).
@@ -10,7 +10,9 @@ require_once __DIR__ . '/includes/gamification.php'; // v7.0: Voting/Beste Antwo
 $me = currentMember();
 $topicId = (int) ($_GET['id'] ?? 0);
 $topic = $topicId > 0 ? getForumTopic($topicId) : null;
-if ($topic === null || (string) $topic['status'] === 'hidden') {
+$topicDeleted = $topic !== null && !empty($topic['deleted_at']);
+$canSeeDeleted = $topic !== null && $me !== null && (forumIsModerator($me) || (int) $topic['member_id'] === (int) $me['id']);
+if ($topic === null || (string) $topic['status'] === 'hidden' || ($topicDeleted && !$canSeeDeleted)) {
     http_response_code(404);
     $pageTitle = 'Thema nicht gefunden';
     include __DIR__ . '/includes/header.php';
@@ -25,6 +27,9 @@ if (!forumCanReadCategory($me, $category)) {
 $isMod = forumIsModerator($me);
 $canPost = forumCanPost($me);
 $isClosed = (string) $topic['status'] === 'closed';
+$isAuthor = $me !== null && (int) $topic['member_id'] === (int) $me['id'];
+$readOnly = forumTopicReadOnly($topic, $isMod);
+$pageCss = ['assets/css/forum.css'];
 $pageTitle = (string) $topic['title'] . ' · Forum';
 $active = 'forum';
 $msg = '';
@@ -34,14 +39,24 @@ $editPostId = (int) ($_GET['bearbeiten'] ?? 0);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $action = (string) ($_POST['action'] ?? '');
+    if ($action === 'reaktion') {
+        header('Content-Type: application/json; charset=utf-8');
+        if ($me === null) { echo json_encode(['ok' => false, 'error' => 'Bitte einloggen.']); exit; }
+        $rPost = getForumPost((int) ($_POST['post_id'] ?? 0));
+        if ($rPost === null || (int) $rPost['topic_id'] !== $topicId || !empty($rPost['deleted_at'])) {
+            echo json_encode(['ok' => false, 'error' => 'Beitrag nicht gefunden.']); exit;
+        }
+        echo json_encode(forumTogglePostReaction((int) $me['id'], (int) $rPost['id'], (string) ($_POST['emoji'] ?? '')), JSON_UNESCAPED_UNICODE);
+        exit;
+    }
     $pdo = getPDO();
     if ($action === 'antworten') {
         if ($me === null) {
             $error = 'Bitte einloggen, um zu antworten.';
         } elseif (!$canPost) {
             $error = memberCanError($me, 'forum_post');
-        } elseif ($isClosed && !$isMod) {
-            $error = 'Dieses Thema ist geschlossen.';
+        } elseif ($readOnly) {
+            $error = !empty($topic['is_archived']) ? 'Dieses Thema ist archiviert und nur lesbar.' : (!empty($topic['is_locked']) ? 'Dieses Thema ist gesperrt.' : 'Dieses Thema ist geschlossen.');
         } else {
             $text = trim($_POST['text'] ?? '');
             if (mb_strlen($text) < 1 || mb_strlen($text) > 5000) {
@@ -141,8 +156,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif ((int) $post['member_id'] !== (int) $me['id'] && !$isMod) {
                 $error = 'Du kannst nur eigene Antworten löschen.';
             } else {
-                deleteForumPostCompletely($postId);
-                $msg = 'Antwort gelöscht.';
+                $pdo->prepare('UPDATE {forum_posts} SET deleted_at = NOW(), deleted_by = :by WHERE id = :id')
+                    ->execute([':by' => (int) $me['id'], ':id' => $postId]);
+                refreshForumTopicStats($topicId);
+                auditLog('forum_beitrag_soft_delete', 'Forum-Beitrag #' . $postId . ' in Thema #' . $topicId . ' gelöscht (wiederherstellbar).');
+                $msg = 'Antwort gelöscht (wiederherstellbar).';
             }
         }
     } elseif ($action === 'anhang_loeschen' && $me !== null) {
@@ -163,6 +181,100 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'abo' && $me !== null) { // v7.0: Thema abonnieren
         $res = v70ToggleForumSubscription((int) $me['id'], $topicId);
         if ($res['ok']) { $msg = $res['msg']; } else { $error = $res['error']; }
+    } elseif ($action === 'lesezeichen' && $me !== null) {
+        $res = forumToggleBookmark((int) $me['id'], $topicId);
+        if ($res['ok']) { $msg = $res['msg']; } else { $error = $res['error']; }
+    } elseif ($action === 'geloest' && $me !== null && ($isAuthor || $isMod)) {
+        $newSolved = empty($topic['is_solved']) ? 1 : 0;
+        $pdo->prepare('UPDATE {forum_topics} SET is_solved = :v WHERE id = :id')->execute([':v' => $newSolved, ':id' => $topicId]);
+        auditLog('forum_geloest', 'Forum-Thema #' . $topicId . ($newSolved ? ' als gelöst markiert.' : ' Gelöst-Markierung entfernt.'));
+        forumNotifyTopicAction($topic, (int) $me['id'], $newSolved ? '✅ Thema als gelöst markiert' : 'Gelöst-Markierung entfernt');
+        $msg = $newSolved ? 'Thema als gelöst markiert.' : 'Gelöst-Markierung entfernt.';
+        $topic = getForumTopic($topicId) ?? $topic;
+    } elseif ($action === 'thema_bearbeiten' && $me !== null && ($isAuthor || $isMod)) {
+        if (!empty($topic['is_archived']) && !$isMod) {
+            $error = 'Archivierte Themen sind nur lesbar.';
+        } else {
+            $newTitle = trim((string) ($_POST['titel'] ?? ''));
+            if (mb_strlen($newTitle) < 3 || mb_strlen($newTitle) > 150) {
+                $error = 'Der Titel braucht 3–150 Zeichen.';
+            } else {
+                $newTags = forumNormalizeTags((string) ($_POST['tags'] ?? ''));
+                $pdo->prepare('UPDATE {forum_topics} SET title = :t, tags = :tags WHERE id = :id')
+                    ->execute([':t' => $newTitle, ':tags' => $newTags, ':id' => $topicId]);
+                auditLog('forum_thema_bearbeitet', 'Forum-Thema #' . $topicId . ' Titel/Tags bearbeitet.');
+                $msg = 'Titel und Tags gespeichert.';
+                $topic = getForumTopic($topicId) ?? $topic;
+                $pageCss = ['assets/css/forum.css'];
+$pageTitle = (string) $topic['title'] . ' · Forum';
+            }
+        }
+    } elseif (in_array($action, ['schliessen', 'oeffnen'], true) && $me !== null && $isAuthor && !$isMod) {
+        // Autor darf eigenes Thema schließen/wieder öffnen (nicht archiviert).
+        if (!empty($topic['is_archived'])) {
+            $error = 'Archivierte Themen sind nur lesbar.';
+        } else {
+            $pdo->prepare('UPDATE {forum_topics} SET status = :s WHERE id = :id')
+                ->execute([':s' => $action === 'schliessen' ? 'closed' : 'open', ':id' => $topicId]);
+            auditLog('forum_' . $action, 'Forum-Thema #' . $topicId . ' vom Autor ' . ($action === 'schliessen' ? 'geschlossen.' : 'wieder geöffnet.'));
+            $msg = $action === 'schliessen' ? 'Thema geschlossen.' : 'Thema wieder geöffnet.';
+            $topic = getForumTopic($topicId) ?? $topic;
+            $isClosed = (string) $topic['status'] === 'closed';
+            $readOnly = forumTopicReadOnly($topic, $isMod);
+        }
+    } elseif ($action === 'thema_soft_loeschen' && $me !== null && ($isAuthor || $isMod)) {
+        $pdo->prepare('UPDATE {forum_topics} SET deleted_at = NOW(), deleted_by = :by WHERE id = :id')
+            ->execute([':by' => (int) $me['id'], ':id' => $topicId]);
+        auditLog('forum_thema_soft_delete', 'Forum-Thema #' . $topicId . ' („' . (string) $topic['title'] . '") gelöscht (wiederherstellbar).');
+        forumNotifyTopicAction($topic, (int) $me['id'], '🗑️ Thema wurde gelöscht');
+        header('Location: forum-kategorie.php?id=' . (int) $topic['category_id']);
+        exit;
+    } elseif ($action === 'thema_wiederherstellen' && $me !== null && ($isAuthor || $isMod)) {
+        $pdo->prepare('UPDATE {forum_topics} SET deleted_at = NULL, deleted_by = NULL WHERE id = :id')->execute([':id' => $topicId]);
+        auditLog('forum_thema_restore', 'Forum-Thema #' . $topicId . ' wiederhergestellt.');
+        $msg = 'Thema wiederhergestellt.';
+        $topic = getForumTopic($topicId) ?? $topic;
+        $topicDeleted = false;
+        $readOnly = forumTopicReadOnly($topic, $isMod);
+    } elseif ($action === 'beitrag_wiederherstellen' && $me !== null) {
+        $postId = (int) ($_POST['post_id'] ?? 0);
+        $post = $postId > 0 ? getForumPost($postId) : null;
+        if ($post === null || (int) $post['topic_id'] !== $topicId || ((int) $post['member_id'] !== (int) $me['id'] && !$isMod)) {
+            $error = 'Beitrag nicht gefunden oder keine Berechtigung.';
+        } else {
+            $pdo->prepare('UPDATE {forum_posts} SET deleted_at = NULL, deleted_by = NULL WHERE id = :id')->execute([':id' => $postId]);
+            refreshForumTopicStats($topicId);
+            auditLog('forum_beitrag_restore', 'Forum-Beitrag #' . $postId . ' wiederhergestellt.');
+            $msg = 'Antwort wiederhergestellt.';
+        }
+    } elseif ($isMod && in_array($action, ['archivieren', 'entarchivieren', 'sperren', 'entsperren', 'hervorheben', 'hervorheben_aus', 'verschieben'], true)) {
+        if ($action === 'verschieben') {
+            $target = getForumCategory((int) ($_POST['ziel_kategorie'] ?? 0));
+            if ($target === null || (int) ($target['visible'] ?? 0) !== 1) {
+                $error = 'Ziel-Kategorie nicht gefunden.';
+            } else {
+                $pdo->prepare('UPDATE {forum_topics} SET category_id = :c WHERE id = :id')
+                    ->execute([':c' => (int) $target['id'], ':id' => $topicId]);
+                auditLog('forum_verschoben', 'Forum-Thema #' . $topicId . ' nach „' . (string) $target['name'] . '" verschoben.');
+                forumNotifyTopicAction($topic, (int) $me['id'], '📂 Thema nach „' . (string) $target['name'] . '" verschoben');
+                $msg = 'Thema nach „' . (string) $target['name'] . '" verschoben.';
+            }
+        } else {
+            $map = [
+                'archivieren' => ['is_archived = 1', 'Thema archiviert (nur lesbar).', '🗄️ Thema archiviert'],
+                'entarchivieren' => ['is_archived = 0', 'Thema aus dem Archiv geholt.', 'Thema aus dem Archiv geholt'],
+                'sperren' => ['is_locked = 1', 'Thema gesperrt.', '🔒 Thema gesperrt'],
+                'entsperren' => ['is_locked = 0', 'Sperre aufgehoben.', 'Sperre aufgehoben'],
+                'hervorheben' => ['is_featured = 1', 'Thema hervorgehoben.', '⭐ Thema hervorgehoben'],
+                'hervorheben_aus' => ['is_featured = 0', 'Hervorhebung entfernt.', 'Hervorhebung entfernt'],
+            ];
+            [$setSql, $msg, $notifyText] = $map[$action];
+            $pdo->prepare('UPDATE {forum_topics} SET ' . $setSql . ' WHERE id = :id')->execute([':id' => $topicId]);
+            auditLog('forum_' . $action, 'Forum-Thema #' . $topicId . ' („' . (string) $topic['title'] . '"): ' . $msg);
+            forumNotifyTopicAction($topic, (int) $me['id'], $notifyText);
+        }
+        $topic = getForumTopic($topicId) ?? $topic;
+        $readOnly = forumTopicReadOnly($topic, $isMod);
     } elseif ($isMod && in_array($action, ['anpinnen', 'losloesen', 'schliessen', 'oeffnen', 'thema_loeschen', 'beitrag_verstecken', 'beitrag_einblenden'], true)) {
         if ($action === 'anpinnen') {
             $pdo->prepare('UPDATE {forum_topics} SET is_pinned = 1 WHERE id = :id')->execute([':id' => $topicId]);
@@ -176,10 +288,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare("UPDATE {forum_topics} SET status = 'closed' WHERE id = :id")->execute([':id' => $topicId]);
             $msg = 'Thema geschlossen.';
             $isClosed = true;
+            auditLog('forum_schliessen', 'Forum-Thema #' . $topicId . ' geschlossen.');
+            forumNotifyTopicAction($topic, (int) $me['id'], '🔒 Thema geschlossen');
         } elseif ($action === 'oeffnen') {
             $pdo->prepare("UPDATE {forum_topics} SET status = 'open' WHERE id = :id")->execute([':id' => $topicId]);
             $msg = 'Thema wieder geöffnet.';
             $isClosed = false;
+            auditLog('forum_oeffnen', 'Forum-Thema #' . $topicId . ' wieder geöffnet.');
+            forumNotifyTopicAction($topic, (int) $me['id'], 'Thema wieder geöffnet');
         } elseif ($action === 'thema_loeschen') {
             deleteForumTopicCompletely($topicId);
             auditLog('forum_thema_geloescht', 'Forum-Thema #' . $topicId . ' („' . (string) $topic['title'] . '") gelöscht.');
@@ -226,8 +342,7 @@ include __DIR__ . '/includes/header.php';
     <p class="forum-crumbs"><a href="forum.php">Forum</a> / <a href="forum-kategorie.php?id=<?php echo (int) $topic['category_id']; ?>"><?php echo e((string) $topic['category_name']); ?></a> / <?php echo e((string) $topic['title']); ?></p>
     <h1><?php echo e((string) $topic['title']); ?></h1>
     <p class="muted small">
-      <?php if (!empty($topic['is_pinned'])): ?><span class="forum-badge forum-badge-pinned">ANGEHEFTET</span><?php endif; ?>
-      <?php if ($isClosed): ?><span class="forum-badge forum-badge-closed">GESCHLOSSEN</span><?php endif; ?>
+      <?php echo forumTopicBadgesHtml($topic); ?>
       <?php echo (int) $topic['reply_count']; ?> <?php echo (int) $topic['reply_count'] === 1 ? 'Antwort' : 'Antworten'; ?> · 👁️ <?php echo (int) ($topic['views'] ?? 0); ?> Aufrufe · erstellt <?php echo e(formatDate((string) $topic['created_at'])); ?>
     </p>
     <form method="get" action="forum-suche.php" class="filter-bar">
@@ -238,13 +353,28 @@ include __DIR__ . '/includes/header.php';
     </form>
     <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
     <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
+    <?php if ($topicDeleted): ?><p class="alert alert-error">🗑️ Dieses Thema ist gelöscht und nur für dich/Moderatoren sichtbar.
+      <form method="post" class="inline-form"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="thema_wiederherstellen"><button class="btn btn-small" type="submit">Wiederherstellen</button></form></p><?php endif; ?>
+    <?php if (!empty($topic['is_archived'])): ?><p class="alert">🗄️ Dieses Thema ist archiviert und nur lesbar.</p><?php endif; ?>
     <?php if ($me !== null): ?>
       <div class="filter-bar">
         <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="inline-form">
           <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
           <input type="hidden" name="action" value="abo">
-          <button class="btn btn-small<?php echo v70IsForumSubscribed((int) $me['id'], $topicId) ? '' : ' btn-ghost'; ?>" type="submit"><?php echo v70IsForumSubscribed((int) $me['id'], $topicId) ? '🔔 Abo aktiv (klicken zum Beenden)' : '🔔 Thema abonnieren'; ?></button>
+          <button class="btn btn-small<?php echo v70IsForumSubscribed((int) $me['id'], $topicId) ? '' : ' btn-ghost'; ?>" type="submit"><?php echo v70IsForumSubscribed((int) $me['id'], $topicId) ? '🔔 Abo aktiv (klicken zum Beenden)' : '🔔 Thema beobachten'; ?></button>
         </form>
+        <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="inline-form">
+          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+          <input type="hidden" name="action" value="lesezeichen">
+          <button class="btn btn-small<?php echo forumIsBookmarked((int) $me['id'], $topicId) ? '' : ' btn-ghost'; ?>" type="submit"><?php echo forumIsBookmarked((int) $me['id'], $topicId) ? '🔖 Lesezeichen gesetzt' : '🔖 Lesezeichen'; ?></button>
+        </form>
+        <?php if ($isAuthor || $isMod): ?>
+        <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="inline-form">
+          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+          <input type="hidden" name="action" value="geloest">
+          <button class="btn btn-small<?php echo !empty($topic['is_solved']) ? '' : ' btn-ghost'; ?>" type="submit"><?php echo !empty($topic['is_solved']) ? '✓ Gelöst (klicken zum Aufheben)' : '✓ Als gelöst markieren'; ?></button>
+        </form>
+        <?php endif; ?>
       </div>
     <?php endif; ?>
     <?php if ($isMod): ?>
@@ -266,6 +396,53 @@ include __DIR__ . '/includes/header.php';
         </form>
       </div>
     <?php endif; ?>
+    <?php if ($me !== null && ($isAuthor || $isMod)): ?>
+      <details class="forum-manage">
+        <summary>🛠️ Thema verwalten<?php echo $isMod ? ' (Moderation)' : ''; ?></summary>
+        <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="form-block">
+          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+          <input type="hidden" name="action" value="thema_bearbeiten">
+          <label>Titel <input type="text" name="titel" maxlength="150" value="<?php echo e((string) $topic['title']); ?>" required></label>
+          <label>Tags (Komma-getrennt, max. 5) <input type="text" name="tags" maxlength="255" value="<?php echo e((string) ($topic['tags'] ?? '')); ?>" placeholder="z. B. gaming, hilfe"></label>
+          <button class="btn btn-small" type="submit">Titel &amp; Tags speichern</button>
+        </form>
+        <div class="forum-manage-grid">
+          <?php
+          $manageBtn = static function (string $action, string $label, string $confirm = '') use ($topicId): void {
+              echo '<form method="post" action="forum-thema.php?id=' . $topicId . '" class="inline-form"' . ($confirm !== '' ? ' data-confirm="' . e($confirm) . '"' : '') . '>'
+                  . '<input type="hidden" name="csrf_token" value="' . e(csrf_token()) . '">'
+                  . '<input type="hidden" name="action" value="' . e($action) . '">'
+                  . '<button class="btn btn-small btn-ghost" type="submit">' . e($label) . '</button></form>';
+          };
+          if ($isAuthor && !$isMod) {
+              $manageBtn($isClosed ? 'oeffnen' : 'schliessen', $isClosed ? '🔓 Wieder öffnen' : '🔒 Schließen');
+          }
+          if ($isMod) {
+              $manageBtn(!empty($topic['is_archived']) ? 'entarchivieren' : 'archivieren', !empty($topic['is_archived']) ? '🗄️ Entarchivieren' : '🗄️ Archivieren');
+              $manageBtn(!empty($topic['is_locked']) ? 'entsperren' : 'sperren', !empty($topic['is_locked']) ? '🔓 Entsperren' : '🔒 Sperren');
+              $manageBtn(!empty($topic['is_featured']) ? 'hervorheben_aus' : 'hervorheben', !empty($topic['is_featured']) ? '⭐ Hervorhebung aus' : '⭐ Hervorheben');
+          }
+          if (!$topicDeleted) {
+              $manageBtn('thema_soft_loeschen', '🗑️ Thema löschen', 'Thema wirklich löschen? Es kann wiederhergestellt werden.');
+          }
+          ?>
+        </div>
+        <?php if ($isMod): ?>
+        <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="forum-manage-grid">
+          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+          <input type="hidden" name="action" value="verschieben">
+          <label>📂 Verschieben nach
+            <select name="ziel_kategorie">
+              <?php foreach (getForumCategories() as $fc): ?>
+              <option value="<?php echo (int) $fc['id']; ?>"<?php echo (int) $fc['id'] === (int) $topic['category_id'] ? ' selected' : ''; ?>><?php echo e((string) $fc['name']); ?></option>
+              <?php endforeach; ?>
+            </select>
+          </label>
+          <button class="btn btn-small" type="submit">Verschieben</button>
+        </form>
+        <?php endif; ?>
+      </details>
+    <?php endif; ?>
     <?php foreach ($posts as $p): ?>
       <?php $isFirst = (int) $p['id'] === $firstPostId; $isOwn = $me !== null && (int) $p['member_id'] === (int) $me['id']; ?>
       <article class="card forum-post-card forum-post<?php echo (string) $p['status'] === 'hidden' ? ' forum-post-hidden' : ''; ?>" id="post-<?php echo (int) $p['id']; ?>">
@@ -279,7 +456,17 @@ include __DIR__ . '/includes/header.php';
           <?php if (!empty($topic['best_post_id']) && (int) $topic['best_post_id'] === (int) $p['id']): ?><br><span class="forum-badge forum-badge-pinned">✓ BESTE ANTWORT</span><?php endif; ?>
         </div>
         <div class="forum-post-body">
-        <?php if ($editPostId === (int) $p['id'] && ($isOwn || $isMod)): ?>
+        <?php if (!empty($p['deleted_at'])): ?>
+          <p class="muted">🗑️ Dieser Beitrag wurde gelöscht.
+          <?php if ($isOwn || $isMod): ?>
+            <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="inline-form">
+              <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+              <input type="hidden" name="action" value="beitrag_wiederherstellen">
+              <input type="hidden" name="post_id" value="<?php echo (int) $p['id']; ?>">
+              <button class="btn btn-small" type="submit">Wiederherstellen</button>
+            </form>
+          <?php endif; ?></p>
+        <?php elseif ($editPostId === (int) $p['id'] && ($isOwn || $isMod)): ?>
           <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="form-block">
             <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
             <input type="hidden" name="action" value="beitrag_bearbeiten">
@@ -311,6 +498,16 @@ include __DIR__ . '/includes/header.php';
             </ul>
           <?php endif; ?>
           <?php if (!empty($signatures[(int) $p['member_id']] ?? '')): ?><p class="forum-signature">— <?php echo e((string) $signatures[(int) $p['member_id']]); ?></p><?php endif; ?>
+        <?php endif; ?>
+        <?php if ($me !== null && empty($p['deleted_at'])): $reactions = forumPostReactions((int) $p['id'], (int) $me['id']); ?>
+        <div class="forum-reactions" data-forum-reactions>
+          <?php foreach ($reactions as $emoji => $info): ?>
+          <button type="button" class="wall-btn<?php echo $info['mine'] ? ' wall-btn-active' : ''; ?>" data-forum-reaction="<?php echo e($emoji); ?>" data-post-id="<?php echo (int) $p['id']; ?>" aria-label="Reaktion <?php echo e($emoji); ?>"><?php echo e($emoji); ?><?php echo $info['count'] ? ' ' . (int) $info['count'] : ''; ?></button>
+          <?php endforeach; ?>
+          <?php if (!$readOnly): ?>
+          <button type="button" class="btn btn-small btn-ghost" data-forum-quote="<?php echo e((string) ($p['display_name'] ?? $p['username'])); ?>" data-quote-text="<?php echo e(mb_substr((string) $p['content'], 0, 500)); ?>">💬 Zitieren</button>
+          <?php endif; ?>
+        </div>
         <?php endif; ?>
         <div class="forum-post-actions">
           <?php if ($me !== null && !$isFirst): $myVote = v70MyForumVote((int) $me['id'], (int) $p['id']); $voteScore = v70ForumVoteScore((int) $p['id']); ?>
@@ -367,14 +564,14 @@ include __DIR__ . '/includes/header.php';
       </article>
     <?php endforeach; ?>
     <?php if ($posts === []): ?><p class="muted">Keine Beiträge vorhanden.</p><?php endif; ?>
-    <?php if ($canPost && (!$isClosed || $isMod)): ?>
+    <?php if ($canPost && !$readOnly): ?>
       <div class="card">
       <h2>Antworten</h2>
       <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" enctype="multipart/form-data" class="form-block">
         <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
         <input type="hidden" name="action" value="antworten">
         <label>Deine Antwort (max. 5000 Zeichen)
-          <textarea name="text" rows="5" required maxlength="5000" placeholder="Schreibe hier deine Antwort …" oninput="document.getElementById('antwortCounter').textContent = this.value.length + ' / 5000 Zeichen';"></textarea>
+          <textarea name="text" id="forumReplyText" rows="5" required maxlength="5000" placeholder="Schreibe hier deine Antwort …" oninput="document.getElementById('antwortCounter').textContent = this.value.length + ' / 5000 Zeichen';"></textarea>
         </label>
         <p class="muted small" id="antwortCounter">0 / 5000 Zeichen</p>
         <label>Datei-Anhänge (optional, max. 3 Dateien, je max. 10 MB — Bilder, PDF, ZIP, TXT, APK)
@@ -383,8 +580,8 @@ include __DIR__ . '/includes/header.php';
         <button class="btn" type="submit">Antworten</button>
       </form>
       </div>
-    <?php elseif ($isClosed): ?>
-      <p class="muted">Dieses Thema ist geschlossen — neue Antworten sind nicht mehr möglich.</p>
+    <?php elseif ($readOnly): ?>
+      <p class="muted"><?php echo !empty($topic['is_archived']) ? '🗄️ Dieses Thema ist archiviert und nur lesbar.' : (!empty($topic['is_locked']) ? '🔒 Dieses Thema ist gesperrt.' : 'Dieses Thema ist geschlossen — neue Antworten sind nicht mehr möglich.'); ?></p>
     <?php elseif ($me === null): ?>
       <p class="muted"><a href="login.php">Einloggen</a>, um zu antworten.</p>
     <?php else: ?>
@@ -393,4 +590,6 @@ include __DIR__ . '/includes/header.php';
     <p><a href="forum-kategorie.php?id=<?php echo (int) $topic['category_id']; ?>">← Zurück zu <?php echo e((string) $topic['category_name']); ?></a> · <a href="melden.php?typ=forum_thema&amp;id=<?php echo $topicId; ?>">Thema melden</a></p>
   </div>
 </section>
+<input type="hidden" id="forumCsrf" value="<?php echo e(csrf_token()); ?>">
+<script src="<?php echo e(asset('assets/js/forum.js')); ?>" defer></script>
 <?php include __DIR__ . '/includes/footer.php'; ?>
