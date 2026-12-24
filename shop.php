@@ -264,7 +264,7 @@ function shopCardHtml(array $it, array $owned, int $points, string $initial, arr
       </div>
       <h3><?php echo e((string) $it['name']); ?></h3>
       <?php if ($collection !== '' && isset(shopCollections()[$collection])): ?><p class="shop-collection-label"><?php echo e(shopCollections()[$collection]['icon'] . ' Kollektion ' . shopCollections()[$collection]['label']); ?></p><?php endif; ?>
-      <p class="muted small"><?php echo e((string) $it['description']); ?><?php echo !empty($it['season']) ? ' · Saison: ' . e((string) $it['season']) : ''; ?></p>
+      <p class="muted small shop-desc"><?php echo e((string) $it['description']); ?><?php echo !empty($it['season']) ? ' · Saison: ' . e((string) $it['season']) : ''; ?></p>
       <?php if ($expired): ?>
         <p><span class="shop-expired">⏳ Limitiert — abgelaufen<?php echo $isOwned ? ' (deins bleibt nutzbar)' : ''; ?></span></p>
       <?php elseif ($limitedUntil !== ''): ?>

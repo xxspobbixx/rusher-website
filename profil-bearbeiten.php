@@ -7,7 +7,8 @@ require_once __DIR__ . '/includes/email_blocklist.php';
 require_once __DIR__ . '/includes/gamification.php'; // v7.0: Cover-Bild, Profilfarbe, Song, Signatur
 require_once __DIR__ . '/includes/community.php'; // v7.0: handleWallImageUpload() für Cover-Bild
 require_once __DIR__ . '/includes/profile_v8.php'; // v8.0: Discord-Style-Profil
-$pageCss = ['assets/css/profile.css'];
+require_once __DIR__ . '/includes/profile_image.php'; // v8.9.0: Avatar-/Banner-Crop
+$pageCss = ['assets/css/profile.css', 'assets/css/profile-shop.css'];
 requireMemberLogin();
 $member = currentMember();
 if ($member === null) {
@@ -47,6 +48,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $profileSong = trim($_POST['profile_song'] ?? '');
         $signature = trim($_POST['signature'] ?? '');
         $coverImage = (string) ($member['cover_image'] ?? '');
+        // v8.9.0: Profilbild-Upload mit Crop (Canvas) / Roh-Upload / Entfernen.
+        $oldAvatarUrl = (string) ($member['avatar_url'] ?? '');
+        if ($avatarUrl === '' && str_starts_with($oldAvatarUrl, 'uploads/profil/')) {
+            $avatarUrl = $oldAvatarUrl; // lokales Bild bleibt ohne Änderung
+        }
+        if ((int) ($_POST['avatar_entfernen'] ?? 0) === 1) {
+            profileImageDeleteLocal($oldAvatarUrl);
+            $avatarUrl = '';
+        }
+        if (trim((string) ($_POST['avatar_crop_data'] ?? '')) !== '') {
+            $upAvatar = profileImageSaveDataUrl((string) $_POST['avatar_crop_data'], (int) $member['id'], 'avatar');
+            if (!$upAvatar['ok']) { $errors[] = $upAvatar['error']; }
+            else { profileImageDeleteLocal($oldAvatarUrl); $avatarUrl = $upAvatar['path']; }
+        } elseif (!empty($_FILES['avatar_bild']['name'] ?? '')) {
+            $upAvatar = profileImageHandleUpload($_FILES['avatar_bild'], (int) $member['id'], 'avatar');
+            if (!$upAvatar['ok']) { $errors[] = $upAvatar['error']; }
+            elseif ($upAvatar['path'] !== '') { profileImageDeleteLocal($oldAvatarUrl); $avatarUrl = $upAvatar['path']; }
+        }
         if (!empty($_FILES['cover_bild']['name'] ?? '')) {
             $up = handleWallImageUpload($_FILES['cover_bild'], (int) $member['id']);
             if (!$up['ok']) { $errors[] = $up['error']; } else { $coverImage = $up['path']; }
@@ -88,9 +107,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ((int) ($_POST['banner_entfernen'] ?? 0) === 1) {
             $bannerUrl = '';
         }
-        if (!empty($_FILES['banner_bild']['name'] ?? '')) {
-            $upBanner = profileV8HandleBannerUpload($_FILES['banner_bild'], (int) $member['id']);
-            if (!$upBanner['ok']) { $errors[] = $upBanner['error']; } else { $bannerUrl = $upBanner['path']; }
+        if (trim((string) ($_POST['banner_crop_data'] ?? '')) !== '') {
+            $upBanner = profileImageSaveDataUrl((string) $_POST['banner_crop_data'], (int) $member['id'], 'banner');
+            if (!$upBanner['ok']) { $errors[] = $upBanner['error']; }
+            else { profileImageDeleteLocal($bannerUrl); $bannerUrl = $upBanner['path']; }
+        } elseif (!empty($_FILES['banner_bild']['name'] ?? '')) {
+            $upBanner = profileImageHandleUpload($_FILES['banner_bild'], (int) $member['id'], 'banner');
+            if (!$upBanner['ok']) { $errors[] = $upBanner['error']; }
+            elseif ($upBanner['path'] !== '') { profileImageDeleteLocal($bannerUrl); $bannerUrl = $upBanner['path']; }
         }
         // Angepinnte Badges: nur eigene, max. 6.
         $ownBadgeIds = array_map(static fn($b) => (int) $b['id'], function_exists('v70MyBadges') ? v70MyBadges((int) $member['id']) : []);
@@ -142,8 +166,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (mb_strlen($game) > 100) {
             $errors[] = 'Das Lieblingsspiel darf höchstens 100 Zeichen lang sein.';
         }
-        if (!isValidAvatarUrl($avatarUrl)) {
-            $errors[] = 'Avatar-URL: bitte eine http(s)-Adresse zu einem Bild (jpg, png, gif, webp) angeben — kein Datei-Upload in v3.';
+        if (!str_starts_with($avatarUrl, 'uploads/profil/') && !isValidAvatarUrl($avatarUrl)) {
+            $errors[] = 'Avatar-URL: bitte eine http(s)-Adresse zu einem Bild (jpg, png, gif, webp) angeben oder oben ein Profilbild hochladen.';
         }
         foreach (['Twitch' => $twitch, 'YouTube' => $youtube, 'Discord' => $discord, 'GitHub' => $github] as $label => $url) {
             if (!isValidProfileUrl($url)) {
@@ -232,6 +256,7 @@ $profileExtras = profileV8GetExtras((int) $member['id'], (string) ($member['fram
 $myBadges = function_exists('v70MyBadges') ? v70MyBadges((int) $member['id']) : [];
 $pinnedIds = array_map('intval', profileV8ParseList((string) $profileExtras['pinned_badges']));
 $myLevel = memberLevel((int) ($member['points'] ?? 0));
+$shopDisplayEdit = v70ShopDisplay((int) $member['id']);
 include __DIR__ . '/includes/header.php';
 ?>
 <section class="section profile-page">
@@ -257,8 +282,36 @@ include __DIR__ . '/includes/header.php';
       <label>Bio <span class="muted small">max. 500 Zeichen</span>
         <textarea name="bio" rows="3" maxlength="500"><?php echo e($member['bio']); ?></textarea>
       </label>
-      <label>Avatar-URL <span class="muted small">optional, http(s) + Bild-Endung; leer = Initialen-Avatar</span>
-        <input type="url" name="avatar_url" maxlength="500" value="<?php echo e($member['avatar_url']); ?>" placeholder="https://…/avatar.png">
+      <fieldset class="profile-edit-fieldset image-editor" data-image-editor="avatar"<?php echo str_starts_with((string) $member['avatar_url'], 'uploads/profil/') ? ' data-existing-src="' . e($member['avatar_url']) . '"' : ''; ?>>
+        <legend>🖼️ Profilbild</legend>
+        <div class="image-editor-drop" data-editor-drop>
+          <canvas class="image-editor-canvas is-avatar" data-editor-canvas width="512" height="512" aria-label="Profilbild zuschneiden: ziehen zum Verschieben, Pinch zum Zoomen"></canvas>
+          <p class="muted small">Bild hierher ziehen oder auswählen · Ziehen = verschieben · Pinch/Zoom = Größe · GIF wird statisch (erstes Bild)</p>
+          <input type="file" name="avatar_bild" accept="image/jpeg,image/png,image/gif,image/webp" data-editor-file>
+        </div>
+        <div class="image-editor-controls">
+          <button type="button" class="btn btn-small btn-ghost" data-editor-action="zoom-out" aria-label="Verkleinern">−</button>
+          <input type="range" min="1" max="3" step="0.01" value="1" data-editor-zoom aria-label="Zoom">
+          <button type="button" class="btn btn-small btn-ghost" data-editor-action="zoom-in" aria-label="Vergrößern">+</button>
+          <button type="button" class="btn btn-small btn-ghost" data-editor-action="rotate">↻ Drehen</button>
+          <button type="button" class="btn btn-small btn-ghost" data-editor-action="reset">Zurücksetzen</button>
+          <button type="button" class="btn btn-small btn-ghost" data-editor-action="remove">Entfernen</button>
+        </div>
+        <label class="image-editor-quality">Qualität <input type="range" min="0.6" max="0.95" step="0.01" value="0.88" data-editor-quality></label>
+        <p class="muted small" data-editor-info>Ausgabe 512×512, max. 8 MB Original.</p>
+        <div class="image-editor-previews">
+          <span class="image-editor-preview-wrap <?php echo e(profileV8FrameClass($profileExtras)); ?><?php echo $shopDisplayEdit['anim_frame'] !== '' ? ' anim-frame-' . e($shopDisplayEdit['anim_frame']) : ''; ?>">
+            <canvas class="image-editor-preview is-circle" data-editor-preview width="192" height="192"></canvas>
+            <?php if ($shopDisplayEdit['avatar_decoration'] !== ''): ?><span class="avatar-decoration avatar-decoration-<?php echo e($shopDisplayEdit['avatar_decoration']); ?>" aria-hidden="true"></span><?php endif; ?>
+          </span>
+          <canvas class="image-editor-preview is-square" data-editor-preview width="192" height="192"></canvas>
+          <span class="<?php echo $shopDisplayEdit['nameplate'] !== '' ? 'nameplate nameplate-' . e($shopDisplayEdit['nameplate']) : ''; ?>"><span class="<?php echo $shopDisplayEdit['name_effect'] !== '' ? 'name-effect-' . e($shopDisplayEdit['name_effect']) : ''; ?>"><?php echo e($member['display_name']); ?></span></span>
+        </div>
+        <input type="hidden" name="avatar_crop_data" value="" data-editor-data>
+        <label class="check" style="display:none"><input type="checkbox" name="avatar_entfernen" value="1" data-editor-remove> Profilbild entfernen</label>
+      </fieldset>
+      <label>Avatar-URL <span class="muted small">alternativ extern, http(s) + Bild-Endung; Upload oben hat Vorrang</span>
+        <input type="url" name="avatar_url" maxlength="500" value="<?php echo e(str_starts_with((string) $member['avatar_url'], 'uploads/') ? '' : $member['avatar_url']); ?>" placeholder="https://…/avatar.png">
       </label>
       <label>Twitch-URL <input type="url" name="twitch_url" maxlength="500" value="<?php echo e($member['twitch_url']); ?>"></label>
       <label>YouTube-URL <input type="url" name="youtube_url" maxlength="500" value="<?php echo e($member['youtube_url']); ?>"></label>
@@ -292,10 +345,25 @@ include __DIR__ . '/includes/header.php';
       </label>
       <fieldset class="profile-edit-fieldset" id="discord-profil">
         <legend>🎨 Discord-Style-Profil</legend>
-        <label>Profil-Banner <span class="muted small">optional, 1600x400 empfohlen, JPG/PNG/GIF/WebP, max. 5 MB — hat Vorrang vor Cover-Bild und Verlauf</span>
-          <input type="file" name="banner_bild" accept="image/jpeg,image/png,image/gif,image/webp">
-          <?php if (!empty($profileExtras['banner_url'])): ?><img src="<?php echo e($profileExtras['banner_url']); ?>" alt="Aktuelles Profil-Banner" class="profile-banner-preview"><?php endif; ?>
-        </label>
+        <div class="image-editor" data-image-editor="banner"<?php echo str_starts_with((string) $profileExtras['banner_url'], 'uploads/profil/') ? ' data-existing-src="' . e($profileExtras['banner_url']) . '"' : ''; ?>>
+          <p style="margin:0 0 6px"><strong>Profil-Banner</strong> <span class="muted small">optional, 1600×400 (4:1), JPG/PNG/GIF/WebP — hat Vorrang vor Cover-Bild und Verlauf</span></p>
+          <div class="image-editor-drop" data-editor-drop>
+            <canvas class="image-editor-canvas is-banner" data-editor-canvas width="960" height="240" aria-label="Banner zuschneiden"></canvas>
+            <p class="muted small">Bild hierher ziehen oder auswählen · Ziehen/Pinch zum Anpassen</p>
+            <input type="file" name="banner_bild" accept="image/jpeg,image/png,image/gif,image/webp" data-editor-file>
+          </div>
+          <div class="image-editor-controls">
+            <button type="button" class="btn btn-small btn-ghost" data-editor-action="zoom-out">−</button>
+            <input type="range" min="1" max="3" step="0.01" value="1" data-editor-zoom aria-label="Zoom">
+            <button type="button" class="btn btn-small btn-ghost" data-editor-action="zoom-in">+</button>
+            <button type="button" class="btn btn-small btn-ghost" data-editor-action="rotate">↻ Drehen</button>
+            <button type="button" class="btn btn-small btn-ghost" data-editor-action="reset">Zurücksetzen</button>
+          </div>
+          <label class="image-editor-quality">Qualität <input type="range" min="0.6" max="0.95" step="0.01" value="0.88" data-editor-quality></label>
+          <p class="muted small" data-editor-info>Ausgabe 1600×400.</p>
+          <canvas class="image-editor-preview is-banner-preview" data-editor-preview width="480" height="120"></canvas>
+          <input type="hidden" name="banner_crop_data" value="" data-editor-data>
+        </div>
         <?php if (!empty($profileExtras['banner_url'])): ?>
         <label class="check" style="display:flex;gap:8px;align-items:center;font-weight:400;">
           <input type="checkbox" name="banner_entfernen" value="1" style="width:auto;"> Banner-Bild entfernen (dann gilt der Verlauf unten)
@@ -375,4 +443,5 @@ include __DIR__ . '/includes/header.php';
     </form>
   </div>
 </section>
+<script src="<?php echo e(asset('assets/js/avatar-crop.js')); ?>" defer></script>
 <?php include __DIR__ . '/includes/footer.php'; ?>

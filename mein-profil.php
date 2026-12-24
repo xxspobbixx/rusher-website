@@ -166,7 +166,9 @@ include __DIR__ . '/includes/header.php';
     <a class="btn btn-ghost" href="clips.php">Clips-Feed</a>
     <a class="btn btn-ghost" href="gaestebuch.php">Zum Gästebuch</a></p>
 
-    <h2>Meine Galerie</h2>
+    <h2>📸 Meine Galerie</h2>
+    <p><a class="btn" href="galerie.php">Alben & Fotos verwalten →</a></p>
+    <h3>Wall-Fotos</h3>
     <?php $myGallery = getProfileGallery((int) $member['id'], 30, (int) $member['id']); ?>
     <?php if ($myGallery === []): ?>
       <p class="muted">Noch keine Fotos geteilt. Teile ein Foto auf der Wall, dann erscheint es hier.</p>

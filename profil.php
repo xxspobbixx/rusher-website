@@ -368,7 +368,9 @@ include __DIR__ . '/includes/header.php';
         <p><a href="wall.php?user=<?php echo urlencode((string) $member['username']); ?>">Alle Beiträge auf der Wall →</a></p>
       <?php endif; ?>
 
-      <h2>Galerie</h2>
+      <h2>📸 Galerie</h2>
+      <p><a class="btn btn-small" href="galerie.php?user=<?php echo e(urlencode((string) $member['username'])); ?>">Alben ansehen →</a></p>
+      <h3>Wall-Fotos</h3>
       <?php $gallery = getProfileGallery((int) $member['id'], 30, $viewer !== null ? (int) $viewer['id'] : 0); ?>
       <?php if ($gallery === []): ?>
         <p class="muted">Noch keine Fotos geteilt.<?php if ($isOwner): ?> Teile ein Foto auf der Wall, dann erscheint es hier.<?php endif; ?></p>

@@ -164,3 +164,22 @@
   .profile-page .profile-card { padding: 14px 16px; }
   .profile-page .profile-hero-actions .btn { flex: 1 1 auto; }
 }
+
+/* v8.9.0 Profilbild-/Banner-Editor */
+.image-editor{margin:14px 0}
+.image-editor-drop{border:2px dashed var(--line,#cbd5e1);border-radius:16px;padding:12px;text-align:center}
+.image-editor-drop.drag-over{border-color:#7C3AED;background:rgba(124,58,237,.08)}
+.image-editor-canvas{max-width:100%;height:auto;border-radius:14px;touch-action:none;cursor:grab;background:#1e1b4b}
+.image-editor-canvas.is-avatar{width:min(320px,80vw);aspect-ratio:1}
+.image-editor-canvas.is-banner{width:100%;aspect-ratio:4/1}
+.image-editor-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.image-editor-controls input[type=range]{flex:1 1 120px;min-width:0}
+.image-editor-controls .btn{min-height:40px}
+.image-editor-quality{display:flex;gap:10px;align-items:center;margin-top:8px}
+.image-editor-quality input{flex:1;min-width:0}
+.image-editor-previews{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.image-editor-preview-wrap{position:relative;display:inline-flex;border-radius:50%}
+.image-editor-preview{width:84px;height:84px;object-fit:cover;background:#1e1b4b}
+.image-editor-preview.is-circle{border-radius:50%}
+.image-editor-preview.is-square{border-radius:16px}
+.image-editor-preview.is-banner-preview{width:min(420px,100%);height:auto;aspect-ratio:4/1;border-radius:12px;margin-top:8px}

@@ -12,6 +12,7 @@ require_once __DIR__ . '/community.php'; // deleteWallPostCompletely()
 require_once __DIR__ . '/forum.php';     // deleteForumTopic/PostCompletely()
 require_once __DIR__ . '/apk.php';       // apkGet/apkSetStatus/apkDelete()
 require_once __DIR__ . '/notifications.php'; // notifyMember() für Verwarnungen
+require_once __DIR__ . '/gallery.php'; // v8.9.0: Galerie-Foto/-Kommentar melden
 
 /** Alle meldbaren Ziel-Typen (Schlüssel => Label). */
 function reportTypeLabels(): array
@@ -29,6 +30,8 @@ function reportTypeLabels(): array
         'nachricht' => 'Private Nachricht',
         'chat_nachricht' => 'Chat-Nachricht',
         'apk' => 'APK',
+        'galerie_foto' => 'Galerie-Foto',
+        'galerie_kommentar' => 'Galerie-Kommentar',
     ];
 }
 
@@ -250,6 +253,29 @@ function reportTargetPreview(string $type, int $targetId, string $kind = ''): ar
             $p['can_delete'] = empty($row['is_deleted']);
             $p['url'] = 'chat.php';
             break;
+        case 'galerie_foto':
+            $row = $one('SELECT p.*, a.title AS album_title, m.username AS author_username, m.display_name AS author_display FROM {gallery_photos} p JOIN {gallery_albums} a ON a.id = p.album_id JOIN {members} m ON m.id = p.member_id WHERE p.id = :id LIMIT 1', [':id' => $targetId]);
+            if ($row === null) break;
+            $p['exists'] = true; $author($row);
+            $p['title'] = 'Galerie-Foto in „' . (string) $row['album_title'] . '“';
+            $p['text'] = (string) ($row['caption'] ?? '');
+            $p['thumb'] = (string) (($row['thumb_path'] ?? '') !== '' ? $row['thumb_path'] : $row['file_path']);
+            $p['status_label'] = (string) $row['status'] === 'hidden' ? 'Ausgeblendet' : 'Sichtbar';
+            $p['hidden'] = (string) $row['status'] === 'hidden';
+            $p['can_hide'] = true; $p['can_delete'] = true;
+            $p['url'] = 'galerie.php?album=' . (int) $row['album_id'] . '&foto=' . $targetId;
+            break;
+        case 'galerie_kommentar':
+            $row = $one('SELECT c.*, p.album_id, m.username AS author_username, m.display_name AS author_display FROM {gallery_comments} c JOIN {gallery_photos} p ON p.id = c.photo_id JOIN {members} m ON m.id = c.member_id WHERE c.id = :id LIMIT 1', [':id' => $targetId]);
+            if ($row === null) break;
+            $p['exists'] = true; $author($row);
+            $p['title'] = 'Galerie-Kommentar #' . $targetId;
+            $p['text'] = (string) $row['body'];
+            $p['status_label'] = (string) $row['status'] === 'hidden' ? 'Ausgeblendet' : 'Sichtbar';
+            $p['hidden'] = (string) $row['status'] === 'hidden';
+            $p['can_hide'] = true; $p['can_delete'] = true;
+            $p['url'] = 'galerie.php?album=' . (int) $row['album_id'] . '&foto=' . (int) $row['photo_id'];
+            break;
         case 'apk':
             $row = function_exists('apkGet') ? apkGet($targetId) : null;
             if ($row === null) break;
@@ -299,6 +325,12 @@ function reportSetTargetHidden(string $type, int $targetId, bool $hide): bool
                 if ($post !== null && function_exists('refreshForumTopicStats')) {
                     refreshForumTopicStats((int) $post['topic_id']);
                 }
+                return true;
+            case 'galerie_foto':
+                $pdo->prepare('UPDATE {gallery_photos} SET status = :s WHERE id = :id')->execute([':s' => $hide ? 'hidden' : 'visible', ':id' => $targetId]);
+                return true;
+            case 'galerie_kommentar':
+                $pdo->prepare('UPDATE {gallery_comments} SET status = :s WHERE id = :id')->execute([':s' => $hide ? 'hidden' : 'visible', ':id' => $targetId]);
                 return true;
             case 'apk':
                 return function_exists('apkSetStatus') && apkSetStatus($targetId, $hide ? 'rejected' : 'approved');
@@ -366,6 +398,14 @@ function reportDeleteTarget(string $type, int $targetId): bool
             case 'chat_nachricht':
                 $pdo->prepare('UPDATE {chat_messages} SET is_deleted = 1 WHERE id = :id')->execute([':id' => $targetId]);
                 try { $pdo->prepare("UPDATE {chat_reports} SET status = 'reviewed' WHERE message_id = :id AND status = 'open'")->execute([':id' => $targetId]); } catch (Throwable $ex) {}
+                return true;
+            case 'galerie_foto':
+                $photo = galleryPhoto($targetId);
+                if ($photo === null) return false;
+                galleryDeletePhotoRow($photo);
+                return true;
+            case 'galerie_kommentar':
+                $pdo->prepare('DELETE FROM {gallery_comments} WHERE id = :id')->execute([':id' => $targetId]);
                 return true;
             case 'apk':
                 return function_exists('apkDelete') && apkDelete($targetId);
