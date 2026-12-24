@@ -123,3 +123,18 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto
   .admin-main{padding-left:8px;padding-right:8px}
   .page-actions .btn{flex-basis:100%}
 }
+
+/* v8.9.2: Update-Hinweise (Website + Plugins), wegklickbar pro Version */
+.update-notice{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--amber,#d97706);background:var(--surface,#fff);border-radius:14px;padding:10px 12px;margin:0 0 14px;box-shadow:var(--shadow-sm,none)}
+.update-notice-main{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.update-notice-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-left:auto}
+.update-notice-dismiss{display:inline;margin:0}
+.update-notice-x{width:44px;height:44px;border-radius:999px;border:1px solid var(--border-strong,#cbd5e1);background:transparent;color:inherit;font-size:22px;line-height:1;cursor:pointer}
+.update-badge{display:inline-flex;align-items:center;min-height:36px;padding:4px 10px;border-radius:999px;background:var(--amber,#d97706);color:#fff!important;font-weight:800;font-size:.82rem;white-space:nowrap}
+@media (max-width:760px){
+  .update-notice{display:grid;grid-template-columns:minmax(0,1fr);padding:12px}
+  .update-notice-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;width:100%;margin:0}
+  .update-notice-actions .btn{width:100%;min-height:44px}
+  .update-badge{min-height:44px;padding:6px 9px}
+}
+@media (max-width:400px){.update-badge{font-size:.75rem;padding:6px 7px}}

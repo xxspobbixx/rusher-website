@@ -616,6 +616,12 @@ if (!$zipOk || !$curlOk) {
     <input type="hidden" name="action" value="check">
     <button class="btn" type="submit">Nach Updates suchen</button>
   </form>
+  <form method="post" action="update.php" class="inline-form">
+    <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+    <input type="hidden" name="action" value="update_notice_show_again">
+    <button class="btn btn-ghost" type="submit">Update-Hinweis wieder anzeigen</button>
+  </form>
+  <p class="muted small">Der kleine Hinweis oben im Admin-Panel lässt sich mit × pro Version ausblenden. Bei der nächsten neueren Version erscheint er wieder; hier kannst du ihn jederzeit wieder einblenden.</p>
   <?php if (!$check['ok']): ?>
     <p class="alert alert-error"><strong>Prüfung fehlgeschlagen:</strong> <?php echo e($check['error']); ?></p>
   <?php elseif ($updateAvailable): ?>

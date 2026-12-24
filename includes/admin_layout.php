@@ -5,6 +5,7 @@
 // admin_page_start() oben und admin_page_end() unten auf.
 // Erwartet: $pdo über getPDO(), Session-Login (requireLogin vorher).
 declare(strict_types=1);
+require_once __DIR__ . '/update_notice.php'; // v8.9.2: Update-Hinweise
 
 /** Gruppierte Navigation: [Gruppe => [key => [href, Label, Icon]]]. */
 function adminNavGroups(): array
@@ -90,7 +91,7 @@ function adminNavBadges(): array
     if ($badges !== null) {
         return $badges;
     }
-    $badges = ['gaestebuch' => 0, 'meldungen' => 0, 'feedback' => 0, 'moderation' => 0, 'kontakt' => 0, 'einsprueche' => 0, 'chat-raeume' => 0];
+    $badges = ['gaestebuch' => 0, 'meldungen' => 0, 'feedback' => 0, 'moderation' => 0, 'kontakt' => 0, 'einsprueche' => 0, 'chat-raeume' => 0, 'update' => 0, 'plugins' => 0];
     try {
         $pdo = getPDO();
         $badges['gaestebuch'] = (int) $pdo->query('SELECT COUNT(*) FROM {guestbook} WHERE approved = 0')->fetchColumn();
@@ -105,6 +106,12 @@ function adminNavBadges(): array
         $badges['moderation'] = $badges['gaestebuch'] + $badges['meldungen'] + $badges['feedback'] + $badges['kontakt'] + $badges['einsprueche'];
     } catch (Throwable $ex) {
         // Badges sind nur Komfort — bei fehlender Tabelle einfach ohne Badge.
+    }
+    try {
+        $notices = updateNotices();
+        $badges['update'] = $notices['website'] !== null ? 1 : 0;
+        $badges['plugins'] = count($notices['plugins']);
+    } catch (Throwable $ex) {
     }
     return $badges;
 }
@@ -132,6 +139,7 @@ function admin_page_start(string $title, string $active, array $opts = []): void
     $badges = adminNavBadges();
     $group = adminNavGroupOf($active);
     $adminUser = (string) ($_SESSION['admin_user'] ?? '');
+    updateNoticeHandlePost();
     ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -183,6 +191,7 @@ function admin_page_start(string $title, string $active, array $opts = []): void
       </div>
       <div class="topbar-right">
         <a class="topbar-link" href="../index.php" target="_blank" rel="noopener">↗ Seite ansehen</a>
+        <?php echo updateNoticeBadgeHtml(); ?>
         <span class="topbar-user" title="Angemeldet als Admin"><span class="user-dot" aria-hidden="true"></span><?php echo e($adminUser); ?></span>
         <a class="btn btn-ghost btn-small" href="logout.php">Logout</a>
       </div>
@@ -190,6 +199,7 @@ function admin_page_start(string $title, string $active, array $opts = []): void
 
     <?php echo announcementBannerHtml(activeAnnouncement(true)); ?>
     <main class="admin-main">
+      <?php echo updateNoticeHtml($active); ?>
       <div class="page-head">
         <div class="page-head-text">
           <h1><?php echo e($title); ?></h1>

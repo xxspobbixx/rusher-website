@@ -1,6 +1,6 @@
 # rusher2510 — Persönliche Website mit Admin-Panel (v8.9.2)
 
-**Neu in v8.9.2: Admin-Panel komplett mobil angepasst** — Tabellen (u. a. Mitglieder) werden auf dem Handy zu Karten mit Spaltennamen statt Querscrollen, Filter/Formulare stapeln sich, Buttons mindestens 44px, Sidebar/Topbar passen in 360/390px, kein seitliches Auslaufen mehr. Gemeinsame `assets/css/admin-mobile.css` für alle Themes. Dazu Admin-Dashboard-Plugin v1.0.2 (mobile Karten/Tabs/Aufgaben).
+**Neu in v8.9.2: Admin-Panel komplett mobil angepasst** — Tabellen (u. a. Mitglieder) werden auf dem Handy zu Karten mit Spaltennamen statt Querscrollen, Filter/Formulare stapeln sich, Buttons mindestens 44px, Sidebar/Topbar passen in 360/390px, kein seitliches Auslaufen mehr. Gemeinsame `assets/css/admin-mobile.css` für alle Themes. Dazu kleiner wegklickbarer Update-Hinweis oben im Admin-Panel (× pro Version, Header-Badge, Release-Notizen, Update-Knopf, auch für Plugin-Updates; Prüfung gecacht/gedrosselt, wieder einblendbar auf der Update-Seite) und Admin-Dashboard-Plugin v1.0.2 (mobile Karten/Tabs/Aufgaben).
 
 **Update auf v8.9.2 (von v8.9.1):** Admin → System → Update (Ein-Klick), danach Plugin Manager → Admin-Dashboard auf v1.0.2 aktualisieren. Alternativ Dateien drüberkopieren (eigene `includes/config.php` NICHT überschreiben), dann `install/?repair=1`. Danach hart neu laden (Strg+F5), CSS/JS tragen `?v=8.9.2`. Demo-Inhalte NICHT anhaken.
 

@@ -148,13 +148,7 @@ if ($impMissing) {
 if ($failedLogins24h > 0) {
     echo '<p class="alert alert-warn">' . $failedLogins24h . ' fehlgeschlagene Login-Versuche in den letzten 24 Stunden — <a href="sicherheit.php">Verlauf ansehen →</a></p>';
 }
-// v6.6: Update-Hinweis — nur aus dem Cache (max. 1 Stunde alt), das
-// Dashboard fragt die GitHub-API NIE selbst an.
-$updateLatest = null;
-try { $updateLatest = updateCachedLatestNewer(); } catch (Throwable $ex) {}
-if ($updateLatest !== null) {
-    echo '<p class="alert alert-warn"><strong>Neue Version verfügbar: ' . e($updateLatest) . '</strong> (installiert: v' . e(SITE_VERSION) . ') — <a href="update.php">Update prüfen &amp; installieren →</a></p>';
-}
+// v8.9.2: Update-Hinweis kommt aus dem Admin-Layout (wegklickbar).
 ?>
 <div class="stat-grid">
   <?php foreach ($stats as $s): ?>

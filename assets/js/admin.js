@@ -59,6 +59,30 @@
     });
   });
 
+  /* v8.9.2: Update-Hinweise wegklicken (localStorage + Server-Setting). */
+  try {
+    if (document.querySelector('[data-update-notice-reset]')) {
+      localStorage.removeItem('r2510_update_notice_dismissed');
+      localStorage.removeItem('r2510_plugin_update_notice_dismissed');
+    }
+    document.querySelectorAll('[data-update-notice]').forEach(function (box) {
+      var kind = box.getAttribute('data-update-notice');
+      var key = kind === 'website' ? 'r2510_update_notice_dismissed' : 'r2510_plugin_update_notice_dismissed';
+      var value = box.getAttribute(kind === 'website' ? 'data-version' : 'data-key') || '';
+      if (value && localStorage.getItem(key) === value) { box.remove(); return; }
+      var form = box.querySelector('.update-notice-dismiss');
+      if (!form) return;
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        if (value) localStorage.setItem(key, value);
+        box.remove();
+        var data = new FormData(form);
+        data.append('ajax', '1');
+        fetch(window.location.pathname, { method: 'POST', body: data, credentials: 'same-origin' }).catch(function () {});
+      });
+    });
+  } catch (err) {}
+
   /* ---------- Live-Suche in Tabellen ---------- */
   document.querySelectorAll('.table-search').forEach(function (input) {
     var table = document.querySelector(input.getAttribute('data-target') || '.admin-table');

@@ -904,6 +904,11 @@ $addCheck('v8.9.2', 'Mitglieder: Panel-Admin-Block einklappbar', str_contains($m
 $addCheck('v8.9.2', 'Migration v8.9.2 vorhanden (Version zuletzt)', $mig892 !== '' && str_contains($mig892, "site_version', '8.9.2'"), 'Migration fehlt');
 $addCheck('v8.9.2', 'site_version steht auf 8.9.2 oder neuer', version_compare(setting('site_version', '0'), '8.9.2', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
+$updateNotice892 = (string) @file_get_contents(__DIR__ . '/../includes/update_notice.php');
+$addCheck('v8.9.2', 'Update-Hinweis wegklickbar pro Version (Setting+Session+localStorage)', str_contains($updateNotice892, 'update_notice_dismissed_version') && str_contains($updateNotice892, "updateNoticeDismissedVersion() !== \$tag") && str_contains($adminJs892, 'r2510_update_notice_dismissed'), 'Dismiss-Logik fehlt');
+$addCheck('v8.9.2', 'Update-Hinweis Cache + gedrosselte Prüfung nach Antwort', str_contains($updateNotice892, 'updateCachedLatestNewer()') && str_contains($updateNotice892, 'register_shutdown_function') && str_contains($updateNotice892, 'fastcgi_finish_request'), 'Cache/Throttle fehlt');
+$addCheck('v8.9.2', 'Plugin-Update-Hinweis + Header-Badge + wieder anzeigen', str_contains($updateNotice892, 'pluginUpdateAvailable()') && str_contains($updateNotice892, 'function updateNoticeBadgeHtml') && str_contains((string) @file_get_contents(__DIR__ . '/update.php'), 'update_notice_show_again'), 'Plugin-Hinweis fehlt');
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;
