@@ -14,6 +14,8 @@ $q = is_string($_GET['q'] ?? '') ? trim((string) ($_GET['q'] ?? '')) : '';
 $filter = in_array(($_GET['filter'] ?? ''), ['offen', 'geloest', 'archiviert'], true) ? (string) $_GET['filter'] : '';
 $tag = forumNormalizeTags((string) ($_GET['tag'] ?? ''));
 $catFilter = (int) ($_GET['kategorie'] ?? 0);
+// v9.2.0: Archiv-Suche nur für Admin/Mod.
+if ($filter === 'archiviert' && !forumCanSeeArchived($me)) $filter = '';
 $results = ($q !== '' || $filter !== '' || $tag !== '' || $catFilter > 0)
     ? searchForum($q, $me, ['offen' => $filter === 'offen', 'geloest' => $filter === 'geloest',
         'archiviert' => $filter === 'archiviert', 'tag' => $tag, 'kategorie' => $catFilter])
@@ -33,14 +35,14 @@ include __DIR__ . '/includes/header.php';
           <option value=""<?php echo $filter === '' ? ' selected' : ''; ?>>Alle</option>
           <option value="offen"<?php echo $filter === 'offen' ? ' selected' : ''; ?>>Offen</option>
           <option value="geloest"<?php echo $filter === 'geloest' ? ' selected' : ''; ?>>✓ Gelöst</option>
-          <option value="archiviert"<?php echo $filter === 'archiviert' ? ' selected' : ''; ?>>🗄️ Archiviert</option>
+          <?php if (forumCanSeeArchived($me)): ?><option value="archiviert"<?php echo $filter === 'archiviert' ? ' selected' : ''; ?>>🗄️ Archiviert (nur Admin/Mod)</option><?php endif; ?>
         </select>
       </label>
       <label>Tag <input type="text" name="tag" value="<?php echo e($tag); ?>" placeholder="z. B. gaming"></label>
       <label>Kategorie
         <select name="kategorie">
           <option value="0">Alle Kategorien</option>
-          <?php foreach (getForumCategories() as $fc): if (!forumCanReadCategory($me, $fc)) continue; ?>
+          <?php foreach (getForumCategories($me) as $fc): if (!forumCanReadCategory($me, $fc)) continue; ?>
           <option value="<?php echo (int) $fc['id']; ?>"<?php echo $catFilter === (int) $fc['id'] ? ' selected' : ''; ?>><?php echo e((string) $fc['name']); ?></option>
           <?php endforeach; ?>
         </select>

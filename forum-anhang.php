@@ -10,10 +10,16 @@ if (!forumAttachmentsTableExists()) {
     header('Location: forum.php');
     exit;
 }
-$stmt = getPDO()->prepare('SELECT a.*, t.category_id FROM {forum_attachments} a JOIN {forum_topics} t ON t.id = a.topic_id WHERE a.id = :id LIMIT 1');
+$stmt = getPDO()->prepare('SELECT a.*, t.category_id, t.is_archived, t.deleted_at AS topic_deleted_at FROM {forum_attachments} a JOIN {forum_topics} t ON t.id = a.topic_id WHERE a.id = :id LIMIT 1');
 $stmt->execute([':id' => $id]);
 $a = $stmt->fetch();
 if ($a === false) {
+    header('Location: forum.php');
+    exit;
+}
+// v9.2.0: Anhänge archivierter Themen nur für Admin/Mod.
+if (!empty($a['is_archived']) && !forumCanSeeArchived($me)) {
+    http_response_code(404);
     header('Location: forum.php');
     exit;
 }

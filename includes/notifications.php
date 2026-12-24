@@ -36,11 +36,34 @@ function notifyMember(int $recipientId, string $type, ?int $actorId, ?int $relat
     }
 }
 
+
+/**
+ * v9.2.0: Benachrichtigungen zu archivierten Forum-Themen sehen nur
+ * Admins/Moderatoren (Archiv-Sichtbarkeit) — Liste und Zähler.
+ * $alias = Tabellen-Alias von notifications ('n' oder '').
+ */
+function notificationArchiveSql(int $memberId, string $alias = 'n'): string
+{
+    try {
+        if (function_exists('memberCan')) {
+            $stmt = getPDO()->prepare('SELECT * FROM {members} WHERE id = :id LIMIT 1');
+            $stmt->execute([':id' => $memberId]);
+            $member = $stmt->fetch();
+            if ($member !== false && memberCan($member, 'forum_moderate')) {
+                return '';
+            }
+        }
+    } catch (Throwable $ex) {
+    }
+    $a = $alias !== '' ? $alias . '.' : '';
+    return " AND NOT (" . $a . "type IN ('forum_reply','forum_mention') AND EXISTS(SELECT 1 FROM {forum_topics} ft WHERE ft.id = " . $a . "related_id AND ft.is_archived = 1))";
+}
+
 /** Anzahl ungelesener Benachrichtigungen. */
 function unreadNotificationCount(int $memberId): int
 {
     try {
-        $stmt = getPDO()->prepare('SELECT COUNT(*) FROM {notifications} WHERE member_id = :m AND is_read = 0');
+        $stmt = getPDO()->prepare('SELECT COUNT(*) FROM {notifications} WHERE member_id = :m AND is_read = 0' . notificationArchiveSql($memberId, ''));
         $stmt->execute([':m' => $memberId]);
         return (int) $stmt->fetchColumn();
     } catch (Throwable $ex) {
@@ -54,7 +77,7 @@ function getNotifications(int $memberId, int $limit = 20, int $offset = 0): arra
     $limit = max(1, min(50, $limit));
     $offset = max(0, $offset);
     try {
-        $stmt = getPDO()->prepare('SELECT n.*, a.username AS actor_username, a.display_name AS actor_display_name FROM {notifications} n LEFT JOIN {members} a ON a.id = n.actor_member_id WHERE n.member_id = :m ORDER BY n.created_at DESC, n.id DESC LIMIT :lim OFFSET :off');
+        $stmt = getPDO()->prepare('SELECT n.*, a.username AS actor_username, a.display_name AS actor_display_name FROM {notifications} n LEFT JOIN {members} a ON a.id = n.actor_member_id WHERE n.member_id = :m' . notificationArchiveSql($memberId, 'n') . ' ORDER BY n.created_at DESC, n.id DESC LIMIT :lim OFFSET :off');
         $stmt->bindValue(':m', $memberId, PDO::PARAM_INT);
         $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
         $stmt->bindValue(':off', $offset, PDO::PARAM_INT);

@@ -64,6 +64,129 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
+// v9.2.0: Warteschlange, Präfixe, Kategorie-Rechte, Verwarnungen.
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action2 = (string) ($_POST['action'] ?? '');
+    if ($action2 === 'warteschlange_einstellungen') {
+        csrf_check();
+        setSetting('forum_mod_queue_topics', isset($_POST['queue_topics']) ? '1' : '0');
+        setSetting('forum_mod_queue_posts', isset($_POST['queue_posts']) ? '1' : '0');
+        setSetting('forum_mod_queue_new_members_days', (string) max(0, (int) ($_POST['queue_days'] ?? 0)));
+        $msg = 'Warteschlangen-Einstellungen gespeichert.';
+        auditLog('forum_warteschlange_einstellungen', 'Moderations-Warteschlange eingestellt.');
+    } elseif (in_array($action2, ['queue_freigeben', 'queue_ablehnen'], true)) {
+        csrf_check();
+        $newStatus = $action2 === 'queue_freigeben' ? 'approved' : 'rejected';
+        if (($_POST['ziel'] ?? '') === 'beitrag') {
+            $pdo->prepare('UPDATE {forum_posts} SET approval_status = :s WHERE id = :id')
+                ->execute([':s' => $newStatus, ':id' => (int) ($_POST['id'] ?? 0)]);
+            $msg = $action2 === 'queue_freigeben' ? 'Beitrag freigegeben.' : 'Beitrag abgelehnt.';
+        } else {
+            $tid = (int) ($_POST['id'] ?? 0);
+            $pdo->prepare('UPDATE {forum_topics} SET approval_status = :s WHERE id = :id')->execute([':s' => $newStatus, ':id' => $tid]);
+            $pdo->prepare("UPDATE {forum_posts} SET approval_status = :s WHERE topic_id = :id AND approval_status = 'pending'")->execute([':s' => $newStatus, ':id' => $tid]);
+            $msg = $action2 === 'queue_freigeben' ? 'Thema freigegeben.' : 'Thema abgelehnt.';
+        }
+        auditLog('forum_' . $action2, $msg . ' (ID ' . (int) ($_POST['id'] ?? 0) . ')');
+    } elseif ($action2 === 'praefix_speichern' && forumTableExists('forum_prefixes')) {
+        csrf_check();
+        $pid = (int) ($_POST['id'] ?? 0);
+        $pname = mb_substr(trim((string) ($_POST['name'] ?? '')), 0, 50);
+        $pcolor = preg_match('/^#[0-9a-fA-F]{6}$/', (string) ($_POST['color'] ?? '')) ? (string) $_POST['color'] : '#7C3AED';
+        if ($pname === '') {
+            $error = 'Präfix-Name fehlt.';
+        } elseif ($pid > 0) {
+            $pdo->prepare('UPDATE {forum_prefixes} SET name = :n, color = :c, sort_order = :s, active = :a WHERE id = :id')
+                ->execute([':n' => $pname, ':c' => $pcolor, ':s' => (int) ($_POST['sort_order'] ?? 0), ':a' => isset($_POST['active']) ? 1 : 0, ':id' => $pid]);
+            $msg = 'Präfix gespeichert.';
+        } else {
+            $pdo->prepare('INSERT INTO {forum_prefixes} (name, color, sort_order, active) VALUES (:n,:c,:s,:a) ON DUPLICATE KEY UPDATE color=VALUES(color), sort_order=VALUES(sort_order), active=VALUES(active)')
+                ->execute([':n' => $pname, ':c' => $pcolor, ':s' => (int) ($_POST['sort_order'] ?? 0), ':a' => isset($_POST['active']) ? 1 : 0]);
+            $msg = 'Präfix angelegt.';
+        }
+        auditLog('forum_praefix', 'Präfix „' . $pname . '" gespeichert.');
+    } elseif ($action2 === 'praefix_loeschen' && forumTableExists('forum_prefixes')) {
+        csrf_check();
+        $pdo->prepare('DELETE FROM {forum_prefixes} WHERE id = :id')->execute([':id' => (int) ($_POST['id'] ?? 0)]);
+        $msg = 'Präfix gelöscht.';
+    } elseif ($action2 === 'kategorie_recht_speichern' && forumTableExists('forum_category_permissions')) {
+        csrf_check();
+        $catId = (int) ($_POST['category_id'] ?? 0);
+        $type = in_array(($_POST['subject_type'] ?? ''), ['group', 'squad', 'member'], true) ? (string) $_POST['subject_type'] : 'group';
+        $subjectId = (int) ($_POST['subject_id'] ?? 0);
+        if ($type === 'member' && trim((string) ($_POST['username'] ?? '')) !== '') {
+            $st = $pdo->prepare('SELECT id FROM {members} WHERE username = :u LIMIT 1');
+            $st->execute([':u' => trim((string) $_POST['username'])]);
+            $subjectId = (int) $st->fetchColumn();
+        }
+        if ($catId <= 0 || $subjectId <= 0) {
+            $error = 'Kategorie oder Ziel (Gruppe/Team/Mitglied) nicht gefunden.';
+        } else {
+            $pdo->prepare('INSERT INTO {forum_category_permissions} (category_id, subject_type, subject_id, can_read, can_post, can_create) VALUES (:c,:t,:s,:r,:p,:cr) ON DUPLICATE KEY UPDATE can_read=VALUES(can_read), can_post=VALUES(can_post), can_create=VALUES(can_create)')
+                ->execute([':c' => $catId, ':t' => $type, ':s' => $subjectId,
+                    ':r' => isset($_POST['can_read']) ? 1 : 0, ':p' => isset($_POST['can_post']) ? 1 : 0, ':cr' => isset($_POST['can_create']) ? 1 : 0]);
+            $msg = 'Kategorie-Berechtigung gespeichert.';
+            auditLog('forum_kategorie_recht', 'Recht für Kategorie #' . $catId . ' (' . $type . ' #' . $subjectId . ') gespeichert.');
+        }
+    } elseif ($action2 === 'kategorie_recht_loeschen' && forumTableExists('forum_category_permissions')) {
+        csrf_check();
+        $pdo->prepare('DELETE FROM {forum_category_permissions} WHERE category_id = :c AND subject_type = :t AND subject_id = :s')
+            ->execute([':c' => (int) ($_POST['category_id'] ?? 0), ':t' => (string) ($_POST['subject_type'] ?? ''), ':s' => (int) ($_POST['subject_id'] ?? 0)]);
+        $msg = 'Kategorie-Berechtigung gelöscht.';
+    } elseif ($action2 === 'verwarnen_admin') {
+        csrf_check();
+        $st = $pdo->prepare('SELECT * FROM {members} WHERE username = :u LIMIT 1');
+        $st->execute([':u' => trim((string) ($_POST['username'] ?? ''))]);
+        $target = $st->fetch();
+        if ($target === false) {
+            $error = 'Mitglied nicht gefunden.';
+        } else {
+            // Panel-Admin verwarnt direkt (ohne Mitglieder-Mod-Check).
+            if (forumTableExists('forum_warnings')) {
+                $banDays = max(0, (int) ($_POST['sperre_tage'] ?? 0));
+                $pdo->prepare('INSERT INTO {forum_warnings} (member_id, issued_by, reason, points, expires_at) VALUES (:m,0,:r,:p,:e)')
+                    ->execute([':m' => (int) $target['id'], ':r' => mb_substr(trim((string) ($_POST['grund'] ?? '')), 0, 500),
+                        ':p' => max(1, min(10, (int) ($_POST['punkte'] ?? 1))),
+                        ':e' => $banDays > 0 ? date('Y-m-d H:i:s', time() + $banDays * 86400) : null]);
+                if ($banDays > 0 && forumColumnExists('members', 'forum_posting_banned_until')) {
+                    $pdo->prepare('UPDATE {members} SET forum_posting_banned_until = :u WHERE id = :id')
+                        ->execute([':u' => date('Y-m-d H:i:s', time() + $banDays * 86400), ':id' => (int) $target['id']]);
+                }
+                notifyMember((int) $target['id'], 'moderation_warning', null, null,
+                    '⚠️ Verwarnung im Forum: ' . mb_substr(trim((string) ($_POST['grund'] ?? '')), 0, 120), 'forum.php');
+                auditLog('forum_verwarnung', 'Mitglied ' . (string) $target['username'] . ' vom Panel-Admin verwarnt.');
+                $msg = 'Verwarnung für ' . (string) $target['username'] . ' gespeichert.';
+            }
+        }
+    } elseif ($action2 === 'posting_sperre_aufheben') {
+        csrf_check();
+        if (forumColumnExists('members', 'forum_posting_banned_until')) {
+            $pdo->prepare('UPDATE {members} SET forum_posting_banned_until = NULL WHERE id = :id')
+                ->execute([':id' => (int) ($_POST['mitglied_id'] ?? 0)]);
+        }
+        $msg = 'Posting-Sperre aufgehoben.';
+    }
+}
+$forumStats = forumStats();
+$pendingTopics = [];
+$pendingPosts = [];
+try {
+    $pendingTopics = $pdo->query("SELECT t.*, m.username, m.display_name, c.name AS category_name FROM {forum_topics} t JOIN {members} m ON m.id = t.member_id JOIN {forum_categories} c ON c.id = t.category_id WHERE t.approval_status = 'pending' ORDER BY t.created_at ASC")->fetchAll() ?: [];
+    $pendingPosts = $pdo->query("SELECT p.*, m.username, m.display_name, t.title AS topic_title FROM {forum_posts} p JOIN {members} m ON m.id = p.member_id JOIN {forum_topics} t ON t.id = p.topic_id WHERE p.approval_status = 'pending' AND t.approval_status = 'approved' ORDER BY p.created_at ASC")->fetchAll() ?: [];
+} catch (Throwable $ex) {}
+$allPrefixes = forumPrefixes(false);
+$catPerms = [];
+try {
+    $catPerms = $pdo->query('SELECT cp.*, c.name AS category_name FROM {forum_category_permissions} cp JOIN {forum_categories} c ON c.id = cp.category_id ORDER BY c.sort_order, cp.subject_type')->fetchAll() ?: [];
+} catch (Throwable $ex) {}
+$allGroups = [];
+try { $allGroups = $pdo->query('SELECT id, name, slug FROM {member_groups} ORDER BY id')->fetchAll() ?: []; } catch (Throwable $ex) {}
+$allSquads = [];
+try { $allSquads = $pdo->query('SELECT id, name FROM {squads} ORDER BY name')->fetchAll() ?: []; } catch (Throwable $ex) {}
+$recentWarnings = [];
+try {
+    $recentWarnings = $pdo->query('SELECT w.*, m.username, m.display_name, m.forum_posting_banned_until FROM {forum_warnings} w JOIN {members} m ON m.id = w.member_id ORDER BY w.created_at DESC LIMIT 20')->fetchAll() ?: [];
+} catch (Throwable $ex) {}
 $editId = (int) ($_GET['bearbeiten'] ?? 0);
 $edit = $editId > 0 ? getForumCategory($editId) : null;
 $rows = $pdo->query('SELECT c.*, (SELECT COUNT(*) FROM {forum_topics} t WHERE t.category_id = c.id) AS topics FROM {forum_categories} c ORDER BY c.sort_order ASC, c.id ASC')->fetchAll();
@@ -124,4 +247,128 @@ $rows = $pdo->query('SELECT c.*, (SELECT COUNT(*) FROM {forum_topics} t WHERE t.
 </table>
 </div></div>
 <?php if ($rows === []): ?><p class="muted">Noch keine Kategorien — lege oben die erste an.</p><?php endif; ?>
+<div class="card">
+<h2>📊 Forum-Statistik</h2>
+<div class="table-wrap"><table class="admin-table"><tbody>
+<tr><th>Kategorien</th><td><?php echo (int) $forumStats['categories']; ?></td><th>Themen</th><td><?php echo (int) $forumStats['topics']; ?> (<?php echo (int) $forumStats['topics_week']; ?> diese Woche)</td></tr>
+<tr><th>Beiträge</th><td><?php echo (int) $forumStats['posts']; ?> (<?php echo (int) $forumStats['posts_week']; ?> diese Woche)</td><th>Aufrufe</th><td><?php echo (int) $forumStats['views']; ?></td></tr>
+<tr><th>📌 Angepinnt</th><td><?php echo (int) $forumStats['pinned']; ?></td><th>🗄️ Archiviert (nur Admin/Mod)</th><td><?php echo (int) $forumStats['archived']; ?></td></tr>
+<tr><th>⏳ Warteschlange</th><td><?php echo (int) $forumStats['pending_topics']; ?> Themen · <?php echo (int) $forumStats['pending_posts']; ?> Beiträge</td><th>📊 Umfragen</th><td><?php echo (int) $forumStats['polls']; ?> (<?php echo (int) $forumStats['poll_votes']; ?> Stimmen)</td></tr>
+<tr><th>⚠️ Verwarnungen</th><td><?php echo (int) $forumStats['warnings']; ?></td><th>🚫 Posting-Sperren aktiv</th><td><?php echo (int) $forumStats['posting_banned']; ?></td></tr>
+</tbody></table></div>
+</div>
+
+<div class="card">
+<h2>⏳ Moderations-Warteschlange</h2>
+<form method="post" action="forum.php">
+  <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+  <input type="hidden" name="action" value="warteschlange_einstellungen">
+  <label class="check"><input type="checkbox" name="queue_topics" value="1"<?php echo setting('forum_mod_queue_topics', '0') === '1' ? ' checked' : ''; ?>> Neue Themen erst nach Freigabe sichtbar</label>
+  <label class="check"><input type="checkbox" name="queue_posts" value="1"<?php echo setting('forum_mod_queue_posts', '0') === '1' ? ' checked' : ''; ?>> Neue Antworten erst nach Freigabe sichtbar</label>
+  <label>Nur für neue Mitglieder (Tage seit Registrierung, 0 = alle)
+    <input type="number" name="queue_days" min="0" max="365" value="<?php echo (int) setting('forum_mod_queue_new_members_days', '0'); ?>">
+  </label>
+  <button class="btn" type="submit">Einstellungen speichern</button>
+</form>
+<?php if ($pendingTopics === [] && $pendingPosts === []): ?><p class="muted">Nichts wartet auf Freigabe.</p><?php endif; ?>
+<?php foreach ($pendingTopics as $pt): ?>
+  <p>📌 Thema: <a href="../forum-thema.php?id=<?php echo (int) $pt['id']; ?>" target="_blank" rel="noopener"><strong><?php echo e((string) $pt['title']); ?></strong></a>
+  <span class="muted small">von <?php echo e((string) ($pt['display_name'] ?? $pt['username'])); ?> in <?php echo e((string) $pt['category_name']); ?></span>
+  <form method="post" action="forum.php" class="inline-form"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="queue_freigeben"><input type="hidden" name="ziel" value="thema"><input type="hidden" name="id" value="<?php echo (int) $pt['id']; ?>"><button class="btn btn-small" type="submit">✅ Freigeben</button></form>
+  <form method="post" action="forum.php" class="inline-form"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="queue_ablehnen"><input type="hidden" name="ziel" value="thema"><input type="hidden" name="id" value="<?php echo (int) $pt['id']; ?>"><button class="btn btn-small btn-danger" type="submit">Ablehnen</button></form></p>
+<?php endforeach; ?>
+<?php foreach ($pendingPosts as $pp): ?>
+  <p>💬 Antwort in <a href="../forum-thema.php?id=<?php echo (int) $pp['topic_id']; ?>" target="_blank" rel="noopener"><strong><?php echo e((string) $pp['topic_title']); ?></strong></a>
+  <span class="muted small">von <?php echo e((string) ($pp['display_name'] ?? $pp['username'])); ?>: <?php echo e(mb_substr((string) $pp['content'], 0, 120)); ?></span>
+  <form method="post" action="forum.php" class="inline-form"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="queue_freigeben"><input type="hidden" name="ziel" value="beitrag"><input type="hidden" name="id" value="<?php echo (int) $pp['id']; ?>"><button class="btn btn-small" type="submit">✅ Freigeben</button></form>
+  <form method="post" action="forum.php" class="inline-form"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="queue_ablehnen"><input type="hidden" name="ziel" value="beitrag"><input type="hidden" name="id" value="<?php echo (int) $pp['id']; ?>"><button class="btn btn-small btn-danger" type="submit">Ablehnen</button></form></p>
+<?php endforeach; ?>
+</div>
+
+<div class="card">
+<h2>🏷️ Präfixe</h2>
+<?php foreach ($allPrefixes as $pfx): ?>
+<form method="post" action="forum.php" class="forum-manage-grid">
+  <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+  <input type="hidden" name="action" value="praefix_speichern">
+  <input type="hidden" name="id" value="<?php echo (int) $pfx['id']; ?>">
+  <span class="forum-badge" style="border-color:<?php echo e((string) $pfx['color']); ?>;color:<?php echo e((string) $pfx['color']); ?>"><?php echo e((string) $pfx['name']); ?></span>
+  <label>Name <input type="text" name="name" maxlength="50" value="<?php echo e((string) $pfx['name']); ?>" required></label>
+  <label>Farbe <input type="color" name="color" value="<?php echo e((string) $pfx['color']); ?>"></label>
+  <label>Reihenfolge <input type="number" name="sort_order" value="<?php echo (int) $pfx['sort_order']; ?>"></label>
+  <label class="check"><input type="checkbox" name="active" value="1"<?php echo !empty($pfx['active']) ? ' checked' : ''; ?>> Aktiv</label>
+  <button class="btn btn-small" type="submit">Speichern</button>
+</form>
+<form method="post" action="forum.php" class="inline-form" data-confirm="Präfix wirklich löschen?">
+  <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+  <input type="hidden" name="action" value="praefix_loeschen">
+  <input type="hidden" name="id" value="<?php echo (int) $pfx['id']; ?>">
+  <button class="btn btn-small btn-danger" type="submit">Löschen</button>
+</form>
+<?php endforeach; ?>
+<h3>Neues Präfix</h3>
+<form method="post" action="forum.php" class="forum-manage-grid">
+  <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+  <input type="hidden" name="action" value="praefix_speichern">
+  <input type="hidden" name="id" value="0">
+  <label>Name <input type="text" name="name" maxlength="50" required placeholder="z. B. Hilfe"></label>
+  <label>Farbe <input type="color" name="color" value="#7C3AED"></label>
+  <label>Reihenfolge <input type="number" name="sort_order" value="0"></label>
+  <label class="check"><input type="checkbox" name="active" value="1" checked> Aktiv</label>
+  <button class="btn btn-small" type="submit">Anlegen</button>
+</form>
+</div>
+
+<div class="card">
+<h2>🔐 Kategorie-Berechtigungen (Gruppe / Team / Mitglied)</h2>
+<p class="muted">Ohne Regeln gilt wie bisher: öffentlich lesbar oder nur Mitglieder, schreiben mit Forum-Recht. Sobald Regeln für eine Kategorie existieren, darf nur, wer eine passende Regel mit Häkchen hat (Admin/Mod immer).</p>
+<?php foreach ($catPerms as $cp): ?>
+<p><strong><?php echo e((string) $cp['category_name']); ?></strong> · <?php echo e((string) $cp['subject_type']); ?> #<?php echo (int) $cp['subject_id']; ?> ·
+Lesen: <?php echo !empty($cp['can_read']) ? '✅' : '—'; ?> Antworten: <?php echo !empty($cp['can_post']) ? '✅' : '—'; ?> Themen erstellen: <?php echo !empty($cp['can_create']) ? '✅' : '—'; ?>
+<form method="post" action="forum.php" class="inline-form"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="kategorie_recht_loeschen"><input type="hidden" name="category_id" value="<?php echo (int) $cp['category_id']; ?>"><input type="hidden" name="subject_type" value="<?php echo e((string) $cp['subject_type']); ?>"><input type="hidden" name="subject_id" value="<?php echo (int) $cp['subject_id']; ?>"><button class="btn btn-small btn-danger" type="submit">Löschen</button></form></p>
+<?php endforeach; ?>
+<form method="post" action="forum.php">
+  <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+  <input type="hidden" name="action" value="kategorie_recht_speichern">
+  <label>Kategorie
+    <select name="category_id"><?php foreach ($rows as $r): ?><option value="<?php echo (int) $r['id']; ?>"><?php echo e((string) $r['name']); ?></option><?php endforeach; ?></select>
+  </label>
+  <label>Ziel-Art
+    <select name="subject_type"><option value="group">Gruppe</option><option value="squad">Team (Squad)</option><option value="member">Mitglied</option></select>
+  </label>
+  <label>Gruppe/Team-ID (bei Mitglied leer lassen)
+    <select name="subject_id">
+      <option value="0">— wählen —</option>
+      <?php foreach ($allGroups as $g): ?><option value="<?php echo (int) $g['id']; ?>">Gruppe: <?php echo e((string) $g['name']); ?> (#<?php echo (int) $g['id']; ?>)</option><?php endforeach; ?>
+      <?php foreach ($allSquads as $sq): ?><option value="<?php echo (int) $sq['id']; ?>">Team: <?php echo e((string) $sq['name']); ?> (#<?php echo (int) $sq['id']; ?>)</option><?php endforeach; ?>
+    </select>
+  </label>
+  <label>Mitglied-Benutzername (nur bei Ziel-Art Mitglied) <input type="text" name="username" maxlength="50" placeholder="Benutzername"></label>
+  <label class="check"><input type="checkbox" name="can_read" value="1" checked> Lesen</label>
+  <label class="check"><input type="checkbox" name="can_post" value="1"> Antworten</label>
+  <label class="check"><input type="checkbox" name="can_create" value="1"> Themen erstellen</label>
+  <button class="btn" type="submit">Berechtigung speichern</button>
+</form>
+</div>
+
+<div class="card">
+<h2>⚠️ Verwarnungen &amp; Posting-Sperren</h2>
+<form method="post" action="forum.php">
+  <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+  <input type="hidden" name="action" value="verwarnen_admin">
+  <label>Benutzername <input type="text" name="username" maxlength="50" required></label>
+  <label>Grund <input type="text" name="grund" maxlength="500" placeholder="Grund der Verwarnung"></label>
+  <label>Punkte <input type="number" name="punkte" min="1" max="10" value="1"></label>
+  <label>Posting-Sperre Tage (0 = keine) <input type="number" name="sperre_tage" min="0" max="365" value="0"></label>
+  <button class="btn btn-danger" type="submit">Verwarnen</button>
+</form>
+<?php if ($recentWarnings === []): ?><p class="muted">Noch keine Verwarnungen.</p><?php endif; ?>
+<?php foreach ($recentWarnings as $w): ?>
+<p>⚠️ <strong><?php echo e((string) ($w['display_name'] ?? $w['username'])); ?></strong> · <?php echo (int) $w['points']; ?> Punkt(e) · <?php echo e(formatDate((string) $w['created_at'])); ?> · <?php echo e((string) $w['reason']); ?>
+<?php if (!empty($w['forum_posting_banned_until']) && strtotime((string) $w['forum_posting_banned_until']) > time()): ?>
+  <span class="muted">Posting-Sperre bis <?php echo e(formatDate((string) $w['forum_posting_banned_until'])); ?></span>
+  <form method="post" action="forum.php" class="inline-form"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="posting_sperre_aufheben"><input type="hidden" name="mitglied_id" value="<?php echo (int) $w['member_id']; ?>"><button class="btn btn-small" type="submit">Sperre aufheben</button></form>
+<?php endif; ?></p>
+<?php endforeach; ?>
+</div>
 <?php admin_page_end(); ?>

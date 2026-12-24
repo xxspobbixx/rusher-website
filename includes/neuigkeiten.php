@@ -126,7 +126,17 @@ function getWhatsNew(int $memberId, string $since): array
         $stmt->execute([':since' => $since]);
         $out['changelog'] = $stmt->fetchAll();
         // Neue Forum-Themen (sichtbare Kategorien, nicht ausgeblendet).
-        $stmt = $pdo->prepare("SELECT t.id, t.title, t.created_at, c.name AS category_name FROM {forum_topics} t JOIN {forum_categories} c ON c.id = t.category_id WHERE t.status <> 'hidden' AND c.visible = 1 AND t.created_at > :since ORDER BY t.created_at DESC, t.id DESC LIMIT 10");
+        // v9.2.0: Archivierte Themen nur für Admin/Mod.
+        $archSql = ' AND t.is_archived = 0';
+        try {
+            if (function_exists('memberCan')) {
+                $mStmt = $pdo->prepare('SELECT * FROM {members} WHERE id = :id LIMIT 1');
+                $mStmt->execute([':id' => $memberId]);
+                $mRow = $mStmt->fetch();
+                if ($mRow !== false && memberCan($mRow, 'forum_moderate')) $archSql = '';
+            }
+        } catch (Throwable $ex) {}
+        $stmt = $pdo->prepare("SELECT t.id, t.title, t.created_at, c.name AS category_name FROM {forum_topics} t JOIN {forum_categories} c ON c.id = t.category_id WHERE t.status <> 'hidden' AND t.deleted_at IS NULL" . $archSql . " AND c.visible = 1 AND t.created_at > :since ORDER BY t.created_at DESC, t.id DESC LIMIT 10");
         $stmt->execute([':since' => $since]);
         $out['forum_topics'] = $stmt->fetchAll();
     } catch (Throwable $ex) {

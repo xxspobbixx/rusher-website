@@ -9,14 +9,21 @@ $me = currentMember();
 $pageCss = ['assets/css/forum.css'];
 $pageTitle = 'Forum';
 $active = 'forum';
-$categories = getForumCategories();
+$categories = getForumCategories($me);
 $visible = [];
 foreach ($categories as $c) {
     if (forumCanReadCategory($me, $c)) {
         $visible[] = $c;
     }
 }
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'alles_gelesen' && $me !== null) {
+    csrf_check();
+    forumMarkAllRead((int) $me['id']);
+    header('Location: forum.php');
+    exit;
+}
 $unreadTotal = $me !== null ? countForumUnread((int) $me['id']) : 0;
+$topWeek = forumTopWeek($me);
 include __DIR__ . '/includes/header.php';
 ?>
 <section class="section">
@@ -31,11 +38,28 @@ include __DIR__ . '/includes/header.php';
       <label>Filter
         <select name="filter">
           <option value="">Alle</option><option value="offen">Offen</option>
-          <option value="geloest">Gelöst</option><option value="archiviert">Archiviert</option>
+          <option value="geloest">Gelöst</option><?php if (forumCanSeeArchived($me)): ?><option value="archiviert">🗄️ Archiviert (nur Admin/Mod)</option><?php endif; ?>
         </select>
       </label>
       <button class="btn btn-small" type="submit">Suchen</button>
     </form>
+    <?php if ($me !== null && $unreadTotal > 0): ?>
+      <form method="post" class="inline-form"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="alles_gelesen"><button class="btn btn-small btn-ghost" type="submit">✓ Alles als gelesen markieren</button></form>
+    <?php endif; ?>
+    <?php if ($topWeek['topics'] !== [] || $topWeek['members'] !== []): ?>
+      <div class="forum-topweek">
+        <div class="card">
+          <h2>🔥 Top-Themen der Woche</h2>
+          <?php if ($topWeek['topics'] === []): ?><p class="muted">Noch keine Aktivität diese Woche.</p>
+          <?php else: ?><ol><?php foreach ($topWeek['topics'] as $tt): ?><li><a href="forum-thema.php?id=<?php echo (int) $tt['id']; ?>"><?php echo e((string) $tt['title']); ?></a> <span class="muted small"><?php echo (int) $tt['week_posts']; ?> Beiträge · 👁️ <?php echo (int) $tt['views']; ?></span></li><?php endforeach; ?></ol><?php endif; ?>
+        </div>
+        <div class="card">
+          <h2>🏆 Aktivste Mitglieder der Woche</h2>
+          <?php if ($topWeek['members'] === []): ?><p class="muted">Noch keine Beiträge diese Woche.</p>
+          <?php else: ?><ol><?php foreach ($topWeek['members'] as $tm): ?><li><a href="profil.php?user=<?php echo e(urlencode((string) $tm['username'])); ?>"><?php echo e((string) ($tm['display_name'] ?? $tm['username'])); ?></a> <span class="muted small"><?php echo (int) $tm['week_posts']; ?> Beiträge</span></li><?php endforeach; ?></ol><?php endif; ?>
+        </div>
+      </div>
+    <?php endif; ?>
     <?php $featuredTopics = forumFeaturedTopics($me); if ($featuredTopics !== []): ?>
       <h2>⭐ Hervorgehobene Themen</h2>
       <div class="cards">
