@@ -872,6 +872,8 @@ $addCheck('v8.9.1', 'Profil: Bearbeiten/Einstellungen nur Inhaber', str_contains
 $addCheck('v8.9.1', 'Profil: Inventar/Showcase + naechste Badges nur Inhaber', str_contains($profilSrc891, 'Fortschritt nur für den Inhaber') && str_contains($profilSrc891, 'inventar.php'), 'Inventar-Guard fehlt');
 $addCheck('v8.9.1', 'Mein Profil nur eingeloggt (eigene Daten)', str_contains($meinProfil891, 'requireMemberLogin()') && str_contains($meinProfil891, '$member = currentMember()'), 'mein-profil Guard fehlt');
 $addCheck('v8.9.1', 'Migration v8.9.1 vorhanden (Version zuletzt)', $mig891 !== '' && str_contains($mig891, "site_version', '8.9.1'"), 'Migration fehlt');
+$styleCss891 = (string) @file_get_contents(__DIR__ . '/../assets/css/style.css');
+$addCheck('v8.9.1', 'Avatar-Initialen global zentriert', str_contains($styleCss891, 'Avatar-Initialen global zentriert') && str_contains($styleCss891, '.avatar-deco-wrap>.avatar{margin:0}'), 'Avatar-Centering fehlt');
 $addCheck('v8.9.1', 'site_version steht auf 8.9.1 oder neuer', version_compare(setting('site_version', '0'), '8.9.1', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
 $galleryLib890 = (string) @file_get_contents(__DIR__ . '/../includes/gallery.php');

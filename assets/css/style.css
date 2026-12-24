@@ -1061,3 +1061,9 @@ html[data-color-mode="dark"] {
   --footer-bg: #070D1A;
   --chatbar-bg: #0A1222;
 }
+
+/* v8.9.1: Avatar-Initialen global zentriert (Mitgliederliste/Profil/Wall/Chat/Shop/Galerie) */
+.avatar,.wall-avatar-initials,.clip-avatar-initials,.story-avatar-initials,.chat-avatar,.chat-conv-avatar,.chat-msg-avatar,.chatbar-avatar,.chatbar-window-avatar,.chatbar-msg-avatar,.shop-prev-avatar,.shop-card-preview .avatar,.home-discord-initial,.quests-top-initials,.store-avatar-fallback{display:inline-flex;align-items:center;justify-content:center;text-align:center;line-height:1;padding:0;box-sizing:border-box;overflow:hidden;flex:0 0 auto}
+.avatar img,img.avatar,.wall-avatar-img,.clip-avatar img,.story-head-avatar img{object-fit:cover;object-position:center}
+.avatar-deco-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;overflow:visible;flex:0 0 auto;line-height:1}
+.avatar-deco-wrap>.avatar{margin:0}
