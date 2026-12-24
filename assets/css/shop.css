@@ -48,3 +48,47 @@
 .frame-christmas{box-shadow:0 0 0 3px #dc2626,0 0 0 6px #16a34a,0 0 18px rgba(245,158,11,.7)}
 @media (max-width: 900px){.shop-layout{grid-template-columns:1fr}.shop-side{position:static;order:-1}}
 @media (max-width: 640px){.shop-hero{grid-template-columns:1fr}.shop-balance-value{font-size:2rem}.shop-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}.shop-card{padding:12px}.shop-tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px}.shop-tab{white-space:nowrap}}
+
+/* v8.6.1: Mobile-Overflow-Fix. Ursache: Grid-Spalten ohne
+   minmax(0,1fr) + Grid-Items mit min-width:auto wurden von
+   breiten Inhalten (Filter-Leiste, Item-Karten, Suche) über die
+   Bildschirmbreite gedrückt — Guthaben-/Level-/Sidebar-Karten
+   liefen rechts aus dem Bild (Screenshot Florian, 24.12.). */
+body.shop-page{overflow-x:clip}
+body.shop-page .section,body.shop-page .container{max-width:100%;overflow-x:clip}
+.shop-hero,.shop-layout,.shop-main,.shop-side,.shop-grid,.shop-card,
+.shop-balance,.shop-level,.shop-side-card,.shop-tabs,.shop-search,
+.shop-card-preview,.shop-inventory,.shop-inventory li{min-width:0;max-width:100%}
+.shop-hero{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.shop-layout{grid-template-columns:minmax(0,1fr) minmax(0,300px)}
+.shop-side{grid-template-columns:minmax(0,1fr)}
+.shop-grid{grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr))}
+.shop-balance,.shop-level,.shop-side-card,.shop-card{overflow-wrap:break-word}
+.shop-balance-value{overflow-wrap:anywhere}
+.shop-level-head>*{min-width:0}
+.shop-tabs{max-width:100%}
+.shop-tab{flex:0 0 auto}
+.shop-search input[type=search]{flex:1 1 140px;min-width:0;max-width:100%}
+.shop-search select{flex:1 1 140px;min-width:0;max-width:100%}
+.shop-search .btn{flex:0 1 auto}
+.shop-card h3,.shop-card p,.shop-bundle-contents,.shop-prev-title,
+.shop-prev-name,.shop-prev-chat,.shop-daily-reward,.shop-earn li{overflow-wrap:anywhere}
+.shop-prev-title,.shop-prev-chat{max-width:calc(100% - 16px);text-align:center}
+.shop-card-actions form,.shop-card-actions .btn{min-width:0;max-width:100%}
+.shop-card-actions .btn{white-space:normal;text-align:center}
+.shop-gift-form input,.shop-gift-form .btn{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.shop-inventory li>*{min-width:0}
+@media (max-width: 900px){.shop-layout{grid-template-columns:minmax(0,1fr)}.shop-main,.shop-side{width:100%}}
+@media (max-width: 640px){
+  .shop-hero{grid-template-columns:minmax(0,1fr)}
+  .shop-balance,.shop-level{padding:16px}
+  .shop-grid{grid-template-columns:repeat(auto-fill,minmax(min(160px,100%),1fr))}
+  .shop-tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .shop-tabs::-webkit-scrollbar{display:none}
+  .shop-search input[type=search],.shop-search select{flex:1 1 120px}
+  .shop-card-actions .btn{flex:1 1 auto}
+}
+@media (max-width: 400px){
+  .shop-grid{grid-template-columns:minmax(0,1fr)}
+  .shop-balance-value{font-size:1.8rem}
+}

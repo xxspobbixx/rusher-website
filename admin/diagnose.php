@@ -790,6 +790,18 @@ $addCheck('v8.5.0', 'Admin-Schalter für Startseiten-Bereiche', str_contains($ei
 $addCheck('v8.5.0', 'Migrationen v8.5.0 vorhanden', is_file(__DIR__ . '/../migrate-v8.4.0-to-v8.5.0.sql') && is_file(__DIR__ . '/../migrate-v8.3.3-to-v8.5.0.sql'), 'Migrations-Dateien fehlen');
 $addCheck('v8.5.0', 'site_version steht auf 8.5.0 oder neuer', version_compare(setting('site_version', '0'), '8.5.0', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
+// v8.6.1: Punkte-Shop Mobile-Overflow-Fix (nur CSS).
+$shopCss861 = is_file(__DIR__ . '/../assets/css/shop.css') ? (string) file_get_contents(__DIR__ . '/../assets/css/shop.css') : '';
+$addCheck('v8.6.1', 'Shop-CSS: Grid-Spalten minmax(0,1fr) + min-width:0', str_contains($shopCss861, '.shop-layout{grid-template-columns:minmax(0,1fr) minmax(0,300px)}') && str_contains($shopCss861, 'min-width:0;max-width:100%') && str_contains($shopCss861, 'body.shop-page{overflow-x:clip}'), 'shop.css Overflow-Fix fehlt');
+$addCheck('v8.6.1', 'Shop-CSS: Filter-Leiste scrollt, Grid einspaltig schmal', str_contains($shopCss861, '@media (max-width: 400px)') && str_contains($shopCss861, '.shop-grid{grid-template-columns:minmax(0,1fr)}') && str_contains($shopCss861, 'overflow-x:auto'), 'shop.css Mobil-Regeln fehlen');
+$addCheck('v8.6.1', 'Migration v8.6.1 vorhanden', is_file(__DIR__ . '/../migrate-v8.6.0-to-v8.6.1.sql'), 'Migrations-Datei fehlt');
+$wheelCss861 = is_file(__DIR__ . '/../assets/css/style.css') ? (string) file_get_contents(__DIR__ . '/../assets/css/style.css') : '';
+$radSrc861 = is_file(__DIR__ . '/../rad.php') ? (string) file_get_contents(__DIR__ . '/../rad.php') : '';
+$addCheck('v8.6.1', 'Glücksrad: 8 gleiche 45°-Segmente (conic-gradient)', str_contains($wheelCss861, 'conic-gradient(from -22.5deg') && str_contains($wheelCss861, '#facc15 315deg 360deg') && !str_contains($wheelCss861, 'skewY(-45deg)'), 'Rad-CSS veraltet');
+$addCheck('v8.6.1', 'Glücksrad: Landung exakt auf Server-Segment', str_contains($radSrc861, '360 - $wheelTarget * 45') && str_contains($radSrc861, 'segment_index'), 'Rad-Ziel fehlt');
+$addCheck('v8.6.1', 'Glücksrad: mobil max. 86vw, Zeiger oben', str_contains($wheelCss861, 'width: min(320px, 86vw)') && str_contains($radSrc861, 'wheel-pointer'), 'Rad-Mobil fehlt');
+$addCheck('v8.6.1', 'site_version steht auf 8.6.1 oder neuer', version_compare(setting('site_version', '0'), '8.6.1', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;
