@@ -6,6 +6,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/gamification.php';
 require_once __DIR__ . '/includes/profile_v8.php';
+require_once __DIR__ . '/includes/shop.php'; // v8.8.0 Wunschliste
 requireMemberLogin('Bitte einloggen, um dein Inventar zu sehen.');
 $me = currentMember();
 if ($me === null) {
@@ -23,7 +24,10 @@ v70CheckBadges($myId);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $action = (string) ($_POST['action'] ?? '');
-    if ($action === 'toggle') {
+    if ($action === 'wunschliste') {
+        $res = shopWishlistToggle($myId, (int) ($_POST['item_id'] ?? 0));
+        if ($res['ok']) { $msg = (string) $res['msg']; } else { $error = (string) $res['error']; }
+    } elseif ($action === 'toggle') {
         $res = v70InventoryToggle($myId, (int) ($_POST['inventar_id'] ?? 0));
         if ($res['ok']) {
             $msg = (string) $res['msg'];
@@ -67,6 +71,7 @@ $typeLabels = [
     'profile_bg' => 'Profil-Hintergrund', 'banner_effect' => 'Banner-Effekt', 'anim_frame' => 'Animierter Rahmen',
     'name_effect' => 'Namens-Effekt', 'profile_theme' => 'Profil-Theme', 'chat_bubble' => 'Chat-Bubble',
     'wall_frame' => 'Wall-Post-Rahmen', 'badge_slot' => 'Badge-Slots', 'profile_effect' => 'Profil-Effekt',
+    'avatar_decoration' => 'Avatar-Dekoration', 'profile_overlay' => 'Profil-Effekt (Overlay)', 'nameplate' => 'Namensschild',
 ];
 $consumable = ['freezer', 'booster', 'badge', 'bundle'];
 $gifts = array_values(array_filter($inventory, static fn($i) => !empty($i['gifted_by'])));
@@ -93,6 +98,16 @@ try {
     $history = $stmt->fetchAll();
 } catch (Throwable $ex) {
 }
+// v8.8.0: Inventar nach Typ gruppiert (Dekorationen/Effekte/Namensschilder zuerst).
+$invGroups = [];
+$groupOrder = ['avatar_decoration', 'profile_overlay', 'nameplate', 'profile_bg', 'banner_effect', 'anim_frame', 'name_effect', 'profile_theme', 'chat_bubble', 'wall_frame', 'profile_effect', 'badge_slot', 'frame', 'name_color', 'animated_color', 'title', 'custom_title', 'glow', 'background', 'chat_effect', 'emoji_pack', 'badge', 'booster', 'freezer', 'bundle'];
+foreach ($inventory as $inv) { $invGroups[(string) $inv['type']][] = $inv; }
+uksort($invGroups, static function (string $a, string $b) use ($groupOrder): int {
+    $ia = array_search($a, $groupOrder, true); $ib = array_search($b, $groupOrder, true);
+    return [($ia === false ? 99 : $ia), $a] <=> [($ib === false ? 99 : $ib), $b];
+});
+$wishlistIdsInv = shopWishlistIds($myId);
+$wishlistItemsInv = array_values(array_filter(shopItemsWithCounts(), static fn(array $it): bool => isset($wishlistIdsInv[(int) $it['id']])));
 include __DIR__ . '/includes/header.php';
 ?>
 <section class="section">
@@ -106,8 +121,10 @@ include __DIR__ . '/includes/header.php';
     <?php if ($inventory === []): ?>
       <p class="muted">Noch keine Items — im <a href="shop.php">Punkte-Shop</a> gibt es Rahmen, Effekte, Themes und mehr.</p>
     <?php else: ?>
+    <?php foreach ($invGroups as $gType => $gItems): ?>
+    <h3><?php echo e($typeLabels[$gType] ?? $gType); ?> (<?php echo count($gItems); ?>)</h3>
     <div class="inv-grid">
-      <?php foreach ($inventory as $inv): $activeItem = (int) $inv['is_active'] === 1; ?>
+      <?php foreach ($gItems as $inv): $activeItem = (int) $inv['is_active'] === 1; ?>
       <article class="inv-card<?php echo $activeItem ? ' is-active' : ''; ?>">
         <h3><?php echo e((string) ($inv['icon'] ?? '') !== '' ? (string) $inv['icon'] . ' ' : ''); ?><?php echo e((string) $inv['name']); ?></h3>
         <p class="muted small"><?php echo e($typeLabels[(string) $inv['type']] ?? (string) $inv['type']); ?> · <?php echo (int) $inv['price']; ?> Punkte · seit <?php echo e(formatDate((string) $inv['bought_at'])); ?><?php if (!empty($inv['gifted_by'])): ?> · 🎁 Geschenk von <?php echo e($giftNames[(int) $inv['gifted_by']] ?? 'einem Mitglied'); ?><?php endif; ?></p>
@@ -124,6 +141,7 @@ include __DIR__ . '/includes/header.php';
       </article>
       <?php endforeach; ?>
     </div>
+    <?php endforeach; ?>
     <?php endif; ?>
 
     <h2 style="margin-top:34px">🏅 Badge-Showcase (max. <?php echo $showcaseLimit; ?>)</h2>
@@ -145,6 +163,20 @@ include __DIR__ . '/includes/header.php';
       </div>
       <p style="margin-top:14px"><button class="btn" type="submit">Showcase speichern</button></p>
     </form>
+    <?php endif; ?>
+
+    <?php if ($wishlistItemsInv !== []): ?>
+    <h2 style="margin-top:34px">❤️ Meine Wunschliste (<?php echo count($wishlistItemsInv); ?>)</h2>
+    <ul>
+      <?php foreach ($wishlistItemsInv as $wit): ?><li><strong><?php echo e((string) $wit['name']); ?></strong> <span class="muted small">🪙 <?php echo number_format((int) $wit['price'], 0, ',', '.'); ?> Punkte<?php if (shopItemExpired($wit)): ?> · abgelaufen<?php endif; ?></span>
+        <form method="post" action="inventar.php" class="inline-form">
+          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+          <input type="hidden" name="action" value="wunschliste">
+          <input type="hidden" name="item_id" value="<?php echo (int) $wit['id']; ?>">
+          <button class="btn btn-small btn-ghost" type="submit">Entfernen</button>
+        </form></li><?php endforeach; ?>
+    </ul>
+    <p><a href="shop.php">Zum Punkte-Shop →</a></p>
     <?php endif; ?>
 
     <?php if ($gifts !== []): ?>

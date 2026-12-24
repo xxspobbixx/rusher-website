@@ -399,7 +399,10 @@ $wallAvatar = static function (array $m, string $cls = '', bool $online = false)
         ? '<img class="wall-avatar-img" src="' . e((string) $m['avatar_url']) . '" alt="" loading="lazy">'
         : '<span class="wall-avatar-initials" aria-hidden="true">' . e(memberInitials($m)) . '</span>';
     $dot = $online ? '<span class="wall-online-dot" title="Jetzt online" aria-label="Jetzt online"></span>' : '';
-    return '<span class="wall-avatar ' . e($cls) . '">' . $inner . $dot . '</span>';
+    // v8.8.0: Avatar-Dekoration des Autors (gecachter Lookup).
+    $authorId = (int) ($m['member_id'] ?? $m['id'] ?? 0);
+    $deco = $authorId > 0 && function_exists('avatarDecorationHtml') ? avatarDecorationHtml($authorId) : '';
+    return '<span class="wall-avatar avatar-deco-wrap ' . e($cls) . '">' . $inner . $deco . $dot . '</span>';
 };
 // v8.2.2: Beitrags-Rendering als Closure, damit Erstansicht und
 // Autoload-Fragmente (Ajax) exakt dasselbe HTML nutzen.

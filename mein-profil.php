@@ -60,7 +60,7 @@ include __DIR__ . '/includes/header.php';
 <section class="section profile-page">
   <div class="container narrow profile-container">
     <p class="eyebrow">Mitglieder</p>
-    <div class="profile-hero <?php echo e(trim(($shopDisplay870['profile_bg'] !== '' ? 'profile-bg-' . $shopDisplay870['profile_bg'] . ' ' : '') . ($shopDisplay870['profile_theme'] !== '' ? 'profile-theme-' . $shopDisplay870['profile_theme'] . ' ' : '') . ($shopDisplay870['profile_effect'] !== '' ? 'profile-effect-' . $shopDisplay870['profile_effect'] : ''))); ?>">
+    <div class="profile-hero <?php echo e(trim(($shopDisplay870['profile_bg'] !== '' ? 'profile-bg-' . $shopDisplay870['profile_bg'] . ' ' : '') . ($shopDisplay870['profile_theme'] !== '' ? 'profile-theme-' . $shopDisplay870['profile_theme'] . ' ' : '') . ($shopDisplay870['profile_effect'] !== '' ? 'profile-effect-' . $shopDisplay870['profile_effect'] : '') . (($shopDisplay870['profile_overlay'] ?? '') !== '' ? ' profile-overlay-' . $shopDisplay870['profile_overlay'] : ''))); ?>">
       <?php $shopBgMe = v70ShopDisplay((int) $member['id']); ?>
       <?php if (!empty($profileExtras['banner_url'])): ?>
         <div class="profile-hero-cover"><img src="<?php echo e($profileExtras['banner_url']); ?>" alt="Dein Profil-Banner"></div>
@@ -82,6 +82,7 @@ include __DIR__ . '/includes/header.php';
           <?php else: ?>
             <span class="avatar avatar-xl" aria-hidden="true"><?php echo e(memberInitials($member)); ?></span>
           <?php endif; ?>
+          <?php echo avatarDecorationHtml((int) $member['id']); ?>
         </div>
         <div class="profile-hero-info">
           <h1 class="profile-hero-name">Willkommen, <?php echo v70StyledName($member); ?>!<?php echo badgeRowHtml($myBadgesAll, $showcaseIds, 8, $showcaseLimit); ?></h1>

@@ -34,7 +34,7 @@ function shopCategoryOf(array $item): string
         'title', 'custom_title', 'badge' => 'titel',
         'booster', 'freezer' => 'booster',
         'bundle' => 'bundles',
-        'profile_bg', 'banner_effect', 'anim_frame', 'name_effect', 'profile_theme', 'chat_bubble', 'wall_frame', 'badge_slot', 'profile_effect' => 'profil',
+        'profile_bg', 'banner_effect', 'anim_frame', 'name_effect', 'profile_theme', 'chat_bubble', 'wall_frame', 'badge_slot', 'profile_effect', 'avatar_decoration', 'profile_overlay', 'nameplate' => 'profil',
         default => 'effekte',
     };
 }
@@ -106,7 +106,7 @@ function shopBundleContents(array $item, array $allItems): array
     }
     $bySlug = [];
     foreach ($allItems as $i) {
-        $bySlug[(string) $i['slug']] = $i;
+        if (isset($i['slug'])) { $bySlug[(string) $i['slug']] = $i; }
     }
     $out = [];
     foreach ($slugs as $slug) {
@@ -230,6 +230,11 @@ function shopPurchase(int $buyerId, int $itemId, ?string $giftToUsername = null)
     if ($item === null) {
         return ['ok' => false, 'error' => 'Dieses Item gibt es nicht.'];
     }
+    // v8.8.0: Limitierte Items nach Ablauf serverseitig sperren
+    // (gekaufte Items bleiben im Inventar nutzbar).
+    if (shopItemExpired($item)) {
+        return ['ok' => false, 'error' => 'Dieses limitierte Item ist leider abgelaufen und nicht mehr kaufbar.'];
+    }
     $pdo = getPDO();
     $ownerId = $buyerId;
     $giftedBy = null;
@@ -350,5 +355,132 @@ function shopGiftCandidates(int $exceptId, int $limit = 200): array
         return $stmt->fetchAll();
     } catch (Throwable $ex) {
         return [];
+    }
+}
+
+/* ================= v8.8.0 Discord-Profil-Shop ================= */
+
+/** Shop-Tabs wie Discords Profil-Shop. */
+function shopTabs(): array
+{
+    return [
+        'start' => ['label' => 'Start', 'icon' => '🏠'],
+        'dekorationen' => ['label' => 'Avatar-Dekorationen', 'icon' => '🎀'],
+        'effekte' => ['label' => 'Profil-Effekte', 'icon' => '✨'],
+        'namensschilder' => ['label' => 'Namensschilder', 'icon' => '🪪'],
+        'bundles' => ['label' => 'Bundles', 'icon' => '🎁'],
+        'saison' => ['label' => 'Saison / Limitiert', 'icon' => '⏳'],
+    ];
+}
+
+/** Kollektionen (Reihen auf der Start-Seite). */
+function shopCollections(): array
+{
+    return [
+        'weihnachten' => ['label' => 'Weihnachten', 'icon' => '🎄'],
+        'galaxie' => ['label' => 'Galaxie', 'icon' => '🪐'],
+        'neon' => ['label' => 'Neon', 'icon' => '💜'],
+        'natur' => ['label' => 'Natur', 'icon' => '🌿'],
+        'gaming' => ['label' => 'Gaming', 'icon' => '🎮'],
+    ];
+}
+
+/** Ist ein limitiertes Item abgelaufen? (Ohne limited_until: nie.) */
+function shopItemExpired(array $item, ?int $now = null): bool
+{
+    $until = trim((string) ($item['limited_until'] ?? ''));
+    if ($until === '') {
+        return false;
+    }
+    $ts = strtotime($until);
+    return $ts !== false && $ts < ($now ?? time());
+}
+
+/** Items eines Tabs (Start = alle, Saison = limitiert/Saison). */
+function shopTabItems(array $items, string $tab): array
+{
+    return array_values(array_filter($items, static function (array $i) use ($tab): bool {
+        $type = (string) ($i['type'] ?? '');
+        return match ($tab) {
+            'dekorationen' => $type === 'avatar_decoration',
+            'effekte' => in_array($type, ['profile_overlay', 'profile_effect', 'banner_effect', 'glow', 'chat_effect', 'animated_color', 'name_effect'], true),
+            'namensschilder' => $type === 'nameplate',
+            'bundles' => $type === 'bundle',
+            'saison' => trim((string) ($i['limited_until'] ?? '')) !== '' || trim((string) ($i['season'] ?? '')) !== '',
+            default => true,
+        };
+    }));
+}
+
+/** Featured-Items fürs Hero-Banner (nicht abgelaufen zuerst). */
+function shopFeaturedItems(array $items, int $limit = 8): array
+{
+    $featured = array_values(array_filter($items, static fn(array $i): bool => (int) ($i['featured'] ?? 0) === 1 && !shopItemExpired($i)));
+    if ($featured === []) {
+        $featured = array_values(array_filter($items, static fn(array $i): bool => trim((string) ($i['limited_until'] ?? '')) !== '' && !shopItemExpired($i)));
+    }
+    return array_slice($featured, 0, $limit);
+}
+
+/** Items einer Kollektion. */
+function shopCollectionItems(array $items, string $collection): array
+{
+    return array_values(array_filter($items, static fn(array $i): bool => (string) ($i['collection'] ?? '') === $collection));
+}
+
+/** Bundle-Ersparnis gegenüber Einzelkauf (0, wenn kein Bundle). */
+function shopBundleSavings(array $item, array $allItems): int
+{
+    if ((string) ($item['type'] ?? '') !== 'bundle') {
+        return 0;
+    }
+    $sum = 0;
+    foreach (shopBundleContents($item, $allItems) as $c) {
+        $sum += (int) $c['price'];
+    }
+    return max(0, $sum - (int) $item['price']);
+}
+
+/** Wunschlisten-Item-IDs eines Mitglieds (item_id => true). */
+function shopWishlistIds(int $memberId): array
+{
+    if (!v70TableExists('shop_wishlist')) {
+        return [];
+    }
+    try {
+        $stmt = getPDO()->prepare('SELECT item_id FROM {shop_wishlist} WHERE member_id = :m');
+        $stmt->execute([':m' => $memberId]);
+        $out = [];
+        foreach ($stmt->fetchAll() as $r) {
+            $out[(int) $r['item_id']] = true;
+        }
+        return $out;
+    } catch (Throwable $ex) {
+        return [];
+    }
+}
+
+/** Wunschliste umschalten. Rückgabe: ['ok','wished','msg'|'error']. */
+function shopWishlistToggle(int $memberId, int $itemId): array
+{
+    if (!v70TableExists('shop_wishlist')) {
+        return ['ok' => false, 'error' => 'Die Wunschliste ist noch nicht eingerichtet (Migration fehlt).'];
+    }
+    $item = v70ShopItem($itemId);
+    if ($item === null) {
+        return ['ok' => false, 'error' => 'Dieses Item gibt es nicht.'];
+    }
+    try {
+        $pdo = getPDO();
+        $del = $pdo->prepare('DELETE FROM {shop_wishlist} WHERE member_id = :m AND item_id = :i');
+        $del->execute([':m' => $memberId, ':i' => $itemId]);
+        if ($del->rowCount() > 0) {
+            return ['ok' => true, 'wished' => false, 'msg' => '„' . (string) $item['name'] . '“ von der Wunschliste entfernt.'];
+        }
+        $pdo->prepare('INSERT IGNORE INTO {shop_wishlist} (member_id, item_id) VALUES (:m, :i)')
+            ->execute([':m' => $memberId, ':i' => $itemId]);
+        return ['ok' => true, 'wished' => true, 'msg' => '„' . (string) $item['name'] . '“ auf deine Wunschliste gesetzt ❤️'];
+    } catch (Throwable $ex) {
+        return ['ok' => false, 'error' => 'Wunschliste konnte nicht gespeichert werden.'];
     }
 }

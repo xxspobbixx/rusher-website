@@ -19,7 +19,7 @@ if ($me === null) {
 $pageTitle = 'Chat';
 $pageDescription = 'Räume und private Chats mit Bildern, Sprachaufnahmen, Reaktionen und Lesebestätigung — nur für Mitglieder.';
 $active = 'community';
-$pageCss = ['assets/css/chat.css'];
+$pageCss = ['assets/css/chat.css', 'assets/css/profile-shop.css']; // v8.8.0 Dekoration/Namensschild
 
 $initialChat = '';
 $chatParam = trim((string) ($_GET['chat'] ?? ''));

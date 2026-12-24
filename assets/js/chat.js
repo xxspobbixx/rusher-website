@@ -193,6 +193,8 @@
       senderUsername: sender.username || m.username || '',
       senderAvatar: sender.avatar_url || m.avatar_url || '',
       senderRole: sender.role || m.role || '',
+      senderDeco: String(sender.avatar_decoration || '').replace(/[^a-z0-9-]/g, ''),
+      senderNameplate: String(sender.nameplate || '').replace(/[^a-z0-9-]/g, ''),
       source: m.source || 'web',
       body: m.body != null ? m.body : (m.message != null ? m.message : (m.text || '')),
       image: m.image_url || m.image || '',
@@ -550,11 +552,12 @@
     var html = '<div class="chat-msg' + (m.mine ? ' mine' : '') + (grouped ? ' grouped' : '') +
       (m.mentionsMe && !m.mine ? ' mentions-me' : '') +
       (state.highlightId === m.id ? ' highlight' : '') + '" data-msg="' + m.id + '">';
-    html += '<span class="chat-msg-avatar">' +
-      (m.senderAvatar ? '<img src="' + esc(m.senderAvatar) + '" alt="">' : esc(initials(m.senderName))) + '</span>';
+    html += '<span class="chat-msg-avatar avatar-deco-wrap">' +
+      (m.senderAvatar ? '<img src="' + esc(m.senderAvatar) + '" alt="">' : esc(initials(m.senderName))) +
+      (m.senderDeco ? '<span class="avatar-decoration avatar-decoration-' + m.senderDeco + '" aria-hidden="true"></span>' : '') + '</span>';
     html += '<div class="chat-bubble-wrap">';
     if (!m.mine && isRoom && !grouped) {
-      html += '<p class="chat-msg-name">' + esc(m.senderName) +
+      html += '<p class="chat-msg-name">' + (m.senderNameplate ? '<span class="nameplate nameplate-' + m.senderNameplate + '">' + esc(m.senderName) + '</span>' : esc(m.senderName)) +
         (m.senderRole && m.senderRole !== 'member' && m.source === 'web' ? ' <span class="chat-role">· ' + esc(m.senderRole === 'owner' ? 'Besitzer' : m.senderRole === 'moderator' ? 'Moderator' : m.senderRole) + '</span>' : '') +
         (m.source === 'discord' ? ' <span class="chat-role">· Discord</span>' : m.source === 'telegram' ? ' <span class="chat-role">· Telegram</span>' : '') + '</p>';
     }

@@ -739,6 +739,19 @@ function chatFormatMessages(array $rows, int $meId, string $myUsername = ''): ar
         }
     } catch (Throwable $ex) {
     }
+    // v8.8.0: Avatar-Dekoration + Namensschild der Absender (eine Abfrage).
+    $shopDeco880 = [];
+    try {
+        $senderIds880 = array_values(array_unique(array_filter(array_map(static fn(array $r): int => (int) ($r['sender_id'] ?? 0), $rows), static fn(int $i): bool => $i > 0)));
+        if ($senderIds880 !== [] && function_exists('v70ShopDisplayBatch')) {
+            v70ShopDisplayBatch($senderIds880);
+            foreach ($senderIds880 as $sid880) {
+                $d880 = v70ShopDisplay($sid880);
+                $shopDeco880[$sid880] = ['avatar_decoration' => (string) ($d880['avatar_decoration'] ?? ''), 'nameplate' => (string) ($d880['nameplate'] ?? '')];
+            }
+        }
+    } catch (Throwable $ex) {
+    }
     $out = [];
     foreach ($rows as $r) {
         $deleted = (int) ($r['is_deleted'] ?? 0) === 1;
@@ -755,6 +768,8 @@ function chatFormatMessages(array $rows, int $meId, string $myUsername = ''): ar
                 'display_name' => (string) (($r['author_name'] ?? '') !== '' ? $r['author_name'] : ($r['sender_display'] ?? '')),
                 'avatar_url' => (string) (($r['author_avatar'] ?? '') !== '' ? $r['author_avatar'] : ($r['sender_avatar'] ?? '')),
                 'role' => (string) ($r['sender_role'] ?? 'member'),
+                'avatar_decoration' => (string) ($shopDeco880[(int) $r['sender_id']]['avatar_decoration'] ?? ''),
+                'nameplate' => (string) ($shopDeco880[(int) $r['sender_id']]['nameplate'] ?? ''),
             ],
             'source' => (string) ($r['source'] ?? 'web'),
             'external_id' => (string) ($r['external_id'] ?? ''),

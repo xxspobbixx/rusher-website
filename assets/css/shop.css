@@ -92,3 +92,39 @@ body.shop-page .section,body.shop-page .container{max-width:100%;overflow-x:clip
   .shop-grid{grid-template-columns:minmax(0,1fr)}
   .shop-balance-value{font-size:1.8rem}
 }
+
+/* v8.8.0 Discord-Profil-Shop: Tabs, Featured-Carousel, Kollektions-
+   Reihen, Live-Vorschau (sticky Sidebar / mobil unten einklappbar),
+   Wunschliste, Countdown. Overflow-sicher: minmax(0,1fr), min-width:0. */
+.shop-featured{margin:6px 0 20px;min-width:0;max-width:100%}
+.shop-featured-head{display:flex;justify-content:space-between;align-items:center;gap:10px;min-width:0}
+.shop-featured-head h2{margin:0;min-width:0;overflow-wrap:anywhere}
+.shop-carousel-btns{display:flex;gap:6px;flex:0 0 auto}
+.shop-row{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 2px 14px;max-width:100%;min-width:0;-webkit-overflow-scrolling:touch}
+.shop-row .shop-card{flex:0 0 min(250px,82vw);scroll-snap-align:start;min-width:0}
+.shop-featured .shop-row .shop-card{flex-basis:min(290px,86vw);border-width:3px}
+.shop-countdown{display:inline-block;padding:3px 10px;border-radius:999px;background:rgba(220,38,38,.12);color:#b91c1c;font-weight:700;font-size:.82rem;overflow-wrap:anywhere}
+.shop-expired{display:inline-block;padding:3px 10px;border-radius:999px;background:rgba(107,114,128,.18);font-weight:700;font-size:.82rem}
+.shop-collection-label{font-size:.82rem;font-weight:700;opacity:.8}
+.shop-wish-btn{position:absolute;bottom:10px;right:10px;border:0;border-radius:999px;width:38px;height:38px;font-size:1.05rem;background:rgba(255,255,255,.92);cursor:pointer;box-shadow:0 4px 14px rgba(15,23,42,.18)}
+.shop-wish-btn[aria-pressed="true"]{background:#fce7f3}
+.shop-try-btn{flex:1 1 auto}
+.shop-preview-card{border-radius:18px;min-width:0;max-width:100%}
+.shop-preview-mock{position:relative;border-radius:16px;padding:18px 14px;text-align:center;background:linear-gradient(135deg,rgba(124,58,237,.16),rgba(37,99,235,.16));overflow:hidden;min-width:0}
+.shop-preview-mock .shop-prev-avatar{margin:8px auto}
+.shop-preview-name{font-size:1.25rem;font-weight:800;overflow-wrap:anywhere;margin:6px 0 2px}
+.shop-preview-badge{display:inline-block;padding:3px 12px;border-radius:999px;background:#f59e0b;color:#451a03;font-weight:800;font-size:.8rem}
+.shop-preview-badge[hidden]{display:none}
+.shop-preview-label{overflow-wrap:anywhere}
+.shop-preview-toggle{display:none}
+.shop-legacy-chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px;min-width:0;max-width:100%}
+@media (max-width:900px){
+  .shop-side{order:0}
+  .shop-preview-card{position:sticky;bottom:10px;z-index:20;box-shadow:0 16px 40px rgba(15,23,42,.28)}
+  .shop-preview-toggle{display:inline-block}
+  .shop-preview-body[hidden]{display:none}
+}
+@media (max-width:640px){
+  .shop-row .shop-card{flex-basis:min(220px,84vw)}
+  .shop-featured .shop-row .shop-card{flex-basis:min(260px,88vw)}
+}

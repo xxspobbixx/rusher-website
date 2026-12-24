@@ -149,6 +149,7 @@ $profileShopClasses = trim(implode(' ', array_filter([
     $shopDisplay870['profile_bg'] !== '' ? 'profile-bg-' . $shopDisplay870['profile_bg'] : '',
     $shopDisplay870['profile_theme'] !== '' ? 'profile-theme-' . $shopDisplay870['profile_theme'] : '',
     $shopDisplay870['profile_effect'] !== '' ? 'profile-effect-' . $shopDisplay870['profile_effect'] : '',
+    ($shopDisplay870['profile_overlay'] ?? '') !== '' ? 'profile-overlay-' . $shopDisplay870['profile_overlay'] : '',
 ])));
 $favoriteGames = profileV8FavoriteGames($profileExtras, $member);
 $memberPoints = (int) ($member['points'] ?? 0);
@@ -180,6 +181,7 @@ include __DIR__ . '/includes/header.php';
           <?php else: ?>
             <span class="avatar avatar-xl" aria-hidden="true"><?php echo e(memberInitials($member)); ?></span>
           <?php endif; ?>
+          <?php echo avatarDecorationHtml((int) $member['id']); ?>
           <?php if (memberIsOnline($member['last_activity'], (bool) ($member['invisible_mode'] ?? 0))): ?><span class="online-dot" aria-hidden="true"></span><?php endif; ?>
         </div>
         <div class="profile-hero-info">

@@ -42,3 +42,69 @@
   .anim-frame-gold-shine,.anim-frame-puls,.name-effect-glitzer-gold,
   .profile-effect-schnee::before,.profile-effect-sterne::before,.profile-effect-herzen::before{animation:none!important}
 }
+
+/* v8.8.0 Discord-Profil-Shop: Avatar-Dekorationen (Overlay um den
+   Avatar), Profil-Overlays (animierte Schicht auf der Profilkarte,
+   ::after damit alte profile_effect-Partikel ::before bleiben),
+   Namensschilder (Hintergrund hinter dem Namen). Dezent,
+   reduced-motion aus. */
+.avatar-deco-wrap{position:relative;display:inline-flex;flex:0 0 auto}
+.avatar-decoration{position:absolute;inset:-7px;border-radius:50%;pointer-events:none;z-index:2}
+.avatar-decoration::before,.avatar-decoration::after{position:absolute;left:50%;transform:translateX(-50%);line-height:1;pointer-events:none}
+.avatar-decoration::before{top:-10px;font-size:18px}
+.avatar-decoration::after{bottom:-9px;font-size:14px}
+.avatar-decoration-schnee-ring{box-shadow:0 0 0 3px #bae6fd,0 0 14px rgba(125,211,252,.8)}
+.avatar-decoration-schnee-ring::before{content:"❄️"}.avatar-decoration-schnee-ring::after{content:"❄"}
+.avatar-decoration-tannen-kranz{box-shadow:0 0 0 4px #166534,0 0 14px rgba(22,101,52,.65)}
+.avatar-decoration-tannen-kranz::before{content:"🎄"}.avatar-decoration-tannen-kranz::after{content:"🔴 🟡"}
+.avatar-decoration-rentier-ohren{box-shadow:0 0 0 3px #b45309}
+.avatar-decoration-rentier-ohren::before{content:"🦌";font-size:22px;top:-16px}
+.avatar-decoration-eis-kristalle{box-shadow:0 0 0 3px #67e8f9,0 0 18px rgba(103,232,249,.9);animation:decoSpin 9s linear infinite}
+.avatar-decoration-eis-kristalle::before{content:"💎"}.avatar-decoration-eis-kristalle::after{content:"✦ ❄ ✦"}
+.avatar-decoration-stern-orbit{box-shadow:0 0 0 3px #facc15,0 0 14px rgba(250,204,21,.7);animation:decoSpin 8s linear infinite}
+.avatar-decoration-stern-orbit::before{content:"⭐"}.avatar-decoration-stern-orbit::after{content:"✦ ⭐ ✦"}
+.avatar-decoration-galaxie-ring{box-shadow:0 0 0 4px #7C3AED,0 0 20px rgba(124,58,237,.85);animation:frameHue 6s linear infinite}
+.avatar-decoration-galaxie-ring::before{content:"🪐"}.avatar-decoration-galaxie-ring::after{content:"✦ 🌌 ✦"}
+.avatar-decoration-herz-orbit{box-shadow:0 0 0 3px #ec4899,0 0 14px rgba(236,72,153,.7);animation:decoBob 2.4s ease-in-out infinite alternate}
+.avatar-decoration-herz-orbit::before{content:"💖"}.avatar-decoration-herz-orbit::after{content:"💜 💖"}
+.avatar-decoration-neon-fluegel{box-shadow:0 0 0 3px #06b6d4,0 0 20px rgba(6,182,212,.9)}
+.avatar-decoration-neon-fluegel::before{content:"🪽";font-size:24px;top:-14px}.avatar-decoration-neon-fluegel::after{content:"✦ 💜 ✦"}
+.avatar-decoration-flammen-ring{box-shadow:0 0 0 3px #f97316,0 0 18px rgba(249,115,22,.9);animation:frameShine 1.6s ease-in-out infinite alternate}
+.avatar-decoration-flammen-ring::before{content:"🔥"}.avatar-decoration-flammen-ring::after{content:"🔥 🔥"}
+.avatar-decoration-blatt-kranz{box-shadow:0 0 0 4px #22c55e,0 0 12px rgba(34,197,94,.55)}
+.avatar-decoration-blatt-kranz::before{content:"🌿"}.avatar-decoration-blatt-kranz::after{content:"🍃 🌸"}
+.avatar-decoration-regenbogen-ring{box-shadow:0 0 0 4px #ec4899,0 0 16px rgba(236,72,153,.7);animation:frameHue 5s linear infinite}
+.avatar-decoration-regenbogen-ring::before{content:"🌈"}.avatar-decoration-regenbogen-ring::after{content:"✦ 🌈 ✦"}
+.avatar-decoration-pixel-krone{box-shadow:0 0 0 3px #a855f7,0 0 14px rgba(168,85,247,.75)}
+.avatar-decoration-pixel-krone::before{content:"👑";font-size:24px;top:-18px}.avatar-decoration-pixel-krone::after{content:"👾"}
+.avatar-decoration-katzen-ohren{box-shadow:0 0 0 3px #f472b6}
+.avatar-decoration-katzen-ohren::before{content:"🐱";font-size:22px;top:-16px}
+@keyframes decoSpin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+@keyframes decoBob{from{transform:translateY(0)}to{transform:translateY(-3px)}}
+/* Profil-Overlays */
+[class*="profile-overlay-"]{position:relative;overflow:hidden}
+[class*="profile-overlay-"]::after{position:absolute;inset:0;pointer-events:none;font-size:15px;line-height:2.2;letter-spacing:36px;opacity:.7;animation:profileParticles 10s linear infinite;z-index:1}
+.profile-overlay-schnee-fall::after{content:"❄ ❄ ❄ ❄ ❄ ❄ ❄ ❄ ❄ ❄ ❄ ❄"}
+.profile-overlay-aurora::after{content:"";background:linear-gradient(115deg,transparent 20%,rgba(52,211,153,.28) 40%,rgba(124,58,237,.32) 60%,transparent 82%);background-size:220% 100%;animation:auroraShift 7s ease-in-out infinite alternate;opacity:1}
+.profile-overlay-stern-regen::after{content:"🌠 ✦ ⭐ ✦ 🌠 ✦ ⭐ ✦ 🌠 ✦"}
+.profile-overlay-neon-gitter::after{content:"";background:repeating-linear-gradient(0deg,rgba(6,182,212,.16) 0 2px,transparent 2px 26px),repeating-linear-gradient(90deg,rgba(236,72,153,.16) 0 2px,transparent 2px 26px);animation:auroraShift 9s linear infinite alternate;opacity:1}
+.profile-overlay-blatt-fall::after{content:"🍃 🌿 🍃 🌸 🍃 🌿 🍃 🌸 🍃"}
+.profile-overlay-pixel-regen::after{content:"👾 ▪ 🕹️ ▪ 👾 ▪ 🕹️ ▪ 👾"}
+.profile-overlay-konfetti::after{content:"🎉 ✦ 🎊 ✦ 🎉 ✦ 🎊 ✦ 🎉"}
+@keyframes auroraShift{from{background-position:0 0}to{background-position:100% 0}}
+/* Namensschilder */
+.nameplate{display:inline-block;padding:2px 12px;border-radius:999px;font-weight:800;color:#fff;max-width:100%;overflow-wrap:anywhere;vertical-align:middle}
+.nameplate-weihnacht{background:linear-gradient(90deg,#b91c1c,#166534)}
+.nameplate-eis{background:linear-gradient(90deg,#0284c7,#67e8f9);color:#082f49}
+.nameplate-galaxie{background:linear-gradient(90deg,#1e1b4b,#7C3AED,#0ea5e9)}
+.nameplate-neon{background:linear-gradient(90deg,#7C3AED,#ec4899);box-shadow:0 0 12px rgba(236,72,153,.65)}
+.nameplate-natur{background:linear-gradient(90deg,#166534,#22c55e)}
+.nameplate-gaming{background:linear-gradient(90deg,#111827,#7C3AED);box-shadow:inset 0 0 0 2px rgba(168,85,247,.7)}
+.nameplate-gold{background:linear-gradient(90deg,#b45309,#facc15,#b45309);color:#451a03}
+/* Shop-Vorschau neue Typen */
+.shop-prev-deco{position:relative;display:inline-flex}
+.shop-prev-nameplate{font-size:1.2rem}
+@media (prefers-reduced-motion:reduce){
+  .avatar-decoration,.avatar-decoration::before,.avatar-decoration::after,
+  [class*="profile-overlay-"]::after{animation:none!important}
+}

@@ -59,6 +59,10 @@ $stmt->bindValue(':lim', $perPage, PDO::PARAM_INT);
 $stmt->bindValue(':off', $offset, PDO::PARAM_INT);
 $stmt->execute();
 $members = $stmt->fetchAll();
+// v8.8.0: Dekoration/Namensschild aller Listeneinträge in einer Abfrage.
+require_once __DIR__ . '/includes/gamification.php';
+v70ShopDisplayBatch(array_map(static fn(array $m): int => (int) $m['id'], $members));
+$pageCss = ['assets/css/profile-shop.css'];
 $base = 'mitglieder.php?' . http_build_query(array_filter(['q' => $q !== '' ? $q : null, 'rolle' => $role !== '' ? $role : null, 'sort' => $sort]));
 include __DIR__ . '/includes/header.php';
 ?>
@@ -90,14 +94,17 @@ include __DIR__ . '/includes/header.php';
           <article class="card member-card">
             <div class="member-card-main">
               <a class="member-head" href="profil.php?user=<?php echo urlencode((string) $m['username']); ?>">
+                <span class="avatar-deco-wrap">
                 <?php if (!empty($m['avatar_url'])): ?>
                   <img class="avatar avatar-lg" src="<?php echo e($m['avatar_url']); ?>" alt="Avatar von <?php echo e($m['display_name']); ?>">
                 <?php else: ?>
                   <span class="avatar avatar-lg" aria-hidden="true"><?php echo e(memberInitials($m)); ?></span>
                 <?php endif; ?>
+                <?php echo avatarDecorationHtml((int) $m['id']); ?>
+                </span>
                 <?php if (memberIsOnline($m['last_activity'], (bool) ($m['invisible_mode'] ?? 0))): ?><span class="online-dot" aria-hidden="true"></span><?php endif; ?>
                 <span>
-                  <strong><?php echo e($m['display_name']); ?></strong> <?php echo verifiedBadgeHtml($m); ?> <?php echo groupBadgeHtml($m); ?> <?php echo levelBadgeHtml((int) ($m['points'] ?? 0)); ?>
+                  <strong><?php echo v70StyledName($m); ?></strong> <?php echo verifiedBadgeHtml($m); ?> <?php echo groupBadgeHtml($m); ?> <?php echo levelBadgeHtml((int) ($m['points'] ?? 0)); ?>
                   <span class="muted small">@<?php echo e($m['username']); ?></span>
                   <?php if (memberIsOnline($m['last_activity'], (bool) ($m['invisible_mode'] ?? 0))): ?><span class="online-text">online</span><?php endif; ?>
                 </span>

@@ -296,13 +296,16 @@ function v70InventoryToggle(int $memberId, int $inventoryId): array
 /** Aktive Shop-Anzeige eines Mitglieds: Farbe, Titel, Rahmen, Glow, Hintergrund, Chat-Farbe, eigener Titel, Emoji-Pack. */
 function v70ShopDisplay(int $memberId): array
 {
-    static $cache870 = [];
-    if (isset($cache870[$memberId])) {
-        return $cache870[$memberId];
+    // v8.8.0: Cache global, damit v70ShopDisplayBatch() ihn für
+    // Listen (Mitglieder/Wall/Chat) mit EINER Abfrage füllen kann.
+    if (isset($GLOBALS['v70ShopDisplayCache'][$memberId])) {
+        return $GLOBALS['v70ShopDisplayCache'][$memberId];
     }
     $out = ['color' => '', 'title' => '', 'frame' => 'none', 'glow' => false, 'background' => '', 'chat_color' => '', 'custom_title' => false, 'emoji_pack' => false,
         // v8.7.0 Profil-Shop-Items (Wert = CSS-Klassen-Slug)
-        'profile_bg' => '', 'banner_effect' => '', 'anim_frame' => '', 'name_effect' => '', 'profile_theme' => '', 'chat_bubble' => '', 'wall_frame' => '', 'badge_slots' => 0, 'profile_effect' => ''];
+        'profile_bg' => '', 'banner_effect' => '', 'anim_frame' => '', 'name_effect' => '', 'profile_theme' => '', 'chat_bubble' => '', 'wall_frame' => '', 'badge_slots' => 0, 'profile_effect' => '',
+        // v8.8.0 Discord-Profil-Shop
+        'avatar_decoration' => '', 'profile_overlay' => '', 'nameplate' => ''];
     foreach (v70Inventory($memberId) as $it) {
         if ((int) $it['is_active'] !== 1) {
             continue;
@@ -326,10 +329,13 @@ function v70ShopDisplay(int $memberId): array
             'wall_frame' => $out['wall_frame'] = preg_replace('/[^a-z0-9\-]/', '', (string) $it['value']),
             'badge_slot' => $out['badge_slots'] = max($out['badge_slots'], (int) $it['value']),
             'profile_effect' => $out['profile_effect'] = preg_replace('/[^a-z0-9\-]/', '', (string) $it['value']),
+            'avatar_decoration' => $out['avatar_decoration'] = preg_replace('/[^a-z0-9\-]/', '', (string) $it['value']),
+            'profile_overlay' => $out['profile_overlay'] = preg_replace('/[^a-z0-9\-]/', '', (string) $it['value']),
+            'nameplate' => $out['nameplate'] = preg_replace('/[^a-z0-9\-]/', '', (string) $it['value']),
             default => null,
         };
     }
-    return $cache870[$memberId] = $out;
+    return $GLOBALS['v70ShopDisplayCache'][$memberId] = $out;
 }
 
 /** HTML für einen Mitgliedernamen mit gekaufter Shop-Farbe. */
@@ -338,19 +344,78 @@ function v70StyledName(array $member): string
     $style = v70ShopDisplay((int) ($member['id'] ?? 0));
     $name = e((string) ($member['display_name'] ?? $member['username'] ?? ''));
     if (($style['name_effect'] ?? '') !== '') {
-        return '<span class="name-effect-' . e((string) $style['name_effect']) . '">' . $name . '</span>';
-    }
-    if ($style['color'] === 'rainbow') {
-        return '<span class="shop-rainbow">' . $name . '</span>';
-    }
-    if (str_starts_with($style['color'], 'anim:')) {
+        $inner = '<span class="name-effect-' . e((string) $style['name_effect']) . '">' . $name . '</span>';
+    } elseif ($style['color'] === 'rainbow') {
+        $inner = '<span class="shop-rainbow">' . $name . '</span>';
+    } elseif (str_starts_with($style['color'], 'anim:')) {
         $anim = preg_replace('/[^a-z0-9\-]/', '', substr($style['color'], 5));
-        return '<span class="shop-anim-' . $anim . '">' . $name . '</span>';
+        $inner = '<span class="shop-anim-' . $anim . '">' . $name . '</span>';
+    } elseif ($style['color'] !== '') {
+        $inner = '<span style="color:' . e($style['color']) . '">' . $name . '</span>';
+    } else {
+        $inner = $name;
     }
-    if ($style['color'] !== '') {
-        return '<span style="color:' . e($style['color']) . '">' . $name . '</span>';
+    // v8.8.0: Namensschild hinter dem Namen (Wall/Chat/Profil/Listen).
+    if (($style['nameplate'] ?? '') !== '') {
+        return '<span class="nameplate nameplate-' . e((string) $style['nameplate']) . '">' . $inner . '</span>';
     }
-    return $name;
+    return $inner;
+}
+
+/** v8.8.0: Avatar-Dekorations-Overlay (leer, wenn keine angelegt). */
+function avatarDecorationHtml(int $memberId): string
+{
+    $deco = (string) (v70ShopDisplay($memberId)['avatar_decoration'] ?? '');
+    if ($deco === '') {
+        return '';
+    }
+    return '<span class="avatar-decoration avatar-decoration-' . e($deco) . '" aria-hidden="true"></span>';
+}
+
+/**
+ * v8.8.0: Shop-Anzeige für viele Mitglieder mit einer Abfrage in den
+ * Cache laden (Mitgliederliste/Wall/Chat ohne N+1).
+ */
+function v70ShopDisplayBatch(array $memberIds): void
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', $memberIds), static fn(int $i): bool => $i > 0)));
+    $todo = array_values(array_filter($ids, static fn(int $i): bool => !isset($GLOBALS['v70ShopDisplayCache'][$i])));
+    if ($todo === [] || !v70TableExists('member_inventory')) {
+        return;
+    }
+    try {
+        $in = implode(',', array_fill(0, count($todo), '?'));
+        $stmt = getPDO()->prepare('SELECT mi.member_id, si.type, si.value FROM {member_inventory} mi JOIN {shop_items} si ON si.id = mi.shop_item_id WHERE mi.member_id IN (' . $in . ') AND mi.is_active = 1');
+        $stmt->execute($todo);
+        $byMember = [];
+        foreach ($stmt->fetchAll() as $r) {
+            $byMember[(int) $r['member_id']][] = $r;
+        }
+        foreach ($todo as $id) {
+            $out = ['color' => '', 'title' => '', 'frame' => 'none', 'glow' => false, 'background' => '', 'chat_color' => '', 'custom_title' => false, 'emoji_pack' => false,
+                'profile_bg' => '', 'banner_effect' => '', 'anim_frame' => '', 'name_effect' => '', 'profile_theme' => '', 'chat_bubble' => '', 'wall_frame' => '', 'badge_slots' => 0, 'profile_effect' => '',
+                'avatar_decoration' => '', 'profile_overlay' => '', 'nameplate' => ''];
+            foreach ($byMember[$id] ?? [] as $it) {
+                $v = preg_replace('/[^a-z0-9\-]/', '', (string) $it['value']);
+                match ((string) $it['type']) {
+                    'name_color' => $out['color'] = (string) $it['value'],
+                    'animated_color' => $out['color'] = 'anim:' . (string) $it['value'],
+                    'title' => $out['title'] = (string) $it['value'],
+                    'frame' => $out['frame'] = (string) $it['value'],
+                    'glow' => $out['glow'] = true,
+                    'background' => $out['background'] = (string) $it['value'],
+                    'chat_effect' => $out['chat_color'] = (string) $it['value'],
+                    'custom_title' => $out['custom_title'] = true,
+                    'emoji_pack' => $out['emoji_pack'] = true,
+                    'badge_slot' => $out['badge_slots'] = max($out['badge_slots'], (int) $it['value']),
+                    'profile_bg', 'banner_effect', 'anim_frame', 'name_effect', 'profile_theme', 'chat_bubble', 'wall_frame', 'profile_effect', 'avatar_decoration', 'profile_overlay', 'nameplate' => $out[(string) $it['type']] = $v,
+                    default => null,
+                };
+            }
+            $GLOBALS['v70ShopDisplayCache'][$id] = $out;
+        }
+    } catch (Throwable $ex) {
+    }
 }
 
 /* ================= Haustiere ================= */
