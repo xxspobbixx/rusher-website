@@ -74,6 +74,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         exit;
     }
+    // v9.0.0: Like/Reaktion/Kommentar-Like per AJAX (kein Reload).
+    if ((string) ($_POST['ajax_like'] ?? '') === '1' && in_array($action, ['reaktion', 'liken', 'kommentar_liken'], true)) {
+        header('Content-Type: application/json; charset=utf-8');
+        header('X-Content-Type-Options: nosniff');
+        if ($action === 'kommentar_liken') {
+            if (!memberCan($me, 'wall_comment_like')) { echo json_encode(['ok'=>false,'error'=>memberCanError($me,'wall_comment_like')]); exit; }
+            $cid = (int) ($_POST['kommentar_id'] ?? 0); $liked = false;
+            try { $pdo->prepare('INSERT INTO {wall_comment_likes} (comment_id, member_id) VALUES (:c,:m)')->execute([':c'=>$cid,':m'=>(int)$me['id']]); $liked = true; }
+            catch (Throwable $ex) { $pdo->prepare('DELETE FROM {wall_comment_likes} WHERE comment_id=:c AND member_id=:m')->execute([':c'=>$cid,':m'=>(int)$me['id']]); }
+            if ($liked) { $st=$pdo->prepare('SELECT c.member_id,c.post_id FROM {wall_comments} c WHERE c.id=:id LIMIT 1'); $st->execute([':id'=>$cid]); $r=$st->fetch(); if ($r) notifyMember((int)$r['member_id'],'comment_like',(int)$me['id'],(int)$r['post_id'],$me['display_name'].' hat deinen Kommentar gelikt.','wall.php?id='.(int)$r['post_id']); }
+            $st=$pdo->prepare('SELECT COUNT(*) FROM {wall_comment_likes} WHERE comment_id=:c'); $st->execute([':c'=>$cid]);
+            echo json_encode(['ok'=>true,'liked'=>$liked,'count'=>(int)$st->fetchColumn()]); exit;
+        }
+        $postId = (int) ($_POST['id'] ?? 0);
+        $reaction = $action === 'liken' ? 'like' : (string) ($_POST['reaktion'] ?? '');
+        $res = v70SetWallReaction((int) $me['id'], $postId, $reaction);
+        echo json_encode(['ok'=>!empty($res['ok']),'error'=>(string)($res['error'] ?? ''),'counts'=>v70WallReactionCounts($postId),'my_reaction'=>v70MyWallReaction((int)$me['id'],$postId)], JSON_UNESCAPED_UNICODE); exit;
+    }
     if ($action === 'posten') {
         $content = trim((string) ($_POST['content'] ?? ''));
         $imageUrl = trim((string) ($_POST['image_url'] ?? ''));
@@ -492,7 +510,7 @@ $renderWallPost = static function (array $p) use ($me, $base, $singleId, $wallAv
                 <?php $rCounts = v70WallReactionCounts((int) $p['id']); $myReaction = v70MyWallReaction((int) $me['id'], (int) $p['id']); ?>
                 <span class="wall-reactions">
                   <?php foreach (['liebe', 'haha', 'wow', 'traurig', 'wuetend', 'like'] as $rKey): $rLabel = v70Reactions()[$rKey]; ?>
-                    <form method="post" action="<?php echo e($base); ?>" class="inline-form">
+                    <form method="post" action="wall.php" class="inline-form wall-ajax-like">
                       <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
                       <input type="hidden" name="action" value="reaktion">
                       <input type="hidden" name="id" value="<?php echo (int) $p['id']; ?>">
@@ -536,11 +554,11 @@ $renderWallPost = static function (array $p) use ($me, $base, $singleId, $wallAv
                         <p><?php echo wallFormatContent((string) $c['content']); ?></p>
                         <div class="comment-actions">
                           <?php if (memberCan($me, 'wall_comment_like')): ?>
-                          <form method="post" action="<?php echo e($base); ?>" class="inline-form">
+                          <form method="post" action="wall.php" class="inline-form wall-ajax-like">
                             <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
                             <input type="hidden" name="action" value="kommentar_liken">
                             <input type="hidden" name="kommentar_id" value="<?php echo (int) $c['id']; ?>">
-                            <button class="wall-btn<?php echo !empty($c['liked_by_me']) ? ' wall-btn-active' : ''; ?>" type="submit">♥ <?php echo (int) $c['like_count']; ?></button>
+                            <button class="wall-btn<?php echo !empty($c['liked_by_me']) ? ' wall-btn-active' : ''; ?>" type="submit">♥<?php if ((int) $c['like_count'] > 0): ?> <span class="wall-like-count"><?php echo (int) $c['like_count']; ?></span><?php endif; ?></button>
                           </form>
                           <?php endif; ?>
                           <?php if (canDeleteWallComment($c, $me)): ?>
@@ -699,6 +717,7 @@ include __DIR__ . '/includes/header.php';
       </div>
     </div>
     <script src="<?php echo e(asset('assets/js/stories.js')); ?>" defer></script>
+    <script src="<?php echo e(asset('assets/js/wall-like.js')); ?>" defer></script>
 
     <header class="wall-header">
       <h1 class="wall-title">Community <span class="wall-title-gradient">Wall</span></h1>

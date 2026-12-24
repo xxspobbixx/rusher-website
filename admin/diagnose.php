@@ -930,6 +930,8 @@ $addCheck('v9.0.0', 'Flamboyante Themes mit reduced-motion', str_contains((strin
 $addCheck('v9.0.0', 'Länder-/VPN-Sperre Standard AUS + Fail-open', str_contains((string) @file_get_contents(__DIR__ . '/../includes/ip_guard.php'), 'fail-open') && str_contains((string) @file_get_contents(__DIR__ . '/../migrate-v8.9.2-to-v9.0.0.sql'), "'ip_guard_vpn_enabled','0'"), 'IP-Guard fehlt');
 $addCheck('v9.0.0', 'Länder-Banner mit Land Name/Code + VPN-Banner', str_contains((string) @file_get_contents(__DIR__ . '/../includes/ip_guard.php'), 'Zugang aus deinem Land') && str_contains((string) @file_get_contents(__DIR__ . '/../includes/ip_guard.php'), 'Zugang über VPN/Proxy gesperrt'), 'Banner fehlt');
 
+$addCheck('v9.0.0', 'Wall-Like AJAX ohne Reload (Optimistic + Rollback)', str_contains((string) @file_get_contents(__DIR__ . '/../assets/js/wall-like.js'), 'wall-ajax-like') && str_contains((string) @file_get_contents(__DIR__ . '/../wall.php'), 'ajax_like'), 'Wall-Like-AJAX fehlt');
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;
