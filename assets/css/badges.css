@@ -1,0 +1,37 @@
+/* v8.7.0 Badges: Seite, Profil-Zeile, Sammlung, Inventar */
+.badge-hero{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#7C3AED,#2563eb);color:#fff;border-radius:20px;padding:20px 22px;margin:14px 0}
+.badge-hero h2{margin:0;color:#fff}.badge-hero .muted{color:#e0e7ff}
+.badge-hero-count{font-size:2rem;font-weight:800;line-height:1}
+.badge-progress{height:10px;border-radius:999px;background:rgba(255,255,255,.25);overflow:hidden;min-width:min(320px,70vw)}
+.badge-progress>div{height:100%;background:linear-gradient(90deg,#22d3ee,#facc15);border-radius:999px}
+.badge-filters{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.badge-filter{border:1px solid var(--line,#e5e7eb);background:var(--card,#fff);color:var(--text,#111);border-radius:999px;padding:7px 13px;cursor:pointer;font:inherit;font-size:.92rem}
+.badge-filter[aria-pressed="true"]{background:linear-gradient(135deg,#7C3AED,#2563eb);color:#fff;border-color:transparent}
+.badge-tools{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 18px}
+.badge-tools input,.badge-tools select{flex:1 1 160px;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid var(--line,#e5e7eb);background:var(--card,#fff);color:var(--text,#111);font:inherit}
+.badge-cat-title{margin:26px 0 12px}
+.badge-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:14px}
+.badge-card{border:1px solid var(--line,#e5e7eb);border-top:4px solid var(--badge-tier,#b45309);border-radius:18px;padding:16px;background:var(--card,#fff);color:var(--text,#111);min-width:0}
+.badge-card.is-locked{opacity:.72}.badge-card.is-locked .badge-icon{filter:grayscale(1)}
+.badge-icon{font-size:2.2rem;line-height:1.1}
+.badge-card h3{margin:8px 0 4px;font-size:1.05rem;overflow-wrap:anywhere}
+.badge-meta{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.badge-pill{font-size:.75rem;font-weight:700;border-radius:999px;padding:2px 9px;color:#fff;background:var(--pill,#6b7280)}
+.badge-bar{height:8px;border-radius:999px;background:var(--bg2,#eef2ff);overflow:hidden;margin:8px 0 4px}
+.badge-bar>div{height:100%;background:linear-gradient(90deg,#7C3AED,#2563eb)}
+.badge-done{color:#16a34a;font-weight:800}
+/* Discord-artige Zeile neben dem Namen */
+.badge-row{display:inline-flex;align-items:center;gap:4px;vertical-align:middle;margin-left:8px;flex-wrap:wrap}
+.badge-row-item{position:relative;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;font-size:17px;background:var(--card,#fff);border:2px solid var(--badge-tier,#b45309);cursor:default}
+.badge-row-item:focus-visible{outline:2px solid #7C3AED;outline-offset:2px}
+.badge-row-item::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);background:#111827;color:#fff;font-size:.78rem;font-weight:600;padding:5px 9px;border-radius:8px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s;z-index:60}
+.badge-row-item:hover::after,.badge-row-item:focus::after,.badge-row-item:focus-visible::after{opacity:1}
+.badge-row-more{font-size:.82rem;font-weight:800;text-decoration:none;color:#7C3AED;background:var(--bg2,#eef2ff);border-radius:999px;padding:5px 9px}
+/* Inventar */
+.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:14px}
+.inv-card{border:1px solid var(--line,#e5e7eb);border-radius:18px;padding:16px;background:var(--card,#fff);min-width:0}
+.inv-card.is-active{border-color:#7C3AED;box-shadow:0 0 0 2px rgba(124,58,237,.25)}
+.showcase-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));gap:10px}
+.showcase-pick label{display:flex;gap:10px;align-items:center;border:1px solid var(--line,#e5e7eb);border-radius:14px;padding:10px 12px;cursor:pointer;min-width:0}
+@media (max-width:640px){.badge-hero{padding:16px}.badge-row-item{width:28px;height:28px;font-size:15px}}
+@media (prefers-reduced-motion:reduce){.badge-row-item::after{transition:none}}

@@ -5,7 +5,7 @@ require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/gamification.php'; // v7.0: Streak, Haustier, Badges, Export, Regeln
 require_once __DIR__ . '/includes/community.php'; // getProfileGallery() (v6.3)
 require_once __DIR__ . '/includes/profile_v8.php'; // v8.0: Discord-Style-Profil
-$pageCss = ['assets/css/profile.css'];
+$pageCss = ['assets/css/profile.css', 'assets/css/badges.css', 'assets/css/profile-shop.css']; // v8.7.0
 requireMemberLogin();
 $member = currentMember();
 if ($member === null) {
@@ -49,6 +49,9 @@ $profileExtras = profileV8GetExtras((int) $member['id'], (string) ($member['fram
 $profileStats = profileV8Stats((int) $member['id']);
 $myBadgesAll = function_exists('v70MyBadges') ? v70MyBadges((int) $member['id']) : [];
 [$pinnedBadges, $restBadges] = profileV8SortBadges($myBadgesAll, $profileExtras);
+$showcaseIds = array_map('intval', profileV8ParseList((string) ($profileExtras['pinned_badges'] ?? '')));
+$showcaseLimit = function_exists('badgeShowcaseLimit') ? badgeShowcaseLimit((int) $member['id']) : 5;
+$shopDisplay870 = v70ShopDisplay((int) $member['id']);
 $favoriteGames = profileV8FavoriteGames($profileExtras, $member);
 $memberPoints = (int) ($member['points'] ?? 0);
 $memberLvl = memberLevel($memberPoints);
@@ -57,7 +60,7 @@ include __DIR__ . '/includes/header.php';
 <section class="section profile-page">
   <div class="container narrow profile-container">
     <p class="eyebrow">Mitglieder</p>
-    <div class="profile-hero">
+    <div class="profile-hero <?php echo e(trim(($shopDisplay870['profile_bg'] !== '' ? 'profile-bg-' . $shopDisplay870['profile_bg'] . ' ' : '') . ($shopDisplay870['profile_theme'] !== '' ? 'profile-theme-' . $shopDisplay870['profile_theme'] . ' ' : '') . ($shopDisplay870['profile_effect'] !== '' ? 'profile-effect-' . $shopDisplay870['profile_effect'] : ''))); ?>">
       <?php $shopBgMe = v70ShopDisplay((int) $member['id']); ?>
       <?php if (!empty($profileExtras['banner_url'])): ?>
         <div class="profile-hero-cover"><img src="<?php echo e($profileExtras['banner_url']); ?>" alt="Dein Profil-Banner"></div>
@@ -73,7 +76,7 @@ include __DIR__ . '/includes/header.php';
         <div class="profile-hero-cover profile-banner-verlauf" aria-hidden="true"></div>
       <?php endif; ?>
       <div class="profile-hero-body">
-        <div class="profile-hero-avatar <?php echo e(profileV8FrameClass($profileExtras)); ?>">
+        <div class="profile-hero-avatar <?php echo e(profileV8FrameClass($profileExtras)); ?><?php echo $shopDisplay870['anim_frame'] !== '' ? ' anim-frame-' . e($shopDisplay870['anim_frame']) : ''; ?>">
           <?php if (!empty($member['avatar_url'])): ?>
             <img class="avatar avatar-xl" src="<?php echo e($member['avatar_url']); ?>" alt="Dein Avatar">
           <?php else: ?>
@@ -81,7 +84,7 @@ include __DIR__ . '/includes/header.php';
           <?php endif; ?>
         </div>
         <div class="profile-hero-info">
-          <h1 class="profile-hero-name">Willkommen, <?php echo e($member['display_name']); ?>!</h1>
+          <h1 class="profile-hero-name">Willkommen, <?php echo v70StyledName($member); ?>!<?php echo badgeRowHtml($myBadgesAll, $showcaseIds, 8, $showcaseLimit); ?></h1>
           <?php if (!empty($member['profile_title'] ?? '')): ?><p class="profile-hero-status">💬 <?php echo e($member['profile_title']); ?></p><?php endif; ?>
           <p class="profile-hero-meta">@<?php echo e($member['username']); ?> · <?php echo e(profileVisibilityLabel($member)); ?></p>
           <div class="profile-hero-badges"><?php echo groupBadgeHtml($member); ?> <?php echo levelBadgeHtml($memberPoints); ?></div>
@@ -146,7 +149,7 @@ include __DIR__ . '/includes/header.php';
         <li><strong>Wall, Feedback, AMA, Clips:</strong> nur für eingeloggte Mitglieder sichtbar — Gäste sehen weder Namen noch Inhalte.</li>
         <li><strong>Punkte:</strong> <?php echo (int) ($member['points'] ?? 0); ?> Punkte (Registrierung +10, Gästebuch-Eintrag +5, Wall-Beitrag +5, Kommentar +2, Like erhalten +1, Feedback +2, AMA-Antwort +2, Quiz: +2 je richtiger Antwort, Shoutbox +1, Login +5/Tag). Die Top-Liste sehen nur Mitglieder.</li>
         <li><strong>Login-Streak:</strong> <?php echo (int) ($member['login_streak'] ?? 0); ?> Tage in Folge · Streak-Freezer: <?php echo (int) ($member['streak_freezer'] ?? 0); ?> · Tagesbonus +5 Punkte (jede 7. Streak-Woche +20 extra).</li>
-        <li><strong>Gamification:</strong> <a href="shop.php">Punkte-Shop</a> · <a href="pets.php">Haustiere</a> · <a href="rad.php">Glücksrad</a> · <a href="games.php">Mini-Spiele</a> · <a href="badges.php">Badges</a> · <a href="umfragen.php">Umfragen</a> · <a href="wettbewerbe.php">Wettbewerbe</a></li>
+        <li><strong>Gamification:</strong> <a href="shop.php">Punkte-Shop</a> · <a href="pets.php">Haustiere</a> · <a href="rad.php">Glücksrad</a> · <a href="games.php">Mini-Spiele</a> · <a href="badges.php">Badges</a> · <a href="inventar.php">Inventar</a> · <a href="umfragen.php">Umfragen</a> · <a href="wettbewerbe.php">Wettbewerbe</a></li>
         <li><strong>Deine Daten:</strong> <a href="daten-export.php">Als JSON exportieren</a> (ohne Passwort-Hashes/TOTP) · <a href="regeln.php">Regeln (Version <?php echo v70RulesVersion(); ?>)</a><?php echo v70MemberNeedsRules($member) ? ' — <strong>bitte bestätigen!</strong>' : ' — bestätigt ✓'; ?></li>
       </ul>
       <p><a href="profil-bearbeiten.php">Sichtbarkeit &amp; Unsichtbar-Modus ändern →</a> · <a href="freunde.php">Freunde verwalten →</a><?php if (isPluginActive('benachrichtigungs-einstellungen')): ?> · <a href="notifications.php">🔔 Benachrichtigungen ein/aus →</a><?php endif; ?></p>

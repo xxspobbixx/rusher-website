@@ -269,6 +269,7 @@ function clipsToggleFollow(int $followerId, int $followedId): array
         } catch (Throwable $ex) {
         }
     }
+    if (function_exists('v70CheckBadges')) { try { v70CheckBadges($followerId); v70CheckBadges($followedId); } catch (Throwable $ex) {} } // v8.7.0 Folge-Badges
     return ['ok' => true, 'following' => true];
 }
 

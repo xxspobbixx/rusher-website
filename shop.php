@@ -17,7 +17,7 @@ if ($me === null) {
 }
 $pageTitle = 'Punkte-Shop';
 $active = 'members';
-$pageCss = ['assets/css/shop.css'];
+$pageCss = ['assets/css/shop.css', 'assets/css/profile-shop.css']; // v8.7.0 Profil-Vorschau
 $bodyClass = 'shop-page';
 $msg = '';
 $error = '';
@@ -142,6 +142,28 @@ function shopPreviewHtml(array $it, string $initial): string
             return '<span class="shop-prev-chat" style="--chat-c:' . e($safeColor !== '' ? $safeColor : '#7C3AED') . '">Hallo! 👋</span>';
         case 'glow':
             return '<span class="shop-prev-avatar shop-prev-glow">' . e($initial) . '</span>';
+        case 'profile_bg':
+        case 'profile_theme':
+            $cls = preg_replace('/[^a-z0-9\-]/', '', $value);
+            return '<span class="shop-prev-profile ' . e($type === 'profile_bg' ? 'profile-bg-' : 'profile-theme-') . e($cls) . '"><span class="shop-prev-avatar">' . e($initial) . '</span><span class="shop-prev-name">Dein Name</span></span>';
+        case 'banner_effect':
+        case 'profile_effect':
+            $cls = preg_replace('/[^a-z0-9\-]/', '', $value);
+            return '<span class="shop-prev-profile ' . e($type === 'banner_effect' ? 'banner-effect-' : 'profile-effect-') . e($cls) . '"><span class="shop-prev-avatar">' . e($initial) . '</span></span>';
+        case 'anim_frame':
+            $cls = preg_replace('/[^a-z0-9\-]/', '', $value);
+            return '<span class="shop-prev-avatar anim-frame-' . e($cls) . '">' . e($initial) . '</span>';
+        case 'name_effect':
+            $cls = preg_replace('/[^a-z0-9\-]/', '', $value);
+            return '<span class="shop-prev-name name-effect-' . e($cls) . '">Dein Name</span>';
+        case 'chat_bubble':
+            $cls = preg_replace('/[^a-z0-9\-]/', '', $value);
+            return '<span class="shop-prev-chat chat-bubble-' . e($cls) . '">Hallo! 👋</span>';
+        case 'wall_frame':
+            $cls = preg_replace('/[^a-z0-9\-]/', '', $value);
+            return '<span class="shop-prev-wallpost wall-frame-' . e($cls) . '"><strong>Dein Name</strong><br>Dein Wall-Beitrag ✨</span>';
+        case 'badge_slot':
+            return '<span class="shop-prev-icon">🏅+' . (int) $value . '</span>';
         case 'bundle':
             return '<span class="shop-prev-icon">🎁</span>';
         default:

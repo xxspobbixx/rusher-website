@@ -802,6 +802,26 @@ $addCheck('v8.6.1', 'Glücksrad: Landung exakt auf Server-Segment', str_contains
 $addCheck('v8.6.1', 'Glücksrad: mobil max. 86vw, Zeiger oben', str_contains($wheelCss861, 'width: min(320px, 86vw)') && str_contains($radSrc861, 'wheel-pointer'), 'Rad-Mobil fehlt');
 $addCheck('v8.6.1', 'site_version steht auf 8.6.1 oder neuer', version_compare(setting('site_version', '0'), '8.6.1', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
+
+// v8.7.0: 98 Badges, Profil-Badge-Zeile/Showcase, Inventar, Profil-Shop.
+$gam870 = is_file(__DIR__ . '/../includes/gamification.php') ? (string) file_get_contents(__DIR__ . '/../includes/gamification.php') : '';
+$badgesPage870 = is_file(__DIR__ . '/../badges.php') ? (string) file_get_contents(__DIR__ . '/../badges.php') : '';
+$inv870 = is_file(__DIR__ . '/../inventar.php') ? (string) file_get_contents(__DIR__ . '/../inventar.php') : '';
+$profil870 = is_file(__DIR__ . '/../profil.php') ? (string) file_get_contents(__DIR__ . '/../profil.php') : '';
+$shopLib870 = is_file(__DIR__ . '/../includes/shop.php') ? (string) file_get_contents(__DIR__ . '/../includes/shop.php') : '';
+$mig870 = is_file(__DIR__ . '/../migrate-v8.6.1-to-v8.7.0.sql') ? (string) file_get_contents(__DIR__ . '/../migrate-v8.6.1-to-v8.7.0.sql') : '';
+$badgeCount870 = 0;
+try { $badgeCount870 = (int) $pdo->query('SELECT COUNT(*) FROM {badges}')->fetchColumn(); } catch (Throwable $ex) {}
+$addCheck('v8.7.0', 'Mind. 95 Badges in DB (98 Seeds)', $badgeCount870 >= 95, 'aktuell: ' . $badgeCount870);
+$addCheck('v8.7.0', 'Badge-Kategorien/Stufen/Seltenheiten + Metriken', str_contains($gam870, 'function badgeCategories') && str_contains($gam870, 'function badgeTiers') && str_contains($gam870, "'chat_messages' =>") && str_contains($gam870, "'badges_earned' =>") && str_contains($gam870, 'requester_id = :m'), 'Badge-Engine fehlt');
+$addCheck('v8.7.0', 'Badges-Seite Filter/Suche/Fortschritt', str_contains($badgesPage870, 'data-badge-filter') && str_contains($badgesPage870, 'badgeSearch') && str_contains($badgesPage870, 'Fortschritt:'), 'badges.php veraltet');
+$addCheck('v8.7.0', 'Profil-Badge-Zeile + Showcase-Limit', str_contains($gam870, 'function badgeRowHtml') && str_contains($gam870, 'function badgeShowcaseLimit') && str_contains($profil870, 'badgeRowHtml($memberBadgesAll'), 'Profil-Zeile fehlt');
+$addCheck('v8.7.0', 'Fortschritt nur für Profil-Inhaber', str_contains($profil870, 'if ($isOwner)') && str_contains($profil870, 'Nächste Badges (nur für dich)'), 'Privacy-Guard fehlt');
+$addCheck('v8.7.0', 'Inventar an-/ablegen + Showcase + Geschenke', str_contains($inv870, 'v70InventoryToggle') && str_contains($inv870, "action\" value=\"showcase") && str_contains($inv870, 'Erhaltene Geschenke'), 'inventar.php fehlt');
+$addCheck('v8.7.0', 'Profil-Shop-Typen + Kategorie Profil', str_contains($shopLib870, "'profil' =>") && str_contains($gam870, "'profile_effect' =>") && str_contains($mig870, 'profil-bg-galaxie') && str_contains($mig870, 'badge-slot-plus5'), 'Profil-Shop fehlt');
+$addCheck('v8.7.0', 'Admin-Badges + Migration vorhanden', is_file(__DIR__ . '/../admin/badges.php') && $mig870 !== '' && str_contains($mig870, "site_version', '8.7.0'"), 'Admin/Migration fehlt');
+$addCheck('v8.7.0', 'site_version steht auf 8.7.0 oder neuer', version_compare(setting('site_version', '0'), '8.7.0', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;

@@ -193,7 +193,7 @@ function profileV8SortBadges(array $badges, array $extras): array
     }
     $pinned = [];
     foreach ($pinnedIds as $id) {
-        if (isset($byId[$id]) && count($pinned) < 6) {
+        if (isset($byId[$id]) && count($pinned) < 10) { // v8.7.0: 5 + Shop-Slots
             $pinned[] = $byId[$id];
             unset($byId[$id]);
         }

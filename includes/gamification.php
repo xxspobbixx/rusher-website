@@ -266,7 +266,7 @@ function v70Inventory(int $memberId): array
         return [];
     }
     try {
-        $stmt = getPDO()->prepare('SELECT mi.*, si.name, si.type, si.price, si.value, si.description, si.season FROM {member_inventory} mi JOIN {shop_items} si ON si.id = mi.shop_item_id WHERE mi.member_id = :m ORDER BY mi.bought_at DESC, mi.id DESC');
+        $stmt = getPDO()->prepare('SELECT mi.*, si.name, si.type, si.price, si.value, si.description, si.season, si.icon, si.rarity, si.category FROM {member_inventory} mi JOIN {shop_items} si ON si.id = mi.shop_item_id WHERE mi.member_id = :m ORDER BY mi.bought_at DESC, mi.id DESC');
         $stmt->execute([':m' => $memberId]);
         return $stmt->fetchAll();
     } catch (Throwable $ex) {
@@ -296,7 +296,13 @@ function v70InventoryToggle(int $memberId, int $inventoryId): array
 /** Aktive Shop-Anzeige eines Mitglieds: Farbe, Titel, Rahmen, Glow, Hintergrund, Chat-Farbe, eigener Titel, Emoji-Pack. */
 function v70ShopDisplay(int $memberId): array
 {
-    $out = ['color' => '', 'title' => '', 'frame' => 'none', 'glow' => false, 'background' => '', 'chat_color' => '', 'custom_title' => false, 'emoji_pack' => false];
+    static $cache870 = [];
+    if (isset($cache870[$memberId])) {
+        return $cache870[$memberId];
+    }
+    $out = ['color' => '', 'title' => '', 'frame' => 'none', 'glow' => false, 'background' => '', 'chat_color' => '', 'custom_title' => false, 'emoji_pack' => false,
+        // v8.7.0 Profil-Shop-Items (Wert = CSS-Klassen-Slug)
+        'profile_bg' => '', 'banner_effect' => '', 'anim_frame' => '', 'name_effect' => '', 'profile_theme' => '', 'chat_bubble' => '', 'wall_frame' => '', 'badge_slots' => 0, 'profile_effect' => ''];
     foreach (v70Inventory($memberId) as $it) {
         if ((int) $it['is_active'] !== 1) {
             continue;
@@ -311,10 +317,19 @@ function v70ShopDisplay(int $memberId): array
             'chat_effect' => $out['chat_color'] = (string) $it['value'],
             'custom_title' => $out['custom_title'] = true,
             'emoji_pack' => $out['emoji_pack'] = true,
+            'profile_bg' => $out['profile_bg'] = preg_replace('/[^a-z0-9\-]/', '', (string) $it['value']),
+            'banner_effect' => $out['banner_effect'] = preg_replace('/[^a-z0-9\-]/', '', (string) $it['value']),
+            'anim_frame' => $out['anim_frame'] = preg_replace('/[^a-z0-9\-]/', '', (string) $it['value']),
+            'name_effect' => $out['name_effect'] = preg_replace('/[^a-z0-9\-]/', '', (string) $it['value']),
+            'profile_theme' => $out['profile_theme'] = preg_replace('/[^a-z0-9\-]/', '', (string) $it['value']),
+            'chat_bubble' => $out['chat_bubble'] = preg_replace('/[^a-z0-9\-]/', '', (string) $it['value']),
+            'wall_frame' => $out['wall_frame'] = preg_replace('/[^a-z0-9\-]/', '', (string) $it['value']),
+            'badge_slot' => $out['badge_slots'] = max($out['badge_slots'], (int) $it['value']),
+            'profile_effect' => $out['profile_effect'] = preg_replace('/[^a-z0-9\-]/', '', (string) $it['value']),
             default => null,
         };
     }
-    return $out;
+    return $cache870[$memberId] = $out;
 }
 
 /** HTML für einen Mitgliedernamen mit gekaufter Shop-Farbe. */
@@ -322,6 +337,9 @@ function v70StyledName(array $member): string
 {
     $style = v70ShopDisplay((int) ($member['id'] ?? 0));
     $name = e((string) ($member['display_name'] ?? $member['username'] ?? ''));
+    if (($style['name_effect'] ?? '') !== '') {
+        return '<span class="name-effect-' . e((string) $style['name_effect']) . '">' . $name . '</span>';
+    }
     if ($style['color'] === 'rainbow') {
         return '<span class="shop-rainbow">' . $name . '</span>';
     }
@@ -546,7 +564,7 @@ function v70AllBadges(): array
         return [];
     }
     try {
-        return getPDO()->query('SELECT * FROM {badges} ORDER BY points ASC, id ASC')->fetchAll();
+        return getPDO()->query('SELECT * FROM {badges} ORDER BY sort_order ASC, points ASC, id ASC')->fetchAll();
     } catch (Throwable $ex) {
         return [];
     }
@@ -566,6 +584,123 @@ function v70MyBadges(int $memberId): array
     }
 }
 
+
+/** v8.7.0: Badge-Kategorien (Schlüssel => [Label, Icon]). */
+function badgeCategories(): array
+{
+    return [
+        'start' => ['Start', '🚀'], 'wall' => ['Wall', '📰'],
+        'interaktion' => ['Kommentare & Reaktionen', '❤️'], 'forum' => ['Forum', '💭'],
+        'chat' => ['Chat', '💬'], 'clips' => ['Clips & Stories', '🎬'],
+        'freunde' => ['Freunde & Folgen', '🤝'], 'quests' => ['Quests, Streak & Level', '🎯'],
+        'shop' => ['Shop, Geschenke & Glücksrad', '🛍️'], 'events' => ['Events', '🎟️'],
+        'gaming' => ['Gaming & Stream', '🎮'], 'saison' => ['Saison & Weihnachten', '🎄'],
+        'meilensteine' => ['Meilensteine', '🏆'],
+    ];
+}
+
+/** v8.7.0: Badge-Stufen (Schlüssel => [Label, Farbe]). */
+function badgeTiers(): array
+{
+    return [
+        'bronze' => ['Bronze', '#b45309'], 'silber' => ['Silber', '#64748b'],
+        'gold' => ['Gold', '#d97706'], 'diamant' => ['Diamant', '#0891b2'],
+    ];
+}
+
+/** v8.7.0: Badge-Seltenheiten (Schlüssel => [Label, Farbe]). */
+function badgeRarities(): array
+{
+    return [
+        'gewoehnlich' => ['Gewöhnlich', '#6b7280'], 'selten' => ['Selten', '#2563eb'],
+        'episch' => ['Episch', '#7C3AED'], 'legendaer' => ['Legendär', '#d97706'],
+    ];
+}
+
+/** v8.7.0: Regel-Schlüssel für Admin-Auswahl (Metrik => Label). */
+function badgeRuleKeys(): array
+{
+    return [
+        '' => '— manuell / Shop / Saison —', 'logins' => 'Login-Tage', 'streak' => 'Login-Streak',
+        'points' => 'Punkte', 'level' => 'Level', 'profile_fields' => 'Profil-Felder (max. 3)',
+        'email_confirmed' => 'E-Mail bestätigt', 'welcome_done' => 'Willkommen fertig', 'twofa' => '2FA aktiv',
+        'wall_posts' => 'Wall-Beiträge', 'wall_media' => 'Wall-Medien', 'reposts_given' => 'Reposts',
+        'wall_saved' => 'Gespeicherte Beiträge', 'comments' => 'Kommentare',
+        'reactions_given' => 'Reaktionen vergeben', 'reactions_received' => 'Reaktionen erhalten',
+        'comment_likes_given' => 'Kommentar-Likes', 'forum_topics' => 'Forum-Themen',
+        'forum_posts' => 'Forum-Beiträge', 'forum_votes' => 'Forum-Bewertungen', 'best_answers' => 'Beste Antworten',
+        'chat_messages' => 'Chat-Nachrichten', 'chat_voice' => 'Sprachnachrichten', 'chat_images' => 'Chat-Bilder',
+        'chat_reactions' => 'Chat-Reaktionen', 'clips' => 'Clips', 'clip_likes_received' => 'Clip-Likes erhalten',
+        'clip_comments' => 'Clip-Kommentare', 'stories' => 'Stories', 'story_reactions' => 'Story-Reaktionen',
+        'friends' => 'Freunde', 'follows_given' => 'Gefolgt', 'followers' => 'Follower',
+        'quests_done' => 'Quests abgeschlossen', 'shop' => 'Shop-Items', 'gifts_given' => 'Geschenke verschenkt',
+        'daily_claims' => 'Tages-Gratis abgeholt', 'wheel' => 'Glücksrad-Drehs', 'wheel_jackpot' => 'Jackpot',
+        'events_joined' => 'Event-Anmeldungen', 'games' => 'Mini-Spiele', 'pets' => 'Haustiere',
+        'squad' => 'Squad-Mitgliedschaft', 'squad_posts' => 'Squad-Beiträge', 'lfg_posts' => 'LFG-Beiträge',
+        'poll_votes' => 'Umfragen', 'competitions' => 'Wettbewerbe', 'advent_opens' => 'Advents-Türchen',
+        'christmas_posts' => 'Dezember-Wall-Beiträge', 'december_logins' => 'Dezember-Login-Tage',
+        'member_days' => 'Mitgliedsdauer (Tage)', 'badges_earned' => 'Badges freigeschaltet',
+    ];
+}
+
+/**
+ * v8.7.0: Discord-artige Badge-Zeile fürs Profil (neben dem Namen).
+ * Showcase-Badges (max. 5, in Wahl-Reihenfolge) zuerst, sonst die
+ * neuesten verdienten. Max. $max Icons, Rest als +N. Tooltip per
+ * title + Fokus/Tap (CSS). Nur verdiente Badges — keine Fortschritte.
+ */
+function badgeRowHtml(array $earnedBadges, array $showcaseIds = [], int $max = 8, int $showcaseLimit = 5): string
+{
+    if ($earnedBadges === []) {
+        return '';
+    }
+    $byId = [];
+    foreach ($earnedBadges as $b) {
+        $byId[(int) ($b['id'] ?? 0)] = $b;
+    }
+    $ordered = [];
+    foreach ($showcaseIds as $id) {
+        $id = (int) $id;
+        if (isset($byId[$id]) && count($ordered) < max(1, $showcaseLimit)) {
+            $ordered[] = $byId[$id];
+            unset($byId[$id]);
+        }
+    }
+    foreach ($earnedBadges as $b) {
+        if (isset($byId[(int) ($b['id'] ?? 0)])) {
+            $ordered[] = $b;
+        }
+    }
+    $tiers = badgeTiers();
+    $html = '<span class="badge-row" aria-label="Verdiente Badges">';
+    foreach (array_slice($ordered, 0, $max) as $b) {
+        $tier = (string) ($b['tier'] ?? 'bronze');
+        $color = $tiers[$tier][1] ?? '#b45309';
+        $tip = (string) ($b['name'] ?? 'Badge');
+        if (!empty($b['awarded_at'])) {
+            $tip .= ' · ' . formatDate((string) $b['awarded_at']);
+        }
+        $html .= '<span class="badge-row-item tier-' . e($tier) . '" tabindex="0" role="img"'
+            . ' style="--badge-tier:' . e($color) . '" title="' . e($tip) . '" aria-label="' . e($tip) . '"'
+            . ' data-tip="' . e($tip) . '">' . e((string) ($b['icon'] ?? '🏅')) . '</span>';
+    }
+    $rest = count($ordered) - $max;
+    if ($rest > 0) {
+        $html .= '<a class="badge-row-more" href="badges.php" title="Alle Badges ansehen">+' . $rest . '</a>';
+    }
+    return $html . '</span>';
+}
+
+/** v8.7.0: Showcase-Limit = 5 + aktive Badge-Slot-Items aus dem Shop. */
+function badgeShowcaseLimit(int $memberId): int
+{
+    try {
+        return 5 + max(0, (int) (v70ShopDisplay($memberId)['badge_slots'] ?? 0));
+    } catch (Throwable $ex) {
+        return 5;
+    }
+}
+
 /** Metriken für die automatische Badge-Vergabe. */
 function v70BadgeMetrics(int $memberId): array
 {
@@ -582,44 +717,99 @@ function v70BadgeMetrics(int $memberId): array
             return 0;
         }
     };
+    $join = static function (string $sql, array $params) use ($pdo): int {
+        try {
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+            return (int) $stmt->fetchColumn();
+        } catch (Throwable $ex) {
+            return 0;
+        }
+    };
+    $m = [':m' => $memberId];
     $points = 0;
     $streak = 0;
+    $profileFields = 0;
+    $emailConfirmed = 0;
+    $welcomeDone = 0;
+    $twofa = 0;
+    $memberDays = 0;
     try {
-        $stmt = $pdo->prepare('SELECT points, login_streak FROM {members} WHERE id = :m LIMIT 1');
-        $stmt->execute([':m' => $memberId]);
-        $row = $stmt->fetch();
+        $stmt = $pdo->prepare('SELECT points, login_streak, bio, avatar_url, favorite_game, email_confirmed_at, welcome_completed_at, totp_enabled, created_at FROM {members} WHERE id = :m LIMIT 1');
+        $stmt->execute($m);
+        $row = $stmt->fetch() ?: [];
         $points = (int) ($row['points'] ?? 0);
         $streak = (int) ($row['login_streak'] ?? 0);
+        foreach (['bio', 'avatar_url', 'favorite_game'] as $f) {
+            if (trim((string) ($row[$f] ?? '')) !== '') {
+                $profileFields++;
+            }
+        }
+        $emailConfirmed = !empty($row['email_confirmed_at']) ? 1 : 0;
+        $welcomeDone = !empty($row['welcome_completed_at']) ? 1 : 0;
+        $twofa = (int) ($row['totp_enabled'] ?? 0) === 1 ? 1 : 0;
+        if (!empty($row['created_at'])) {
+            $memberDays = max(0, (int) floor((time() - (int) strtotime((string) $row['created_at'])) / 86400));
+        }
     } catch (Throwable $ex) {
     }
-    $logins = 0;
-    try {
-        $stmt = $pdo->prepare("SELECT COUNT(DISTINCT DATE(created_at)) FROM {points_log} WHERE member_id = :m AND action = 'login_tagesbonus'");
-        $stmt->execute([':m' => $memberId]);
-        $logins = (int) $stmt->fetchColumn();
-    } catch (Throwable $ex) {
-    }
-    $friends = 0;
-    try {
-        $stmt = $pdo->prepare('SELECT COUNT(*) FROM {friends} WHERE (member_id = :m OR friend_id = :m2) AND status = \'accepted\'');
-        $stmt->execute([':m' => $memberId, ':m2' => $memberId]);
-        $friends = (int) $stmt->fetchColumn();
-    } catch (Throwable $ex) {
-        // friends-Tabelle hat evtl. andere Spalten → 0.
-    }
+    $logins = $join("SELECT COUNT(DISTINCT DATE(created_at)) FROM {points_log} WHERE member_id = :m AND action = 'login_tagesbonus'", $m);
+    $decemberLogins = $join("SELECT COUNT(DISTINCT DATE(created_at)) FROM {points_log} WHERE member_id = :m AND action = 'login_tagesbonus' AND MONTH(created_at) = 12", $m);
+    // v8.7.0-Fix: friends hat requester_id/addressee_id (vorher falsch
+    // member_id/friend_id -> Freunde-Badges blieben immer bei 0).
+    $friends = $count('friends', "(requester_id = :m OR addressee_id = :m2) AND status = 'accepted'", [':m' => $memberId, ':m2' => $memberId]);
     return [
         'logins' => $logins,
+        'december_logins' => $decemberLogins,
         'points' => $points,
+        'level' => function_exists('memberLevel') ? memberLevel($points) : 1,
         'streak' => $streak,
-        'wall_posts' => $count('wall_posts', 'member_id = :m AND repost_of IS NULL', [':m' => $memberId]),
-        'comments' => $count('wall_comments', 'member_id = :m', [':m' => $memberId]),
-        'games' => $count('game_scores', 'member_id = :m', [':m' => $memberId]),
-        'wheel' => $count('wheel_spins', 'member_id = :m', [':m' => $memberId]),
-        'pets' => $count('member_pets', 'member_id = :m', [':m' => $memberId]),
-        'shop' => $count('member_inventory', 'member_id = :m', [':m' => $memberId]),
+        'profile_fields' => $profileFields,
+        'email_confirmed' => $emailConfirmed,
+        'welcome_done' => $welcomeDone,
+        'twofa' => $twofa,
+        'member_days' => $memberDays,
+        'wall_posts' => $count('wall_posts', 'member_id = :m AND repost_of IS NULL', $m),
+        'wall_media' => $count('wall_posts', "member_id = :m AND repost_of IS NULL AND (COALESCE(image_path,'') <> '' OR COALESCE(image_url,'') <> '' OR COALESCE(video_url,'') <> '')", $m),
+        'christmas_posts' => $count('wall_posts', 'member_id = :m AND repost_of IS NULL AND MONTH(created_at) = 12', $m),
+        'reposts_given' => $count('wall_reposts', 'member_id = :m', $m),
+        'wall_saved' => $count('wall_saved', 'member_id = :m', $m),
+        'comments' => $count('wall_comments', 'member_id = :m', $m),
+        'reactions_given' => $count('wall_reactions', 'member_id = :m', $m),
+        'reactions_received' => $join('SELECT COUNT(*) FROM {wall_reactions} r JOIN {wall_posts} p ON p.id = r.post_id WHERE p.member_id = :m AND r.member_id <> :m2', [':m' => $memberId, ':m2' => $memberId]),
+        'comment_likes_given' => $count('wall_comment_likes', 'member_id = :m', $m),
+        'forum_topics' => $count('forum_topics', 'member_id = :m', $m),
+        'forum_posts' => $count('forum_posts', 'member_id = :m', $m),
+        'forum_votes' => $count('forum_post_votes', 'member_id = :m', $m),
+        'best_answers' => $join('SELECT COUNT(*) FROM {forum_topics} t JOIN {forum_posts} p ON p.id = t.best_post_id WHERE p.member_id = :m', $m),
+        'chat_messages' => $count('chat_messages', 'sender_id = :m AND is_deleted = 0', $m),
+        'chat_voice' => $count('chat_messages', "sender_id = :m AND is_deleted = 0 AND COALESCE(voice_path,'') <> ''", $m),
+        'chat_images' => $count('chat_messages', "sender_id = :m AND is_deleted = 0 AND COALESCE(image_path,'') <> ''", $m),
+        'chat_reactions' => $count('chat_reactions', 'member_id = :m', $m),
+        'clips' => $count('clips', 'member_id = :m', $m),
+        'clip_likes_received' => $join('SELECT COUNT(*) FROM {clip_likes} l JOIN {clips} c ON c.id = l.clip_id WHERE c.member_id = :m AND l.member_id <> :m2', [':m' => $memberId, ':m2' => $memberId]),
+        'clip_comments' => $count('clip_comments', 'member_id = :m', $m),
+        'stories' => $count('wall_stories', 'member_id = :m', $m),
+        'story_reactions' => $count('story_reactions', 'member_id = :m', $m),
         'friends' => $friends,
-        'forum_posts' => $count('forum_posts', 'member_id = :m', [':m' => $memberId]),
-        'squad' => $count('squad_memberships', 'member_id = :m', [':m' => $memberId]),
+        'follows_given' => $count('member_follows', 'follower_id = :m', $m),
+        'followers' => $count('member_follows', 'followed_id = :m', $m),
+        'quests_done' => $count('member_daily_quests', 'member_id = :m AND done = 1', $m),
+        'games' => $count('game_scores', 'member_id = :m', $m),
+        'wheel' => $count('wheel_spins', 'member_id = :m', $m),
+        'wheel_jackpot' => $count('wheel_spins', 'member_id = :m AND prize >= 250', $m),
+        'pets' => $count('member_pets', 'member_id = :m', $m),
+        'shop' => $count('member_inventory', 'member_id = :m', $m),
+        'gifts_given' => $count('member_inventory', 'gifted_by = :m', $m),
+        'daily_claims' => $count('shop_daily_claims', 'member_id = :m', $m),
+        'events_joined' => $count('event_registrations', "member_id = :m AND status IN ('registered','waitlist')", $m),
+        'squad' => $count('squad_memberships', 'member_id = :m', $m),
+        'squad_posts' => $count('squad_posts', 'member_id = :m', $m),
+        'lfg_posts' => $count('lfg_posts', 'member_id = :m', $m),
+        'poll_votes' => $count('poll_votes', 'member_id = :m', $m),
+        'competitions' => $count('competition_entries', 'member_id = :m', $m),
+        'advent_opens' => $count('advent_opens', 'member_id = :m', $m),
+        'badges_earned' => $count('member_badges', 'member_id = :m', $m),
     ];
 }
 
@@ -630,10 +820,14 @@ function v70CheckBadges(int $memberId): array
     if ($badges === []) {
         return [];
     }
-    $metrics = v70BadgeMetrics($memberId);
-    $mine = array_column(v70MyBadges($memberId), 'id');
     $new = [];
     $pdo = getPDO();
+    // v8.7.0: zwei Durchläufe, damit Meilensteine (badges_earned)
+    // im selben Check mit auslösen, wenn andere Badges fallen.
+    for ($pass = 0; $pass < 2; $pass++) {
+    $metrics = v70BadgeMetrics($memberId);
+    $mine = array_column(v70MyBadges($memberId), 'id');
+    $awardedThisPass = 0;
     foreach ($badges as $badge) {
         $key = (string) $badge['rule_key'];
         if ($key === '' || in_array((int) $badge['id'], $mine, true)) {
@@ -653,9 +847,14 @@ function v70CheckBadges(int $memberId): array
                     $_SESSION['konfetti'] = 1;
                 }
                 $new[] = $badge;
+                $awardedThisPass++;
             } catch (Throwable $ex) {
             }
         }
+    }
+    if ($awardedThisPass === 0) {
+        break;
+    }
     }
     return $new;
 }
@@ -727,6 +926,7 @@ function v70MarkQuestDone(int $memberId, string $key): bool
             // ON DUPLICATE KEY UPDATE 1 bei INSERT, 2 bei UPDATE.
             if ((int) $stmt->rowCount() === 1) {
                 awardPoints($memberId, 'tagesaufgabe', (int) $defs[$key]['points'], 'quest-' . $key . '-' . date('Y-m-d') . '-' . $memberId);
+                v70CheckBadges($memberId); // v8.7.0: Quest-Badges sofort
                 return true;
             }
         }

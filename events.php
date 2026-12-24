@@ -51,6 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare("INSERT INTO {event_registrations} (event_id, member_id, status) VALUES (:e, :m, 'registered') ON DUPLICATE KEY UPDATE status = 'registered'")
                 ->execute([':e' => $eventId, ':m' => (int) $eventsMember['id']]);
             $msg = 'Du bist für „' . $event['title'] . '" angemeldet.';
+            require_once __DIR__ . '/includes/gamification.php'; v70CheckBadges((int) $eventsMember['id']); // v8.7.0 Event-Badges
         }
     } elseif ($action === 'abmelden' && !eventIsGiveaway($event)) {
         $pdo->prepare("UPDATE {event_registrations} SET status = 'cancelled' WHERE event_id = :e AND member_id = :m")

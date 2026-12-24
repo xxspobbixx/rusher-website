@@ -229,6 +229,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $pdo->prepare('INSERT INTO {clip_comments} (clip_id, member_id, content) VALUES (:c, :m, :t)')
             ->execute([':c' => $clipId, ':m' => (int) $me['id'], ':t' => $text]);
+        if (function_exists('v70CheckBadges')) { v70CheckBadges((int) $me['id']); } // v8.7.0
         $jsonOut(['ok' => true, 'comments' => v70ClipStats($clipId)['comments']]);
     }
     if ($action === 'comment_like') {
@@ -319,6 +320,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ->execute([':m' => (int) $me['id'], ':t' => $title, ':u' => $url, ':p' => $platform]);
         }
         $newId = (int) $pdo->lastInsertId();
+        if (function_exists('v70CheckBadges')) { v70CheckBadges((int) $me['id']); } // v8.7.0 Clip-Badges
         $wallPostId = 0;
         if ((string) ($_POST['wall_post'] ?? '1') === '1') {
             $wallPostId = clipsCreateWallPost((int) $me['id'], $newId, $title, $tags);

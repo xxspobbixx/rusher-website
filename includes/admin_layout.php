@@ -46,6 +46,7 @@ function adminNavGroups(): array
             'punkte'     => ['punkte.php', 'Punkte & Level', '★'],
             // v7.0: Shop, Umfragen, Wettbewerbe, Changelog.
             'shop'       => ['shop.php', 'Punkte-Shop', '🛍'],
+            'badges'     => ['badges.php', 'Badges', '🏅'], // v8.7.0
             'umfragen'   => ['umfragen.php', 'Umfragen', '📊'],
             'wettbewerbe' => ['wettbewerbe.php', 'Wettbewerbe', '🏆'],
             'changelog'  => ['changelog.php', 'Changelog', '📰'],

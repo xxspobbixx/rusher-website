@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($category !== '' && (!isset(shopCategories()[$category]) || $category === 'alle')) $category = '';
         $bundleItems = trim((string) ($_POST['bundle_items'] ?? ''));
         $icon = mb_substr(trim((string) ($_POST['icon'] ?? '')), 0, 16);
-        if (!in_array($type, ['name_color', 'title', 'frame', 'glow', 'freezer', 'background', 'animated_color', 'chat_effect', 'booster', 'custom_title', 'badge', 'emoji_pack', 'bundle'], true)) {
+        if (!in_array($type, ['name_color', 'title', 'frame', 'glow', 'freezer', 'background', 'animated_color', 'chat_effect', 'booster', 'custom_title', 'badge', 'emoji_pack', 'bundle', 'profile_bg', 'banner_effect', 'anim_frame', 'name_effect', 'profile_theme', 'chat_bubble', 'wall_frame', 'badge_slot', 'profile_effect'], true)) {
             $error = 'Ungültiger Item-Typ.';
         } elseif ($name === '' || mb_strlen($name) > 100) {
             $error = 'Bitte einen Item-Namen angeben (max. 100 Zeichen).';

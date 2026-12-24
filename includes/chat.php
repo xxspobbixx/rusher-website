@@ -1423,6 +1423,7 @@ function chatSendMessage(array|int $me, string $convKey, string $text, ?int $rep
     } catch (Throwable $ex) {
     }
     chatMarkRead($senderId, $parsed['key'], $id);
+    if (!$isBot && function_exists('v70CheckBadges')) { try { v70CheckBadges($senderId); } catch (Throwable $ex) {} } // v8.7.0 Chat-Badges
     // Benachrichtigungen: privat an Empfänger, im Raum nur Erwähnungen.
     if ($parsed['kind'] === 'private' && function_exists('notifyMember')
         && !chatPref($parsed['id'], 'user:' . $senderId)['muted']) {

@@ -23,6 +23,7 @@
 // action=create_room/create_group → 403.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
+require_once __DIR__ . '/includes/gamification.php'; // v8.7.0: Chat-Badges bei Aktionen
 require_once __DIR__ . '/includes/chat.php';
 
 header('Content-Type: application/json; charset=utf-8');

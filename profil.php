@@ -9,7 +9,7 @@ require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/gamification.php'; // v7.0: Shop-Style, Haustier, Streak, Badges
 require_once __DIR__ . '/includes/community.php';
 require_once __DIR__ . '/includes/profile_v8.php'; // v8.0: Discord-Style-Profil
-$pageCss = ['assets/css/profile.css'];
+$pageCss = ['assets/css/profile.css', 'assets/css/badges.css', 'assets/css/profile-shop.css']; // v8.7.0
 $username = trim((string) ($_GET['user'] ?? ''));
 $viewer = currentMember();
 // Gäste: immer Login-Hinweis — keine Unterscheidung existiert / existiert nicht.
@@ -141,6 +141,15 @@ $profileExtras = profileV8GetExtras((int) $member['id'], (string) ($member['fram
 $profileStats = profileV8Stats((int) $member['id']);
 $memberBadgesAll = function_exists('v70MyBadges') ? v70MyBadges((int) $member['id']) : [];
 [$pinnedBadges, $restBadges] = profileV8SortBadges($memberBadgesAll, $profileExtras);
+// v8.7.0: Showcase-IDs + Limit (5 + Shop-Slots), Shop-Profil-Items.
+$showcaseIds = array_map('intval', profileV8ParseList((string) ($profileExtras['pinned_badges'] ?? '')));
+$showcaseLimit = function_exists('badgeShowcaseLimit') ? badgeShowcaseLimit((int) $member['id']) : 5;
+$shopDisplay870 = v70ShopDisplay((int) $member['id']);
+$profileShopClasses = trim(implode(' ', array_filter([
+    $shopDisplay870['profile_bg'] !== '' ? 'profile-bg-' . $shopDisplay870['profile_bg'] : '',
+    $shopDisplay870['profile_theme'] !== '' ? 'profile-theme-' . $shopDisplay870['profile_theme'] : '',
+    $shopDisplay870['profile_effect'] !== '' ? 'profile-effect-' . $shopDisplay870['profile_effect'] : '',
+])));
 $favoriteGames = profileV8FavoriteGames($profileExtras, $member);
 $memberPoints = (int) ($member['points'] ?? 0);
 $memberLvl = memberLevel($memberPoints);
@@ -149,23 +158,23 @@ include __DIR__ . '/includes/header.php';
 <section class="section profile-page">
   <div class="container narrow profile-container">
     <p class="eyebrow"><a href="mitglieder.php">← Mitglieder</a></p>
-    <div class="profile-hero">
+    <div class="profile-hero <?php echo e($profileShopClasses); ?>">
       <?php $shopBgOther = v70ShopDisplay((int) $member['id']); ?>
       <?php if (!empty($profileExtras['banner_url'])): ?>
-        <div class="profile-hero-cover"><img src="<?php echo e($profileExtras['banner_url']); ?>" alt="Banner von <?php echo e($member['display_name']); ?>"></div>
+        <div class="profile-hero-cover <?php echo $shopDisplay870['banner_effect'] !== '' ? 'banner-effect-' . e($shopDisplay870['banner_effect']) : ''; ?>"><img src="<?php echo e($profileExtras['banner_url']); ?>" alt="Banner von <?php echo e($member['display_name']); ?>"></div>
       <?php elseif (!empty($member['cover_image'])): ?>
-        <div class="profile-hero-cover"><img src="<?php echo e($member['cover_image']); ?>" alt="Cover-Bild von <?php echo e($member['display_name']); ?>"></div>
+        <div class="profile-hero-cover <?php echo $shopDisplay870['banner_effect'] !== '' ? 'banner-effect-' . e($shopDisplay870['banner_effect']) : ''; ?>"><img src="<?php echo e($member['cover_image']); ?>" alt="Cover-Bild von <?php echo e($member['display_name']); ?>"></div>
       <?php elseif (($profileExtras['banner_preset'] ?? 'verlauf') !== 'verlauf'): ?>
-        <div class="profile-hero-cover profile-banner-<?php echo e($profileExtras['banner_preset']); ?>" aria-hidden="true"></div>
+        <div class="profile-hero-cover <?php echo $shopDisplay870['banner_effect'] !== '' ? 'banner-effect-' . e($shopDisplay870['banner_effect']) : ''; ?> profile-banner-<?php echo e($profileExtras['banner_preset']); ?>" aria-hidden="true"></div>
       <?php elseif (!empty($shopBgOther['background'])): ?>
-        <div class="profile-hero-cover" style="background: <?php echo e($shopBgOther['background']); ?>"></div>
+        <div class="profile-hero-cover <?php echo $shopDisplay870['banner_effect'] !== '' ? 'banner-effect-' . e($shopDisplay870['banner_effect']) : ''; ?>" style="background: <?php echo e($shopBgOther['background']); ?>"></div>
       <?php elseif (!empty($member['cover_color'])): ?>
-        <div class="profile-hero-cover" style="background: <?php echo e($member['cover_color']); ?>"></div>
+        <div class="profile-hero-cover <?php echo $shopDisplay870['banner_effect'] !== '' ? 'banner-effect-' . e($shopDisplay870['banner_effect']) : ''; ?>" style="background: <?php echo e($member['cover_color']); ?>"></div>
       <?php else: ?>
-        <div class="profile-hero-cover profile-banner-verlauf" aria-hidden="true"></div>
+        <div class="profile-hero-cover <?php echo $shopDisplay870['banner_effect'] !== '' ? 'banner-effect-' . e($shopDisplay870['banner_effect']) : ''; ?> profile-banner-verlauf" aria-hidden="true"></div>
       <?php endif; ?>
       <div class="profile-hero-body">
-        <div class="profile-hero-avatar <?php echo e(profileV8FrameClass($profileExtras)); ?>">
+        <div class="profile-hero-avatar <?php echo e(profileV8FrameClass($profileExtras)); ?><?php echo $shopDisplay870['anim_frame'] !== '' ? ' anim-frame-' . e($shopDisplay870['anim_frame']) : ''; ?>">
           <?php if (!empty($member['avatar_url'])): ?>
             <img class="avatar avatar-xl" src="<?php echo e($member['avatar_url']); ?>" alt="Avatar von <?php echo e($member['display_name']); ?>">
           <?php else: ?>
@@ -174,7 +183,7 @@ include __DIR__ . '/includes/header.php';
           <?php if (memberIsOnline($member['last_activity'], (bool) ($member['invisible_mode'] ?? 0))): ?><span class="online-dot" aria-hidden="true"></span><?php endif; ?>
         </div>
         <div class="profile-hero-info">
-          <h1 class="profile-hero-name"><?php echo e($member['display_name']); ?></h1>
+          <h1 class="profile-hero-name"><?php echo v70StyledName($member); ?><?php echo badgeRowHtml($memberBadgesAll, $showcaseIds, 8, $showcaseLimit); ?></h1>
           <?php if (!empty($member['profile_title'])): ?><p class="profile-hero-status">💬 <?php echo e($member['profile_title']); ?></p><?php endif; ?>
           <p class="profile-hero-meta">@<?php echo e($member['username']); ?> · <?php echo e(memberRoleLabel((string) ($member['role'] ?? 'member'))); ?><?php if (memberIsOnline($member['last_activity'], (bool) ($member['invisible_mode'] ?? 0))): ?> · <span class="online-text">online</span><?php endif; ?></p>
           <div class="profile-hero-badges"><?php echo verifiedBadgeHtml($member); ?> <?php echo groupBadgeHtml($member); ?> <?php echo levelBadgeHtml($memberPoints); ?></div>
@@ -244,9 +253,30 @@ include __DIR__ . '/includes/header.php';
       </div>
       <?php endif; ?>
       <?php if ($restBadges !== []): ?>
-      <p class="profile-chips"<?php echo $pinnedBadges !== [] ? ' style="margin-top:12px"' : ''; ?>>
-        <?php foreach ($restBadges as $b): ?><span class="profile-chip" title="<?php echo e((string) ($b['description'] ?? '')); ?>"><?php echo e((string) $b['icon']); ?> <?php echo e((string) $b['name']); ?></span><?php endforeach; ?>
-      </p>
+      <div class="badge-grid" style="margin-top:12px">
+        <?php foreach ($restBadges as $b): $bt = badgeTiers()[(string) ($b['tier'] ?? 'bronze')] ?? ['Bronze', '#b45309']; ?>
+        <div class="badge-card" style="--badge-tier:<?php echo e($bt[1]); ?>" title="<?php echo e((string) ($b['description'] ?? '')); ?>">
+          <div class="badge-icon" aria-hidden="true"><?php echo e((string) $b['icon']); ?></div>
+          <h3><?php echo e((string) $b['name']); ?></h3>
+          <p class="muted small"><?php echo e($bt[0]); ?> · <?php echo e(formatDate((string) ($b['awarded_at'] ?? ''))); ?></p>
+        </div>
+        <?php endforeach; ?>
+      </div>
+      <?php endif; ?>
+      <?php if ($isOwner): // v8.7.0: Fortschritt nur für den Inhaber, nie für andere ?>
+      <?php $allBadges870 = v70AllBadges(); $metrics870 = v70BadgeMetrics((int) $member['id']); $earnedIds870 = array_map(static fn($b) => (int) $b['id'], $memberBadgesAll); $locked870 = array_values(array_filter($allBadges870, static fn($b) => !in_array((int) $b['id'], $earnedIds870, true) && (string) ($b['rule_key'] ?? '') !== '')); usort($locked870, static fn($a, $b) => (($metrics870[(string) $b['rule_key']] ?? 0) / max(1, (int) $b['rule_value'])) <=> (($metrics870[(string) $a['rule_key']] ?? 0) / max(1, (int) $a['rule_value']))); ?>
+      <h3 style="margin-top:18px">🔒 Nächste Badges (nur für dich)</h3>
+      <div class="badge-grid">
+        <?php foreach (array_slice($locked870, 0, 6) as $b): $cur = (int) ($metrics870[(string) $b['rule_key']] ?? 0); $tgt = max(1, (int) $b['rule_value']); $pr = (int) floor(min(100, $cur / $tgt * 100)); ?>
+        <div class="badge-card is-locked">
+          <div class="badge-icon" aria-hidden="true"><?php echo e((string) $b['icon']); ?></div>
+          <h3><?php echo e((string) $b['name']); ?></h3>
+          <div class="badge-bar"><div style="width:<?php echo $pr; ?>%"></div></div>
+          <p class="muted small"><?php echo $cur; ?> / <?php echo $tgt; ?> (<?php echo $pr; ?> %)</p>
+        </div>
+        <?php endforeach; ?>
+      </div>
+      <p class="muted small"><a href="inventar.php">🎒 Inventar &amp; Showcase wählen →</a></p>
       <?php endif; ?>
       <p class="muted small"><a href="badges.php">Alle Badges ansehen →</a></p>
     </div>

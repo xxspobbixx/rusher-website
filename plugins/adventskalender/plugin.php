@@ -70,6 +70,7 @@ function adventOpenDoor(int $memberId, int $day): array
             $extra = ' Dazu gab es das Badge „Adventskalender"! 🎄';
         }
     }
+    if (function_exists('v70CheckBadges')) { try { v70CheckBadges($memberId); } catch (Throwable $ex) {} } // v8.7.0 Saison-Badges
     return ['ok' => true, 'msg' => 'Türchen ' . $day . ' geöffnet: +' . $points . ' Punkte!' . $extra];
 }
 

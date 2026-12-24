@@ -101,9 +101,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pinnedBadges[] = $bid;
             }
         }
-        if (count($pinnedBadges) > 6) {
-            $errors[] = 'Du kannst höchstens 6 Badges anpinnen.';
-            $pinnedBadges = array_slice($pinnedBadges, 0, 6);
+        $showcaseLimit = function_exists('badgeShowcaseLimit') ? badgeShowcaseLimit((int) $member['id']) : 5;
+        if (count($pinnedBadges) > $showcaseLimit) {
+            $errors[] = 'Du kannst höchstens ' . $showcaseLimit . ' Showcase-Badges wählen (mehr Slots im Punkte-Shop).';
+            $pinnedBadges = array_slice($pinnedBadges, 0, $showcaseLimit);
         }
         // Lieblingsspiele: Komma-Liste, max. 8, je max. 50 Zeichen.
         $favoriteGames = [];

@@ -392,7 +392,7 @@ $base = 'wall.php?' . http_build_query(array_filter(['tag' => $tag !== '' ? $tag
 // v8.2.1: Tägliche Quests, Top-Mitglieder und Trends sind von der Wall
 // auf die eigene Seite quests.php umgezogen (Wall war zu voll) — hier
 // bleibt nur ein schmaler Link-Chip dorthin.
-$pageCss = ['assets/css/wall.css', 'assets/css/stories.css'];
+$pageCss = ['assets/css/wall.css', 'assets/css/stories.css', 'assets/css/profile-shop.css']; // v8.7.0 Namens-/Wall-Effekte
 // Avatar-HTML (Bild oder Initialen) mit optionalem Online-Punkt.
 $wallAvatar = static function (array $m, string $cls = '', bool $online = false): string {
     $inner = !empty($m['avatar_url'])
@@ -410,8 +410,9 @@ $renderWallPost = static function (array $p) use ($me, $base, $singleId, $wallAv
             $isAnon = !empty($p['anonymous']) && (int) $p['member_id'] !== (int) $me['id'] && !isCommunityModerator();
             $authorOnline = !$isAnon && memberIsOnline($p['last_activity'] ?? null, !empty($p['invisible_mode']));
             $isPinned = !empty($p['is_pinned']);
+            $wallFrame870 = (!$isAnon && function_exists('v70ShopDisplay')) ? (string) (v70ShopDisplay((int) $p['member_id'])['wall_frame'] ?? '') : '';
             ?>
-            <li class="wall-card wall-post<?php echo $isPinned ? ' wall-post-pinned' : ''; ?>" data-post-id="<?php echo (int) $p['id']; ?>">
+            <li class="wall-card wall-post<?php echo $isPinned ? ' wall-post-pinned' : ''; ?><?php echo $wallFrame870 !== '' ? ' wall-frame-' . e($wallFrame870) : ''; ?>" data-post-id="<?php echo (int) $p['id']; ?>">
               <div class="wall-head">
                 <?php if ($isAnon): ?>
                   <span class="wall-author">
@@ -425,7 +426,7 @@ $renderWallPost = static function (array $p) use ($me, $base, $singleId, $wallAv
                 <a class="wall-author" href="profil.php?user=<?php echo urlencode((string) $p['username']); ?>">
                   <?php echo $wallAvatar($p, 'wall-avatar-md', $authorOnline); ?>
                   <span class="wall-author-meta">
-                    <span class="wall-author-name"><strong><?php echo e($p['display_name']); ?></strong> <?php echo verifiedBadgeHtml($p); ?> <?php echo groupBadgeHtml($p); ?><?php if ($isPinned): ?> <span class="wall-badge-pinned">📌 Angepinnt</span><?php endif; ?><?php if (!empty($p['repost_of'])): ?> <span class="badge-repost">↻ Repost</span><?php endif; ?></span>
+                    <span class="wall-author-name"><strong><?php echo v70StyledName(['id' => (int) $p['member_id'], 'display_name' => (string) $p['display_name']]); ?></strong> <?php echo verifiedBadgeHtml($p); ?> <?php echo groupBadgeHtml($p); ?><?php if ($isPinned): ?> <span class="wall-badge-pinned">📌 Angepinnt</span><?php endif; ?><?php if (!empty($p['repost_of'])): ?> <span class="badge-repost">↻ Repost</span><?php endif; ?></span>
                     <span class="muted small">@<?php echo e($p['username']); ?> · <?php echo e(formatDateTime($p['created_at'])); ?></span>
                   </span>
                 </a>

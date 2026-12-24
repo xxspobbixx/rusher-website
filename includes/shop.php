@@ -18,6 +18,7 @@ function shopCategories(): array
         'booster' => ['label' => 'Booster', 'icon' => '🚀'],
         'effekte' => ['label' => 'Effekte', 'icon' => '✨'],
         'bundles' => ['label' => 'Bundles', 'icon' => '🎁'],
+        'profil' => ['label' => 'Profil', 'icon' => '👤'], // v8.7.0
     ];
 }
 
@@ -33,6 +34,7 @@ function shopCategoryOf(array $item): string
         'title', 'custom_title', 'badge' => 'titel',
         'booster', 'freezer' => 'booster',
         'bundle' => 'bundles',
+        'profile_bg', 'banner_effect', 'anim_frame', 'name_effect', 'profile_theme', 'chat_bubble', 'wall_frame', 'badge_slot', 'profile_effect' => 'profil',
         default => 'effekte',
     };
 }
