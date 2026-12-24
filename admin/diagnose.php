@@ -759,6 +759,22 @@ $addCheck('v8.4.0', 'Advent-Türchen 24 leuchtet golden', str_contains($adventSr
 $addCheck('v8.4.0', 'Theme-Metadaten v8.4 + Migrationen vorhanden', str_contains($themeJson840, '"version": "8.4"') && is_file(__DIR__ . '/../migrate-v8.3.3-to-v8.4.0.sql') && is_file(__DIR__ . '/../migrate-v8.3.2-to-v8.4.0.sql'), 'Theme/Migrationen fehlen');
 $addCheck('v8.4.0', 'site_version steht auf 8.4.0 oder neuer', version_compare(setting('site_version', '0'), '8.4.0', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
+// v8.5.0: Startseiten-Redesign (Status-Karten, Wall-Vorschau, Top 5).
+$homeLib850 = (string) @file_get_contents(__DIR__ . '/../includes/home.php');
+$homeCss850 = (string) @file_get_contents(__DIR__ . '/../assets/css/home.css');
+$homeJs850 = (string) @file_get_contents(__DIR__ . '/../assets/js/home.js');
+$indexSrc850 = (string) @file_get_contents(__DIR__ . '/../index.php');
+$einstSrc850 = (string) @file_get_contents(__DIR__ . '/../admin/einstellungen.php');
+$addCheck('v8.5.0', 'Startseiten-Helfer: Minecraft/Discord/Twitch/Wall/Top5', str_contains($homeLib850, 'function homeMinecraftStatus') && str_contains($homeLib850, 'function homeDiscordStatus') && str_contains($homeLib850, 'function homeTwitchLive') && str_contains($homeLib850, 'function homeWallPreview') && str_contains($homeLib850, 'mc.viper.ipv64.net'), 'includes/home.php fehlt/veraltet');
+$addCheck('v8.5.0', 'Startseite: Status-Karten + Kopier-Knopf + Hero', str_contains($indexSrc850, 'home-status-card') && str_contains($indexSrc850, 'data-copy') && str_contains($indexSrc850, 'home-hero') && str_contains($indexSrc850, 'assets/css/home.css') && str_contains($indexSrc850, 'assets/js/home.js'), 'index.php veraltet');
+$addCheck('v8.5.0', 'Wall-Vorschau nur Mitglieder, Gäste-Teaser', str_contains($indexSrc850, 'home-wall-teaser') && str_contains($indexSrc850, 'Die Wall ist nur für Mitglieder') && str_contains($homeLib850, 'if ($memberId <= 0)'), 'Wall-Privatsphäre fehlt');
+$addCheck('v8.5.0', 'Twitch-Banner nur wenn live, Event-Countdown', str_contains($homeLib850, 'twitchStatusLive() !== true') && str_contains($indexSrc850, 'home-twitch-banner') && str_contains($indexSrc850, 'data-countdown') && str_contains($homeJs850, 'data-countdown-text'), 'Twitch/Countdown fehlt');
+$addCheck('v8.5.0', 'Community-Zahlen, Top 5, Level/XP/Quests', str_contains($indexSrc850, 'home-stats') && str_contains($indexSrc850, 'Top 5 der Woche') && str_contains($indexSrc850, 'homeGamificationSummary') && str_contains($indexSrc850, 'quests.php'), 'Community-Bereich fehlt');
+$addCheck('v8.5.0', 'Home-CSS: Violett/Blau, dunkel, mobil, keine Plugin-Duplikate', str_contains($homeCss850, '#7C3AED') && str_contains($homeCss850, 'body.home-page .ss-widget') && str_contains($homeCss850, 'body.home-page .dw-widget') && str_contains($homeCss850, '@media (max-width: 640px)'), 'home.css fehlt/veraltet');
+$addCheck('v8.5.0', 'Admin-Schalter für Startseiten-Bereiche', str_contains($einstSrc850, 'homeSectionKeys') && str_contains($homeLib850, "'home_show_wall'"), 'Admin-Schalter fehlen');
+$addCheck('v8.5.0', 'Migrationen v8.5.0 vorhanden', is_file(__DIR__ . '/../migrate-v8.4.0-to-v8.5.0.sql') && is_file(__DIR__ . '/../migrate-v8.3.3-to-v8.5.0.sql'), 'Migrations-Dateien fehlen');
+$addCheck('v8.5.0', 'site_version steht auf 8.5.0 oder neuer', version_compare(setting('site_version', '0'), '8.5.0', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;

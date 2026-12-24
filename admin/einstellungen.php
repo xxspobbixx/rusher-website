@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/admin_layout.php';
+require_once __DIR__ . '/../includes/home.php'; // v8.5.0: Startseiten-Bereiche (home_show_*)
 requireLogin();
 $pdo = getPDO();
 $msg = '';
@@ -79,6 +80,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $loginLanding = 'wall';
     }
     $stmt->execute([':k' => 'login_landing', ':v' => $loginLanding]);
+    // v8.5.0: Startseiten-Bereiche ein-/ausblenden (Standard: alle an).
+    foreach (array_keys(homeSectionKeys()) as $homeKey) {
+        $stmt->execute([':k' => $homeKey, ':v' => isset($_POST[$homeKey]) && $_POST[$homeKey] === '1' ? '1' : '0']);
+    }
     // v6.5: Wartungsmodus (Schalter + Nachricht).
     $stmt->execute([':k' => 'maintenance_mode', ':v' => isset($_POST['maintenance_mode']) && $_POST['maintenance_mode'] === '1' ? '1' : '0']);
     $stmt->execute([':k' => 'maintenance_message', ':v' => trim((string) ($_POST['maintenance_message'] ?? ''))]);
@@ -185,6 +190,11 @@ foreach ($pdo->query('SELECT `key`, `value` FROM {settings}')->fetchAll() as $ro
   </label>
   <h2>Chat (v8.1.0)</h2>
   <p class="muted">Es gibt ein Chat-System: Chat-Leiste unten + Chat-Seite (<code>chat.php</code>), immer synchron — öffentliche/private Räume und private Chats, inkl. Hilfe-Chatbot in Räumen und im privaten Chat mit dem Bot. Räume legst du unter <a href="chat-raeume.php">Community → Chat-Räume</a> an (dort auch Standard-Räume, Meldungen und Sanktionen), Bot-Einstellungen im <a href="plugin.php?plugin=hilfe-chatbot">Plugin Manager → Hilfe-Chatbot</a>.</p>
+  <h2>Startseite — Bereiche (v8.5.0)</h2>
+  <p class="muted">Jeden Bereich der neuen Startseite einzeln ein- oder ausblenden. Standard ist überall AN. Minecraft-/Discord-Karten nutzen weiter die Einstellungen der Plugins „Spielserver-Status" und „Discord-Widget" im Plugin Manager; das Twitch-Banner erscheint nur, wenn der Kanal live ist (Plugin „Twitch-Status"). Die Wall-Vorschau sehen nur eingeloggte Mitglieder, Gäste bekommen einen Teaser ohne Inhalte.</p>
+  <?php foreach (homeSectionKeys() as $homeKey => $homeLabel): ?>
+    <label class="check"><input type="checkbox" name="<?php echo e($homeKey); ?>" value="1"<?php echo ((string) ($values[$homeKey] ?? '1')) === '1' ? ' checked' : ''; ?>> <?php echo e($homeLabel); ?></label>
+  <?php endforeach; ?>
   <h2>Wartungsmodus</h2>
   <p class="muted">Wenn der Wartungsmodus an ist, sehen Mitglieder und Gäste nur die Wartungsseite (wartung.php). Panel-Admins kommen trotzdem rein, und der Admin-Login bleibt erreichbar.</p>
   <label class="check"><input type="checkbox" name="maintenance_mode" value="1"<?php echo ((string) ($values['maintenance_mode'] ?? '0')) === '1' ? ' checked' : ''; ?>> Wartungsmodus einschalten</label>

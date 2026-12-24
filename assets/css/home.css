@@ -1,0 +1,185 @@
+/* rusher2510 v8.5.0 — Startseiten-Redesign (nur index.php, body.home-page).
+   Cleanes Premium-Design: Violett #7C3AED → Blau-Verläufe, runde Karten,
+   dezente Schatten, hell + dunkel über die Theme-Variablen (--card,
+   --text, --muted, --line, --bg2). Wird über $pageCss geladen; die
+   Selektoren sind bewusst spezifisch (body.home-page …), damit sie
+   gegen design.css bestehen — christmas.css lädt danach und färbt im
+   Weihnachts-Theme weiter festlich um (Girlande, Merry Christmas,
+   Schneefall bleiben). */
+body.home-page .home { --home-gradient: linear-gradient(135deg, #7C3AED, #2563EB 60%, #06B6D4); }
+body.home-page .home .section { padding-top: 28px; padding-bottom: 28px; }
+
+/* Plugin-Widgets (Spielserver-Status/Discord-Widget) injizieren sich
+   per Output-Buffer in die Startseite — ihre Daten stehen seit v8.5.0
+   in den Status-Karten unten, die injizierten Karten wären doppelt.
+   Nur auf der Startseite ausblenden; Einstellungen bleiben die Quelle. */
+body.home-page .ss-widget, body.home-page .dw-widget { display: none !important; }
+
+/* ---------- Status-Karten oben ---------- */
+body.home-page .home-status { padding: 18px 0 4px; }
+body.home-page .home-status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+body.home-page .home-status-card {
+  background: var(--card, #fff); color: var(--text, #0F172A);
+  border: 1px solid var(--line, #E2E8F0); border-radius: 20px;
+  padding: 18px 20px; box-shadow: 0 4px 24px rgba(15, 23, 42, .06);
+  position: relative; overflow: hidden; min-width: 0;
+}
+body.home-page .home-status-card::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 4px;
+  background: var(--home-gradient);
+}
+body.home-page .home-status-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+body.home-page .home-status-head h2 { margin: 0; font-size: 1.15rem; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+body.home-page .home-status-icon { font-size: 1.4rem; }
+body.home-page .home-badge {
+  border-radius: 999px; padding: 3px 12px; font-size: .82rem; font-weight: 700;
+  background: var(--bg2, #EEF2FF); color: var(--muted, #5B6B82); white-space: nowrap;
+}
+body.home-page .home-badge.is-online { background: rgba(34, 197, 94, .15); color: #16A34A; }
+body.home-page .home-badge.is-offline { background: rgba(239, 68, 68, .12); color: #DC2626; }
+html[data-color-mode="dark"] body.home-page .home-badge.is-online { color: #4ADE80; }
+html[data-color-mode="dark"] body.home-page .home-badge.is-offline { color: #F87171; }
+body.home-page .home-status-meta { margin: 10px 0 0; color: var(--muted, #5B6B82); }
+body.home-page .home-status-motd, body.home-page .home-status-players { margin: 6px 0 0; overflow-wrap: anywhere; }
+body.home-page .home-status-players { color: var(--muted, #5B6B82); font-size: .9rem; }
+body.home-page .home-status-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+body.home-page .home-address {
+  background: var(--bg2, #EEF2FF); border: 1px solid var(--line, #E2E8F0);
+  border-radius: 999px; padding: 6px 14px; font-weight: 700; overflow-wrap: anywhere;
+}
+body.home-page .home-discord-members { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 12px; }
+body.home-page .home-discord-member { display: inline-flex; align-items: center; gap: 7px; font-size: .92rem; min-width: 0; }
+body.home-page .home-discord-member img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; }
+body.home-page .home-discord-initial {
+  width: 34px; height: 34px; border-radius: 50%; display: inline-flex;
+  align-items: center; justify-content: center; color: #fff; font-weight: 700;
+  background: var(--home-gradient);
+}
+
+/* ---------- Hero ---------- */
+body.home-page .home-hero { padding-top: 34px; padding-bottom: 34px; }
+body.home-page .home-hero h1 {
+  background: var(--home-gradient); -webkit-background-clip: text;
+  background-clip: text; -webkit-text-fill-color: transparent; color: #7C3AED;
+}
+/* Weihnachten: Schriftzug bleibt, aber kompakt über dem Hero statt
+   doppelt groß (Header zeigt ihn zusätzlich klein). */
+body.home-page .home-hero .xmas-merry-hero { font-size: clamp(1.7rem, 5vw, 2.6rem); margin-bottom: 2px; }
+body.home-page .home-hero .xmas-greeting { margin-bottom: 14px; }
+html.theme-weihnachten body.home-page .home-hero h1 {
+  background: none; -webkit-text-fill-color: currentColor; color: inherit;
+}
+
+/* ---------- Twitch-Live-Banner ---------- */
+body.home-page .home-twitch { padding: 14px 0 0; }
+body.home-page .home-twitch-banner {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  background: linear-gradient(135deg, #7C3AED, #9146FF); color: #fff;
+  border-radius: 18px; padding: 16px 20px; text-decoration: none;
+  box-shadow: 0 8px 28px rgba(124, 58, 237, .35);
+}
+body.home-page .home-twitch-banner:hover { color: #fff; filter: brightness(1.07); }
+body.home-page .home-live-dot {
+  width: 12px; height: 12px; border-radius: 50%; background: #EF4444;
+  box-shadow: 0 0 0 0 rgba(239, 68, 68, .6); animation: home-live-pulse 1.6s infinite;
+}
+@keyframes home-live-pulse {
+  70% { box-shadow: 0 0 0 9px rgba(239, 68, 68, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}
+@media (prefers-reduced-motion: reduce) { body.home-page .home-live-dot { animation: none; } }
+
+/* ---------- Karten / Raster ---------- */
+body.home-page .home-section-head {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  gap: 14px; flex-wrap: wrap; margin-bottom: 16px;
+}
+body.home-page .home-section-head h2 { margin: 0; }
+body.home-page .home-section-head .eyebrow { margin-bottom: 4px; }
+body.home-page .home-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+body.home-page .home-grid-2 { grid-template-columns: 1fr 1fr; margin-top: 16px; }
+body.home-page .home-grid-members { grid-template-columns: repeat(4, 1fr); }
+body.home-page .home-card {
+  background: var(--card, #fff); color: var(--text, #0F172A);
+  border: 1px solid var(--line, #E2E8F0); border-radius: 20px;
+  padding: 18px 20px; box-shadow: 0 4px 24px rgba(15, 23, 42, .06);
+  min-width: 0; overflow-wrap: break-word;
+}
+body.home-page .home-card h3 { margin-top: 4px; }
+body.home-page .home-actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0 0; }
+body.home-page .home-tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 0; }
+body.home-page .home-tags span, body.home-page .home-tags a {
+  background: rgba(124, 58, 237, .10); color: #7C3AED; border-radius: 999px;
+  padding: 2px 11px; font-size: .85rem; font-weight: 600; text-decoration: none;
+}
+html[data-color-mode="dark"] body.home-page .home-tags span,
+html[data-color-mode="dark"] body.home-page .home-tags a { color: #C4B5FD; background: rgba(124, 58, 237, .22); }
+
+/* Wall-Vorschau */
+body.home-page .home-wall-teaser { text-align: center; padding: 30px 22px; }
+body.home-page .home-wall-teaser-icon { font-size: 2.2rem; margin: 0; }
+body.home-page .home-wall-teaser .home-actions { justify-content: center; }
+body.home-page .home-wall-author { display: flex; align-items: center; gap: 10px; }
+body.home-page .home-wall-author .avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: 0 0 auto; }
+body.home-page .home-wall-author span span { display: block; }
+body.home-page .home-wall-text { margin: 12px 0 0; }
+body.home-page .home-wall-media { width: 100%; border-radius: 14px; margin-top: 12px; display: block; }
+body.home-page .home-wall-clip { display: block; margin-top: 12px; font-weight: 700; }
+body.home-page .home-wall-reactions { margin: 12px 0 0; }
+
+/* Projekte / Artikel / News */
+body.home-page .home-project-img { width: 100%; border-radius: 14px; margin-bottom: 12px; display: block; }
+
+/* Event */
+body.home-page .home-event-card { text-align: center; padding: 28px 22px; }
+body.home-page .home-event-card .home-actions { justify-content: center; }
+body.home-page .home-countdown {
+  display: inline-block; font-size: 1.25rem; font-weight: 800; margin: 10px 0 0;
+  background: var(--home-gradient); -webkit-background-clip: text;
+  background-clip: text; -webkit-text-fill-color: transparent; color: #7C3AED;
+}
+
+/* Community-Zahlen / Top 5 / Gamification */
+body.home-page .home-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+body.home-page .home-stat {
+  background: var(--home-gradient); color: #fff; border-radius: 20px;
+  padding: 20px 14px; text-align: center; box-shadow: 0 8px 24px rgba(37, 99, 235, .25);
+}
+body.home-page .home-stat strong { display: block; font-size: 1.9rem; line-height: 1.1; }
+body.home-page .home-stat span { opacity: .92; font-size: .92rem; }
+body.home-page .home-top-list { list-style: none; margin: 0; padding: 0; }
+body.home-page .home-top-list li {
+  display: flex; align-items: center; gap: 10px; padding: 8px 0;
+  border-bottom: 1px solid var(--line, #E2E8F0); min-width: 0;
+}
+body.home-page .home-top-list li:last-child { border-bottom: 0; }
+body.home-page .home-top-rank {
+  width: 28px; height: 28px; border-radius: 50%; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--home-gradient); color: #fff; font-weight: 800; font-size: .9rem;
+}
+body.home-page .home-top-list .avatar { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; flex: 0 0 auto; }
+body.home-page .home-top-list a, body.home-page .home-top-list .muted { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+body.home-page .home-progress {
+  height: 12px; border-radius: 999px; background: var(--bg2, #EEF2FF);
+  border: 1px solid var(--line, #E2E8F0); overflow: hidden; margin: 10px 0 6px;
+}
+body.home-page .home-progress span { display: block; height: 100%; background: var(--home-gradient); border-radius: 999px; }
+body.home-page .home-whatsnew { margin-top: 16px; }
+body.home-page .home-subhead { margin: 24px 0 12px; }
+
+/* ---------- Mobil kompakt ---------- */
+@media (max-width: 900px) {
+  body.home-page .home-grid, body.home-page .home-grid-members { grid-template-columns: 1fr 1fr; }
+  body.home-page .home-stats { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 640px) {
+  body.home-page .home-status-grid, body.home-page .home-grid,
+  body.home-page .home-grid-2, body.home-page .home-grid-members { grid-template-columns: 1fr; }
+  body.home-page .home-status { padding-top: 12px; }
+  body.home-page .home-status-card, body.home-page .home-card { padding: 15px 16px; border-radius: 16px; }
+  body.home-page .home .section { padding-top: 20px; padding-bottom: 20px; }
+  body.home-page .home-hero { padding-top: 22px; padding-bottom: 24px; }
+  body.home-page .home-stat strong { font-size: 1.55rem; }
+  body.home-page .home-countdown { font-size: 1.05rem; }
+}

@@ -1,0 +1,51 @@
+// rusher2510 v8.5.0 — Startseite: Server-Adresse kopieren + Event-Countdown.
+// Der Countdown nutzt dieselbe data-countdown-Konvention wie das
+// Countdown-Plugin (assets/js/countdown.js läuft zusätzlich im Footer;
+// hier steht die Logik, damit die Startseite auch ohne Plugin tickt —
+// beide schreiben denselben Text in [data-countdown-text]).
+(function () {
+  'use strict';
+
+  document.querySelectorAll('[data-copy]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var text = btn.getAttribute('data-copy') || '';
+      var done = function () {
+        var old = btn.textContent;
+        btn.textContent = '✓ Kopiert!';
+        setTimeout(function () { btn.textContent = old; }, 2000);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { fallback(); });
+      } else {
+        fallback();
+      }
+      function fallback() {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); done(); } catch (e) { /* Adresse steht daneben */ }
+        ta.remove();
+      }
+    });
+  });
+
+  document.querySelectorAll('.home-event-card[data-countdown]').forEach(function (box) {
+    var target = new Date(box.getAttribute('data-countdown')).getTime();
+    var out = box.querySelector('[data-countdown-text]');
+    if (!out || isNaN(target)) { return; }
+    function tick() {
+      var diff = target - Date.now();
+      if (diff <= 0) { out.textContent = 'Das Event startet jetzt! 🎉'; return; }
+      var d = Math.floor(diff / 86400000);
+      var h = Math.floor(diff % 86400000 / 3600000);
+      var m = Math.floor(diff % 3600000 / 60000);
+      var s = Math.floor(diff % 60000 / 1000);
+      out.textContent = '⏳ Noch ' + d + ' Tage · ' + h + ' Std. · ' + m + ' Min. · ' + s + ' Sek.';
+    }
+    tick();
+    setInterval(tick, 1000);
+  });
+})();

@@ -1,41 +1,115 @@
 <?php
-// Startseite v2: Hero, Stories-Leiste, 3 Karten, neueste Projekte, neueste Artikel, nächstes Event, neueste News.
+// Startseite v8.5.0: Premium-Redesign — Status-Karten (Minecraft +
+// Discord) oben, Hero, Twitch-Live-Banner (nur wenn live), Wall-Vorschau
+// (nur Mitglieder, Gäste sehen einen Teaser), neueste Projekte/Artikel,
+// nächstes Event mit Countdown, Community-Zahlen + Top 5 der Woche,
+// eigene Level/XP/Quest-Übersicht für Mitglieder, News, SEO-Text.
+// Alle Bereiche sind in Admin → Einstellungen einzeln abschaltbar
+// (home_show_*). Daten kommen aus den bestehenden Helfern/Plugins
+// (includes/home.php) — keine doppelten Bereiche: Die injizierten
+// Plugin-Widgets (Spielserver-Status/Discord-Widget) werden auf der
+// Startseite per home.css ausgeblendet, weil ihre Daten jetzt in den
+// Status-Karten stehen; ihre Einstellungen bleiben die Quelle.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
+require_once __DIR__ . '/includes/home.php';
 $pageTitle = 'Start';
 $active = 'home';
-$projects = getProjects();
-$latestProjects = array_slice($projects, 0, 3);
-$newsPosts = getNewsPosts(3);
-$stories = getStories(8);
-$latestArticles = getArticles(3);
-$nextEvent = getNextEvent();
-// v3: Neueste Mitglieder + Mitglieder-Statistik (falls die v3-Tabellen fehlen,
-// z. B. Migration noch nicht gelaufen, bleibt der Bereich einfach leer).
-$newestMembers = [];
-$memberStats = null;
-$communityStats = null;
+$pageCss = ['assets/css/home.css'];
+$bodyClass = 'home-page';
+
 $indexLoggedIn = false;
+$indexMe = null;
+$communityStats = null;
+$newestMembers = [];
 try {
     $indexLoggedIn = isMemberLoggedIn();
+    $indexMe = $indexLoggedIn ? currentMember() : null;
     $communityStats = getCommunityStats();
-    // Neueste Mitglieder NUR eingeloggt (show_new_members_home = 0, Standard).
     if ($indexLoggedIn || settingBool('show_new_members_home', false)) {
         $newestMembers = getNewestMembers(4);
     }
-    $memberStats = getMemberStats();
 } catch (Throwable $ex) {
-    $newestMembers = [];
-    $memberStats = null;
     $communityStats = null;
+    $newestMembers = [];
 }
 $heroTitle = setting('hero_title', 'Hey, ich bin rusher2510.');
 $heroText = setting('hero_text', 'Gamer aus Leidenschaft, Entwickler aus Neugier. Hier findest du mehr über mich, meine Projekte und meine Streams.');
+$homeMc = homeSectionEnabled('home_show_status') ? homeMinecraftStatus($indexLoggedIn) : null;
+$homeDiscord = homeSectionEnabled('home_show_status') ? homeDiscordStatus($indexLoggedIn) : null;
+$homeTwitch = homeSectionEnabled('home_show_twitch') ? homeTwitchLive() : null;
+$homeWall = ($indexLoggedIn && $indexMe !== null && homeSectionEnabled('home_show_wall'))
+    ? homeWallPreview((int) $indexMe['id'], 3) : [];
+$latestProjects = homeSectionEnabled('home_show_projects') ? array_slice(getProjects(), 0, 3) : [];
+$latestArticles = homeSectionEnabled('home_show_articles') ? getArticles(3) : [];
+$nextEvent = homeSectionEnabled('home_show_event') ? getNextEvent() : null;
+$newsPosts = homeSectionEnabled('home_show_news') ? getNewsPosts(3) : [];
+$stories = getStories(8);
+$homeTop = homeSectionEnabled('home_show_community') ? homeTopWeek(5) : [];
+$homeGame = ($indexLoggedIn && $indexMe !== null) ? homeGamificationSummary($indexMe) : null;
+$isChristmasHome = activeThemeSlug() === 'weihnachten';
 include __DIR__ . '/includes/header.php';
 ?>
-<section class="hero">
+<div class="home">
+<?php if ($homeMc !== null || $homeDiscord !== null): ?>
+<section class="home-status" aria-label="Server-Status">
+  <div class="container home-status-grid">
+    <?php if ($homeMc !== null): ?>
+    <article class="home-status-card home-status-mc">
+      <div class="home-status-head">
+        <span class="home-status-icon" aria-hidden="true">⛏️</span>
+        <h2><?php echo e($homeMc['name']); ?></h2>
+        <span class="home-badge <?php echo $homeMc['online'] ? 'is-online' : 'is-offline'; ?>"><?php echo $homeMc['online'] ? '● Online' : '● Offline'; ?></span>
+      </div>
+      <?php if ($homeMc['online']): ?>
+      <p class="home-status-meta">
+        <?php if ($homeMc['players_online'] !== null): ?>👥 <?php echo (int) $homeMc['players_online']; ?><?php echo $homeMc['players_max'] !== null ? ' / ' . (int) $homeMc['players_max'] : ''; ?> Spieler online<?php endif; ?>
+        <?php if ($homeMc['version'] !== ''): ?> · Version <?php echo e($homeMc['version']); ?><?php endif; ?>
+        <?php if ($homeMc['latency_ms'] !== null): ?> · <?php echo (int) $homeMc['latency_ms']; ?> ms<?php endif; ?>
+      </p>
+      <?php if ($homeMc['motd'] !== ''): ?><p class="home-status-motd"><?php echo e($homeMc['motd']); ?></p><?php endif; ?>
+      <?php if ($homeMc['players'] !== []): ?><p class="home-status-players"><?php echo e(implode(', ', $homeMc['players'])); ?></p><?php endif; ?>
+      <?php else: ?>
+      <p class="home-status-meta">Der Server ist gerade nicht erreichbar — versuch es später noch einmal.</p>
+      <?php endif; ?>
+      <div class="home-status-foot">
+        <code class="home-address"><?php echo e($homeMc['address']); ?></code>
+        <button type="button" class="btn btn-small home-copy" data-copy="<?php echo e($homeMc['address']); ?>">Adresse kopieren</button>
+      </div>
+    </article>
+    <?php endif; ?>
+    <?php if ($homeDiscord !== null): ?>
+    <article class="home-status-card home-status-discord">
+      <div class="home-status-head">
+        <span class="home-status-icon" aria-hidden="true">💬</span>
+        <h2><?php echo e($homeDiscord['name']); ?></h2>
+        <?php if ($homeDiscord['online'] !== null): ?><span class="home-badge is-online">● <?php echo (int) $homeDiscord['online']; ?> online</span><?php endif; ?>
+      </div>
+      <?php if ($homeDiscord['members'] !== []): ?>
+      <div class="home-discord-members">
+        <?php foreach ($homeDiscord['members'] as $dm): ?>
+        <span class="home-discord-member" title="<?php echo e($dm['username']); ?>">
+          <?php if ($dm['avatar_url'] !== ''): ?><img src="<?php echo e($dm['avatar_url']); ?>" alt="" width="34" height="34" loading="lazy" referrerpolicy="no-referrer"><?php else: ?><span class="home-discord-initial" aria-hidden="true"><?php echo e(mb_strtoupper(mb_substr($dm['username'], 0, 1))); ?></span><?php endif; ?>
+          <span><?php echo e($dm['username']); ?></span>
+        </span>
+        <?php endforeach; ?>
+      </div>
+      <?php else: ?>
+      <p class="home-status-meta">Unser Discord für Gaming, Coding und Community — komm dazu und sag Hallo!</p>
+      <?php endif; ?>
+      <?php if ($homeDiscord['invite'] !== ''): ?>
+      <div class="home-status-foot"><a class="btn btn-small" href="<?php echo e($homeDiscord['invite']); ?>" target="_blank" rel="noopener">Discord beitreten ↗</a></div>
+      <?php endif; ?>
+    </article>
+    <?php endif; ?>
+  </div>
+</section>
+<?php endif; ?>
+
+<?php if (homeSectionEnabled('home_show_hero')): ?>
+<section class="hero home-hero">
   <div class="container">
-    <?php if (activeThemeSlug() === 'weihnachten'): ?>
+    <?php if ($isChristmasHome): ?>
     <p class="xmas-hero-ornaments" aria-hidden="true">🎄 ✨ 🎁 ✨ 🎄</p>
     <p class="xmas-merry-hero">Merry Christmas</p>
     <p class="xmas-greeting">Frohe Weihnachten von Rusher2510</p>
@@ -48,21 +122,29 @@ include __DIR__ . '/includes/header.php';
       <a class="btn" href="ueber-mich.php">Lern mich kennen ↗</a>
       <a class="btn btn-ghost" href="projekte.php">Meine Projekte</a>
     </div>
-    <?php if ($communityStats !== null): ?><p class="hero-members">👥 <?php echo (int) $communityStats['members_total'] < 10 ? (int) $communityStats['members_total'] . ' Mitglieder' : (int) $communityStats['members_total'] . '+ Mitglieder'; ?></p><?php endif; ?>
-    <p class="hero-status"><code>R2510ONLINE / CREATIVE MODE</code><br><code class="accent">SYSTEM READY_ BUILD · PLAY · REPEAT</code></p>
+    <?php if ($communityStats !== null): ?><p class="hero-members">👥 <?php echo (int) $communityStats['members_total'] < 10 ? (int) $communityStats['members_total'] . ' Mitglieder' : (int) $communityStats['members_total'] . '+ Mitglieder'; ?><?php if ((int) $communityStats['online'] > 0): ?> · 🟢 <?php echo (int) $communityStats['online']; ?> online<?php endif; ?></p><?php endif; ?>
   </div>
 </section>
+<?php endif; ?>
 
-<?php // v7.6: Willkommens-Ablauf (nur eingeloggt, neue Konten < 30 Tage). ?>
-<?php if ($indexLoggedIn): $indexMeWelcome = currentMember(); if ($indexMeWelcome !== null): ?>
-<section class="section"><div class="container"><?php echo welcomeCardHtml($indexMeWelcome, 'index.php'); ?></div></section>
-<?php endif; endif; ?>
+<?php if ($indexLoggedIn && $indexMe !== null): ?>
+<section class="section home-welcome"><div class="container"><?php echo welcomeCardHtml($indexMe, 'index.php'); ?></div></section>
+<?php endif; ?>
 
-<?php // v7.3: Plugin Countdown — Countdown bis zum nächsten Event. ?>
-<?php if (function_exists('countdownHtml')): echo countdownHtml(); endif; ?>
+<?php if ($homeTwitch !== null): ?>
+<section class="home-twitch" aria-label="Twitch live">
+  <div class="container">
+    <a class="home-twitch-banner" href="<?php echo e($homeTwitch['url']); ?>" target="_blank" rel="noopener">
+      <span class="home-live-dot" aria-hidden="true"></span>
+      <strong>🔴 LIVE auf Twitch</strong>
+      <span>rusher2510 ist gerade live — jetzt zuschauen ↗</span>
+    </a>
+  </div>
+</section>
+<?php endif; ?>
 
 <?php if ($stories !== []): ?>
-<section class="stories-bar">
+<section class="stories-bar home-stories">
   <div class="container">
     <div class="stories-row">
       <?php foreach ($stories as $s): ?>
@@ -77,218 +159,224 @@ include __DIR__ . '/includes/header.php';
 </section>
 <?php endif; ?>
 
-<section class="section">
+<?php if (homeSectionEnabled('home_show_wall')): ?>
+<section class="section home-wall">
   <div class="container">
-    <p class="eyebrow">Was dich erwartet</p>
-    <h2>Ein bisschen von allem.</h2>
-    <p class="muted">Meine digitale Ecke für alles, was mich begeistert.</p>
-    <div class="cards">
-      <article class="card">
-        <div class="card-icon">◎</div>
-        <h3>Über mich</h3>
-        <p>Wer hinter rusher2510 steckt und was mich antreibt.</p>
-        <a href="ueber-mich.php">Mehr erfahren ↗</a>
-      </article>
-      <article class="card">
-        <div class="card-icon">◉</div>
-        <h3>Gaming &amp; Streams</h3>
-        <p>Gaming, Livestreams und die Plattformen, auf denen du mich findest.</p>
-        <?php // v7.3: Plugin Twitch-Status — Live-Badge. ?>
-        <?php if (function_exists('twitchStatusBadge')): echo twitchStatusBadge(); endif; ?>
-        <a href="streams.php">Zu den Streams ↗</a>
-      </article>
-      <article class="card">
-        <div class="card-icon">⌘</div>
-        <h3>Projekte &amp; Code</h3>
-        <p>Webseiten, Tools und Experimente aus meiner Entwickler-Ecke.</p>
-        <a href="projekte.php">Projekte ansehen ↗</a>
-      </article>
-      <article class="card">
-        <div class="card-icon">✎</div>
-        <h3>Artikel &amp; Blog</h3>
-        <p>Tutorials, Gedanken und Updates rund um Coding und Gaming.</p>
-        <a href="artikel.php">Artikel lesen ↗</a>
-      </article>
-      <article class="card">
-        <div class="card-icon">?</div>
-        <h3>Quiz</h3>
-        <p>Teste dein Wissen über Gaming, PHP und Streaming.</p>
-        <a href="quiz.php">Quiz spielen ↗</a>
-      </article>
-      <article class="card">
-        <div class="card-icon">◉</div>
-        <h3>Squad</h3>
-        <p>Die Leute, mit denen ich zocke und baue.</p>
-        <?php if ($indexLoggedIn || isAreaPublic('squad_public')): ?>
-          <a href="squad.php">Squad ansehen ↗</a>
-        <?php else: ?>
-          <span class="muted small">Nur für Mitglieder — <a href="login.php">einloggen</a>.</span>
-        <?php endif; ?>
-      </article>
-      <?php if ($indexLoggedIn): ?>
-      <article class="card">
-        <div class="card-icon">✎</div>
-        <h3>Community-Wall</h3>
-        <p>Kurze Beiträge, Hashtags und Reposts aus der Community.</p>
-        <a href="wall.php">Zur Wall ↗</a>
-      </article>
-      <article class="card">
-        <div class="card-icon">♥</div>
-        <h3>Feedback</h3>
-        <p>Ideen und Wünsche für die Seite — liken, was dir gefällt.</p>
-        <a href="feedback.php">Feedback geben ↗</a>
-      </article>
-      <?php endif; ?>
+    <div class="home-section-head">
+      <div><p class="eyebrow">Community</p><h2>Von der Community-Wall</h2></div>
+      <?php if ($indexLoggedIn): ?><a class="btn btn-ghost btn-small" href="wall.php">Zur Wall ↗</a><?php endif; ?>
     </div>
-  </div>
-</section>
-
-<section class="section section-alt">
-  <div class="container">
-    <h2>Neueste Projekte</h2>
-    <?php if ($latestProjects === []): ?>
-      <div class="empty-state"><p>Noch keine Projekte eingetragen.</p></div>
+    <?php if (!$indexLoggedIn): ?>
+    <article class="home-card home-wall-teaser">
+      <p class="home-wall-teaser-icon" aria-hidden="true">🧱</p>
+      <h3>Die Wall ist nur für Mitglieder</h3>
+      <p class="muted">Kurze Beiträge, Bilder, Clips, Hashtags und Reaktionen aus der Community — bewusst hinter dem Login, damit die Community unter sich bleibt.</p>
+      <p class="home-actions"><a class="btn" href="login.php">Einloggen</a> <a class="btn btn-ghost" href="registrieren.php">Mitglied werden</a></p>
+    </article>
+    <?php elseif ($homeWall === []): ?>
+    <article class="home-card"><p class="muted">Noch keine Beiträge auf der Wall — <a href="wall.php">schreib den ersten!</a></p></article>
     <?php else: ?>
-      <div class="cards">
-        <?php foreach ($latestProjects as $p): ?>
-          <article class="card">
-            <p class="eyebrow"><?php echo e($p['category']); ?></p>
-            <h3><?php echo e($p['title']); ?></h3>
-            <p><?php echo e($p['description']); ?></p>
-            <?php if (!empty($p['tags'])): ?><p class="tags"><?php echo e($p['tags']); ?></p><?php endif; ?>
-            <?php if (!empty($p['url'])): ?><a href="<?php echo e($p['url']); ?>" target="_blank" rel="noopener">Ansehen ↗</a><?php endif; ?>
-          </article>
-        <?php endforeach; ?>
-      </div>
+    <div class="home-grid home-grid-wall">
+      <?php foreach ($homeWall as $post): $orig = $post['original'] ?? null; $shown = $orig ?? $post; ?>
+      <article class="home-card home-wall-post">
+        <div class="home-wall-author">
+          <?php if (!empty($post['avatar_url'])): ?><img class="avatar" src="<?php echo e((string) $post['avatar_url']); ?>" alt="" loading="lazy"><?php else: ?><span class="avatar" aria-hidden="true"><?php echo e(memberInitials($post)); ?></span><?php endif; ?>
+          <span><a href="profil.php?user=<?php echo urlencode((string) $post['username']); ?>"><strong><?php echo e((string) $post['display_name']); ?></strong></a>
+          <span class="muted small">@<?php echo e((string) $post['username']); ?> · <?php echo e(formatDateTime((string) $post['created_at'])); ?><?php echo $orig !== null ? ' · Repost' : ''; ?></span></span>
+        </div>
+        <?php if (trim((string) ($shown['content'] ?? '')) !== ''): ?><p class="home-wall-text"><?php echo wallFormatContent(mb_substr((string) $shown['content'], 0, 280)); ?></p><?php endif; ?>
+        <?php $wallImg = trim((string) ($shown['image_path'] ?? '')) !== '' ? (string) $shown['image_path'] : trim((string) ($shown['image_url'] ?? '')); ?>
+        <?php if ($wallImg !== ''): ?><a href="wall.php"><img class="home-wall-media" src="<?php echo e($wallImg); ?>" alt="" loading="lazy"></a><?php endif; ?>
+        <?php if (!empty($post['clip'])): ?>
+        <a class="home-wall-clip" href="clips.php">
+          <?php if (trim((string) ($post['clip']['cover_path'] ?? '')) !== ''): ?><img class="home-wall-media" src="<?php echo e((string) $post['clip']['cover_path']); ?>" alt="" loading="lazy"><?php endif; ?>
+          <span>🎬 <?php echo e((string) $post['clip']['title']); ?> — Clip ansehen ↗</span>
+        </a>
+        <?php elseif (trim((string) ($shown['video_url'] ?? '')) !== ''): ?>
+        <p class="home-wall-video"><a href="wall.php">🎬 Video-Beitrag auf der Wall ansehen ↗</a></p>
+        <?php endif; ?>
+        <?php if (($post['hashtags'] ?? []) !== []): ?><p class="home-tags"><?php foreach (array_slice($post['hashtags'], 0, 5) as $tag): ?><a href="wall.php?tag=<?php echo urlencode($tag); ?>">#<?php echo e($tag); ?></a> <?php endforeach; ?></p><?php endif; ?>
+        <p class="home-wall-reactions muted small">❤️ <?php echo (int) ($post['like_count'] ?? 0) + (int) ($post['reaction_count'] ?? 0); ?> · 💬 <?php echo (int) ($post['comment_count'] ?? 0); ?> · 🔁 <?php echo (int) ($post['repost_count'] ?? 0); ?></p>
+      </article>
+      <?php endforeach; ?>
+    </div>
     <?php endif; ?>
-    <p><a class="btn btn-ghost" href="projekte.php">Alle Projekte</a></p>
-  </div>
-</section>
-
-<section class="section">
-  <div class="container">
-    <h2>Neueste Artikel</h2>
-    <?php if ($latestArticles === []): ?>
-      <div class="empty-state"><p>Noch keine Artikel vorhanden.</p></div>
-    <?php else: ?>
-      <div class="cards">
-        <?php foreach ($latestArticles as $a): ?>
-          <article class="card">
-            <p class="eyebrow"><?php echo e($a['category']); ?> · <?php echo e(formatDate($a['published_at'])); ?></p>
-            <h3><?php echo e($a['title']); ?></h3>
-            <p><?php echo e($a['excerpt']); ?></p>
-            <a href="artikel-detail.php?slug=<?php echo e($a['slug']); ?>">Lesen ↗</a>
-          </article>
-        <?php endforeach; ?>
-      </div>
-    <?php endif; ?>
-    <p><a class="btn btn-ghost" href="artikel.php">Alle Artikel</a></p>
-  </div>
-</section>
-
-<?php if ($nextEvent !== null): ?>
-<section class="section section-alt">
-  <div class="container">
-    <p class="eyebrow">Nächstes Event</p>
-    <h2><?php echo e($nextEvent['title']); ?></h2>
-    <p class="muted"><?php echo e(formatDate($nextEvent['event_date'])); ?> · <?php echo e($nextEvent['location']); ?></p>
-    <p><?php echo e($nextEvent['description']); ?></p>
-    <?php if (featureEnabled('countdown')): ?><p class="countdown" data-countdown="<?php echo e($nextEvent['event_date']); ?>">Noch … bis zum Event (<?php echo e(formatDate($nextEvent['event_date'])); ?>).</p><?php endif; ?>
-    <p><a class="btn" href="events.php">Alle Events ↗</a></p>
   </div>
 </section>
 <?php endif; ?>
 
-<?php if ($communityStats !== null): ?>
-<section class="section section-alt">
+<?php if (homeSectionEnabled('home_show_projects')): ?>
+<section class="section section-alt home-projects">
   <div class="container">
-    <p class="eyebrow">Community</p>
-    <h2>Community in Zahlen</h2>
-    <ul class="facts">
-      <li><span>Mitglieder gesamt</span><span style="font-weight:700"><?php echo (int) $communityStats['members_total']; ?></span></li>
-      <li><span>Beiträge heute</span><span style="font-weight:700"><?php echo (int) $communityStats['posts_today']; ?></span></li>
-      <?php if (featureEnabled('online_zaehler')): ?><li><span>Jetzt online</span><span style="font-weight:700"><?php echo (int) $communityStats['online']; ?></span></li><?php endif; ?>
-      <li><span>Top-Punkte</span><span style="font-weight:700"><?php echo (int) $communityStats['top_points']; ?></span></li>
-    </ul>
-    <?php if (featureEnabled('wochen_statistik')): $weekStats = weeklyStats(); ?>
-    <h3>Diese Woche</h3>
-    <ul class="facts">
-      <li><span>Neue Mitglieder</span><span style="font-weight:700"><?php echo (int) $weekStats['members_new']; ?></span></li>
-      <li><span>Wall-Beiträge</span><span style="font-weight:700"><?php echo (int) $weekStats['wall_posts']; ?></span></li>
-      <li><span>Gästebuch-Einträge</span><span style="font-weight:700"><?php echo (int) $weekStats['guestbook']; ?></span></li>
-    </ul>
+    <div class="home-section-head"><div><p class="eyebrow">Projekte &amp; Code</p><h2>Neueste Projekte</h2></div><a class="btn btn-ghost btn-small" href="projekte.php">Alle Projekte</a></div>
+    <?php if ($latestProjects === []): ?>
+      <div class="empty-state"><p>Noch keine Projekte eingetragen.</p></div>
+    <?php else: ?>
+      <div class="home-grid">
+        <?php foreach ($latestProjects as $p): ?>
+          <article class="home-card home-project">
+            <?php $projImg = trim((string) ($p['image_url'] ?? $p['screenshot'] ?? '')); if ($projImg !== '' && preg_match('#^https?://#', $projImg) === 1): ?><img class="home-project-img" src="<?php echo e($projImg); ?>" alt="" loading="lazy"><?php endif; ?>
+            <p class="eyebrow"><?php echo e((string) $p['category']); ?></p>
+            <h3><?php echo e((string) $p['title']); ?></h3>
+            <p><?php echo e((string) $p['description']); ?></p>
+            <?php if (!empty($p['tags'])): ?><p class="home-tags"><?php foreach (array_filter(array_map('trim', explode(',', (string) $p['tags']))) as $tech): ?><span><?php echo e($tech); ?></span><?php endforeach; ?></p><?php endif; ?>
+            <?php if (!empty($p['url'])): $isGithub = str_contains((string) $p['url'], 'github.com'); ?><p class="home-actions"><a class="btn btn-small<?php echo $isGithub ? '' : ' btn-ghost'; ?>" href="<?php echo e((string) $p['url']); ?>" target="_blank" rel="noopener"><?php echo $isGithub ? '🐙 Auf GitHub ansehen ↗' : 'Ansehen ↗'; ?></a></p><?php endif; ?>
+          </article>
+        <?php endforeach; ?>
+      </div>
     <?php endif; ?>
-    <p class="muted small">Nur Zahlen — keine Namen für Gäste. Wer die Top-Punkte-Liste sehen will, muss eingeloggt sein.</p>
+  </div>
+</section>
+<?php endif; ?>
+
+<?php if (homeSectionEnabled('home_show_articles')): ?>
+<section class="section home-articles">
+  <div class="container">
+    <div class="home-section-head"><div><p class="eyebrow">Artikel &amp; Blog</p><h2>Neueste Artikel</h2></div><a class="btn btn-ghost btn-small" href="artikel.php">Alle Artikel</a></div>
+    <?php if ($latestArticles === []): ?>
+      <div class="empty-state"><p>Noch keine Artikel vorhanden.</p></div>
+    <?php else: ?>
+      <div class="home-grid">
+        <?php foreach ($latestArticles as $a): ?>
+          <article class="home-card home-article">
+            <p class="eyebrow"><?php echo e((string) $a['category']); ?> · <?php echo e(formatDate((string) $a['published_at'])); ?></p>
+            <h3><?php echo e((string) $a['title']); ?></h3>
+            <p><?php echo e((string) $a['excerpt']); ?></p>
+            <p class="home-actions"><a href="artikel-detail.php?slug=<?php echo e((string) $a['slug']); ?>">Lesen ↗</a></p>
+          </article>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
+  </div>
+</section>
+<?php endif; ?>
+
+<?php if ($nextEvent !== null): $eventTs = strtotime((string) $nextEvent['event_date']); ?>
+<section class="section section-alt home-event">
+  <div class="container">
+    <article class="home-card home-event-card"<?php echo $eventTs !== false ? ' data-countdown="' . e(date('c', $eventTs)) . '"' : ''; ?>>
+      <p class="eyebrow">📅 Nächstes Event</p>
+      <h2><?php echo e((string) $nextEvent['title']); ?></h2>
+      <p class="muted"><?php echo e(formatDateTime((string) $nextEvent['event_date'])); ?><?php echo trim((string) $nextEvent['location']) !== '' ? ' · ' . e((string) $nextEvent['location']) : ''; ?></p>
+      <?php if (trim((string) $nextEvent['description']) !== ''): ?><p><?php echo e(mb_substr((string) $nextEvent['description'], 0, 300)); ?></p><?php endif; ?>
+      <p class="home-countdown" data-countdown-text>Noch … bis zum Event.</p>
+      <p class="home-actions"><a class="btn" href="events.php">Alle Events ↗</a></p>
+    </article>
+  </div>
+</section>
+<?php endif; ?>
+
+<?php if (homeSectionEnabled('home_show_community') && $communityStats !== null): ?>
+<section class="section home-community">
+  <div class="container">
+    <div class="home-section-head"><div><p class="eyebrow">Community</p><h2>Community in Zahlen</h2></div></div>
+    <div class="home-stats">
+      <div class="home-stat"><strong><?php echo (int) $communityStats['members_total']; ?></strong><span>Mitglieder</span></div>
+      <div class="home-stat"><strong><?php echo (int) $communityStats['online']; ?></strong><span>Jetzt online</span></div>
+      <div class="home-stat"><strong><?php echo (int) $communityStats['posts_today']; ?></strong><span>Beiträge heute</span></div>
+      <div class="home-stat"><strong><?php echo (int) $communityStats['top_points']; ?></strong><span>Top-Punkte</span></div>
+    </div>
+    <div class="home-grid home-grid-2">
+      <article class="home-card home-top">
+        <h3>🏆 Top 5 der Woche</h3>
+        <?php if ($homeTop === []): ?>
+          <p class="muted small">Diese Woche wurden noch keine Punkte vergeben.</p>
+        <?php elseif ($indexLoggedIn): ?>
+          <ol class="home-top-list">
+            <?php foreach ($homeTop as $i => $t): ?>
+            <li><span class="home-top-rank"><?php echo $i + 1; ?></span>
+              <?php if (!empty($t['avatar_url'])): ?><img class="avatar" src="<?php echo e((string) $t['avatar_url']); ?>" alt="" loading="lazy"><?php else: ?><span class="avatar" aria-hidden="true"><?php echo e(memberInitials($t)); ?></span><?php endif; ?>
+              <a href="profil.php?user=<?php echo urlencode((string) $t['username']); ?>"><?php echo e((string) $t['display_name']); ?></a>
+              <span class="muted small">Lvl <?php echo memberLevel((int) ($t['points'] ?? 0)); ?></span>
+              <strong><?php echo (int) $t['wpoints']; ?> XP</strong></li>
+            <?php endforeach; ?>
+          </ol>
+          <p class="muted small"><a href="quests.php">Quests &amp; Rangliste →</a></p>
+        <?php else: ?>
+          <ol class="home-top-list home-top-guest">
+            <?php foreach ($homeTop as $i => $t): ?>
+            <li><span class="home-top-rank"><?php echo $i + 1; ?></span><span class="muted">Mitglied</span><strong><?php echo (int) $t['wpoints']; ?> XP</strong></li>
+            <?php endforeach; ?>
+          </ol>
+          <p class="muted small">Namen sehen nur Mitglieder — <a href="login.php">einloggen</a> oder <a href="registrieren.php">Mitglied werden</a>.</p>
+        <?php endif; ?>
+      </article>
+      <?php if ($homeGame !== null): ?>
+      <article class="home-card home-game">
+        <h3>⭐ Dein Fortschritt</h3>
+        <p class="home-game-level"><strong>Level <?php echo (int) $homeGame['level']; ?> · <?php echo e($homeGame['level_name']); ?></strong> <span class="muted"><?php echo (int) $homeGame['points']; ?> XP</span></p>
+        <div class="home-progress" role="progressbar" aria-valuenow="<?php echo (int) $homeGame['percent']; ?>" aria-valuemin="0" aria-valuemax="100"><span style="width: <?php echo (int) $homeGame['percent']; ?>%"></span></div>
+        <p class="muted small"><?php echo $homeGame['points_to_next'] > 0 ? 'Noch ' . (int) $homeGame['points_to_next'] . ' XP bis zum nächsten Level.' : 'Höchstes Level erreicht!'; ?></p>
+        <p>🎯 Tagesquests: <strong><?php echo (int) $homeGame['quests_done']; ?>/<?php echo (int) $homeGame['quests_total']; ?></strong> erledigt</p>
+        <p class="home-actions"><a class="btn btn-small" href="quests.php">Zu den Quests ↗</a></p>
+      </article>
+      <?php else: ?>
+      <article class="home-card home-game">
+        <h3>⭐ Level, XP &amp; Quests</h3>
+        <p class="muted">Mitglieder sammeln XP für Wall-Beiträge, Kommentare, Spiele und tägliche Quests — und steigen vom Neuling bis zur Legende auf.</p>
+        <p class="home-actions"><a class="btn btn-small" href="registrieren.php">Mitglied werden</a> <a class="btn btn-ghost btn-small" href="login.php">Einloggen</a></p>
+      </article>
+      <?php endif; ?>
+    </div>
     <?php if ($indexLoggedIn): ?>
       <?php
-      // v6.5: „Was ist neu"-Block für eingeloggte Mitglieder.
-      $indexWhatsNew = ['total' => 0, 'messages' => [], 'wall_friends' => [], 'squad_posts' => [], 'feedback_answers' => [], 'articles' => [], 'members' => [], 'events' => [], 'changelog' => [], 'forum_topics' => []];
+      $indexWhatsNew = ['total' => 0];
       try {
-          $indexMe = currentMember();
           if ($indexMe !== null) {
               $indexWhatsNew = getWhatsNew((int) $indexMe['id'], whatsNewSince($indexMe));
           }
       } catch (Throwable $ex) {}
       ?>
-      <h2>Was ist neu</h2>
-      <?php if ($indexWhatsNew['total'] === 0): ?>
-        <p class="muted">Nichts Neues seit deinem letzten Login — du bist auf dem Laufenden! <a href="neuigkeiten.php">Zur Übersicht →</a></p>
-      <?php else: ?>
-        <p><?php echo (int) $indexWhatsNew['total']; ?> neue Einträge seit deinem letzten Login: <?php echo count($indexWhatsNew['messages']); ?> Nachrichten, <?php echo count($indexWhatsNew['wall_friends']); ?> Wall-Beiträge von Freunden, <?php echo count($indexWhatsNew['squad_posts']); ?> Squad-Beiträge, <?php echo count($indexWhatsNew['feedback_answers']); ?> Feedback-Antworten, <?php echo count($indexWhatsNew['articles']); ?> Artikel, <?php echo count($indexWhatsNew['members']); ?> neue Mitglieder, <?php echo count($indexWhatsNew['events']); ?> Events, <?php echo count($indexWhatsNew['changelog']); ?> Changelog-Einträge, <?php echo count($indexWhatsNew['forum_topics']); ?> Forum-Themen. <a class="btn btn-small" href="neuigkeiten.php">Alles ansehen →</a></p>
-      <?php endif; ?>
-      <h2>Neueste Mitglieder</h2>
-      <?php if ($newestMembers === []): ?>
-        <p class="muted">Noch keine sichtbaren Mitglieder — <a href="registrieren.php">werde der Erste!</a></p>
-      <?php else: ?>
-        <div class="cards member-grid">
-          <?php foreach ($newestMembers as $m): ?>
-            <article class="card member-card">
-              <a class="member-head" href="profil.php?user=<?php echo urlencode((string) $m['username']); ?>">
-                <?php if (!empty($m['avatar_url'])): ?>
-                  <img class="avatar avatar-lg" src="<?php echo e($m['avatar_url']); ?>" alt="Avatar von <?php echo e($m['display_name']); ?>">
-                <?php else: ?>
-                  <span class="avatar avatar-lg" aria-hidden="true"><?php echo e(memberInitials($m)); ?></span>
-                <?php endif; ?>
-                <span>
-                  <span style="font-weight:700"><?php echo e($m['display_name']); ?></span>
-                  <span class="muted small">@<?php echo e($m['username']); ?></span>
-                </span>
-              </a>
-              <p><span class="role-badge role-<?php echo e($m['role']); ?>"><?php echo e(memberRoleLabel((string) $m['role'])); ?></span>
-              <span class="muted small">dabei seit <?php echo e(formatDate($m['created_at'])); ?></span></p>
-            </article>
-          <?php endforeach; ?>
-        </div>
-      <?php endif; ?>
+      <article class="home-card home-whatsnew">
+        <h3>✨ Was ist neu</h3>
+        <?php if ((int) ($indexWhatsNew['total'] ?? 0) === 0): ?>
+          <p class="muted">Nichts Neues seit deinem letzten Login — du bist auf dem Laufenden! <a href="neuigkeiten.php">Zur Übersicht →</a></p>
+        <?php else: ?>
+          <p><?php echo (int) $indexWhatsNew['total']; ?> neue Einträge seit deinem letzten Login. <a class="btn btn-small" href="neuigkeiten.php">Alles ansehen →</a></p>
+        <?php endif; ?>
+      </article>
+      <?php if ($newestMembers !== []): ?>
+      <h3 class="home-subhead">Neueste Mitglieder</h3>
+      <div class="home-grid home-grid-members">
+        <?php foreach ($newestMembers as $m): ?>
+          <article class="home-card home-member">
+            <a class="member-head" href="profil.php?user=<?php echo urlencode((string) $m['username']); ?>">
+              <?php if (!empty($m['avatar_url'])): ?><img class="avatar avatar-lg" src="<?php echo e((string) $m['avatar_url']); ?>" alt="Avatar von <?php echo e((string) $m['display_name']); ?>"><?php else: ?><span class="avatar avatar-lg" aria-hidden="true"><?php echo e(memberInitials($m)); ?></span><?php endif; ?>
+              <span><span style="font-weight:700"><?php echo e((string) $m['display_name']); ?></span>
+              <span class="muted small">@<?php echo e((string) $m['username']); ?></span></span>
+            </a>
+            <p><span class="role-badge role-<?php echo e((string) $m['role']); ?>"><?php echo e(memberRoleLabel((string) $m['role'])); ?></span>
+            <span class="muted small">dabei seit <?php echo e(formatDate((string) $m['created_at'])); ?></span></p>
+          </article>
+        <?php endforeach; ?>
+      </div>
       <p><a class="btn btn-ghost" href="mitglieder.php">Alle Mitglieder</a> <a class="btn btn-ghost" href="punkte.php">Top-Punkte</a></p>
-    <?php else: ?>
-      <p class="alert"><?php echo (int) $communityStats['members_total']; ?> Mitglieder — <a href="login.php">einloggen</a>, um die neuesten Mitglieder und die Top-Punkte-Liste zu sehen.</p>
-      <p><a class="btn btn-ghost" href="registrieren.php">Mitglied werden</a></p>
+      <?php endif; ?>
     <?php endif; ?>
   </div>
 </section>
 <?php endif; ?>
 
-<section class="section">
+<?php if (homeSectionEnabled('home_show_news')): ?>
+<section class="section section-alt home-news">
   <div class="container">
-    <p class="eyebrow">Stay curious</p>
-    <h2>Was gibt’s Neues?</h2>
+    <div class="home-section-head"><div><p class="eyebrow">Stay curious</p><h2>Was gibt’s Neues?</h2></div><a class="btn btn-ghost btn-small" href="news.php">News entdecken ↗</a></div>
     <?php if ($newsPosts === []): ?>
       <div class="empty-state"><p>Noch keine News-Beiträge. Schau bei den Projekten vorbei oder entdecke News aus dem RSS-Feed.</p></div>
     <?php else: ?>
-      <ul class="news-list">
+      <div class="home-grid">
         <?php foreach ($newsPosts as $n): ?>
-          <li>
-            <span style="font-weight:700"><?php echo e($n['title']); ?></span>
-            <span class="muted small"><?php echo e(formatDate($n['published_at'])); ?></span>
-            <p><?php echo e($n['excerpt']); ?></p>
-          </li>
+          <article class="home-card home-news-card">
+            <p class="eyebrow"><?php echo e(formatDate((string) $n['published_at'])); ?></p>
+            <h3><?php echo e((string) $n['title']); ?></h3>
+            <p><?php echo e((string) $n['excerpt']); ?></p>
+          </article>
         <?php endforeach; ?>
-      </ul>
+      </div>
     <?php endif; ?>
-    <p><a class="btn" href="news.php">News entdecken ↗</a></p>
   </div>
 </section>
+<?php endif; ?>
 
 <section class="section section-alt seo-about">
   <div class="container narrow">
@@ -304,4 +392,6 @@ include __DIR__ . '/includes/header.php';
     <p>Wer dazugehören will, kann sich kostenlos registrieren und direkt mitmachen: ein Profil anlegen, im Forum vorbeischauen, die Wall entdecken und beim nächsten Event dabei sein. Wer zuerst nur schauen will, findet auf dieser Seite Projekte, Artikel und News — und kann jederzeit Mitglied werden, wenn es passt.</p>
   </div>
 </section>
+</div>
+<script src="<?php echo e(asset('assets/js/home.js')); ?>" defer></script>
 <?php include __DIR__ . '/includes/footer.php'; ?>
