@@ -249,8 +249,8 @@ $base = 'mitglieder.php?' . http_build_query(array_filter(['q' => $q !== '' ? $q
 <?php if ($groupErr !== ''): ?><p class="alert alert-error"><?php echo e($groupErr); ?></p><?php endif; ?>
 <?php if ($inlineMsg !== ''): ?><p class="alert"><?php echo e($inlineMsg); ?></p><?php endif; ?>
 <?php if ($inlineErr !== ''): ?><p class="alert alert-error"><?php echo e($inlineErr); ?></p><?php endif; ?>
-<div class="card">
-  <h2>Panel-Admin als Mitglied</h2>
+<details class="card">
+  <summary>Panel-Admin als Mitglied</summary>
   <p class="muted">Angemeldeter Panel-Admin: <strong><?php echo e((string) ($panelAdmin['username'] ?? '')); ?></strong> ·
   <?php if ($linkedMember !== null): ?>Verknüpftes Mitglied mit demselben Benutzernamen: <strong><?php echo e($linkedMember['display_name']); ?></strong> (@<?php echo e($linkedMember['username']); ?>, Rolle <?php echo e(memberRoleLabel((string) $linkedMember['role'])); ?>, <?php echo e($linkedMember['status']); ?>) — der Panel-Admin kann sich im Mitglieder-Login mit seinem Admin-Passwort anmelden.<?php else: ?>Noch kein Mitgliedskonto mit demselben Benutzernamen — unten anlegen oder ein bestehendes Mitglied verknüpfen.<?php endif; ?></p>
   <form method="post" action="mitglieder.php" class="form-block">
@@ -279,7 +279,7 @@ $base = 'mitglieder.php?' . http_build_query(array_filter(['q' => $q !== '' ? $q
     <p class="muted small">Setzt die Rolle des gewählten Mitglieds auf „Admin" und synchronisiert sein Passwort mit dem Panel-Admin-Passwort. Praktisch, wenn der Admin schon ein Mitgliedskonto mit anderem Namen hat (z. B. Rusher2510).</p>
     <button class="btn" type="submit">Ausgewähltes Mitglied verknüpfen</button>
   </form>
-</div>
+</details>
 <form method="get" action="mitglieder.php" class="filter-bar">
   <input type="search" name="q" placeholder="Name oder E-Mail suchen …" value="<?php echo e($q); ?>">
   <select name="rolle">

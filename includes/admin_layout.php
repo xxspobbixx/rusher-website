@@ -140,6 +140,7 @@ function admin_page_start(string $title, string $active, array $opts = []): void
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?php echo e($title); ?> | Admin · rusher2510</title>
 <link rel="stylesheet" href="<?php echo e(themeCssUrl('admin')); ?>">
+<link rel="stylesheet" href="<?php echo e(asset('assets/css/admin-mobile.css')); ?>">
 <?php echo customCssHtml(); ?>
 </head>
 <body class="admin-body <?php echo e(themeClass()); ?>">

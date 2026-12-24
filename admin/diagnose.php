@@ -890,6 +890,20 @@ $addCheck('v8.9.0', 'Melde-Typen Galerie-Foto/-Kommentar + Admin-Aktionen', str_
 $addCheck('v8.9.0', 'Profilbild-Editor: Crop/Zoom/Pinch/Drehen/Vorschau', str_contains($editSrc890, 'data-image-editor="avatar"') && str_contains($editSrc890, 'data-image-editor="banner"') && str_contains($avatarJs890, 'pointermove') && str_contains($avatarJs890, 'pinchDist') && str_contains($avatarJs890, 'data-editor-action'), 'Editor fehlt');
 $addCheck('v8.9.0', 'Server-Validierung Avatar 512/Banner 1600x400 + Re-Encode', str_contains($profileImg890, 'function profileImageSaveDataUrl') && str_contains($profileImg890, 'min(512, $w)') && str_contains($profileImg890, 'min(1600, $w)') && str_contains($profileImg890, 'imagecopyresampled'), 'profile_image.php veraltet');
 
+// v8.9.2: Admin-Panel mobil (alle Themes, Tabellen als Karten).
+$adminMobileCss892 = (string) @file_get_contents(__DIR__ . '/../assets/css/admin-mobile.css');
+$adminLayout892 = (string) @file_get_contents(__DIR__ . '/../includes/admin_layout.php');
+$adminJs892 = (string) @file_get_contents(__DIR__ . '/../assets/js/admin.js');
+$mitglieder892 = (string) @file_get_contents(__DIR__ . '/mitglieder.php');
+$mig892 = (string) @file_get_contents(__DIR__ . '/../migrate-v8.9.1-to-v8.9.2.sql');
+$addCheck('v8.9.2', 'Admin-Mobile-CSS geladen (alle Themes)', str_contains($adminLayout892, 'assets/css/admin-mobile.css') && str_contains($adminMobileCss892, '@media (max-width:760px)'), 'admin-mobile.css fehlt');
+$addCheck('v8.9.2', 'Tabellen mobil als Karten mit data-label', str_contains($adminMobileCss892, '.admin-table tbody td::before') && str_contains($adminMobileCss892, 'attr(data-label)') && str_contains($adminJs892, "setAttribute('data-label'"), 'Karten-Tabellen fehlen');
+$addCheck('v8.9.2', 'Filter/Formulare gestapelt, 44px Touch-Ziele', str_contains($adminMobileCss892, 'form.filter-bar{display:grid') && str_contains($adminMobileCss892, 'min-height:44px') && str_contains($adminMobileCss892, 'font-size:16px'), 'Mobile Formulare fehlen');
+$addCheck('v8.9.2', 'Sidebar/Topbar 360/390px ohne Overflow', str_contains($adminMobileCss892, 'width:min(86vw,320px)') && str_contains($adminMobileCss892, '@media (max-width:400px)') && str_contains($adminMobileCss892, 'overflow-x:clip'), 'Mobile Shell fehlt');
+$addCheck('v8.9.2', 'Mitglieder: Panel-Admin-Block einklappbar', str_contains($mitglieder892, '<details class="card">') && str_contains($mitglieder892, '<summary>Panel-Admin als Mitglied</summary>'), 'Mitglieder-Details fehlt');
+$addCheck('v8.9.2', 'Migration v8.9.2 vorhanden (Version zuletzt)', $mig892 !== '' && str_contains($mig892, "site_version', '8.9.2'"), 'Migration fehlt');
+$addCheck('v8.9.2', 'site_version steht auf 8.9.2 oder neuer', version_compare(setting('site_version', '0'), '8.9.2', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;

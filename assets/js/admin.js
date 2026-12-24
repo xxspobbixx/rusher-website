@@ -10,11 +10,13 @@
   var overlay = document.getElementById('sidebarOverlay');
   function closeSidebar() {
     document.body.classList.remove('sidebar-open');
+    document.body.style.overflow = '';
     if (hamburger) hamburger.setAttribute('aria-expanded', 'false');
   }
   if (hamburger) {
     hamburger.addEventListener('click', function () {
       var open = document.body.classList.toggle('sidebar-open');
+      document.body.style.overflow = open ? 'hidden' : '';
       hamburger.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
   }
@@ -43,6 +45,19 @@
       });
     });
   }
+
+  /* v8.9.2: Tabellen mobil als Karten — Spaltennamen als data-label. */
+  document.querySelectorAll('.admin-table').forEach(function (table) {
+    var heads = Array.prototype.map.call(table.querySelectorAll('thead th'), function (th) {
+      return th.textContent.trim().replace(/\s+/g, ' ');
+    });
+    if (!heads.length) return;
+    table.querySelectorAll('tbody tr').forEach(function (row) {
+      Array.prototype.forEach.call(row.children, function (cell, i) {
+        if (cell.tagName === 'TD' && heads[i]) cell.setAttribute('data-label', heads[i]);
+      });
+    });
+  });
 
   /* ---------- Live-Suche in Tabellen ---------- */
   document.querySelectorAll('.table-search').forEach(function (input) {

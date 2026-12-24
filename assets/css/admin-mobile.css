@@ -1,0 +1,125 @@
+/* v8.9.2: Gemeinsame mobile Admin-Schicht fuer alle Themes.
+   Wird nach dem Theme-admin.css geladen. Ziel: 360/390px ohne
+   Seiten-Overflow; breite Tabellen werden Karten statt Querscroll. */
+.admin-main,.admin-footer,.admin-content,.card,.chart-card,.stat-card,.queue-main,.page-head-text{min-width:0;max-width:100%}
+.admin-main img,.admin-main video,.admin-main canvas,.admin-main iframe{max-width:100%}
+.admin-main pre,.admin-main code{overflow-wrap:anywhere}
+.admin-main pre{overflow-x:auto;white-space:pre-wrap}
+.table-wrap{max-width:100%;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.admin-table td,.admin-table th{overflow-wrap:anywhere}
+.admin-table input,.admin-table select,.admin-table textarea{min-width:0}
+.filter-bar label{min-width:0}
+details>summary{cursor:pointer}
+dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto}
+.modal,.modal-box,.dialog,.popup{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto}
+
+@media (max-width:760px){
+  html,body{overflow-x:clip}
+  .admin-shell{display:block;min-height:100dvh}
+  .admin-sidebar{width:min(86vw,320px);max-width:86vw;height:100dvh;overflow-y:auto;overscroll-behavior:contain}
+  .sidebar-nav{overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .nav-link{min-height:44px;padding:10px}
+  .sidebar-search input{min-height:44px;font-size:16px}
+  .admin-topbar{min-height:56px;height:auto;padding:8px 10px;gap:8px}
+  .hamburger{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px}
+  .topbar-title{flex:1;min-width:0}
+  .breadcrumb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topbar-right{gap:8px;min-width:0}
+  .topbar-user{max-width:110px;overflow:hidden;text-overflow:ellipsis}
+  .topbar-right .btn{min-height:44px;display:inline-flex;align-items:center}
+  .admin-main{padding:16px 10px 32px}
+  .admin-footer{padding:0 10px 24px;overflow-wrap:anywhere}
+  .page-head{display:block;margin-bottom:16px}
+  .page-head-text{min-width:0}
+  .page-head h1{font-size:1.45rem;overflow-wrap:anywhere}
+  .page-subtitle{overflow-wrap:anywhere}
+  .page-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;padding:0}
+  .page-actions .btn,.page-actions button{flex:1 1 140px;min-height:44px}
+  .card,.chart-card{padding:14px;margin-bottom:14px;border-radius:14px;overflow:hidden}
+  .card-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .card-head .btn{min-height:44px}
+  .grid-2,.grid-2-wrap,.chart-grid{grid-template-columns:minmax(0,1fr)!important;gap:14px}
+  .stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .stat-card{padding:12px;gap:10px}
+  .stat-icon{width:36px;height:36px;flex-basis:36px}
+  .stat-num{font-size:1.35rem}
+  .quick-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .quick-grid .btn{min-height:48px;display:flex;align-items:center;justify-content:center;overflow-wrap:anywhere}
+  .admin-chart{height:190px}
+  .chart-legend{gap:8px 12px}
+  .queue-item{display:block;padding:12px 0}
+  .queue-icon{float:left;margin:0 10px 6px 0}
+  .queue-actions{clear:both;display:flex;flex-wrap:wrap;gap:8px;width:100%;margin-top:10px}
+  .queue-actions .btn{flex:1 1 130px;min-height:44px}
+  .activity-list li{display:block;padding:10px 0}
+  .activity-list .activity-date{display:block;margin-top:2px;white-space:normal}
+  .activity-list .activity-action{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .kv-list li{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding:9px 0}
+  .kv-list .kv-val{text-align:left;overflow-wrap:anywhere}
+  .pagination{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .pagination .btn{min-height:44px;display:inline-flex;align-items:center}
+
+  /* Formulare/Filter: alles gestapelt, iOS-Zoom vermeiden */
+  form{max-width:none;width:100%}
+  form.filter-bar{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;width:100%;margin-bottom:14px}
+  .filter-bar input,.filter-bar select,.filter-bar label,.filter-bar .btn{width:100%;max-width:none;flex:none;min-height:44px}
+  .table-search{width:100%;max-width:none;min-height:44px}
+  input,textarea,select{font-size:16px;min-height:44px}
+  input[type=checkbox],input[type=radio]{width:22px;height:22px;min-height:22px;flex:0 0 22px}
+  label.check{align-items:center;min-height:44px}
+  .form-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+  .form-actions .btn,.form-actions button{width:100%;min-height:44px}
+  .btn,button.btn,input.btn,summary.btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;white-space:normal;overflow-wrap:anywhere}
+  .btn-small{min-height:44px;padding:9px 12px}
+  details.inline-form{display:block;width:100%}
+  details.inline-form>summary{width:100%}
+  details.inline-form form{margin-top:8px}
+  .perm-row{min-height:44px;align-items:center}
+  .perm-cat-head{top:56px}
+  .raum-mitglied{display:grid!important;grid-template-columns:22px minmax(0,1fr);gap:8px;min-height:44px}
+  .raum-mitglied select{grid-column:2;width:100%!important}
+  #raumMitgliederListe{max-height:50dvh!important}
+
+  /* Tabellen -> Karten. JS setzt data-label aus den th-Texten. */
+  .card:has(>.table-wrap){padding:10px}
+  .table-wrap{overflow:visible;border:0;background:transparent;margin:0;padding:0}
+  .admin-table,.admin-table tbody,.admin-table tr,.admin-table td{display:block;width:100%}
+  .admin-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .admin-table tbody{display:grid;gap:12px}
+  .admin-table tbody tr{border:1px solid var(--border,#cbd5e1);border-radius:14px;background:var(--surface,#fff);padding:6px 12px;box-shadow:var(--shadow-sm,none)}
+  .admin-table tbody td{display:grid;grid-template-columns:minmax(92px,34%) minmax(0,1fr);gap:10px;align-items:start;padding:10px 0;border-bottom:1px solid var(--border,#e2e8f0);text-align:left}
+  .admin-table tbody td:last-child{border-bottom:0}
+  .admin-table tbody td::before{content:attr(data-label);font-size:.74rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#64748b);overflow-wrap:anywhere;padding-top:3px}
+  .admin-table tbody td:not([data-label])::before,.admin-table tbody td[data-label=""]::before{display:none}
+  .admin-table tbody td:not([data-label]),.admin-table tbody td[data-label=""]{grid-template-columns:minmax(0,1fr)}
+  .admin-table td .inline-form{display:grid;gap:8px;width:100%;margin:6px 0}
+  .admin-table td .btn,.admin-table td button{width:100%;min-height:44px}
+  .admin-table td input,.admin-table td select,.admin-table td textarea{width:100%;max-width:none}
+  .table-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:100%}
+  .table-actions .inline-form{display:grid;width:100%}
+  .badge{white-space:normal;text-align:center}
+  .report-actions{display:grid;grid-template-columns:minmax(0,1fr)}
+  .report-actions .btn{width:100%}
+  .diag-checks{columns:1!important}
+  .cards{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+  .cards>.card{margin:0}
+  .news-list,.participant-list{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+  .news-list li,.participant-list li{min-width:0;overflow-wrap:anywhere;padding:10px 0;border-bottom:1px solid var(--border,#e2e8f0)}
+  .news-list a{display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere}
+  details.card>summary{font-size:1.1rem;font-weight:800;min-height:44px;display:flex;align-items:center;cursor:pointer;overflow-wrap:anywhere}
+  details.card[open]>summary{margin-bottom:12px}
+  .release-notes{overflow-wrap:anywhere;max-height:45dvh;overflow:auto}
+  .update-steps li{overflow-wrap:anywhere;padding:7px 0}
+}
+@media (max-width:400px){
+  .stat-grid,.quick-grid{grid-template-columns:minmax(0,1fr)}
+  .admin-table tbody td{grid-template-columns:minmax(0,1fr);gap:4px}
+  .admin-table tbody td::before{padding:0}
+  .topbar-user{display:none}
+  .breadcrumb{font-size:.8rem}
+  .card,.chart-card{padding:12px}
+}
+@media (max-width:340px){
+  .admin-main{padding-left:8px;padding-right:8px}
+  .page-actions .btn{flex-basis:100%}
+}
