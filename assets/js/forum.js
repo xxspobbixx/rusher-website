@@ -95,20 +95,33 @@
     var statusEl = form.querySelector('[data-draft-status]');
     if (!textEl) return;
     var timer = null;
+    var submitted = false;
+    // v9.2.1: Nach Absenden kein Autosave mehr (Entwurf wird serverseitig gelöscht).
+    form.addEventListener('submit', function () { submitted = true; clearTimeout(timer); });
+    // Zähler beim Laden auf Entwurf-Länge setzen.
+    var counterEl = form.querySelector('#themaCounter, #antwortCounter');
+    if (counterEl) counterEl.textContent = textEl.value.length + ' / 5000 Zeichen';
     function saveDraft() {
-      if (!draftUrl) return;
+      if (!draftUrl || submitted) return;
       var fd = new FormData();
       fd.append('csrf_token', csrf);
       fd.append('key', key);
       fd.append('titel', titleEl ? titleEl.value : '');
       fd.append('text', textEl.value);
+      // v9.2.1: Präfix/Art/Tags/Umfrage in Entwurf-Meta.
+      ['praefix', 'typ', 'tags', 'umfrage_frage', 'umfrage_optionen', 'umfrage_tage'].forEach(function (name) {
+        var el = form.querySelector('[name="' + name + '"]');
+        fd.append(name, el ? el.value : '');
+      });
+      var multi = form.querySelector('[name="umfrage_mehrfach"]');
+      fd.append('umfrage_mehrfach', multi && multi.checked ? '1' : '');
       fetch(draftUrl, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
         .then(function (r) { return r.json(); })
         .then(function (res) {
           if (statusEl && res.ok) statusEl.textContent = 'Entwurf gespeichert ' + (res.saved_at || '');
         }).catch(function () {});
     }
-    [titleEl, textEl].forEach(function (el) {
+    form.querySelectorAll('input, select, textarea').forEach(function (el) {
       if (!el) return;
       el.addEventListener('input', function () {
         clearTimeout(timer);
@@ -137,7 +150,7 @@
             members.forEach(function (mem) {
               var b = document.createElement('button');
               b.type = 'button';
-              b.className = 'forum-mention-item';
+              b.className = 'forum-mention-item' + (mem.is_group ? ' forum-mention-group-item' : '');
               b.textContent = '@' + mem.username + (mem.display_name && mem.display_name !== mem.username ? ' · ' + mem.display_name : '');
               b.addEventListener('click', function () {
                 var pos = textEl.selectionStart || 0;

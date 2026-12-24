@@ -72,3 +72,10 @@
   .forum-form-row,.forum-topweek{grid-template-columns:1fr}
   .forum-poll-label{flex-basis:100%}
 }
+
+/* v9.2.1 Gruppen-Erwähnung + Moderation */
+.forum-group-mention{font-weight:800;color:#fff;background:#7C3AED;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.forum-mention-group-item{border-color:#7C3AED;color:#7C3AED}
+.forum-group-confirm{display:flex;gap:8px;align-items:center;border:2px solid #7C3AED;border-radius:12px;padding:12px;min-height:44px;font-weight:700}
+.forum-mod-card{border:2px solid #7C3AED;border-radius:14px;padding:12px}
+.forum-mod-card summary{font-weight:800;min-height:44px;cursor:pointer}

@@ -9,9 +9,9 @@
 declare(strict_types=1);
 
 /** Benachrichtigung anlegen (nicht an sich selbst, nicht an Gesperrte). */
-function notifyMember(int $recipientId, string $type, ?int $actorId, ?int $relatedId, string $message, string $link): void
+function notifyMember(int $recipientId, string $type, ?int $actorId, ?int $relatedId, string $message, string $link, bool $allowSelf = false): void
 {
-    if ($recipientId <= 0 || $actorId === $recipientId) {
+    if ($recipientId <= 0 || ($actorId === $recipientId && !$allowSelf)) {
         return;
     }
     if (mb_strlen($message) > 255) {
@@ -56,7 +56,7 @@ function notificationArchiveSql(int $memberId, string $alias = 'n'): string
     } catch (Throwable $ex) {
     }
     $a = $alias !== '' ? $alias . '.' : '';
-    return " AND NOT (" . $a . "type IN ('forum_reply','forum_mention') AND EXISTS(SELECT 1 FROM {forum_topics} ft WHERE ft.id = " . $a . "related_id AND ft.is_archived = 1))";
+    return " AND NOT (" . $a . "type IN ('forum_reply','forum_mention','forum_group_mention') AND EXISTS(SELECT 1 FROM {forum_topics} ft WHERE ft.id = " . $a . "related_id AND ft.is_archived = 1))";
 }
 
 /** Anzahl ungelesener Benachrichtigungen. */

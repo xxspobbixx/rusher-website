@@ -27,7 +27,16 @@ function forumCanPost(?array $member): bool
 /** Ist das Mitglied Forum-Moderator (Admin/Mod-Gruppe)? */
 function forumIsModerator(?array $member): bool
 {
-    return memberCan($member, 'forum_moderate');
+    if ($member === null || ($member['status'] ?? 'active') === 'banned') {
+        return false;
+    }
+    if (memberCan($member, 'forum_moderate')) {
+        return true;
+    }
+    // v9.2.1: Verknüpfter Panel-Admin (role=admin/moderator), dessen
+    // group_id noch auf Member steht, ist trotzdem Moderator — sonst
+    // fehlen ihm Anpinnen/Archivieren/Verschieben in der Oberfläche.
+    return function_exists('isGroupModerator') && isGroupModerator($member);
 }
 
 /**
@@ -974,9 +983,23 @@ function forumTopicPoll(int $topicId, int $viewerId = 0): ?array
     } catch (Throwable $ex) { return null; }
 }
 
+/** v9.2.1: Umfrage-Antworten robust trennen (Zeile, Komma, Semikolon, " / "). */
+function forumParsePollOptions($raw): array
+{
+    $parts = is_array($raw) ? $raw : [$raw];
+    $out = [];
+    foreach ($parts as $part) {
+        foreach (preg_split('/[\r\n,;]+|\s+\/\s+/u', (string) $part) ?: [] as $piece) {
+            $piece = mb_substr(trim($piece), 0, 100);
+            if ($piece !== '' && !in_array($piece, $out, true)) $out[] = $piece;
+        }
+    }
+    return array_slice($out, 0, 10);
+}
+
 function forumCreatePoll(int $topicId, int $memberId, string $question, array $options, bool $multiple, int $days): bool
 {
-    $options = array_values(array_filter(array_map(static fn($o) => mb_substr(trim((string) $o), 0, 100), $options), static fn($o) => $o !== ''));
+    $options = forumParsePollOptions($options);
     if (!forumTableExists('forum_topic_polls') || trim($question) === '' || count($options) < 2) return false;
     $options = array_slice($options, 0, 10);
     getPDO()->prepare('INSERT INTO {forum_topic_polls} (topic_id, question, options, multiple_choice, ends_at, created_by) VALUES (:t,:q,:o,:m,:e,:by) ON DUPLICATE KEY UPDATE question=VALUES(question), options=VALUES(options), multiple_choice=VALUES(multiple_choice), ends_at=VALUES(ends_at), closed=0')
@@ -1007,7 +1030,7 @@ function forumVotePoll(?array $member, int $topicId, array $optionIndexes): arra
 
 /* ---------- 5: Entwürfe ---------- */
 
-function forumSaveDraft(int $memberId, string $key, string $title, string $content): bool
+function forumSaveDraft(int $memberId, string $key, string $title, string $content, array $meta = []): bool
 {
     if (!forumTableExists('forum_drafts') || $memberId <= 0) return false;
     $key = mb_substr(preg_replace('/[^a-z0-9:_-]/i', '', $key) ?? '', 0, 100);
@@ -1017,8 +1040,15 @@ function forumSaveDraft(int $memberId, string $key, string $title, string $conte
             ->execute([':m' => $memberId, ':k' => $key]);
         return true;
     }
-    getPDO()->prepare('INSERT INTO {forum_drafts} (member_id, draft_key, title, content) VALUES (:m,:k,:t,:c) ON DUPLICATE KEY UPDATE title=VALUES(title), content=VALUES(content)')
-        ->execute([':m' => $memberId, ':k' => $key, ':t' => mb_substr($title, 0, 150), ':c' => mb_substr($content, 0, 5000)]);
+    // v9.2.1: Meta (Präfix/Art/Tags/Umfrage) mit speichern, falls Spalte da.
+    $metaJson = $meta !== [] ? json_encode($meta, JSON_UNESCAPED_UNICODE) : null;
+    if (forumColumnExists('forum_drafts', 'meta')) {
+        getPDO()->prepare('INSERT INTO {forum_drafts} (member_id, draft_key, title, content, meta) VALUES (:m,:k,:t,:c,:meta) ON DUPLICATE KEY UPDATE title=VALUES(title), content=VALUES(content), meta=VALUES(meta)')
+            ->execute([':m' => $memberId, ':k' => $key, ':t' => mb_substr($title, 0, 150), ':c' => mb_substr($content, 0, 5000), ':meta' => $metaJson]);
+    } else {
+        getPDO()->prepare('INSERT INTO {forum_drafts} (member_id, draft_key, title, content) VALUES (:m,:k,:t,:c) ON DUPLICATE KEY UPDATE title=VALUES(title), content=VALUES(content)')
+            ->execute([':m' => $memberId, ':k' => $key, ':t' => mb_substr($title, 0, 150), ':c' => mb_substr($content, 0, 5000)]);
+    }
     return true;
 }
 
@@ -1029,7 +1059,10 @@ function forumGetDraft(int $memberId, string $key): ?array
         $stmt = getPDO()->prepare('SELECT * FROM {forum_drafts} WHERE member_id = :m AND draft_key = :k LIMIT 1');
         $stmt->execute([':m' => $memberId, ':k' => $key]);
         $row = $stmt->fetch();
-        return $row === false ? null : $row;
+        if ($row === false) return null;
+        $meta = isset($row['meta']) && is_string($row['meta']) ? json_decode($row['meta'], true) : null;
+        $row['meta_array'] = is_array($meta) ? $meta : [];
+        return $row;
     } catch (Throwable $ex) { return null; }
 }
 
@@ -1042,46 +1075,253 @@ function forumDeleteDraft(int $memberId, string $key): void
     } catch (Throwable $ex) {}
 }
 
-/* ---------- 4: @Erwähnungen ---------- */
+/* ---------- 4: @Erwähnungen + @Gruppen-Erwähnungen (v9.2.1) ---------- */
 
-/** @Benutzername im Text finden und benachrichtigen (max. 10). */
-function forumNotifyMentions(string $text, int $actorId, int $topicId, string $topicTitle): array
+/** Einstellungen Gruppen-Erwähnung (Admin → Forum). */
+function forumMentionSettings(): array
 {
-    $notified = [];
-    if (!preg_match_all('/@([A-Za-z0-9_.-]{2,30})/u', $text, $m)) return $notified;
+    return [
+        'max_recipients' => max(1, min(1000, (int) setting('forum_group_mention_max', '200'))),
+        'confirm_threshold' => max(0, min(1000, (int) setting('forum_group_mention_confirm_ab', '25'))),
+        'rate_per_hour' => max(0, min(100, (int) setting('forum_group_mention_rate_per_hour', '5'))),
+        'notify_self' => setting('forum_mention_notify_self', '0') === '1',
+    ];
+}
+
+/**
+ * Gruppen-Token auflösen: @Mitglied/@Mitglieder, @Admin(s),
+ * @Moderator(en)/@Mod(s), @VIP(s), @Team (Admin+Mod), @Alle sowie
+ * eigene Gruppen per Slug/Name. Systemgruppen (Gast/Gesperrt) nie.
+ * Rückgabe: ['key','label','slugs'] oder null.
+ */
+function forumResolveGroupMention(string $token): ?array
+{
+    $t = mb_strtolower(trim($token));
+    $aliases = [
+        'mitglied' => ['member'], 'mitglieder' => ['member'],
+        'member' => ['member'], 'members' => ['member'],
+        'admin' => ['admin'], 'admins' => ['admin'],
+        'moderator' => ['moderator'], 'moderatoren' => ['moderator'],
+        'mod' => ['moderator'], 'mods' => ['moderator'],
+        'vip' => ['vip'], 'vips' => ['vip'],
+        'team' => ['admin', 'moderator'],
+    ];
+    if ($t === 'alle' || $t === 'everyone') {
+        $slugs = [];
+        foreach (allGroups() as $g) {
+            if ((int) ($g['is_system'] ?? 0) === 1) continue;
+            $slugs[] = (string) $g['slug'];
+        }
+        return ['key' => 'alle', 'label' => 'Alle', 'slugs' => $slugs];
+    }
+    if (isset($aliases[$t])) {
+        $slugs = $aliases[$t];
+        $label = $t === 'team' ? 'Team' : (string) ((groupBySlug($slugs[0])['name'] ?? ucfirst($slugs[0])));
+        if ($slugs === ['member']) $label = 'Mitglied';
+        return ['key' => implode('+', $slugs), 'label' => $label, 'slugs' => $slugs];
+    }
+    foreach (allGroups() as $g) {
+        if ((int) ($g['is_system'] ?? 0) === 1) continue;
+        $slug = (string) $g['slug'];
+        $nameNorm = preg_replace('/[^a-z0-9]/', '', mb_strtolower((string) $g['name'])) ?? '';
+        if ($t === $slug || $t === str_replace('-', '', $slug) || ($nameNorm !== '' && $t === $nameNorm)) {
+            return ['key' => $slug, 'label' => (string) $g['name'], 'slugs' => [$slug]];
+        }
+    }
+    return null;
+}
+
+/**
+ * Empfänger einer Gruppen-Erwähnung: aktive Mitglieder der Gruppe(n),
+ * ohne Autor und ohne Gesperrte. Archivierte Themen: nur Admin/Mod.
+ * Kategorie-Rechte werden je Empfänger geprüft.
+ */
+function forumGroupMentionRecipients(array $group, int $actorId, ?array $topic = null, ?array $category = null): array
+{
+    $out = [];
+    try {
+        $rows = getPDO()->query("SELECT * FROM {members} WHERE status = 'active' ORDER BY id ASC")->fetchAll() ?: [];
+    } catch (Throwable $ex) { return []; }
+    foreach ($rows as $row) {
+        if ((int) $row['id'] === $actorId) continue;
+        $slug = (string) (memberGroup($row)['slug'] ?? '');
+        if (!in_array($slug, $group['slugs'], true)) continue;
+        if ($topic !== null && !empty($topic['is_archived']) && !forumIsModerator($row)) continue;
+        if ($category !== null && !forumCanReadCategory($row, $category)) continue;
+        $out[] = $row;
+    }
+    return $out;
+}
+
+/** Vorschau für Bestätigung bei vielen Empfängern (nur Admin/Mod). */
+function forumGroupMentionPreview(string $text, ?array $actor, int $topicId = 0, int $categoryId = 0): array
+{
+    $res = ['groups' => [], 'total' => 0, 'threshold' => forumMentionSettings()['confirm_threshold'], 'needs_confirm' => false];
+    if ($actor === null || !forumIsModerator($actor)) return $res;
+    if (!preg_match_all('/@([A-Za-z0-9_.-]{2,30})/u', $text, $m)) return $res;
+    $topic = $topicId > 0 ? getForumTopic($topicId) : null;
+    $category = null;
+    if ($topic !== null) $category = getForumCategory((int) $topic['category_id']);
+    elseif ($categoryId > 0) $category = getForumCategory($categoryId);
+    $union = [];
+    $seenKeys = [];
+    foreach (array_unique($m[1]) as $token) {
+        $group = forumResolveGroupMention((string) $token);
+        if ($group === null || isset($seenKeys[$group['key']])) continue;
+        $seenKeys[$group['key']] = true;
+        $recipients = forumGroupMentionRecipients($group, (int) $actor['id'], $topic, $category);
+        foreach ($recipients as $r) $union[(int) $r['id']] = true;
+        $res['groups'][] = ['token' => (string) $token, 'label' => $group['label'], 'count' => count($recipients)];
+    }
+    $res['total'] = count($union);
+    $res['needs_confirm'] = $res['groups'] !== [] && $res['threshold'] > 0 && $res['total'] > $res['threshold'];
+    return $res;
+}
+
+function forumMentionLogExists(int $postId, string $targetType, string $targetKey): bool
+{
+    if ($postId <= 0 || !forumTableExists('forum_mention_log')) return false;
+    try {
+        $stmt = getPDO()->prepare('SELECT COUNT(*) FROM {forum_mention_log} WHERE post_id = :p AND target_type = :t AND target_key = :k');
+        $stmt->execute([':p' => $postId, ':t' => $targetType, ':k' => $targetKey]);
+        return (int) $stmt->fetchColumn() > 0;
+    } catch (Throwable $ex) { return false; }
+}
+
+function forumMentionLogAdd(int $postId, int $topicId, int $actorId, string $targetType, string $targetKey, int $recipientCount): void
+{
+    if (!forumTableExists('forum_mention_log')) return;
+    try {
+        getPDO()->prepare('INSERT IGNORE INTO {forum_mention_log} (post_id, topic_id, actor_id, target_type, target_key, recipient_count) VALUES (:p,:t,:a,:tt,:k,:c)')
+            ->execute([':p' => $postId, ':t' => $topicId, ':a' => $actorId, ':tt' => $targetType, ':k' => mb_substr($targetKey, 0, 100), ':c' => $recipientCount]);
+    } catch (Throwable $ex) {}
+}
+
+/**
+ * @Benutzername + @Gruppe im Text benachrichtigen (Glocke; PWA-Push
+ * hängt an der notifications-Tabelle).
+ * - Direkt: max. 10, Fremd-Erwähnung immer, Selbst nur mit Einstellung.
+ * - Gruppe: NUR Admin/Moderator löst aus. Normale Mitglieder, die
+ *   @Mitglied tippen, lösen nichts aus (kein Highlight, keine Glocke).
+ * - Dedupe direkt+Gruppe und bei Bearbeitung (Log je Beitrag).
+ * - Rate-Limit + Max-Empfänger aus den Einstellungen, Audit-Log.
+ */
+function forumNotifyMentions(string $text, int $actorId, int $topicId, string $topicTitle, int $postId = 0): array
+{
+    $result = ['users' => [], 'groups' => [], 'recipients' => 0, 'rate_limited' => false, 'skipped_groups' => []];
+    if (!preg_match_all('/@([A-Za-z0-9_.-]{2,30})/u', $text, $m)) return $result;
+    $actor = forumMemberById($actorId);
+    $isMod = $actor !== null && forumIsModerator($actor);
+    $settings = forumMentionSettings();
+    $topic = $topicId > 0 ? getForumTopic($topicId) : null;
+    $category = $topic !== null ? getForumCategory((int) $topic['category_id']) : null;
+    $actorName = (string) ($actor['display_name'] ?? $actor['username'] ?? 'Jemand');
+    $notifiedIds = [];
+
+    // Direkt-Erwähnungen
     foreach (array_unique($m[1]) as $username) {
-        if (count($notified) >= 10) break;
+        if (count($result['users']) >= 10) break;
+        if (forumResolveGroupMention((string) $username) !== null) continue; // Gruppen-Token, kein User
         try {
-            $stmt = getPDO()->prepare('SELECT id, username FROM {members} WHERE username = :u AND status = \'active\' LIMIT 1');
+            $stmt = getPDO()->prepare("SELECT * FROM {members} WHERE username = :u AND status = 'active' LIMIT 1");
             $stmt->execute([':u' => $username]);
             $row = $stmt->fetch();
         } catch (Throwable $ex) { $row = false; }
-        if ($row === false || (int) $row['id'] === $actorId) continue;
-        $actor = forumMemberById($actorId);
+        if ($row === false) continue;
+        $rid = (int) $row['id'];
+        if ($rid === $actorId && !$settings['notify_self']) continue;
+        if ($topic !== null && !empty($topic['is_archived']) && !forumIsModerator($row)) continue;
+        if ($category !== null && !forumCanReadCategory($row, $category)) continue;
+        if (forumMentionLogExists($postId, 'user', (string) $rid)) { $notifiedIds[$rid] = true; continue; }
         if (function_exists('notifyMember')) {
-            notifyMember((int) $row['id'], 'forum_mention', $actorId, $topicId,
-                '@' . (string) ($actor['display_name'] ?? $actor['username'] ?? 'Jemand')
-                . ' hat dich im Thema „' . mb_substr($topicTitle, 0, 60) . '" erwähnt.',
-                'forum-thema.php?id=' . $topicId);
+            notifyMember($rid, 'forum_mention', $actorId, $topicId,
+                '@' . $actorName . ' hat dich im Thema „' . mb_substr($topicTitle, 0, 60) . '" erwähnt.',
+                'forum-thema.php?id=' . $topicId, $settings['notify_self']);
         }
-        $notified[] = (string) $row['username'];
+        forumMentionLogAdd($postId, $topicId, $actorId, 'user', (string) $rid, 1);
+        $notifiedIds[$rid] = true;
+        $result['users'][] = (string) $row['username'];
     }
-    return $notified;
+
+    // Gruppen-Erwähnungen — nur Admin/Moderator
+    if (!$isMod) return $result;
+    $seenKeys = [];
+    foreach (array_unique($m[1]) as $token) {
+        $group = forumResolveGroupMention((string) $token);
+        if ($group === null || isset($seenKeys[$group['key']])) continue;
+        $seenKeys[$group['key']] = true;
+        if (forumMentionLogExists($postId, 'group', $group['key'])) continue;
+        // Rate-Limit je Akteur/Stunde
+        if ($settings['rate_per_hour'] > 0 && forumTableExists('forum_mention_log')) {
+            try {
+                $stmt = getPDO()->prepare("SELECT COUNT(*) FROM {forum_mention_log} WHERE actor_id = :a AND target_type = 'group' AND created_at >= DATE_SUB(NOW(), INTERVAL 1 HOUR)");
+                $stmt->execute([':a' => $actorId]);
+                if ((int) $stmt->fetchColumn() >= $settings['rate_per_hour']) {
+                    $result['rate_limited'] = true;
+                    $result['skipped_groups'][] = $group['label'];
+                    continue;
+                }
+            } catch (Throwable $ex) {}
+        }
+        $recipients = forumGroupMentionRecipients($group, $actorId, $topic, $category);
+        $sent = 0;
+        foreach ($recipients as $row) {
+            $rid = (int) $row['id'];
+            if (isset($notifiedIds[$rid])) continue; // Dedupe direkt + Gruppe
+            if ($result['recipients'] + $sent >= $settings['max_recipients']) break;
+            if (function_exists('notifyMember')) {
+                notifyMember($rid, 'forum_group_mention', $actorId, $topicId,
+                    '@' . $actorName . ' hat die Gruppe @' . $group['label'] . ' im Thema „' . mb_substr($topicTitle, 0, 60) . '" erwähnt.',
+                    'forum-thema.php?id=' . $topicId);
+            }
+            $notifiedIds[$rid] = true;
+            $sent++;
+        }
+        forumMentionLogAdd($postId, $topicId, $actorId, 'group', $group['key'], $sent);
+        $result['groups'][] = ['label' => $group['label'], 'count' => $sent];
+        $result['recipients'] += $sent;
+        auditLog('forum_gruppen_erwaehnung', '@' . $group['label'] . ' in Thema #' . $topicId . ' („' . mb_substr($topicTitle, 0, 80) . '") erwähnt — ' . $sent . ' Mitglied(er) benachrichtigt.');
+    }
+    return $result;
 }
 
-/** Autocomplete: Mitglieder nach Präfix suchen. */
-function forumMentionSearch(string $q, int $limit = 8): array
+/**
+ * Autocomplete: Mitglieder nach Präfix; Gruppen nur für Admin/Mod
+ * (mit Empfängerzahl), normale Mitglieder sehen keine Gruppen.
+ */
+function forumMentionSearch(string $q, int $limit = 8, ?array $actor = null): array
 {
     $q = preg_replace('/[^A-Za-z0-9_.-]/', '', $q) ?? '';
     if (mb_strlen($q) < 1) return [];
+    $out = [];
+    if ($actor !== null && forumIsModerator($actor)) {
+        $tokens = ['Mitglied', 'Mitglieder', 'Admin', 'Moderator', 'VIP', 'Team', 'Alle'];
+        foreach (allGroups() as $g) {
+            if ((int) ($g['is_system'] ?? 0) === 1) continue;
+            $tokens[] = (string) $g['slug'];
+        }
+        foreach (array_unique($tokens) as $token) {
+            if (stripos($token, $q) !== 0) continue;
+            $group = forumResolveGroupMention($token);
+            if ($group === null) continue;
+            $count = count(forumGroupMentionRecipients($group, (int) $actor['id']));
+            $out[] = ['username' => $token, 'display_name' => '👥 Gruppe ' . $group['label'] . ' · ' . $count . ' Mitglied(er) benachrichtigen', 'avatar_url' => '', 'is_group' => 1];
+            if (count($out) >= 4) break;
+        }
+    }
     try {
-        $stmt = getPDO()->prepare('SELECT username, display_name, avatar_url FROM {members} WHERE status = \'active\' AND (username LIKE :q OR display_name LIKE :q2) ORDER BY username ASC LIMIT :lim');
+        $stmt = getPDO()->prepare("SELECT username, display_name, avatar_url FROM {members} WHERE status = 'active' AND (username LIKE :q OR display_name LIKE :q2) ORDER BY username ASC LIMIT :lim");
         $stmt->bindValue(':q', $q . '%');
         $stmt->bindValue(':q2', $q . '%');
         $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
         $stmt->execute();
-        return $stmt->fetchAll() ?: [];
-    } catch (Throwable $ex) { return []; }
+        foreach ($stmt->fetchAll() ?: [] as $row) {
+            if (forumResolveGroupMention((string) $row['username']) !== null && $actor !== null && forumIsModerator($actor)) continue;
+            $row['is_group'] = 0;
+            $out[] = $row;
+        }
+    } catch (Throwable $ex) {}
+    return array_slice($out, 0, $limit + 4);
 }
 
 /* ---------- 3: Bearbeitungsverlauf ---------- */
@@ -1235,6 +1475,7 @@ function forumStats(): array
         'topics_week' => $one('SELECT COUNT(*) FROM {forum_topics} WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)'),
         'posts_week' => $one('SELECT COUNT(*) FROM {forum_posts} WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)'),
         'views' => $one('SELECT COALESCE(SUM(views),0) FROM {forum_topics}'),
+        'group_mentions' => $one("SELECT COUNT(*) FROM {forum_mention_log} WHERE target_type = 'group'"),
     ];
 }
 
@@ -1264,9 +1505,21 @@ function forumHighlightCode(string $code, string $lang = ''): string
  * Markdown-Tabellen (| a | b |), **fett**, *kursiv*, `code`,
  * @Erwähnungen als Profil-Link, Zeilenumbrüche.
  */
-function forumRenderContent(string $text): string
+function forumRenderContent(string $text, ?array $author = null): string
 {
     $blocks = [];
+    // v9.2.1: Markdown-Codeblöcke ```php … ``` wie [code=php].
+    $text = preg_replace_callback('/```([a-z0-9+#-]*)\n(.*?)```/is',
+        static function (array $m) use (&$blocks): string {
+            $lang = strtolower((string) ($m[1] ?? ''));
+            $raw = trim((string) $m[2], "\n");
+            $key = "%%FORUMCODE" . count($blocks) . "%%";
+            $blocks[$key] = '<div class="forum-code"><div class="forum-code-head"><span>'
+                . e($lang !== '' ? strtoupper($lang) : 'CODE') . '</span>'
+                . '<button type="button" class="btn btn-small btn-ghost" data-copy-code>Kopieren</button></div>'
+                . '<pre><code>' . forumHighlightCode($raw, $lang) . '</code></pre></div>';
+            return $key;
+        }, $text) ?? $text;
     $text = preg_replace_callback('/\[code(?:=([a-z0-9+#-]+))?\](.*?)\[\/code\]/is',
         static function (array $m) use (&$blocks): string {
             $lang = strtolower((string) ($m[1] ?? ''));
@@ -1311,7 +1564,18 @@ function forumRenderContent(string $text): string
     $html = preg_replace('/\*\*([^*]+)\*\*/', '<strong>$1</strong>', $html) ?? $html;
     $html = preg_replace('/(?<!\*)\*([^*\n]+)\*(?!\*)/', '<em>$1</em>', $html) ?? $html;
     $html = preg_replace('/`([^`\n]+)`/', '<code class="forum-inline-code">$1</code>', $html) ?? $html;
-    $html = preg_replace('/@([A-Za-z0-9_.-]{2,30})/u', '<a class="forum-mention" href="profil.php?user=$1">@$1</a>', $html) ?? $html;
+    // v9.2.1: @Gruppe nur hervorheben, wenn der Autor Admin/Mod ist
+    // (nur dann wurde auch benachrichtigt); sonst plain text.
+    $authorIsMod = $author !== null && forumIsModerator($author + ['status' => $author['status'] ?? 'active']);
+    $html = preg_replace_callback('/@([A-Za-z0-9_.-]{2,30})/u', static function (array $m) use ($authorIsMod): string {
+        $group = forumResolveGroupMention((string) $m[1]);
+        if ($group !== null) {
+            return $authorIsMod
+                ? '<span class="forum-group-mention" title="Gruppen-Erwähnung">👥 @' . e((string) $m[1]) . '</span>'
+                : '@' . e((string) $m[1]);
+        }
+        return '<a class="forum-mention" href="profil.php?user=' . e((string) $m[1]) . '">@' . e((string) $m[1]) . '</a>';
+    }, $html) ?? $html;
     $html = nl2br($html);
     foreach ($blocks as $key => $blockHtml) {
         $html = str_replace($key, $blockHtml, $html);
@@ -1332,6 +1596,6 @@ function forumEditorToolbarHtml(string $textareaId): string
         . $btn('👁️ Spoiler', '[spoiler]Versteckter Text[/spoiler]', 'Spoiler')
         . $btn('💬 Zitat', '[quote]Zitat[/quote]', 'Zitat-Box')
         . $btn('▦ Tabelle', "| Spalte 1 | Spalte 2 |\n|---|---|\n| Wert | Wert |", 'Tabelle')
-        . $btn('@ Erwähnen', '@', 'Mitglied erwähnen (Name tippen)')
+        . $btn('@ Erwähnen', '@', 'Mitglied erwähnen; Admin/Mod auch @Mitglied, @Team, @Alle')
         . '</div>';
 }

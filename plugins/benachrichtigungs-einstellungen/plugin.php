@@ -16,6 +16,8 @@ function notifyTypes(): array
         'wall_like' => 'Likes auf Wall-Beiträge',
         'wall_repost' => 'Reposts',
         'forum_reply' => 'Forum-Antworten',
+        'forum_mention' => 'Forum-Erwähnungen (@Name)',
+        'forum_group_mention' => 'Forum-Gruppen-Erwähnungen (@Mitglied)',
         'giveaway_win' => 'Gewinnspiel-Gewinne',
         'event_reminder' => 'Event-Erinnerungen',
         'event_waitlist' => 'Event-Warteliste (Nachrücken)',

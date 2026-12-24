@@ -88,6 +88,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = $action2 === 'queue_freigeben' ? 'Thema freigegeben.' : 'Thema abgelehnt.';
         }
         auditLog('forum_' . $action2, $msg . ' (ID ' . (int) ($_POST['id'] ?? 0) . ')');
+    } elseif ($action2 === 'gruppe_erwaehnung_einstellungen') {
+        // v9.2.1: Gruppen-Erwähnungen (nur Admin/Mod löst aus).
+        setSetting('forum_group_mention_max', (string) max(1, min(1000, (int) ($_POST['gm_max'] ?? 200))));
+        setSetting('forum_group_mention_confirm_ab', (string) max(0, min(1000, (int) ($_POST['gm_confirm'] ?? 25))));
+        setSetting('forum_group_mention_rate_per_hour', (string) max(0, min(100, (int) ($_POST['gm_rate'] ?? 5))));
+        setSetting('forum_mention_notify_self', isset($_POST['notify_self']) ? '1' : '0');
+        $msg = 'Gruppen-Erwähnung-Einstellungen gespeichert.';
+        auditLog('forum_gruppe_erwaehnung_einstellungen', $msg);
     } elseif ($action2 === 'praefix_speichern' && forumTableExists('forum_prefixes')) {
         csrf_check();
         $pid = (int) ($_POST['id'] ?? 0);
@@ -283,6 +291,20 @@ $rows = $pdo->query('SELECT c.*, (SELECT COUNT(*) FROM {forum_topics} t WHERE t.
   <form method="post" action="forum.php" class="inline-form"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="queue_freigeben"><input type="hidden" name="ziel" value="beitrag"><input type="hidden" name="id" value="<?php echo (int) $pp['id']; ?>"><button class="btn btn-small" type="submit">✅ Freigeben</button></form>
   <form method="post" action="forum.php" class="inline-form"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="queue_ablehnen"><input type="hidden" name="ziel" value="beitrag"><input type="hidden" name="id" value="<?php echo (int) $pp['id']; ?>"><button class="btn btn-small btn-danger" type="submit">Ablehnen</button></form></p>
 <?php endforeach; ?>
+</div>
+
+<div class="card">
+<h2>👥 Gruppen-Erwähnungen (@Mitglied, @Team, @Alle)</h2>
+<p class="muted">Nur Admins/Moderatoren können Gruppen erwähnen — alle Mitglieder der Gruppe bekommen eine Glocken-Benachrichtigung (PWA-Push hängt daran). Normale Mitglieder lösen mit @Mitglied nichts aus.</p>
+<form method="post" action="forum.php">
+  <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+  <input type="hidden" name="action" value="gruppe_erwaehnung_einstellungen">
+  <label>Max. Empfänger pro Gruppen-Erwähnung <input type="number" name="gm_max" min="1" max="1000" value="<?php echo (int) setting('forum_group_mention_max', '200'); ?>"></label>
+  <label>Bestätigung nötig ab Empfängern (0 = nie) <input type="number" name="gm_confirm" min="0" max="1000" value="<?php echo (int) setting('forum_group_mention_confirm_ab', '25'); ?>"></label>
+  <label>Max. Gruppen-Erwähnungen pro Stunde und Person (0 = unbegrenzt) <input type="number" name="gm_rate" min="0" max="100" value="<?php echo (int) setting('forum_group_mention_rate_per_hour', '5'); ?>"></label>
+  <label class="check"><input type="checkbox" name="notify_self" value="1"<?php echo setting('forum_mention_notify_self', '0') === '1' ? ' checked' : ''; ?>> Auch bei eigener @Erwähnung benachrichtigen (Standard aus)</label>
+  <button class="btn" type="submit">Einstellungen speichern</button>
+</form>
 </div>
 
 <div class="card">

@@ -33,19 +33,21 @@ $pageTitle = (string) $category['name'] . ' · Forum';
 $active = 'forum';
 $msg = '';
 $error = '';
+$groupConfirm = null; // v9.2.1 Gruppen-Erwähnung Bestätigung
 $isMod = forumIsModerator($me);
 $postingBannedUntil = forumPostingBannedUntil($me);
 $canPost = forumCanPost($me) && forumCategoryCan($me, $category, 'create') && $postingBannedUntil === null;
 // v9.2.0 AJAX: @Erwähnungen-Autocomplete + Entwurf-Autosave.
 if (($_GET['ajax'] ?? '') === 'mitglieder' && $me !== null) {
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['ok' => true, 'members' => forumMentionSearch((string) ($_GET['q'] ?? ''))], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['ok' => true, 'members' => forumMentionSearch((string) ($_GET['q'] ?? ''), 8, $me)], JSON_UNESCAPED_UNICODE);
     exit;
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['ajax'] ?? '') === 'entwurf' && $me !== null) {
     csrf_check();
     header('Content-Type: application/json; charset=utf-8');
-    $ok = forumSaveDraft((int) $me['id'], (string) ($_POST['key'] ?? ''), (string) ($_POST['titel'] ?? ''), (string) ($_POST['text'] ?? ''));
+    $draftMeta = ['praefix' => (int) ($_POST['praefix'] ?? 0), 'typ' => (string) ($_POST['typ'] ?? 'diskussion'), 'tags' => (string) ($_POST['tags'] ?? ''), 'umfrage_frage' => (string) ($_POST['umfrage_frage'] ?? ''), 'umfrage_optionen' => (string) ($_POST['umfrage_optionen'] ?? ''), 'umfrage_tage' => (int) ($_POST['umfrage_tage'] ?? 7), 'umfrage_mehrfach' => (string) ($_POST['umfrage_mehrfach'] ?? '')];
+    $ok = forumSaveDraft((int) $me['id'], (string) ($_POST['key'] ?? ''), (string) ($_POST['titel'] ?? ''), (string) ($_POST['text'] ?? ''), $draftMeta);
     echo json_encode(['ok' => $ok, 'saved_at' => date('H:i:s')]);
     exit;
 }
@@ -83,6 +85,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'neues
             $error = 'Der Titel braucht 3–150 Zeichen.';
         } elseif (mb_strlen($text) < 3 || mb_strlen($text) > 5000) {
             $error = 'Der Text braucht 3–5000 Zeichen.';
+        } elseif (trim((string) ($_POST['umfrage_frage'] ?? '')) !== '' && count(forumParsePollOptions((string) ($_POST['umfrage_optionen'] ?? ''))) < 2) {
+            // v9.2.1: Umfrage nicht mehr still verwerfen (Ja/Nein-Bug).
+            $error = 'Die Umfrage braucht mindestens 2 Antworten — eine pro Zeile oder mit Komma getrennt (z. B. Ja, Nein).';
+            forumSaveDraft((int) $me['id'], 'neu:' . $catId, $title, $text, ['praefix' => (int) ($_POST['praefix'] ?? 0), 'typ' => (string) ($_POST['typ'] ?? 'diskussion'), 'tags' => (string) ($_POST['tags'] ?? ''), 'umfrage_frage' => (string) ($_POST['umfrage_frage'] ?? ''), 'umfrage_optionen' => (string) ($_POST['umfrage_optionen'] ?? ''), 'umfrage_tage' => (int) ($_POST['umfrage_tage'] ?? 7), 'umfrage_mehrfach' => (string) ($_POST['umfrage_mehrfach'] ?? '')]);
+        } elseif (($groupConfirm = forumGroupMentionPreview($text, $me, 0, $catId))['needs_confirm'] && ($_POST['gruppe_bestaetigt'] ?? '') !== '1') {
+            $error = '👥 Gruppen-Erwähnung: Das benachrichtigt ' . (int) $groupConfirm['total'] . ' Mitglieder. Bitte unten bestätigen und erneut absenden.';
+            forumSaveDraft((int) $me['id'], 'neu:' . $catId, $title, $text, ['praefix' => (int) ($_POST['praefix'] ?? 0), 'typ' => (string) ($_POST['typ'] ?? 'diskussion'), 'tags' => (string) ($_POST['tags'] ?? ''), 'umfrage_frage' => (string) ($_POST['umfrage_frage'] ?? ''), 'umfrage_optionen' => (string) ($_POST['umfrage_optionen'] ?? ''), 'umfrage_tage' => (int) ($_POST['umfrage_tage'] ?? 7), 'umfrage_mehrfach' => (string) ($_POST['umfrage_mehrfach'] ?? '')]);
         } elseif (!floodCheck('forum_thema', 'member:' . (int) $me['id'], 10, 1)) {
             $error = 'Bitte kurz warten — nur ein Thema alle 10 Sekunden.';
         } else {
@@ -134,7 +143,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'neues
                     }
                     forumDeleteDraft((int) $me['id'], 'neu:' . $catId);
                     if (!$hideTopic && !$pendingTopic) {
-                        forumNotifyMentions($text, (int) $me['id'], $topicId, $title);
+                        forumNotifyMentions($text, (int) $me['id'], $topicId, $title, $startPostId);
                     }
                     // v7.3: Datei-Anhänge am Startbeitrag (max. 3, je 10 MB).
                     $attachErrors = [];
@@ -256,7 +265,7 @@ include __DIR__ . '/includes/header.php';
     <?php if ($canPost): ?>
       <div class="card" id="neues-thema">
         <h2>Neues Thema</h2>
-        <?php $draft = forumGetDraft((int) $me['id'], 'neu:' . $catId); ?>
+        <?php $draft = forumGetDraft((int) $me['id'], 'neu:' . $catId); $draftMeta = $draft['meta_array'] ?? []; ?>
         <form method="post" action="forum-kategorie.php?id=<?php echo $catId; ?>" enctype="multipart/form-data" class="form-block" data-forum-draft="neu:<?php echo $catId; ?>" data-draft-url="forum-kategorie.php?id=<?php echo $catId; ?>&amp;ajax=entwurf" data-mention-url="forum-kategorie.php?id=<?php echo $catId; ?>&amp;ajax=mitglieder">
           <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
           <input type="hidden" name="action" value="neues_thema">
@@ -267,34 +276,34 @@ include __DIR__ . '/includes/header.php';
             <label>Präfix
               <select name="praefix">
                 <option value="0">— kein Präfix —</option>
-                <?php foreach (forumPrefixes() as $pfx): ?><option value="<?php echo (int) $pfx['id']; ?>"><?php echo e((string) $pfx['name']); ?></option><?php endforeach; ?>
+                <?php foreach (forumPrefixes() as $pfx): ?><option value="<?php echo (int) $pfx['id']; ?>"<?php echo (int) ($draftMeta['praefix'] ?? 0) === (int) $pfx['id'] ? ' selected' : ''; ?>><?php echo e((string) $pfx['name']); ?></option><?php endforeach; ?>
               </select>
             </label>
             <label>Art
               <select name="typ">
-                <option value="diskussion">💬 Diskussion</option>
-                <option value="frage">❓ Frage (mit Gelöst-Markierung)</option>
-                <?php if ($isMod): ?><option value="ankündigung">📣 Ankündigung (nur Mod/Admin)</option><?php endif; ?>
+                <option value="diskussion"<?php echo ($draftMeta['typ'] ?? '') === 'diskussion' ? ' selected' : ''; ?>>💬 Diskussion</option>
+                <option value="frage"<?php echo ($draftMeta['typ'] ?? '') === 'frage' ? ' selected' : ''; ?>>❓ Frage (mit Gelöst-Markierung)</option>
+                <?php if ($isMod): ?><option value="ankündigung"<?php echo ($draftMeta['typ'] ?? '') === 'ankündigung' ? ' selected' : ''; ?>>📣 Ankündigung (nur Mod/Admin)</option><?php endif; ?>
               </select>
             </label>
           </div>
           <label>Tags (optional, Komma-getrennt, max. 5)
-            <input type="text" name="tags" maxlength="255" placeholder="z. B. gaming, hilfe">
+            <input type="text" name="tags" maxlength="255" placeholder="z. B. gaming, hilfe" value="<?php echo e((string) ($draftMeta['tags'] ?? '')); ?>">
           </label>
           <?php echo forumEditorToolbarHtml('themaText'); ?>
           <label>Text * (max. 5000 Zeichen)
             <textarea name="text" id="themaText" rows="6" required minlength="3" maxlength="5000" placeholder="Schreibe hier deinen Beitrag … @Name erwähnt Mitglieder" oninput="document.getElementById('themaCounter').textContent = this.value.length + ' / 5000 Zeichen';"><?php echo e((string) ($draft['content'] ?? '')); ?></textarea>
           </label>
-          <p class="muted small"><span id="themaCounter">0 / 5000 Zeichen</span> · <span data-draft-status><?php echo $draft !== null ? 'Entwurf wiederhergestellt (Autosave an)' : 'Entwurf wird automatisch gespeichert'; ?></span></p>
+          <p class="muted small"><span id="themaCounter"><?php echo mb_strlen((string) ($draft['content'] ?? '')); ?> / 5000 Zeichen</span> · <span data-draft-status><?php echo $draft !== null ? 'Entwurf wiederhergestellt (Autosave an)' : 'Entwurf wird automatisch gespeichert'; ?></span></p>
           <details class="forum-poll-create">
             <summary>📊 Umfrage hinzufügen (optional)</summary>
-            <label>Umfrage-Frage <input type="text" name="umfrage_frage" maxlength="200" placeholder="z. B. Welches Spiel spielen wir Freitag?"></label>
+            <label>Umfrage-Frage <input type="text" name="umfrage_frage" maxlength="200" placeholder="z. B. Welches Spiel spielen wir Freitag?" value="<?php echo e((string) ($draftMeta['umfrage_frage'] ?? '')); ?>"></label>
             <label>Antworten (eine pro Zeile, 2–10)
-              <textarea name="umfrage_optionen" rows="4" placeholder="Minecraft&#10;Valorant&#10;Rocket League"></textarea>
+              <textarea name="umfrage_optionen" rows="4" placeholder="Ja&#10;Nein — oder: Ja, Nein"><?php echo e((string) ($draftMeta['umfrage_optionen'] ?? '')); ?></textarea>
             </label>
             <div class="forum-form-row">
-              <label>Laufzeit Tage (0 = endlos) <input type="number" name="umfrage_tage" min="0" max="365" value="7"></label>
-              <label class="forum-pin-check"><input type="checkbox" name="umfrage_mehrfach" value="1"> Mehrfachauswahl erlauben</label>
+              <label>Laufzeit Tage (0 = endlos) <input type="number" name="umfrage_tage" min="0" max="365" value="<?php echo (int) ($draftMeta['umfrage_tage'] ?? 7); ?>"></label>
+              <label class="forum-pin-check"><input type="checkbox" name="umfrage_mehrfach" value="1"<?php echo ($draftMeta['umfrage_mehrfach'] ?? '') === '1' ? ' checked' : ''; ?>> Mehrfachauswahl erlauben</label>
             </div>
           </details>
           <label>Datei-Anhänge (optional, max. 3 Dateien, je max. 10 MB — Bilder, PDF, ZIP, TXT, APK)
@@ -305,6 +314,10 @@ include __DIR__ . '/includes/header.php';
             <input type="checkbox" name="anpinnen" value="1">
             📌 Thema oben anpinnen <span class="muted small">(nur Moderatoren/Admins — angepinnte Themen stehen immer oben in der Kategorie)</span>
           </label>
+          <?php endif; ?>
+          <?php if ($isMod): ?><p class="muted small">👥 Gruppen erwähnen (nur Admin/Mod): @Mitglied, @Team, @Admin, @Moderator, @VIP, @Alle — alle Mitglieder der Gruppe bekommen eine Benachrichtigung.</p><?php endif; ?>
+          <?php if ($groupConfirm !== null && !empty($groupConfirm['needs_confirm'])): ?>
+          <label class="forum-pin-check forum-group-confirm"><input type="checkbox" name="gruppe_bestaetigt" value="1" required> 👥 Ja, <?php echo (int) $groupConfirm['total']; ?> Mitglieder per Gruppen-Erwähnung benachrichtigen</label>
           <?php endif; ?>
           <button class="btn" type="submit">Thema erstellen</button>
         </form>

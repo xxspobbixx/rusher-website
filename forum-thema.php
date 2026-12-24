@@ -44,7 +44,7 @@ $canPost = forumCanPost($me) && forumCategoryCan($me, $category, 'post') && $pos
 // v9.2.0 AJAX: @Erwähnungen + Antwort-Entwurf.
 if (($_GET['ajax'] ?? '') === 'mitglieder' && $me !== null) {
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['ok' => true, 'members' => forumMentionSearch((string) ($_GET['q'] ?? ''))], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['ok' => true, 'members' => forumMentionSearch((string) ($_GET['q'] ?? ''), 8, $me)], JSON_UNESCAPED_UNICODE);
     exit;
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['ajax'] ?? '') === 'entwurf' && $me !== null) {
@@ -61,6 +61,7 @@ $pageTitle = (string) $topic['title'] . ' · Forum';
 $active = 'forum';
 $msg = '';
 $error = '';
+$groupConfirm = null; // v9.2.1
 $editPostId = (int) ($_GET['bearbeiten'] ?? 0);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -90,6 +91,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $text = trim($_POST['text'] ?? '');
             if (mb_strlen($text) < 1 || mb_strlen($text) > 5000) {
                 $error = 'Die Antwort braucht 1–5000 Zeichen.';
+            } elseif (($groupConfirm = forumGroupMentionPreview($text, $me, $topicId))['needs_confirm'] && ($_POST['gruppe_bestaetigt'] ?? '') !== '1') {
+                $error = '👥 Gruppen-Erwähnung: Das benachrichtigt ' . (int) $groupConfirm['total'] . ' Mitglieder. Bitte unten bestätigen und erneut absenden.';
+                forumSaveDraft((int) $me['id'], 'antwort:' . $topicId, '', $text);
             } elseif (!floodCheck('forum_antwort', 'member:' . (int) $me['id'], 10, 1)) {
                 $error = 'Bitte kurz warten — nur eine Antwort alle 10 Sekunden.';
             } else {
@@ -149,7 +153,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             }
                             // v7.0: Abonnenten benachrichtigen.
                             v70NotifyForumSubscribers($topicId, (int) $me['id'], $replyPostId, (string) $topic['title']);
-                            forumNotifyMentions($text, (int) $me['id'], $topicId, (string) $topic['title']); // v7.3-Fix: Antwort-ID aus \$replyPostId (lastInsertId() wäre hier die letzte Anhang-ID bzw. 0).
+                            forumNotifyMentions($text, (int) $me['id'], $topicId, (string) $topic['title'], $replyPostId); // v7.3-Fix: Antwort-ID aus \$replyPostId (lastInsertId() wäre hier die letzte Anhang-ID bzw. 0).
                             header('Location: forum-thema.php?id=' . $topicId);
                             exit;
                         }
@@ -175,7 +179,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } else {
                     forumSavePostHistory($post, (int) $me['id']);
                     $pdo->prepare('UPDATE {forum_posts} SET content = :c, edited_at = NOW() WHERE id = :id')->execute([':c' => $text, ':id' => $postId]);
-                    forumNotifyMentions($text, (int) $me['id'], $topicId, (string) $topic['title']);
+                    forumNotifyMentions($text, (int) $me['id'], $topicId, (string) $topic['title'], $postId);
                     $msg = 'Antwort bearbeitet (Verlauf gespeichert).';
                 }
             }
@@ -296,6 +300,18 @@ $pageTitle = (string) $topic['title'] . ' · Forum';
     } elseif ($action === 'umfrage_abstimmen' && $me !== null) {
         $res = forumVotePoll($me, $topicId, (array) ($_POST['option'] ?? []));
         if ($res['ok']) { $msg = $res['msg']; } else { $error = $res['error']; }
+    } elseif ($action === 'umfrage_speichern' && $me !== null && ($isAuthor || $isMod)) {
+        // v9.2.1: Umfrage auch nachträglich anlegen/ändern.
+        $pollQ = trim((string) ($_POST['umfrage_frage'] ?? ''));
+        $pollOpts = forumParsePollOptions((string) ($_POST['umfrage_optionen'] ?? ''));
+        if ($pollQ === '' || count($pollOpts) < 2) {
+            $error = 'Die Umfrage braucht eine Frage und mindestens 2 Antworten — eine pro Zeile oder mit Komma getrennt (z. B. Ja, Nein).';
+        } elseif (forumCreatePoll($topicId, (int) $me['id'], $pollQ, $pollOpts, ($_POST['umfrage_mehrfach'] ?? '') === '1', max(0, (int) ($_POST['umfrage_tage'] ?? 0)))) {
+            $msg = '📊 Umfrage gespeichert.';
+            auditLog('forum_umfrage', 'Umfrage in Thema #' . $topicId . ' gespeichert: ' . mb_substr($pollQ, 0, 80));
+        } else {
+            $error = 'Umfrage konnte nicht gespeichert werden.';
+        }
     } elseif ($action === 'umfrage_schliessen' && $me !== null && ($isAuthor || $isMod)) {
         if (forumTableExists('forum_topic_polls')) {
             $pdo->prepare('UPDATE {forum_topic_polls} SET closed = 1 WHERE topic_id = :t')->execute([':t' => $topicId]);
@@ -539,8 +555,8 @@ include __DIR__ . '/includes/header.php';
       </div>
     <?php endif; ?>
     <?php if ($me !== null && ($isAuthor || $isMod)): ?>
-      <details class="forum-manage">
-        <summary>🛠️ Thema verwalten<?php echo $isMod ? ' (Moderation)' : ''; ?></summary>
+      <details class="forum-manage forum-mod-card"<?php echo $isMod ? ' open' : ''; ?>>
+        <summary>🛠️ <?php echo $isMod ? 'Moderation — Thema verwalten (Anpinnen, Archivieren, Verschieben, Zusammenführen, Abtrennen, Schließen, Löschen)' : 'Thema verwalten'; ?></summary>
         <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="form-block">
           <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
           <input type="hidden" name="action" value="thema_bearbeiten">
@@ -601,6 +617,35 @@ include __DIR__ . '/includes/header.php';
           <label>🔀 Zusammenführen in Thema-ID <input type="number" name="ziel_thema" min="1" required placeholder="z. B. 42"></label>
           <button class="btn btn-small" type="submit">Zusammenführen</button>
         </form>
+        <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="forum-manage-grid" data-confirm="Beiträge ab dem gewählten Beitrag in ein neues Thema abtrennen?">
+          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+          <input type="hidden" name="action" value="abtrennen">
+          <label>✂️ Abtrennen ab Beitrag
+            <select name="post_id" required>
+              <?php foreach ($posts as $sp): if ((int) $sp['id'] === $firstPostId) continue; ?>
+              <option value="<?php echo (int) $sp['id']; ?>">#<?php echo (int) $sp['id']; ?> von <?php echo e((string) ($sp['display_name'] ?? $sp['username'])); ?>: <?php echo e(mb_substr((string) $sp['content'], 0, 40)); ?></option>
+              <?php endforeach; ?>
+            </select>
+          </label>
+          <label>Neuer Titel <input type="text" name="neuer_titel" maxlength="150" required placeholder="Titel des neuen Themas"></label>
+          <button class="btn btn-small" type="submit">Abtrennen</button>
+        </form>
+        <?php endif; ?>
+        <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="form-block">
+          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+          <input type="hidden" name="action" value="umfrage_speichern">
+          <strong>📊 Umfrage anlegen / ändern</strong>
+          <label>Umfrage-Frage <input type="text" name="umfrage_frage" maxlength="200" placeholder="z. B. Spielen wir Freitag?" value="<?php echo e((string) ($poll['question'] ?? '')); ?>"></label>
+          <label>Antworten (eine pro Zeile oder mit Komma getrennt)
+            <textarea name="umfrage_optionen" rows="3" placeholder="Ja&#10;Nein"><?php echo e(implode("\n", $poll['options_list'] ?? [])); ?></textarea>
+          </label>
+          <div class="forum-form-row">
+            <label>Laufzeit Tage (0 = endlos) <input type="number" name="umfrage_tage" min="0" max="365" value="7"></label>
+            <label class="forum-pin-check"><input type="checkbox" name="umfrage_mehrfach" value="1"<?php echo !empty($poll['multiple_choice']) ? ' checked' : ''; ?>> Mehrfachauswahl</label>
+          </div>
+          <button class="btn btn-small" type="submit">Umfrage speichern</button>
+        </form>
+        <?php if ($isMod): ?>
         <form method="post" action="forum-thema.php?id=<?php echo $topicId; ?>" class="form-block">
           <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
           <input type="hidden" name="action" value="verwarnen">
@@ -651,7 +696,7 @@ include __DIR__ . '/includes/header.php';
             <div><button class="btn btn-small" type="submit">Speichern</button> <a class="btn btn-small btn-ghost" href="forum-thema.php?id=<?php echo $topicId; ?>">Abbrechen</a></div>
           </form>
         <?php else: ?>
-          <div class="forum-post-content"><?php echo forumRenderContent((string) $p['content']); ?></div>
+          <div class="forum-post-content"><?php echo forumRenderContent((string) $p['content'], $p); ?></div>
           <?php $postAttachments = forumAttachments((int) $p['id']); ?>
           <?php if ($postAttachments !== []): ?>
             <ul class="forum-attach-list">
@@ -795,10 +840,14 @@ include __DIR__ . '/includes/header.php';
         <label>Deine Antwort (max. 5000 Zeichen)
           <textarea name="text" id="forumReplyText" rows="5" required maxlength="5000" placeholder="Schreibe hier deine Antwort … @Name erwähnt Mitglieder" oninput="document.getElementById('antwortCounter').textContent = this.value.length + ' / 5000 Zeichen';"><?php echo e((string) ($replyDraft['content'] ?? '')); ?></textarea>
         </label>
-        <p class="muted small"><span id="antwortCounter">0 / 5000 Zeichen</span> · <span data-draft-status><?php echo $replyDraft !== null ? 'Entwurf wiederhergestellt (Autosave an)' : 'Entwurf wird automatisch gespeichert'; ?></span></p>
+        <p class="muted small"><span id="antwortCounter"><?php echo mb_strlen((string) ($replyDraft['content'] ?? '')); ?> / 5000 Zeichen</span> · <span data-draft-status><?php echo $replyDraft !== null ? 'Entwurf wiederhergestellt (Autosave an)' : 'Entwurf wird automatisch gespeichert'; ?></span></p>
         <label>Datei-Anhänge (optional, max. 3 Dateien, je max. 10 MB — Bilder, PDF, ZIP, TXT, APK)
           <input type="file" name="anhang[]" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.zip,.txt,.apk">
         </label>
+        <?php if ($isMod): ?><p class="muted small">👥 Gruppen erwähnen (nur Admin/Mod): @Mitglied, @Team, @Admin, @Moderator, @VIP, @Alle.</p><?php endif; ?>
+        <?php if ($groupConfirm !== null && !empty($groupConfirm['needs_confirm'])): ?>
+        <label class="forum-pin-check forum-group-confirm"><input type="checkbox" name="gruppe_bestaetigt" value="1" required> 👥 Ja, <?php echo (int) $groupConfirm['total']; ?> Mitglieder per Gruppen-Erwähnung benachrichtigen</label>
+        <?php endif; ?>
         <button class="btn" type="submit">Antworten</button>
       </form>
       </div>
