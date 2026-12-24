@@ -864,6 +864,15 @@ $addCheck('v8.9.0', 'Reihen-Karten 74vw/Featured 78vw, Grid zweispaltig mobil', 
 $addCheck('v8.9.0', 'Tabs/Chips scrollen, Vorschau hoehenbegrenzt', str_contains($shopCss890, '.shop-tabs,.shop-legacy-chips{flex-wrap:nowrap;overflow-x:auto') && str_contains($shopCss890, '.shop-preview-card{max-height:52dvh'), 'shop.css Tabs/Vorschau fehlen');
 $addCheck('v8.9.0', 'Migration v8.9.0 vorhanden (Version zuletzt)', $mig890 !== '' && str_contains($mig890, "site_version', '8.9.0'"), 'Migration fehlt');
 $addCheck('v8.9.0', 'site_version steht auf 8.9.0 oder neuer', version_compare(setting('site_version', '0'), '8.9.0', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
+// v8.9.1: Eigene Aktionen nur im eigenen Profil.
+$profilSrc891 = (string) @file_get_contents(__DIR__ . '/../profil.php');
+$meinProfil891 = (string) @file_get_contents(__DIR__ . '/../mein-profil.php');
+$mig891 = (string) @file_get_contents(__DIR__ . '/../migrate-v8.9.0-to-v8.9.1.sql');
+$addCheck('v8.9.1', 'Profil: Bearbeiten/Einstellungen nur Inhaber', str_contains($profilSrc891, 'if ($isOwner):') && str_contains($profilSrc891, 'profil-bearbeiten.php'), 'isOwner-Guard fehlt');
+$addCheck('v8.9.1', 'Profil: Inventar/Showcase + naechste Badges nur Inhaber', str_contains($profilSrc891, 'Fortschritt nur für den Inhaber') && str_contains($profilSrc891, 'inventar.php'), 'Inventar-Guard fehlt');
+$addCheck('v8.9.1', 'Mein Profil nur eingeloggt (eigene Daten)', str_contains($meinProfil891, 'requireMemberLogin()') && str_contains($meinProfil891, '$member = currentMember()'), 'mein-profil Guard fehlt');
+$addCheck('v8.9.1', 'Migration v8.9.1 vorhanden (Version zuletzt)', $mig891 !== '' && str_contains($mig891, "site_version', '8.9.1'"), 'Migration fehlt');
+$addCheck('v8.9.1', 'site_version steht auf 8.9.1 oder neuer', version_compare(setting('site_version', '0'), '8.9.1', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
 $galleryLib890 = (string) @file_get_contents(__DIR__ . '/../includes/gallery.php');
 $gallerySrc890 = (string) @file_get_contents(__DIR__ . '/../galerie.php');
