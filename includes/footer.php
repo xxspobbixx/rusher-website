@@ -43,6 +43,7 @@ $footerColumns = [
         ['streams', 'Streams', 'streams.php', false],
         ['clips', 'Clips', 'clips.php', true],
         ['projekte', 'Projekte', 'projekte.php', false],
+        ['partner', 'Partner', 'partner.php', false],
     ],
 ];
 $footerLegal = [

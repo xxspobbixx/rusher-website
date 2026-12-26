@@ -30,6 +30,10 @@ function homeSectionKeys(): array
         'home_show_event'     => 'Nächstes Event mit Countdown',
         'home_show_community' => 'Community in Zahlen + Top 5 der Woche',
         'home_show_news'      => 'News („Was gibt’s Neues?")',
+        'home_show_forum'     => 'Forum-Highlights (nur Mitglieder)',
+        'home_show_shop'      => 'Punkte-Shop + Badges Teaser',
+        'home_show_partners'  => 'Partner-Teaser',
+        'home_show_kick'      => 'Kick-Karte (wenn Kick-URL gesetzt)',
     ];
 }
 
@@ -458,4 +462,63 @@ function homeGamificationSummary(array $member): array
         'quests_done' => $done,
         'quests_total' => $total,
     ];
+}
+
+
+/* ---------- v9.3.0: Forum / Shop+Badges / Kick ---------- */
+
+/** Forum-Highlights — NUR für Mitglieder aufrufen (Privatsphäre). */
+function homeForumHighlights(int $limit = 4): array
+{
+    try {
+        $stmt = getPDO()->prepare(
+            'SELECT t.id, t.title, t.reply_count, t.is_pinned, t.is_featured, t.is_solved, t.last_post_at, '
+            . 'c.name AS category_name, m.display_name, m.username '
+            . 'FROM {forum_topics} t JOIN {forum_categories} c ON c.id = t.category_id '
+            . 'JOIN {members} m ON m.id = t.member_id '
+            . "WHERE t.status <> 'hidden' AND t.is_archived = 0 AND t.deleted_at IS NULL AND c.visible = 1 "
+            . 'ORDER BY t.is_featured DESC, t.is_pinned DESC, t.last_post_at DESC, t.id DESC LIMIT :lim'
+        );
+        $stmt->bindValue(':lim', max(1, min(8, $limit)), PDO::PARAM_INT);
+        $stmt->execute();
+        return $stmt->fetchAll();
+    } catch (Throwable $ex) {
+        return [];
+    }
+}
+
+/** Shop-Highlights + Badge-Zahlen für den Startseiten-Teaser. */
+function homeShopBadges(): array
+{
+    $out = ['items' => [], 'badges_total' => 0, 'badges' => []];
+    try {
+        $out['items'] = getPDO()->query(
+            "SELECT name, price, rarity, icon, category FROM {shop_items} WHERE active = 1 "
+            . "AND (limited_until IS NULL OR limited_until > NOW()) "
+            . "ORDER BY featured DESC, FIELD(rarity,'legendary','epic','rare','common'), price DESC LIMIT 4"
+        )->fetchAll();
+    } catch (Throwable $ex) {
+    }
+    try {
+        $out['badges_total'] = (int) getPDO()->query('SELECT COUNT(*) FROM {badges}')->fetchColumn();
+        $out['badges'] = getPDO()->query(
+            "SELECT name, icon, rarity FROM {badges} ORDER BY FIELD(rarity,'legendaer','episch','selten','gewoehnlich'), sort_order, id LIMIT 6"
+        )->fetchAll();
+    } catch (Throwable $ex) {
+    }
+    return $out;
+}
+
+/**
+ * Kick-Karte: nur wenn Admin eine Kick-URL gesetzt hat (Einstellungen).
+ * Kein Live-Status ohne API — ehrlich als Kanal-Karte, nie Setup-Text
+ * für Gäste.
+ */
+function homeKickCard(): ?array
+{
+    $url = trim(setting('kick_url', ''));
+    if ($url === '' || preg_match('#^https://(www\.)?kick\.com/([A-Za-z0-9_-]{2,50})/?$#', $url, $m) !== 1) {
+        return null;
+    }
+    return ['url' => 'https://kick.com/' . $m[2], 'channel' => $m[2]];
 }

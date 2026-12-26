@@ -59,3 +59,32 @@
     setInterval(tick, 1000);
   });
 })();
+
+// v9.3.0: Reveal-Animation + Count-up (reduced-motion respektiert).
+(function () {
+  'use strict';
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var els = document.querySelectorAll('.reveal');
+  if (reduced || !('IntersectionObserver' in window)) {
+    els.forEach(function (el) { el.classList.add('is-visible'); });
+  } else {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { en.target.classList.add('is-visible'); io.unobserve(en.target); }
+      });
+    }, { threshold: 0.08 });
+    els.forEach(function (el) { io.observe(el); });
+  }
+  document.querySelectorAll('[data-countup]').forEach(function (el) {
+    var target = parseInt(el.getAttribute('data-countup'), 10) || 0;
+    if (reduced || target <= 0) { el.textContent = String(target); return; }
+    var start = null;
+    function step(ts) {
+      if (!start) start = ts;
+      var p = Math.min(1, (ts - start) / 900);
+      el.textContent = String(Math.round(target * p));
+      if (p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  });
+})();

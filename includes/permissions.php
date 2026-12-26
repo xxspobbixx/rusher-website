@@ -78,12 +78,12 @@ function permissionList(): array
 function defaultGroups(): array
 {
     return [
-        'admin' => ['id' => 1, 'name' => 'Admin', 'slug' => 'admin', 'color' => '#dc2626', 'badge_text' => 'ADMIN', 'badge_color' => '#ffffff', 'description' => 'Alle Rechte, Zugang zum Admin-Panel.', 'is_default' => 0, 'is_system' => 0, 'sort_order' => 1],
-        'moderator' => ['id' => 2, 'name' => 'Moderator', 'slug' => 'moderator', 'color' => '#2563eb', 'badge_text' => 'MOD', 'badge_color' => '#ffffff', 'description' => 'Moderation im Frontend, kein Admin-Panel.', 'is_default' => 0, 'is_system' => 0, 'sort_order' => 2],
-        'vip' => ['id' => 3, 'name' => 'VIP', 'slug' => 'vip', 'color' => '#9333ea', 'badge_text' => 'VIP', 'badge_color' => '#ffffff', 'description' => 'Besondere Mitglieder.', 'is_default' => 0, 'is_system' => 0, 'sort_order' => 3],
-        'member' => ['id' => 4, 'name' => 'Member', 'slug' => 'member', 'color' => '#16a34a', 'badge_text' => 'MEMBER', 'badge_color' => '#ffffff', 'description' => 'Standardgruppe für neue Registrierungen.', 'is_default' => 1, 'is_system' => 0, 'sort_order' => 4],
-        'guest' => ['id' => 5, 'name' => 'Gast', 'slug' => 'guest', 'color' => '#6b7280', 'badge_text' => 'GAST', 'badge_color' => '#ffffff', 'description' => 'Systemgruppe, nicht zuweisbar.', 'is_default' => 0, 'is_system' => 1, 'sort_order' => 5],
-        'banned' => ['id' => 6, 'name' => 'Gesperrt', 'slug' => 'banned', 'color' => '#111827', 'badge_text' => 'GESPERRT', 'badge_color' => '#ffffff', 'description' => 'Systemgruppe ohne Rechte.', 'is_default' => 0, 'is_system' => 1, 'sort_order' => 6],
+        'admin' => ['id' => 1, 'name' => 'Admin', 'slug' => 'admin', 'icon' => '👑', 'nameplate' => '', 'parent_id' => null, 'color' => '#dc2626', 'badge_text' => 'ADMIN', 'badge_color' => '#ffffff', 'description' => 'Alle Rechte, Zugang zum Admin-Panel.', 'is_default' => 0, 'is_system' => 0, 'sort_order' => 1],
+        'moderator' => ['id' => 2, 'name' => 'Moderator', 'slug' => 'moderator', 'icon' => '🛡️', 'nameplate' => '', 'parent_id' => null, 'color' => '#2563eb', 'badge_text' => 'MOD', 'badge_color' => '#ffffff', 'description' => 'Moderation im Frontend, kein Admin-Panel.', 'is_default' => 0, 'is_system' => 0, 'sort_order' => 2],
+        'vip' => ['id' => 3, 'name' => 'VIP', 'slug' => 'vip', 'icon' => '⭐', 'nameplate' => '', 'parent_id' => null, 'color' => '#9333ea', 'badge_text' => 'VIP', 'badge_color' => '#ffffff', 'description' => 'Besondere Mitglieder.', 'is_default' => 0, 'is_system' => 0, 'sort_order' => 3],
+        'member' => ['id' => 4, 'name' => 'Member', 'slug' => 'member', 'icon' => '👤', 'nameplate' => '', 'parent_id' => null, 'color' => '#16a34a', 'badge_text' => 'MEMBER', 'badge_color' => '#ffffff', 'description' => 'Standardgruppe für neue Registrierungen.', 'is_default' => 1, 'is_system' => 0, 'sort_order' => 4],
+        'guest' => ['id' => 5, 'name' => 'Gast', 'slug' => 'guest', 'icon' => '👀', 'nameplate' => '', 'parent_id' => null, 'color' => '#6b7280', 'badge_text' => 'GAST', 'badge_color' => '#ffffff', 'description' => 'Systemgruppe, nicht zuweisbar.', 'is_default' => 0, 'is_system' => 1, 'sort_order' => 5],
+        'banned' => ['id' => 6, 'name' => 'Gesperrt', 'slug' => 'banned', 'icon' => '⛔', 'nameplate' => '', 'parent_id' => null, 'color' => '#111827', 'badge_text' => 'GESPERRT', 'badge_color' => '#ffffff', 'description' => 'Systemgruppe ohne Rechte.', 'is_default' => 0, 'is_system' => 1, 'sort_order' => 6],
     ];
 }
 
@@ -197,28 +197,100 @@ function memberGroup(?array $member): array
     return groupBySlug($slug) ?? defaultGroups()[$slug];
 }
 
-/** Berechtigungen einer Gruppe als key => bool (DB, sonst Fallback). */
-function groupPermissions(array $group): array
+/** Gefährliche Rechte: nur Admin-Gruppe, nie an andere vergebbar. */
+function permissionDangerousKeys(): array
+{
+    return ['admin_panel', 'admin.settings', 'admin.users', 'moderate.ban'];
+}
+
+/** Rohwerte einer Gruppe: key => 1 erlauben, 0 verbieten, -1 erben. */
+function groupPermissionStates(array $group): array
+{
+    $out = array_fill_keys(array_keys(permissionList()), -1);
+    try {
+        $stmt = getPDO()->prepare('SELECT permission_key, allowed FROM {group_permissions} WHERE group_id = :g');
+        $stmt->execute([':g' => (int) $group['id']]);
+        foreach ($stmt->fetchAll() as $r) {
+            if (isset($out[(string) $r['permission_key']])) {
+                $out[(string) $r['permission_key']] = max(-1, min(1, (int) $r['allowed']));
+            }
+        }
+    } catch (Throwable $ex) {
+    }
+    return $out;
+}
+
+/**
+ * Berechtigungen einer Gruppe als key => bool.
+ * Tri-State: 1 erlauben, 0 verbieten, -1 von Eltern-Gruppe erben
+ * (Kette mit Zyklus-Schutz), sonst Preset-Standard des Slugs.
+ * Admin hat immer alles; gefährliche Rechte bleiben Admin-only.
+ */
+function groupPermissions(array $group, array $seen = []): array
 {
     $slug = (string) ($group['slug'] ?? 'member');
     if ($slug === 'admin') {
         return array_fill_keys(array_keys(permissionList()), true);
     }
-    try {
-        $stmt = getPDO()->prepare('SELECT permission_key, allowed FROM {group_permissions} WHERE group_id = :g');
-        $stmt->execute([':g' => (int) $group['id']]);
-        $rows = $stmt->fetchAll();
-        if ($rows !== []) {
-            $out = array_fill_keys(array_keys(permissionList()), false);
-            foreach ($rows as $r) {
-                $out[(string) $r['permission_key']] = (int) $r['allowed'] === 1;
-            }
-            return $out;
+    $states = groupPermissionStates($group);
+    $hasRows = in_array(0, $states, true) || in_array(1, $states, true);
+    $parentPerms = null;
+    $parentId = (int) ($group['parent_id'] ?? 0);
+    if ($parentId > 0 && !isset($seen[$parentId]) && $parentId !== (int) ($group['id'] ?? 0)) {
+        $parent = groupById($parentId);
+        if ($parent !== null) {
+            $seen[(int) ($group['id'] ?? 0)] = true;
+            $parentPerms = groupPermissions($parent, $seen);
         }
-    } catch (Throwable $ex) {
-        // Tabelle fehlt → Fallback.
     }
-    return defaultPermissions($slug);
+    if (!$hasRows && $parentPerms === null) {
+        $out = defaultPermissions($slug);
+    } else {
+        $fallback = $parentPerms ?? defaultPermissions($slug);
+        $out = [];
+        foreach ($states as $key => $state) {
+            $out[$key] = $state === 1 ? true : ($state === 0 ? false : !empty($fallback[$key]));
+        }
+    }
+    foreach (permissionDangerousKeys() as $key) {
+        if ($key !== 'moderate.ban' || $slug !== 'moderator') {
+            // Admin-Panel-Rechte nie für Nicht-Admin; Sperren nur Mod-Preset.
+            if ($key !== 'moderate.ban') {
+                $out[$key] = false;
+            }
+        }
+    }
+    return $out;
+}
+
+/** Presets für den Editor: Member/VIP/Mod/Admin als key => bool. */
+function permissionPresets(): array
+{
+    return [
+        'member' => ['label' => 'Member', 'perms' => defaultPermissions('member')],
+        'vip' => ['label' => 'VIP', 'perms' => defaultPermissions('vip')],
+        'moderator' => ['label' => 'Moderator', 'perms' => defaultPermissions('moderator')],
+        'admin' => ['label' => 'Admin (alle Rechte)', 'perms' => defaultPermissions('admin')],
+    ];
+}
+
+/** Effektive Rechte + Quelle je Recht (Gruppe/Eltern/Preset/Admin). */
+function memberEffectivePermissionsDetailed(array $member): array
+{
+    $group = memberGroup($member);
+    $perms = groupPermissions($group);
+    $states = groupPermissionStates($group);
+    $isAdmin = (string) ($group['slug'] ?? '') === 'admin' || isPanelAdminForMember($member);
+    $out = [];
+    foreach (permissionList() as $key => [$area, $label]) {
+        $source = $isAdmin ? 'Admin (alle Rechte)'
+            : (($states[$key] ?? -1) === 1 ? 'Gruppe: erlaubt'
+            : (($states[$key] ?? -1) === 0 ? 'Gruppe: verboten'
+            : ((int) ($group['parent_id'] ?? 0) > 0 ? 'Geerbt von Eltern-Gruppe' : 'Preset-Standard')));
+        $out[$key] = ['allowed' => $isAdmin ? true : !empty($perms[$key]), 'source' => $source,
+            'area' => $area, 'label' => $label, 'dangerous' => in_array($key, permissionDangerousKeys(), true)];
+    }
+    return $out;
 }
 
 /** Darf dieses Mitglied (null = Gast) diese Berechtigung? */
@@ -273,7 +345,10 @@ function groupBadgeHtml(?array $member): string
     }
     $bg = preg_match('/^#[0-9a-fA-F]{6}$/', (string) ($g['color'] ?? '')) ? (string) $g['color'] : '#16a34a';
     $fg = preg_match('/^#[0-9a-fA-F]{6}$/', (string) ($g['badge_color'] ?? '')) ? (string) $g['badge_color'] : '#ffffff';
-    return '<span class="group-badge" style="background:' . e($bg) . ';color:' . e($fg) . '">' . e($text) . '</span>';
+    $icon = trim((string) ($g['icon'] ?? ''));
+    $plate = trim((string) ($g['nameplate'] ?? ''));
+    $label = ($icon !== '' ? $icon . ' ' : '') . $text . ($plate !== '' ? ' · ' . $plate : '');
+    return '<span class="group-badge" style="background:' . e($bg) . ';color:' . e($fg) . '">' . e($label) . '</span>';
 }
 
 /** Badge-Vorschau für eine Gruppe (Admin-Seite, ohne Mitglied). */

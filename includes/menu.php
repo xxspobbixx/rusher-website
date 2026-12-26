@@ -53,6 +53,7 @@ function menuDefaultItems(): array
         ['events', 'Events', 'events.php', '📅', 'inhalte', 'all'],
         ['faq', 'FAQ', 'faq.php', '≡', 'inhalte', 'all'],
         ['store', 'Store', 'store.php', '🛍️', 'inhalte', 'all'],
+        ['partner', 'Partner', 'partner.php', '🤝', 'inhalte', 'all'],
         ['wall', 'Wall', 'wall.php', '🧱', 'community', 'members'],
         ['forum', 'Forum', 'forum.php', '💬', 'community', 'members'],
         ['mitglieder', 'Mitglieder', 'mitglieder.php', '👥', 'community', 'members'],

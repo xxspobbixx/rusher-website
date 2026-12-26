@@ -33,6 +33,7 @@ function adminNavGroups(): array
             'einsprueche' => ['einsprueche.php', 'Einsprüche', '⚖'],
             'wall'       => ['wall.php', 'Wall', '▦'],
             'forum'      => ['forum.php', 'Forum', '☰'],
+            'partner'    => ['partner.php', 'Partner', '🤝'],
             'feedback'   => ['feedback.php', 'Feedback', '♥'],
             'clips'      => ['clips.php', 'Clips', '▶'],
             'apk'        => ['apk.php', 'APK-Downloads', '⬇'],
@@ -93,7 +94,7 @@ function adminNavBadges(): array
     if ($badges !== null) {
         return $badges;
     }
-    $badges = ['gaestebuch' => 0, 'meldungen' => 0, 'feedback' => 0, 'moderation' => 0, 'kontakt' => 0, 'einsprueche' => 0, 'chat-raeume' => 0, 'update' => 0, 'plugins' => 0];
+    $badges = ['partner' => 0, 'gaestebuch' => 0, 'meldungen' => 0, 'feedback' => 0, 'moderation' => 0, 'kontakt' => 0, 'einsprueche' => 0, 'chat-raeume' => 0, 'update' => 0, 'plugins' => 0];
     try {
         $pdo = getPDO();
         $badges['gaestebuch'] = (int) $pdo->query('SELECT COUNT(*) FROM {guestbook} WHERE approved = 0')->fetchColumn();
@@ -103,6 +104,7 @@ function adminNavBadges(): array
         $badges['kontakt'] = (int) $pdo->query("SELECT COUNT(*) FROM {contact_messages} WHERE status = 'neu'")->fetchColumn();
         $badges['einsprueche'] = (int) $pdo->query("SELECT COUNT(*) FROM {ban_appeals} WHERE status = 'offen'")->fetchColumn();
         // v8.1.0: Offene Chat-Meldungen als Badge bei Chat-Räume.
+        try { $badges['partner'] = (int) $pdo->query("SELECT COUNT(*) FROM {partner_applications} WHERE status = 'offen'")->fetchColumn(); } catch (Throwable $ex) {}
         try { $badges['chat-raeume'] = (int) $pdo->query("SELECT COUNT(*) FROM {chat_reports} WHERE status = 'open'")->fetchColumn(); } catch (Throwable $ex) {}
         // v6.5: Zentrale Moderations-Queue — Summe der offenen Einträge.
         $badges['moderation'] = $badges['gaestebuch'] + $badges['meldungen'] + $badges['feedback'] + $badges['kontakt'] + $badges['einsprueche'];

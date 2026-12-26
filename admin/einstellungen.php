@@ -25,6 +25,7 @@ $keys = [
     'twitch_url'  => 'Twitch-URL',
     'youtube_url' => 'YouTube-URL',
     'discord_url' => 'Discord-URL',
+    'kick_url'    => 'Kick-URL (Startseiten-Karte, leer = aus)',
     // v7.4.1: Impressum & Datenschutz (öffentliche Seiten, Footer-Links).
     // Platzhalter bitte ausfüllen — das Dashboard warnt, solange sie stehen.
     'impressum_name' => 'Impressum: Name',

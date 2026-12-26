@@ -13,9 +13,10 @@
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/home.php';
+require_once __DIR__ . '/includes/partner.php'; // v9.3.0 Partner-Teaser
 $pageTitle = 'Start';
 $active = 'home';
-$pageCss = ['assets/css/home.css'];
+$pageCss = ['assets/css/home.css', 'assets/css/partner.css'];
 $bodyClass = 'home-page';
 
 $indexLoggedIn = false;
@@ -47,6 +48,10 @@ $newsPosts = homeSectionEnabled('home_show_news') ? getNewsPosts(3) : [];
 $stories = getStories(8);
 $homeTop = homeSectionEnabled('home_show_community') ? homeTopWeek(5) : [];
 $homeGame = ($indexLoggedIn && $indexMe !== null) ? homeGamificationSummary($indexMe) : null;
+$homeForum = ($indexLoggedIn && homeSectionEnabled('home_show_forum')) ? homeForumHighlights(4) : [];
+$homeShop = homeSectionEnabled('home_show_shop') ? homeShopBadges() : ['items' => [], 'badges_total' => 0, 'badges' => []];
+$homePartners = homeSectionEnabled('home_show_partners') ? partnerFeatured(3) : [];
+$homeKick = homeSectionEnabled('home_show_kick') ? homeKickCard() : null;
 $isChristmasHome = activeThemeSlug() === 'weihnachten';
 include __DIR__ . '/includes/header.php';
 ?>
@@ -107,8 +112,9 @@ include __DIR__ . '/includes/header.php';
 <?php endif; ?>
 
 <?php if (homeSectionEnabled('home_show_hero')): ?>
-<section class="hero home-hero">
-  <div class="container">
+<section class="hero home-hero home-hero-modern">
+  <div class="home-hero-orbs" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="container home-hero-glass reveal">
     <?php if ($isChristmasHome): ?>
     <p class="xmas-hero-ornaments" aria-hidden="true">🎄 ✨ 🎁 ✨ 🎄</p>
     <p class="xmas-merry-hero">Merry Christmas</p>
@@ -119,9 +125,17 @@ include __DIR__ . '/includes/header.php';
     <p class="hero-text"><?php echo e($heroText); ?></p>
     <p class="hero-tags"><span>⌘ Programmieren</span><span>◉ Gaming</span><span>◌ Live &amp; Community</span></p>
     <div class="hero-actions">
-      <a class="btn" href="ueber-mich.php">Lern mich kennen ↗</a>
+      <a class="btn" href="<?php echo $indexLoggedIn ? 'wall.php' : 'registrieren.php'; ?>"><?php echo $indexLoggedIn ? 'Zur Community-Wall ↗' : 'Mitglied werden ↗'; ?></a>
       <a class="btn btn-ghost" href="projekte.php">Meine Projekte</a>
+      <a class="btn btn-ghost" href="partner.php">🤝 Partner</a>
     </div>
+    <?php if ($communityStats !== null): ?>
+    <div class="home-hero-stats" aria-label="Community in Zahlen">
+      <span><strong data-countup="<?php echo (int) $communityStats['members_total']; ?>"><?php echo (int) $communityStats['members_total']; ?></strong> Mitglieder</span>
+      <span><strong data-countup="<?php echo (int) $communityStats['online']; ?>"><?php echo (int) $communityStats['online']; ?></strong> online</span>
+      <span><strong data-countup="<?php echo (int) $communityStats['posts_today']; ?>"><?php echo (int) $communityStats['posts_today']; ?></strong> Beiträge heute</span>
+    </div>
+    <?php endif; ?>
     <?php if ($communityStats !== null): ?><p class="hero-members">👥 <?php echo (int) $communityStats['members_total'] < 10 ? (int) $communityStats['members_total'] . ' Mitglieder' : (int) $communityStats['members_total'] . '+ Mitglieder'; ?><?php if ((int) $communityStats['online'] > 0): ?> · 🟢 <?php echo (int) $communityStats['online']; ?> online<?php endif; ?></p><?php endif; ?>
   </div>
 </section>
@@ -148,6 +162,18 @@ include __DIR__ . '/includes/header.php';
 </section>
 <?php endif; ?>
 
+
+<?php if ($homeKick !== null): ?>
+<section class="home-kick reveal" aria-label="Kick">
+  <div class="container">
+    <a class="home-kick-banner" href="<?php echo e($homeKick['url']); ?>" target="_blank" rel="noopener">
+      <span class="home-kick-logo" aria-hidden="true">KICK</span>
+      <span><strong>Streams auch auf Kick</strong><br><span>kick.com/<?php echo e($homeKick['channel']); ?> — Kanal ansehen ↗</span></span>
+    </a>
+  </div>
+</section>
+<?php endif; ?>
+
 <?php if ($stories !== []): ?>
 <section class="stories-bar home-stories">
   <div class="container">
@@ -165,7 +191,7 @@ include __DIR__ . '/includes/header.php';
 <?php endif; ?>
 
 <?php if (homeSectionEnabled('home_show_wall')): ?>
-<section class="section home-wall">
+<section class="section home-wall reveal">
   <div class="container">
     <div class="home-section-head">
       <div><p class="eyebrow">Community</p><h2>Von der Community-Wall</h2></div>
@@ -211,7 +237,7 @@ include __DIR__ . '/includes/header.php';
 <?php endif; ?>
 
 <?php if (homeSectionEnabled('home_show_projects')): ?>
-<section class="section section-alt home-projects">
+<section class="section section-alt home-projects reveal">
   <div class="container">
     <div class="home-section-head"><div><p class="eyebrow">Projekte &amp; Code</p><h2>Neueste Projekte</h2></div><a class="btn btn-ghost btn-small" href="projekte.php">Alle Projekte</a></div>
     <?php if ($latestProjects === []): ?>
@@ -235,7 +261,7 @@ include __DIR__ . '/includes/header.php';
 <?php endif; ?>
 
 <?php if (homeSectionEnabled('home_show_articles')): ?>
-<section class="section home-articles">
+<section class="section home-articles reveal">
   <div class="container">
     <div class="home-section-head"><div><p class="eyebrow">Artikel &amp; Blog</p><h2>Neueste Artikel</h2></div><a class="btn btn-ghost btn-small" href="artikel.php">Alle Artikel</a></div>
     <?php if ($latestArticles === []): ?>
@@ -257,7 +283,7 @@ include __DIR__ . '/includes/header.php';
 <?php endif; ?>
 
 <?php if ($nextEvent !== null): $eventTs = strtotime((string) $nextEvent['event_date']); ?>
-<section class="section section-alt home-event">
+<section class="section section-alt home-event reveal">
   <div class="container">
     <article class="home-card home-event-card"<?php echo $eventTs !== false ? ' data-countdown="' . e(date('c', $eventTs)) . '"' : ''; ?>>
       <p class="eyebrow">📅 Nächstes Event</p>
@@ -272,7 +298,7 @@ include __DIR__ . '/includes/header.php';
 <?php endif; ?>
 
 <?php if (homeSectionEnabled('home_show_community') && $communityStats !== null): ?>
-<section class="section home-community">
+<section class="section home-community reveal">
   <div class="container">
     <div class="home-section-head"><div><p class="eyebrow">Community</p><h2>Community in Zahlen</h2></div></div>
     <div class="home-stats">
@@ -363,7 +389,7 @@ include __DIR__ . '/includes/header.php';
 <?php endif; ?>
 
 <?php if (homeSectionEnabled('home_show_news')): ?>
-<section class="section section-alt home-news">
+<section class="section section-alt home-news reveal">
   <div class="container">
     <div class="home-section-head"><div><p class="eyebrow">Stay curious</p><h2>Was gibt’s Neues?</h2></div><a class="btn btn-ghost btn-small" href="news.php">News entdecken ↗</a></div>
     <?php if ($newsPosts === []): ?>
@@ -378,6 +404,75 @@ include __DIR__ . '/includes/header.php';
           </article>
         <?php endforeach; ?>
       </div>
+    <?php endif; ?>
+  </div>
+</section>
+<?php endif; ?>
+
+
+<?php if (homeSectionEnabled('home_show_forum')): ?>
+<section class="section home-forum reveal">
+  <div class="container">
+    <div class="home-section-head"><div><p class="eyebrow">Forum</p><h2>Forum-Highlights</h2></div>
+    <?php if ($indexLoggedIn): ?><a class="btn btn-ghost btn-small" href="forum.php">Zum Forum ↗</a><?php endif; ?></div>
+    <?php if (!$indexLoggedIn): ?>
+    <article class="home-card home-wall-teaser"><p class="home-wall-teaser-icon" aria-hidden="true">💬</p>
+      <h3>Diskussionen nur für Mitglieder</h3>
+      <p class="muted">Hilfe &amp; Support, Gaming, Coding und Community-Themen — bewusst hinter dem Login.</p>
+      <p class="home-actions"><a class="btn" href="login.php">Einloggen</a> <a class="btn btn-ghost" href="registrieren.php">Mitglied werden</a></p></article>
+    <?php elseif ($homeForum === []): ?>
+    <article class="home-card"><p class="muted">Noch keine Forum-Themen — <a href="forum.php">starte das erste!</a></p></article>
+    <?php else: ?>
+    <div class="home-grid home-grid-2">
+      <?php foreach ($homeForum as $t): ?>
+      <article class="home-card home-forum-topic">
+        <p class="eyebrow"><?php echo e((string) $t['category_name']); ?><?php echo !empty($t['is_pinned']) ? ' · 📌 Angepinnt' : ''; ?><?php echo !empty($t['is_solved']) ? ' · ✓ Gelöst' : ''; ?></p>
+        <h3><a href="forum-thema.php?id=<?php echo (int) $t['id']; ?>"><?php echo e((string) $t['title']); ?></a></h3>
+        <p class="muted small">von <?php echo e((string) $t['display_name']); ?> · 💬 <?php echo (int) $t['reply_count']; ?> Antworten</p>
+      </article>
+      <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
+  </div>
+</section>
+<?php endif; ?>
+
+<?php if (homeSectionEnabled('home_show_shop')): ?>
+<section class="section section-alt home-shop reveal">
+  <div class="container">
+    <div class="home-section-head"><div><p class="eyebrow">Punkte-Shop &amp; Badges</p><h2>Sammeln, freischalten, zeigen</h2></div>
+    <a class="btn btn-ghost btn-small" href="<?php echo $indexLoggedIn ? 'shop.php' : 'login.php'; ?>">Zum Shop ↗</a></div>
+    <div class="home-grid">
+      <?php foreach ($homeShop['items'] as $item): ?>
+      <article class="home-card home-shop-item rarity-<?php echo e((string) ($item['rarity'] ?? 'common')); ?>">
+        <p class="home-shop-icon" aria-hidden="true"><?php echo e((string) ($item['icon'] ?? '') !== '' ? (string) $item['icon'] : '🛒'); ?></p>
+        <h3><?php echo e((string) $item['name']); ?></h3>
+        <p class="muted small"><?php echo e((string) ($item['category'] ?? '')); ?> · ⭐ <?php echo (int) $item['price']; ?> Punkte</p>
+      </article>
+      <?php endforeach; ?>
+      <article class="home-card home-badges-teaser">
+        <p class="home-shop-icon" aria-hidden="true">🏅</p>
+        <h3><?php echo (int) $homeShop['badges_total']; ?> Badges</h3>
+        <p class="home-badge-row"><?php foreach ($homeShop['badges'] as $b): ?><span title="<?php echo e((string) $b['name']); ?>"><?php echo e((string) ($b['icon'] ?? '🏅')); ?></span><?php endforeach; ?></p>
+        <p class="home-actions"><a href="<?php echo $indexLoggedIn ? 'badges.php' : 'login.php'; ?>">Alle Badges ansehen ↗</a></p>
+      </article>
+    </div>
+  </div>
+</section>
+<?php endif; ?>
+
+<?php if (homeSectionEnabled('home_show_partners')): ?>
+<section class="section home-partners reveal">
+  <div class="container">
+    <div class="home-section-head"><div><p class="eyebrow">🤝 Partner</p><h2>Unsere Partner</h2></div>
+    <a class="btn btn-ghost btn-small" href="partner.php">Alle Partner ↗</a></div>
+    <?php if ($homePartners === []): ?>
+    <article class="home-card home-wall-teaser"><p class="home-wall-teaser-icon" aria-hidden="true">🤝</p>
+      <h3>Partner werden?</h3>
+      <p class="muted">Community, Server oder Projekt? Stell dich hier vor und werde Teil des Netzwerks.</p>
+      <p class="home-actions"><a class="btn" href="partner.php#partner-werden">Jetzt bewerben</a></p></article>
+    <?php else: ?>
+    <div class="partner-grid"><?php foreach ($homePartners as $partner): echo partnerCardHtml($partner, true); endforeach; ?></div>
     <?php endif; ?>
   </div>
 </section>
