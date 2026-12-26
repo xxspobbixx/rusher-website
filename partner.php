@@ -5,6 +5,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/partner.php';
+require_once __DIR__ . '/includes/link_security.php';
 
 // Klick-Zähler + Weiterleitung (nur aktive Partner, nur http/https).
 if (isset($_GET['klick'])) {
@@ -15,6 +16,14 @@ if (isset($_GET['klick'])) {
         $stmt = getPDO()->prepare("SELECT $ziel AS url FROM {partners} WHERE id = :id AND active = 1");
         $stmt->execute([':id' => (int) $_GET['klick']]);
         $target = partnerValidUrl((string) ($stmt->fetchColumn() ?: ''));
+        // v9.3.1: Erst Warnseite bestätigen, dann zählen + weiterleiten.
+        if ($target !== '' && linkNeedsWarning($target)) {
+            header('Location: link.php?t=' . rawurlencode(linkWarningToken($target, ['partner_id' => (int) $_GET['klick'], 'partner_field' => $ziel])));
+            exit;
+        }
+        if ($target !== '' && linkDomainBlocked(linkHostFromUrl($target))) {
+            $target = '';
+        }
         if ($target !== '') {
             getPDO()->prepare('UPDATE {partners} SET clicks = clicks + 1 WHERE id = :id')->execute([':id' => (int) $_GET['klick']]);
         }

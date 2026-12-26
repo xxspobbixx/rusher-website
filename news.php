@@ -31,7 +31,7 @@ include __DIR__ . '/includes/header.php';
             <strong><?php echo e($n['title']); ?></strong>
             <span class="muted small"><?php echo e(formatDate($n['published_at'])); ?></span>
             <p><?php echo e($n['excerpt']); ?></p>
-            <?php if (!empty($n['content'])): ?><p><?php echo nl2br(e($n['content'])); ?></p><?php endif; ?>
+            <?php if (!empty($n['content'])): ?><p><?php echo nl2br(linkifyPlainText((string) $n['content'])); ?></p><?php endif; ?>
           </li>
         <?php endforeach; ?>
       </ul>

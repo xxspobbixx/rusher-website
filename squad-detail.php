@@ -204,7 +204,7 @@ include __DIR__ . '/includes/header.php';
             <strong><a href="profil.php?user=<?php echo urlencode((string) $p['username']); ?>"><?php echo e($p['display_name']); ?></a></strong>
             <?php echo groupBadgeHtml($p); ?> <?php echo levelBadgeHtml((int) ($p['points'] ?? 0)); ?>
             <span class="muted small"><?php echo e(formatDate($p['created_at'])); ?> · <?php echo date('H:i', strtotime((string) $p['created_at'])); ?> Uhr</span>
-            <p><?php echo nl2br(e((string) $p['content'])); ?></p>
+            <p><?php echo nl2br(linkifyPlainText((string) $p['content'])); ?></p>
             <?php if ((int) $p['member_id'] === (int) $me['id'] || $isLeader || isGroupModerator($me)): ?>
               <form method="post" action="squad-detail.php?id=<?php echo $squadId; ?>" class="inline-form">
                 <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">

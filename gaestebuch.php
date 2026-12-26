@@ -83,7 +83,7 @@ include __DIR__ . '/includes/header.php';
           <li>
             <strong><?php echo e($p['name']); ?></strong>
             <span class="muted small"><?php echo e(formatDate($p['created_at'])); ?></span>
-            <p><?php echo nl2br(e($p['message'])); ?></p>
+            <p><?php echo nl2br(linkifyPlainText((string) $p['message'])); ?></p>
             <form method="post" action="gaestebuch.php" class="inline-form">
               <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
               <input type="hidden" name="action" value="freigeben">
@@ -103,7 +103,7 @@ include __DIR__ . '/includes/header.php';
           <li>
             <strong><?php echo e($en['name']); ?></strong> <?php echo !empty($en['member_id']) ? groupBadgeHtml($en) : ''; ?>
             <span class="muted small"><?php echo e(formatDate($en['created_at'])); ?></span>
-            <p><?php echo nl2br(e($en['message'])); ?></p>
+            <p><?php echo nl2br(linkifyPlainText((string) $en['message'])); ?></p>
             <p class="muted small"><a href="melden.php?typ=gaestebuch&amp;id=<?php echo (int) $en['id']; ?>">Eintrag melden</a></p>
           </li>
         <?php endforeach; ?>

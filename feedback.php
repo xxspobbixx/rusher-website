@@ -114,7 +114,7 @@ include __DIR__ . '/includes/header.php';
             <span class="status-badge <?php echo e(feedbackStatusClass((string) ($r['feedback_status'] ?? $r['status']))); ?>"><?php echo e(feedbackStatusLabel((string) ($r['feedback_status'] ?? $r['status']))); ?></span>
             <strong><?php echo e($r['title']); ?></strong>
             <span class="muted small">von <a href="profil.php?user=<?php echo urlencode((string) $r['username']); ?>"><?php echo e($r['display_name']); ?></a> <?php echo groupBadgeHtml($r); ?> · <?php echo e(formatDate($r['created_at'])); ?></span>
-            <p><?php echo nl2br(e($r['content'])); ?></p>
+            <p><?php echo nl2br(linkifyPlainText((string) $r['content'])); ?></p>
             <form method="post" action="feedback.php<?php echo $statusFilter !== '' ? '?status=' . $statusFilter : ''; ?>" class="inline-form">
               <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
               <input type="hidden" name="action" value="liken">

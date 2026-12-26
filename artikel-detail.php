@@ -2,7 +2,8 @@
 // Artikel-Detailseite per Slug.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/functions.php';
-require_once __DIR__ . '/includes/seo.php'; // v7.4: Article-JSON-LD + Description aus Inhalt.
+require_once __DIR__ . '/includes/seo.php';
+require_once __DIR__ . '/includes/link_security.php'; // v7.4: Article-JSON-LD + Description aus Inhalt.
 $slug = is_string($_GET['slug'] ?? '') ? (string) $_GET['slug'] : '';
 $article = $slug !== '' ? getArticleBySlug($slug) : null;
 if ($article === null) {
@@ -26,7 +27,7 @@ include __DIR__ . '/includes/header.php';
     <p class="eyebrow"><?php echo e($article['category']); ?> · <?php echo e(formatDate($article['published_at'])); ?></p>
     <h1><?php echo e($article['title']); ?></h1>
     <?php if ($article['excerpt'] !== ''): ?><p class="lead muted"><?php echo e($article['excerpt']); ?></p><?php endif; ?>
-    <div class="article-body"><?php echo nl2br(e($article['content'])); ?></div>
+    <div class="article-body"><?php echo nl2br(linkifyPlainText((string) $article['content'])); ?></div>
     <?php $favMember = currentMember(); ?>
     <?php if ($favMember !== null): ?>
       <form method="post" action="favoriten-toggle.php" class="inline-form">

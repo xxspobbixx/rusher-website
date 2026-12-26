@@ -1067,3 +1067,12 @@ html[data-color-mode="dark"] {
 .avatar img,img.avatar,.wall-avatar-img,.clip-avatar img,.story-head-avatar img{object-fit:cover;object-position:center}
 .avatar-deco-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;overflow:visible;flex:0 0 auto;line-height:1}
 .avatar-deco-wrap>.avatar{margin:0}
+
+/* v9.3.1: Externe Links + Warnseite */
+.external-link { color: var(--accent2, #2563eb); font-weight: 600; word-break: break-all; text-decoration: underline; text-underline-offset: 2px; }
+.blocked-link { color: var(--muted, #64748b); text-decoration: line-through; word-break: break-all; }
+.link-warning-card { max-width: 640px; margin: 2rem auto; padding: 1.5rem; border-radius: 20px; }
+.link-warning-domain { font-size: 1.4rem; font-weight: 800; word-break: break-all; }
+.link-warning-url { display: block; padding: .8rem 1rem; border-radius: 12px; background: rgba(127,127,127,.14); word-break: break-all; }
+.link-warning-actions { display: flex; gap: .8rem; flex-wrap: wrap; margin-top: 1.2rem; }
+.link-warning-actions .btn { min-height: 48px; }

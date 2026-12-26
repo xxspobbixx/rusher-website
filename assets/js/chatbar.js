@@ -88,9 +88,9 @@
     var inner = url ? '<img src="' + esc(url) + '" alt="">' : esc(icon || initials(name));
     return '<span class="chatbar-avatar">' + inner + (online ? '<span class="chatbar-online-dot"></span>' : '') + '</span>';
   }
-  function bodyHtml(text) {
+  function bodyHtml(text, serverHtml) {
+    if (serverHtml) return serverHtml;
     var html = esc(text);
-    html = html.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
     html = html.replace(/@([\p{L}\p{N}_.\-]{2,32})/gu, '<span class="chatbar-mention">@$1</span>');
     return html;
   }
@@ -191,6 +191,7 @@
       senderRole: sender.role || m.role || '',
       source: m.source || 'web',
       body: m.body != null ? m.body : (m.message != null ? m.message : (m.text || '')),
+      bodyHtml: m.body_html || '',
       image: m.image_url || m.image || '',
       voice: m.voice_url || m.voice || m.audio_url || '',
       file: m.file_url || '', fileName: m.file_name || '', fileSize: m.file_size || 0,
@@ -721,7 +722,7 @@
       if (m.image) { var isGif = /\.gif(\?|$)/i.test(m.image); html += '<a class="chatbar-msg-media" href="' + esc(m.image) + '" target="_blank" rel="noopener"><img class="chatbar-msg-image' + (isGif ? ' is-gif' : '') + '" src="' + esc(m.image) + '" alt="' + (isGif ? 'GIF' : 'Bild') + '" loading="lazy">' + (isGif ? '<span class="chatbar-gif-badge">GIF</span>' : '') + '</a>'; }
       if (m.voice) html += '<span class="chatbar-voice"><span class="chatbar-voice-label">🎤 Sprachnachricht</span><audio controls preload="metadata" src="' + esc(m.voice) + '"></audio></span>';
       if (m.file) html += '<a class="chatbar-file-card" href="' + esc(m.file) + '" download="' + esc(m.fileName || 'Datei') + '"><span>📎</span><span><strong>' + esc(m.fileName || 'Datei') + '</strong><br><small>' + esc(fmtSize(m.fileSize)) + ' · Herunterladen</small></span></a>';
-      if (m.body) html += bodyHtml(m.body);
+      if (m.body) html += bodyHtml(m.body, m.bodyHtml);
       html += '<div class="chatbar-meta"><span>' + esc(fmtTime(m.createdAt)) + '</span>' +
         (m.edited ? '<span>(bearbeitet)</span>' : '');
       if (m.mine && win.conv.kind === 'user') {

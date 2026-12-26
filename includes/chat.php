@@ -774,6 +774,7 @@ function chatFormatMessages(array $rows, int $meId, string $myUsername = ''): ar
             'source' => (string) ($r['source'] ?? 'web'),
             'external_id' => (string) ($r['external_id'] ?? ''),
             'body' => $deleted ? '' : (string) $r['body'],
+            'body_html' => $deleted ? '' : nl2br(linkifyPlainText((string) $r['body'])),
             'image_url' => $deleted ? '' : chatFileUrl((string) ($r['image_path'] ?? '')),
             'voice_url' => $deleted ? '' : chatFileUrl((string) ($r['voice_path'] ?? '')),
             'file_url' => $deleted ? '' : chatFileUrl((string) ($r['file_path'] ?? '')),

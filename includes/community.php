@@ -23,18 +23,23 @@ function wallExtractTags(string $text): array
 /** Text escapen + #Tags als Links auf wall.php?tag=… (und Zeilenumbrüche). */
 function wallFormatContent(string $text): string
 {
-    $html = nl2br(e($text));
+    // v9.3.1: URLs klickbar, externe über Warnseite (Platzhalter, damit
+    // Hashtag-/Spoiler-Regex nie in Anchors greift).
+    [$linked, $linkMap] = linkifyPlainText($text, true);
+    $html = nl2br($linked);
     // v7.0: Spoiler-Syntax ||text|| — Text erst nach Klick sichtbar.
     $html = preg_replace_callback(
         '/\|\|(.+?)\|\|/s',
         static fn(array $m): string => '<span class="spoiler" onclick="this.classList.toggle(&quot;spoiler-open&quot;)" title="Spoiler — klicken zum Anzeigen">' . $m[1] . '</span>',
         $html
     ) ?? $html;
-    return preg_replace_callback(
+    $html = preg_replace_callback(
         '/#([\p{L}\p{N}_-]{2,50})/u',
         static fn(array $m): string => '<a class="hashtag" href="wall.php?tag=' . urlencode(mb_strtolower($m[1], 'UTF-8')) . '">#' . e($m[1]) . '</a>',
         $html
     ) ?? $html;
+    foreach ($linkMap as $key => $anchor) $html = str_replace($key, $anchor, $html);
+    return $html;
 }
 
 /* ---------- v7.8: Wall-Redesign (Trends, Anpinnen, Online-Punkt) ---------- */

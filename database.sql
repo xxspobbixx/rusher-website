@@ -590,7 +590,7 @@ ALTER TABLE reports MODIFY target_type ENUM('profil', 'gaestebuch', 'wall', 'fee
 -- Modus steht in settings (`link_mode`: 'block' = Standard, 'allow' = Allowliste).
 CREATE TABLE IF NOT EXISTS link_domains (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  type ENUM('allow', 'block') NOT NULL DEFAULT 'block',
+  type ENUM('allow', 'block', 'trusted') NOT NULL DEFAULT 'block',
   domain VARCHAR(255) NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uk_type_domain (type, domain),
@@ -663,7 +663,12 @@ INSERT IGNORE INTO link_domains (type, domain) VALUES
 ('allow', 'discord.com'), ('allow', 'discord.gg'), ('allow', 'github.com'), ('allow', 'rusher2510.de'),
 ('block', 'bit.ly'), ('block', 'tinyurl.com'), ('block', 't.co'), ('block', 'goo.gl'),
 ('block', 'is.gd'), ('block', 'shorturl.at'), ('block', 'rb.gy'), ('block', 'cutt.ly'),
-('block', 'ow.ly'), ('block', 'shorte.st'), ('block', 'adf.ly');
+('block', 'ow.ly'), ('block', 'shorte.st'), ('block', 'adf.ly'),
+('trusted', 'rusher2510.de'), ('trusted', 'youtube.com'), ('trusted', 'youtu.be'),
+('trusted', 'youtube-nocookie.com'), ('trusted', 'twitch.tv'), ('trusted', 'clips.twitch.tv'),
+('trusted', 'player.twitch.tv'), ('trusted', 'kick.com'), ('trusted', 'player.kick.com'),
+('trusted', 'discord.com'), ('trusted', 'discord.gg'), ('trusted', 'github.com'),
+('trusted', 'epicgames.com'), ('trusted', 'store.epicgames.com');
 INSERT IGNORE INTO email_blocklist (type, value) VALUES
 ('domain', 'tempmail.com'), ('domain', 'temp-mail.org'), ('domain', 'guerrillamail.com'),
 ('domain', 'guerrillamail.net'), ('domain', '10minutemail.com'), ('domain', '10minutemail.net'),
@@ -3836,3 +3841,22 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '9.3.0');
 -- Version setzen — bewusst als LETZTE Anweisung.
 INSERT INTO settings (`key`, `value`) VALUES ('site_version', '9.3.0')
   ON DUPLICATE KEY UPDATE `value` = '9.3.0';
+
+
+-- v9.3.1 Externe Links + Warnseite (151 Tabellen)
+CREATE TABLE IF NOT EXISTS member_link_trust (
+  member_id INT UNSIGNED NOT NULL,
+  domain VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (member_id, domain),
+  INDEX idx_member_link_trust_member (member_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT IGNORE INTO settings (`key`, `value`) VALUES
+  ('external_link_warning_enabled', '1'),
+  ('external_link_trusted_skip', '0'),
+  ('external_link_warning_countdown', '0');
+INSERT INTO changelog (title, `text`, version, `public`, created_at)
+SELECT 'v9.3.1 — Externe Links mit Warnseite', 'Links in Wall-Beiträgen und Kommentaren, Forum, Chat, Artikeln, News, Feedback und Gästebuch sind jetzt klickbar. Externe Links führen zuerst auf eine Warnseite (link.php) mit Ziel-Domain und vollständiger URL; erst nach „Weiter zur externen Seite“ geht es weiter, Abbrechen führt zurück. Optional Domain merken (pro Mitglied/Session), Countdown einstellbar, vertrauenswürdige Domains (eigene Seite, YouTube, Twitch, Kick, Discord, GitHub, Epic) in Admin → Link-Sicherheit pflegbar und auf Wunsch ohne Warnung. Blockierte Domains bleiben blockiert, Tokens signiert mit Ablauf, kein offener Redirect. Partner-Klicks zählen erst nach Bestätigung. Schema: 151 Tabellen (member_link_trust neu).', '9.3.1', 1, NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '9.3.1');
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '9.3.1')
+  ON DUPLICATE KEY UPDATE `value` = '9.3.1';

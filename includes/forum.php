@@ -1564,6 +1564,8 @@ function forumRenderContent(string $text, ?array $author = null): string
     $html = preg_replace('/\*\*([^*]+)\*\*/', '<strong>$1</strong>', $html) ?? $html;
     $html = preg_replace('/(?<!\*)\*([^*\n]+)\*(?!\*)/', '<em>$1</em>', $html) ?? $html;
     $html = preg_replace('/`([^`\n]+)`/', '<code class="forum-inline-code">$1</code>', $html) ?? $html;
+    // v9.3.1: URLs klickbar (externe über Warnseite), Platzhalter gegen Mentions.
+    [$html, $extLinkMap] = linkifyHtmlText($html);
     // v9.2.1: @Gruppe nur hervorheben, wenn der Autor Admin/Mod ist
     // (nur dann wurde auch benachrichtigt); sonst plain text.
     $authorIsMod = $author !== null && forumIsModerator($author + ['status' => $author['status'] ?? 'active']);
@@ -1581,6 +1583,7 @@ function forumRenderContent(string $text, ?array $author = null): string
         $html = str_replace($key, $blockHtml, $html);
         $html = str_replace(e($key), $blockHtml, $html);
     }
+    foreach ($extLinkMap as $key => $anchor) $html = str_replace($key, $anchor, $html);
     return $html;
 }
 

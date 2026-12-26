@@ -26,8 +26,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ? 'Modus gespeichert: Allowliste — nur gelistete Domains sind erlaubt.'
                 : 'Modus gespeichert: Blockliste — alles erlaubt außer gelisteten Domains.';
             auditLog('link_modus_geaendert', 'Link-Modus → ' . $mode . '.');
+        } elseif ($action === 'warnseite') {
+            setSetting('external_link_warning_enabled', isset($_POST['warning_enabled']) ? '1' : '0');
+            setSetting('external_link_trusted_skip', isset($_POST['trusted_skip']) ? '1' : '0');
+            setSetting('external_link_warning_countdown', (string) max(0, min(30, (int) ($_POST['countdown'] ?? 0))));
+            $msg = 'Warnseite-Einstellungen gespeichert.';
+            auditLog('link_warnseite_geaendert', 'Externe-Link-Warnseite: ' . (isset($_POST['warning_enabled']) ? 'an' : 'aus') . ', Trusted-Skip: ' . (isset($_POST['trusted_skip']) ? 'an' : 'aus') . ', Countdown: ' . max(0, min(30, (int) ($_POST['countdown'] ?? 0))) . 's.');
         } elseif ($action === 'hinzufuegen') {
-            $type = (string) ($_POST['type'] ?? 'block') === 'allow' ? 'allow' : 'block';
+            $type = in_array((string) ($_POST['type'] ?? 'block'), ['allow', 'block', 'trusted'], true) ? (string) $_POST['type'] : 'block';
             $lines = preg_split('/\r\n|\r|\n/', (string) ($_POST['domains'] ?? '')) ?: [];
             $added = 0;
             $invalid = [];
@@ -69,10 +75,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $mode = linkGetMode();
 $allowList = [];
 $blockList = [];
+$trustedList = [];
 try {
     foreach ($pdo->query('SELECT * FROM {link_domains} ORDER BY type ASC, domain ASC')->fetchAll() as $row) {
         if ((string) $row['type'] === 'allow') {
             $allowList[] = $row;
+        } elseif ((string) $row['type'] === 'trusted') {
+            $trustedList[] = $row;
         } else {
             $blockList[] = $row;
         }
@@ -85,6 +94,9 @@ try {
     foreach (linkDefaultDomains('block') as $d) {
         $blockList[] = ['id' => 0, 'type' => 'block', 'domain' => $d];
     }
+    foreach (linkDefaultDomains('trusted') as $d) {
+        $trustedList[] = ['id' => 0, 'type' => 'trusted', 'domain' => $d];
+    }
 }
 $filterList = static function (array $rows) use ($q): array {
     if ($q === '') {
@@ -93,6 +105,7 @@ $filterList = static function (array $rows) use ($q): array {
     return array_values(array_filter($rows, static fn(array $r): bool => str_contains(mb_strtolower((string) $r['domain'], 'UTF-8'), mb_strtolower($q, 'UTF-8'))));
 };
 $allowList = $filterList($allowList);
+$trustedList = $filterList($trustedList);
 $blockList = $filterList($blockList);
 $blocks = linkGetRecentBlocks(50);
 if ($q !== '') {
@@ -104,6 +117,19 @@ admin_page_start('Link-Sicherheit', 'links-sicherheit', [
 ?>
 <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
 <?php if ($err !== ''): ?><p class="alert alert-error"><?php echo e($err); ?></p><?php endif; ?>
+
+<div class="card">
+  <h2>⚠️ Warnseite für externe Links</h2>
+  <p class="muted small">Klickbare Links in Wall, Forum, Chat und Artikeln führen zuerst auf eine Warnseite (link.php), die Ziel-Domain und vollständige URL zeigt. Erst nach Bestätigung geht es weiter. Blockierte Domains bleiben blockiert.</p>
+  <form method="post" action="links-sicherheit.php" class="form-block">
+    <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+    <input type="hidden" name="action" value="warnseite">
+    <label><input type="checkbox" name="warning_enabled" value="1"<?php echo linkWarningEnabled() ? ' checked' : ''; ?>> <strong>Warnseite aktiv</strong> (Standard an)</label>
+    <label><input type="checkbox" name="trusted_skip" value="1"<?php echo linkTrustedSkipEnabled() ? ' checked' : ''; ?>> Vertrauenswürdige Domains (Liste unten) ohne Warnung öffnen</label>
+    <label>Countdown in Sekunden (0 = aus) <input type="number" name="countdown" min="0" max="30" value="<?php echo linkWarningCountdown(); ?>"></label>
+    <button class="btn" type="submit">Warnseite speichern</button>
+  </form>
+</div>
 
 <div class="card">
   <h2>Modus</h2>
@@ -126,6 +152,7 @@ admin_page_start('Link-Sicherheit', 'links-sicherheit', [
       <select name="type">
         <option value="block">Blockliste (verbieten)</option>
         <option value="allow">Allowliste (erlauben)</option>
+        <option value="trusted">Vertrauenswürdig (Warnseite überspringbar)</option>
       </select>
     </label>
     <label>Domains — eine pro Zeile (z. B. youtube.com, youtu.be, twitch.tv)
@@ -149,6 +176,23 @@ admin_page_start('Link-Sicherheit', 'links-sicherheit', [
     <thead><tr><th>Domain</th><th>Aktion</th></tr></thead>
     <tbody>
       <?php foreach ($allowList as $r): ?><tr>
+        <td><strong><?php echo e((string) $r['domain']); ?></strong></td>
+        <td><?php if ((int) $r['id'] > 0): ?><form method="post" action="links-sicherheit.php" class="inline-form" data-confirm="Eintrag wirklich löschen?"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="loeschen"><input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>"><button class="btn btn-small btn-danger" type="submit">Löschen</button></form><?php else: ?><span class="muted small">Standardwert</span><?php endif; ?></td>
+      </tr><?php endforeach; ?>
+    </tbody>
+  </table></div>
+  <?php endif; ?>
+</div>
+
+<div class="card">
+  <h2>Vertrauenswürdige Domains (<?php echo count($trustedList); ?> Einträge)</h2>
+  <p class="muted small">Eigene Seite, YouTube, Twitch, Kick, Discord, GitHub, Epic. Sie überspringen die Warnseite nur, wenn oben „ohne Warnung öffnen“ aktiv ist oder ein Mitglied die Domain selbst gemerkt hat.</p>
+  <?php if ($trustedList === []): ?><p class="muted">Keine Einträge — es gelten die Standardwerte.</p>
+  <?php else: ?>
+  <div class="table-wrap"><table class="admin-table">
+    <thead><tr><th>Domain</th><th>Aktion</th></tr></thead>
+    <tbody>
+      <?php foreach ($trustedList as $r): ?><tr>
         <td><strong><?php echo e((string) $r['domain']); ?></strong></td>
         <td><?php if ((int) $r['id'] > 0): ?><form method="post" action="links-sicherheit.php" class="inline-form" data-confirm="Eintrag wirklich löschen?"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="loeschen"><input type="hidden" name="id" value="<?php echo (int) $r['id']; ?>"><button class="btn btn-small btn-danger" type="submit">Löschen</button></form><?php else: ?><span class="muted small">Standardwert</span><?php endif; ?></td>
       </tr><?php endforeach; ?>
