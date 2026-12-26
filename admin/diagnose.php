@@ -1010,6 +1010,25 @@ $addCheck('v9.2.1', 'Entwurf-Meta Präfix/Art/Tags/Umfrage + Zähler + Submit-St
 $addCheck('v9.2.1', 'Migration: Test-Themen 12/13 [TEST] + Version zuletzt', str_contains($mig921, "id IN (12, 13) AND title LIKE '[TEST]%'") && str_contains($mig921, "site_version', '9.2.1'"), 'Migration fehlt');
 $addCheck('v9.2.1', 'site_version steht auf 9.2.1 oder neuer', version_compare(setting('site_version', '0'), '9.2.1', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
+
+// v9.2.2: Kick-Streaming direkt in der Wall (kein Plugin).
+$community922 = (string) @file_get_contents(__DIR__ . '/../includes/community.php');
+$security922 = (string) @file_get_contents(__DIR__ . '/../includes/security.php');
+$linkSec922 = (string) @file_get_contents(__DIR__ . '/../includes/link_security.php');
+$wall922 = (string) @file_get_contents(__DIR__ . '/../wall.php');
+$mig922 = (string) @file_get_contents(__DIR__ . '/../migrate-v9.2.1-to-v9.2.2.sql');
+$kickLive922 = function_exists('wallVideoEmbed') ? wallVideoEmbed('https://kick.com/rusher2510') : null;
+$kickVideo922 = function_exists('wallVideoEmbed') ? wallVideoEmbed('https://kick.com/video/123e4567-e89b-12d3-a456-426614174000') : null;
+$kickClip922 = function_exists('wallVideoEmbed') ? wallVideoEmbed('https://kick.com/rusher2510/clips/clip_01ABC123') : null;
+$kickBad922 = function_exists('wallVideoEmbed') ? wallVideoEmbed('https://kick.com.evil.example/rusher2510') : ['x'];
+$addCheck('v9.2.2', 'Kick Live-Kanal + Player-Link als Embed', ($kickLive922['provider'] ?? '') === 'kick' && ($kickLive922['src'] ?? '') === 'https://player.kick.com/rusher2510' && str_contains($community922, "player.kick.com"), 'Kick-Live-Embed fehlt');
+$addCheck('v9.2.2', 'Kick Video/VOD + Clip als Embed', ($kickVideo922['src'] ?? '') === 'https://player.kick.com/video/123e4567-e89b-12d3-a456-426614174000' && ($kickClip922['src'] ?? '') === 'https://player.kick.com/clips/clip_01ABC123', 'Kick-Video/Clip fehlt');
+$addCheck('v9.2.2', 'Kick fremde Domain / XSS abgelehnt', $kickBad922 === null && str_contains($community922, '$kickChannel') && str_contains($community922, '$kickId'), 'Kick-Validierung fehlt');
+$addCheck('v9.2.2', 'Kick CSP frame-src + Link-Allowlist', str_contains($security922, 'https://player.kick.com') && str_contains($linkSec922, "'kick.com', 'player.kick.com'"), 'CSP/Allowlist fehlt');
+$addCheck('v9.2.2', 'Kick im Wall-Composer + Clips-Plattform', str_contains($wall922, 'YouTube-/Kick-/Video-Link') && str_contains($community922, "return 'Kick';"), 'Composer/Clips fehlt');
+$addCheck('v9.2.2', 'Migration Kick-Allowlist + Version zuletzt', str_contains($mig922, "'allow', 'kick.com'") && str_contains($mig922, "site_version', '9.2.2'"), 'Migration fehlt');
+$addCheck('v9.2.2', 'site_version steht auf 9.2.2 oder neuer', version_compare(setting('site_version', '0'), '9.2.2', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;

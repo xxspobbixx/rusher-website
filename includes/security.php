@@ -14,7 +14,7 @@ require_once __DIR__ . '/captcha.php'; // v7.7: Captcha-Anbieter (CSP-Quellen)
 // ---------------------------------------------------------------------------
 // Security-Header
 // ---------------------------------------------------------------------------
-/** CSP-Basis (v6.4): eigene CSS/JS/Bilder, YouTube/Twitch/Vimeo-Embeds und
+/** CSP-Basis (v6.4): eigene CSS/JS/Bilder, YouTube/Twitch/Vimeo/Kick-Embeds und
  *  https-Bilder bleiben erlaubt. 'unsafe-inline' ist bewusst drin, weil
  *  die Templates Inline-Styles und onsubmit-Bestätigungen nutzen — ohne
  *  wäre die Seite kaputt (siehe README, Abschnitt „Security-Header“). */
@@ -26,7 +26,7 @@ function securityCsp(): string
         'style-src' => ["'self'", "'unsafe-inline'"],
         'img-src' => ["'self'", 'data:', 'https:'],
         'media-src' => ["'self'", 'https:', 'blob:'],
-        'frame-src' => ['https://www.youtube.com', 'https://www.youtube-nocookie.com', 'https://player.twitch.tv', 'https://player.vimeo.com'],
+        'frame-src' => ['https://www.youtube.com', 'https://www.youtube-nocookie.com', 'https://player.twitch.tv', 'https://player.vimeo.com', 'https://player.kick.com'],
         'connect-src' => ["'self'"],
         'font-src' => ["'self'"],
         'object-src' => ["'none'"],

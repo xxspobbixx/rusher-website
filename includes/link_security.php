@@ -13,7 +13,7 @@ declare(strict_types=1);
 function linkDefaultDomains(string $type): array
 {
     if ($type === 'allow') {
-        return ['youtube.com', 'youtu.be', 'youtube-nocookie.com', 'twitch.tv', 'clips.twitch.tv', 'player.twitch.tv', 'vimeo.com', 'player.vimeo.com', 'discord.com', 'discord.gg', 'github.com', 'rusher2510.de'];
+        return ['youtube.com', 'youtu.be', 'youtube-nocookie.com', 'twitch.tv', 'clips.twitch.tv', 'player.twitch.tv', 'vimeo.com', 'player.vimeo.com', 'kick.com', 'player.kick.com', 'discord.com', 'discord.gg', 'github.com', 'rusher2510.de'];
     }
     // Blockliste: URL-Kürzer + typische Spam-/Phishing-Ziele (Beispiele —
     // der Admin kann sie in admin/links-sicherheit.php ändern/löschen).

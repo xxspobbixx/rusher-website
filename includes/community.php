@@ -120,10 +120,10 @@ function isValidWallImageUrl(string $url): bool
  * nicht von einer erlaubten Domain kommt. Es wird NIE Nutzer-HTML oder
  * eine beliebige iframe-URL übernommen: Erlaubt sind nur YouTube
  * (youtube.com, youtu.be, youtube-nocookie.com), Twitch-Clips/Videos
- * (clips.twitch.tv, twitch.tv) und Vimeo (vimeo.com). Die Video-ID wird
- * streng geprüft (YouTube: genau 11 Zeichen [A-Za-z0-9_-], Vimeo: nur
- * Ziffern, Twitch-Clip: Slug [A-Za-z0-9_-]). Rückgabe: ['src', 'title',
- * 'provider'] oder null.
+ * (clips.twitch.tv, twitch.tv), Vimeo (vimeo.com) und Kick
+ * (kick.com, player.kick.com; Live-Kanal, Video/VOD und Clip). Kanal
+ * und ID werden streng geprüft ([A-Za-z0-9_-], Kick-Clip ggf. clip_…).
+ * Rückgabe: ['src', 'title', 'provider'] oder null.
  */
 function wallVideoEmbed(string $url): ?array
 {
@@ -186,6 +186,43 @@ function wallVideoEmbed(string $url): ?array
                 $src .= '&parent=' . rawurlencode($parent);
             }
             return ['src' => $src, 'title' => 'Twitch-Video', 'provider' => 'twitch'];
+        }
+        return null;
+    }
+
+    // Kick (v9.2.2, direkt im Kern): Live-Kanal kick.com/<kanal> bzw.
+    // player.kick.com/<kanal>, Video kick.com/video/<id> bzw.
+    // kick.com/<kanal>/videos/<id> bzw. player.kick.com/video/<id>,
+    // Clip kick.com/<kanal>/clips/<id> bzw. kick.com/clips/<id> bzw.
+    // kick.com/<kanal>?clip=<id>. Player immer player.kick.com, nie
+    // Nutzer-HTML. Hinweis: Kick dokumentiert offiziell den Live-Player;
+    // Video-/Clip-Pfade werden auf denselben Player-Host abgebildet.
+    if (in_array($host, ['kick.com', 'player.kick.com'], true)) {
+        $kickChannel = static fn(string $v): bool => preg_match('/^[A-Za-z0-9_-]{2,50}$/', $v) === 1
+            && !in_array(mb_strtolower($v, 'UTF-8'), ['video', 'videos', 'clips', 'clip', 'categories', 'category', 'browse', 'search', 'login', 'signup', 'register', 'settings', 'dashboard', 'popout', 'api', 'terms', 'privacy', 'about', 'help', 'support', 'following', 'subscriptions', 'wallet', 'affiliate', 'partner', 'stream', 'live'], true);
+        $kickId = static fn(string $v): bool => preg_match('/^(?:clip_)?[A-Za-z0-9_-]{4,100}$/', $v) === 1;
+        parse_str((string) ($parts['query'] ?? ''), $kickQuery);
+        $clipQuery = (string) ($kickQuery['clip'] ?? '');
+
+        if ($host === 'kick.com' && $clipQuery !== '' && $kickChannel((string) ($segments[0] ?? '')) && $kickId($clipQuery) && count($segments) === 1) {
+            return ['src' => 'https://player.kick.com/clips/' . rawurlencode($clipQuery), 'title' => 'Kick-Clip', 'provider' => 'kick'];
+        }
+        if (($segments[0] ?? '') === 'video' && count($segments) === 2 && $kickId((string) $segments[1])) {
+            return ['src' => 'https://player.kick.com/video/' . rawurlencode((string) $segments[1]), 'title' => 'Kick-Video', 'provider' => 'kick'];
+        }
+        if ($host === 'kick.com' && count($segments) === 3 && $kickChannel((string) $segments[0])
+            && in_array($segments[1], ['videos', 'video'], true) && $kickId((string) $segments[2])) {
+            return ['src' => 'https://player.kick.com/video/' . rawurlencode((string) $segments[2]), 'title' => 'Kick-Video', 'provider' => 'kick'];
+        }
+        if (count($segments) === 2 && ($segments[0] ?? '') === 'clips' && $kickId((string) $segments[1])) {
+            return ['src' => 'https://player.kick.com/clips/' . rawurlencode((string) $segments[1]), 'title' => 'Kick-Clip', 'provider' => 'kick'];
+        }
+        if ($host === 'kick.com' && count($segments) === 3 && $kickChannel((string) $segments[0])
+            && in_array($segments[1], ['clips', 'clip'], true) && $kickId((string) $segments[2])) {
+            return ['src' => 'https://player.kick.com/clips/' . rawurlencode((string) $segments[2]), 'title' => 'Kick-Clip', 'provider' => 'kick'];
+        }
+        if (count($segments) === 1 && $kickChannel((string) $segments[0])) {
+            return ['src' => 'https://player.kick.com/' . rawurlencode((string) $segments[0]), 'title' => 'Kick-Livestream', 'provider' => 'kick'];
         }
         return null;
     }
@@ -680,7 +717,7 @@ function getProfileVisitors(int $profileId, int $limit = 10): array
 
 /* ---------- Clips-Feed ---------- */
 
-/** Plattform aus einer Clip-URL raten (Twitch / YouTube / sonstige). */
+/** Plattform aus einer Clip-URL raten (Twitch / YouTube / Kick / sonstige). */
 function clipPlatformFromUrl(string $url): string
 {
     $host = strtolower((string) parse_url($url, PHP_URL_HOST));
@@ -689,6 +726,9 @@ function clipPlatformFromUrl(string $url): string
     }
     if (str_contains($host, 'youtube.com') || str_contains($host, 'youtu.be')) {
         return 'YouTube';
+    }
+    if ($host === 'kick.com' || str_ends_with($host, '.kick.com')) {
+        return 'Kick';
     }
     if (str_contains($host, 'tiktok.com')) {
         return 'TikTok';

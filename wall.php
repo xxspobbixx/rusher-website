@@ -114,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($imageUrl !== '' && !isValidWallImageUrl($imageUrl)) {
             $error = 'Bitte eine gültige Bild-URL angeben (http(s), .jpg/.png/.gif/.webp).';
         } elseif (!isValidWallVideoUrl($videoUrl)) {
-            $error = 'Diese Video-URL wird nicht unterstützt. Erlaubt: YouTube (youtube.com / youtu.be), Twitch-Clips (clips.twitch.tv) und Vimeo (vimeo.com) — jeweils als https-Link.';
+            $error = 'Diese Video-URL wird nicht unterstützt. Erlaubt: YouTube (youtube.com / youtu.be), Twitch-Clips (clips.twitch.tv), Vimeo (vimeo.com) und Kick (kick.com / player.kick.com) — jeweils als https-Link.';
         } else {
             // v6.3: Link-Sicherheit — Text, Bild- und Video-Link prüfen.
             $linkCheck = linkCheckText($content, (int) $me['id'], 'wall');
@@ -780,10 +780,10 @@ include __DIR__ . '/includes/header.php';
             t.focus();
           }
           </script>
-          <label class="wall-field">YouTube-/Video-Link (optional, nur eingebetteter Player)
-            <input type="url" name="video_url" placeholder="https://www.youtube.com/watch?v=… / youtu.be / Twitch-Clip / Vimeo">
+          <label class="wall-field">YouTube-/Kick-/Video-Link (optional, nur eingebetteter Player)
+            <input type="url" name="video_url" placeholder="https://www.youtube.com/watch?v=… / kick.com/kanal / Twitch-Clip / Vimeo">
           </label>
-          <p class="muted small">Erlaubt: YouTube, Twitch-Clips und Vimeo als https-Link. Fremde URLs werden abgelehnt.</p>
+          <p class="muted small">Erlaubt: YouTube, Kick (Live-Kanal, Video, Clip), Twitch-Clips und Vimeo als https-Link. Fremde URLs werden abgelehnt.</p>
           <label class="wall-field">Bild hochladen (optional, JPG/PNG/GIF/WebP, max. 2 MB)
             <input type="file" name="wall_image" accept="image/jpeg,image/png,image/gif,image/webp">
           </label>

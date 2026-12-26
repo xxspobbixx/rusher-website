@@ -331,7 +331,7 @@ function permissionMetaDefaults(): array
         'clips_hide_other' => ['moderation', 'Fremde Clips ausblenden', 'Darf Clips anderer Mitglieder ausblenden.'],
         'forum_moderate' => ['moderation', 'Forum moderieren', 'Darf Themen anpinnen, schließen und ausblenden.'],
         'wall_post' => ['inhalte', 'Wall-Beiträge schreiben', 'Darf Beiträge auf der Wall schreiben.'],
-        'wall_video' => ['inhalte', 'Wall-Beiträge mit Video-Link', 'Darf Video-Links (YouTube/Twitch/Vimeo) in Wall-Beiträgen teilen.'],
+        'wall_video' => ['inhalte', 'Wall-Beiträge mit Video-Link', 'Darf Video-Links (YouTube/Twitch/Vimeo/Kick) in Wall-Beiträgen teilen.'],
         'wall_delete_own' => ['inhalte', 'Eigene Wall-Beiträge löschen', 'Darf eigene Wall-Beiträge löschen.'],
         'wall_like' => ['inhalte', 'Wall-Beiträge liken', 'Darf Wall-Beiträge liken.'],
         'wall_repost' => ['inhalte', 'Wall-Beiträge reposten', 'Darf Wall-Beiträge reposten.'],

@@ -129,7 +129,7 @@ admin_page_start('Link-Sicherheit', 'links-sicherheit', [
       </select>
     </label>
     <label>Domains — eine pro Zeile (z. B. youtube.com, youtu.be, twitch.tv)
-      <textarea name="domains" rows="4" placeholder="youtube.com&#10;youtu.be&#10;twitch.tv"></textarea>
+      <textarea name="domains" rows="4" placeholder="youtube.com&#10;youtu.be&#10;twitch.tv&#10;kick.com"></textarea>
     </label>
     <button class="btn" type="submit">Hinzufügen</button>
   </form>
@@ -143,7 +143,7 @@ admin_page_start('Link-Sicherheit', 'links-sicherheit', [
 
 <div class="card">
   <h2>Allowliste (<?php echo count($allowList); ?> Einträge)</h2>
-  <?php if ($allowList === []): ?><p class="muted">Keine Einträge — es gelten die Standardwerte (YouTube, Twitch, Vimeo, Discord, GitHub).</p>
+  <?php if ($allowList === []): ?><p class="muted">Keine Einträge — es gelten die Standardwerte (YouTube, Twitch, Vimeo, Kick, Discord, GitHub).</p>
   <?php else: ?>
   <div class="table-wrap"><table class="admin-table">
     <thead><tr><th>Domain</th><th>Aktion</th></tr></thead>

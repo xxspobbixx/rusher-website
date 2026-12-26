@@ -452,8 +452,8 @@ include __DIR__ . '/includes/header.php';
       <label>Spiel
         <input type="text" name="spiel" maxlength="80" placeholder="z. B. Minecraft, Valorant …">
       </label>
-      <label>… oder externer Link (Twitch/YouTube, statt Upload)
-        <input type="url" name="url" placeholder="https://www.twitch.tv/…/clip/…">
+      <label>… oder externer Link (Twitch/YouTube/Kick, statt Upload)
+        <input type="url" name="url" placeholder="https://www.twitch.tv/…/clip/… oder https://kick.com/kanal/clips/…">
       </label>
       <label class="clip-check"><input type="checkbox" name="wall_post" value="1" checked> Auch auf der Wall posten</label>
       <label>Sichtbarkeit

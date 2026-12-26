@@ -659,7 +659,7 @@ CREATE TABLE IF NOT EXISTS ip_ban_hits (
 INSERT IGNORE INTO link_domains (type, domain) VALUES
 ('allow', 'youtube.com'), ('allow', 'youtu.be'), ('allow', 'youtube-nocookie.com'),
 ('allow', 'twitch.tv'), ('allow', 'clips.twitch.tv'), ('allow', 'player.twitch.tv'),
-('allow', 'vimeo.com'), ('allow', 'player.vimeo.com'),
+('allow', 'vimeo.com'), ('allow', 'player.vimeo.com'), ('allow', 'kick.com'), ('allow', 'player.kick.com'),
 ('allow', 'discord.com'), ('allow', 'discord.gg'), ('allow', 'github.com'), ('allow', 'rusher2510.de'),
 ('block', 'bit.ly'), ('block', 'tinyurl.com'), ('block', 't.co'), ('block', 'goo.gl'),
 ('block', 'is.gd'), ('block', 'shorturl.at'), ('block', 'rb.gy'), ('block', 'cutt.ly'),
@@ -3739,3 +3739,12 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '9.2.1');
 
 INSERT INTO settings (`key`, `value`) VALUES ('site_version', '9.2.1')
   ON DUPLICATE KEY UPDATE `value` = '9.2.1';
+
+
+-- v9.2.2 Kick-Streaming direkt in der Wall (148 Tabellen, kein Schema-Wechsel)
+INSERT INTO changelog (title, `text`, version, `public`, created_at)
+SELECT 'v9.2.2 — Kick-Streaming direkt in der Wall', 'Kick-Links lassen sich jetzt direkt im Wall-Beitrag als Video-Link einbetten: Live-Kanal (kick.com/kanal), Video/VOD (kick.com/video/id oder kick.com/kanal/videos/id), Clip (kick.com/kanal/clips/id) und Player-Links (player.kick.com). Der Player lädt lazy von player.kick.com, Kanal und ID werden streng geprüft, fremde Domains bleiben abgelehnt. Auch bei externen Clips wird Kick als Plattform erkannt.', '9.2.2', 1, NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version = '9.2.2');
+
+INSERT INTO settings (`key`, `value`) VALUES ('site_version', '9.2.2')
+  ON DUPLICATE KEY UPDATE `value` = '9.2.2';
