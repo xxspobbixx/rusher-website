@@ -197,7 +197,7 @@ function chatSenderIsBanned(int $senderId): bool
 /** Einheitliche Ablehnung für Mitglieder-Raum-Erstellung (v8.0.2-Regel). */
 function chatRoomCreateDeniedMessage(): string
 {
-    return 'Chat-Räume kann nur der Admin im Admin-Panel anlegen.';
+    return 'Chat-Räume kann nur der Admin anlegen.';
 }
 
 /* ================= Sanktionen (Mute/Ban) ================= */

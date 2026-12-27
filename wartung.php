@@ -23,8 +23,7 @@ http_response_code(503);
     <p class="eyebrow">rusher2510</p>
     <h1>Wartungsarbeiten</h1>
     <p class="lead"><?php echo nl2br(e($wartungMsg)); ?></p>
-    <p class="muted">Die Seite ist gleich wieder da. Mitglieder und Gäste sehen währenddessen nur diese Seite — der Admin-Login bleibt erreichbar.</p>
-    <p><a class="btn" href="admin/login.php">Admin-Login →</a></p>
+    <p class="muted">Die Seite ist gleich wieder da. Bitte schau in Kürze wieder vorbei.</p>
   </div>
 </section>
 </main>

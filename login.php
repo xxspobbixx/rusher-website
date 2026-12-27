@@ -109,7 +109,7 @@ include __DIR__ . '/includes/header.php';
   <div class="container narrow">
     <p class="eyebrow">Mitglieder</p>
     <h1>Login</h1>
-    <p class="muted">Melde dich mit deinem Mitglieder-Konto an. Der Admin-Login ist separat unter <a href="admin/login.php">admin/login.php</a>. Panel-Admins können sich hier mit ihren Admin-Zugangsdaten anmelden, sobald im Admin-Panel (Mitglieder → „Panel-Admin als Mitglied“) ein verknüpftes Mitgliedskonto für sie angelegt wurde.</p>
+    <p class="muted">Melde dich mit deinem Mitglieder-Konto an.</p>
     <?php if ($notice !== ''): ?><p class="alert"><?php echo e($notice); ?></p><?php endif; ?>
     <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?><?php if ($showResendLink): ?><br><a href="email-bestaetigen.php">Bestätigungsmail erneut senden →</a><?php endif; ?></p><?php endif; ?>
     <form method="post" action="login.php<?php echo $next !== '' ? '?next=' . urlencode($next) : ''; ?>" class="form-block">

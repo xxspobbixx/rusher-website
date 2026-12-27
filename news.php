@@ -39,7 +39,7 @@ include __DIR__ . '/includes/header.php';
 
     <h2>News aus RSS-Feeds</h2>
     <?php if ($feeds === []): ?>
-      <p class="muted">Keine RSS-Feeds eingerichtet. Im Admin-Panel unter „Feeds“ kannst du Feeds hinzufügen.</p>
+      <p class="muted">Aktuell sind keine News verfügbar.</p>
     <?php elseif ($feedItems === []): ?>
       <p class="muted">Aktuell konnten keine Feed-Meldungen geladen werden. Bitte später erneut versuchen.</p>
     <?php else: ?>

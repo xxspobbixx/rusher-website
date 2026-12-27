@@ -17,7 +17,7 @@ require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
 
-/** Alle Tabellen, die v9.3.2 erwartet (151: 150 bis v9.3.0 + member_link_trust). */
+/** Alle Tabellen, die v9.3.3 erwartet (151: 150 bis v9.3.0 + member_link_trust). */
 function diagnoseExpectedTables(): array
 {
     return ['admin_audit_log', 'advent_opens', 'announcements', 'apk_downloads', 'apk_versions', 'apks', 'articles', 'badges', 'ban_appeals', 'banned_ips', 'blocks', 'changelog', 'chat_bot_log', 'chat_bridge_log', 'chat_bridge_mappings', 'chat_bridge_queue', 'chat_bridge_state', 'chat_messages', 'chat_prefs', 'chat_reactions', 'chat_reads', 'chat_reports', 'chat_room_members', 'chat_rooms', 'chat_sanctions', 'chat_typing', 'clip_comment_likes', 'clip_comments', 'clip_likes', 'clip_saves', 'clip_views', 'clips', 'competition_entries', 'competitions', 'contact_messages', 'content_revisions', 'daily_answers', 'daily_questions', 'email_blocklist', 'email_blocks_log', 'email_confirmations', 'error_log', 'event_registrations', 'events', 'faq', 'feedback_likes', 'feedback_posts', 'flood_log', 'forum_attachments', 'forum_bookmarks', 'forum_categories', 'forum_category_permissions', 'forum_drafts', 'forum_mention_log', 'forum_poll_votes', 'forum_post_history', 'forum_post_reactions', 'forum_post_votes', 'forum_posts', 'forum_prefixes', 'forum_subscriptions', 'forum_topic_polls', 'forum_topic_reads', 'forum_topics', 'forum_warnings', 'friends', 'gallery_album_likes', 'gallery_albums', 'gallery_comment_likes', 'gallery_comments', 'gallery_photo_likes', 'gallery_photos', 'game_scores', 'giveaway_entries', 'group_permissions', 'guestbook', 'integrations', 'ip_ban_hits', 'ip_guard_cache', 'ip_guard_log', 'lfg_posts', 'link_blocks', 'link_domains', 'links', 'login_attempts', 'login_history', 'member_badges', 'member_daily_quests', 'member_follows', 'member_favorites', 'member_groups', 'member_inventory', 'member_link_trust', 'member_notify_prefs', 'member_pets', 'member_profile_extras', 'member_quiz_questions', 'member_quizzes', 'members', 'menu_items', 'news_posts', 'newsletter_subscribers', 'notifications', 'password_resets', 'partner_applications', 'partners', 'permission_meta', 'pets', 'points_log', 'poll_votes', 'polls', 'profile_questions', 'profile_visitors', 'projects', 'quiz_questions', 'reports', 'rss_feeds', 'settings', 'shop_daily_claims', 'shop_items', 'shop_wishlist', 'squad_members', 'squad_memberships', 'squad_posts', 'squad_search', 'squads', 'store_downloads_log', 'store_files', 'store_follows', 'store_items', 'store_reviews', 'store_screenshots', 'store_sync_excluded', 'stories', 'story_reactions', 'story_views', 'support_tickets', 'ticket_replies', 'user_sessions', 'users', 'visitor_stats', 'wall_comment_likes', 'wall_comments', 'wall_drafts', 'wall_likes', 'wall_posts', 'wall_reactions', 'wall_reposts', 'wall_saved', 'wall_stories', 'wheel_spins'];
@@ -1077,6 +1077,18 @@ try {
 $addCheck('v9.3.2', 'Keine falschen github.com/rusher2510-Links mehr in der DB', $ghWrong932 === 0, 'falsche Links: ' . $ghWrong932);
 $addCheck('v9.3.2', 'github_url zeigt auf xxspobbixx', str_contains(strtolower(setting('github_url', '')), 'github.com/xxspobbixx'), 'aktuell: ' . setting('github_url', '(leer)'));
 $addCheck('v9.3.2', 'site_version steht auf 9.3.2 oder neuer', version_compare(setting('site_version', '0'), '9.3.2', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
+
+
+// v9.3.3: Admin-Login-URL nicht öffentlich zeigen.
+$login933 = (string) @file_get_contents(__DIR__ . '/../login.php');
+$wartung933 = (string) @file_get_contents(__DIR__ . '/../wartung.php');
+$mig933 = (string) @file_get_contents(__DIR__ . '/../migrate-v9.3.2-to-v9.3.3.sql');
+$loginRender933 = substr($login933, (int) strpos($login933, "includes/header.php"));
+$wartungRender933 = substr($wartung933, (int) strpos($wartung933, 'http_response_code'));
+$addCheck('v9.3.3', 'Mitglieder-Login ohne Admin-Login-URL/Erklärung', !str_contains($loginRender933, 'admin/login') && !str_contains($loginRender933, 'Panel-Admin') && str_contains($loginRender933, 'Melde dich mit deinem Mitglieder-Konto an.'), 'Admin-Hinweis noch sichtbar');
+$addCheck('v9.3.3', 'Wartungsseite ohne Admin-Login-Link', !str_contains($wartungRender933, 'admin/login') && !str_contains($wartungRender933, 'Admin-Login'), 'Admin-Link noch sichtbar');
+$addCheck('v9.3.3', 'Migration v9.3.3 Version zuletzt', str_contains($mig933, "site_version', '9.3.3'"), 'Migration fehlt');
+$addCheck('v9.3.3', 'site_version steht auf 9.3.3 oder neuer', version_compare(setting('site_version', '0'), '9.3.3', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));

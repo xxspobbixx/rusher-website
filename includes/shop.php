@@ -256,7 +256,7 @@ function shopPurchase(int $buyerId, int $itemId, ?string $giftToUsername = null)
     if ((string) $item['type'] === 'bundle') {
         $contents = shopBundleContents($item, v70ShopItems(false));
         if ($contents === []) {
-            return ['ok' => false, 'error' => 'Dieses Bundle ist leer — bitte im Admin-Panel Inhalte eintragen.'];
+            return ['ok' => false, 'error' => 'Dieses Bundle ist aktuell nicht verfügbar.'];
         }
     }
     $deliver = array_merge([$item], $contents);

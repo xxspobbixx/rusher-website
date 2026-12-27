@@ -1,4 +1,6 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v9.3.2)
+# rusher2510 — Persönliche Website mit Admin-Panel (v9.3.3)
+
+**Neu in v9.3.3:** **Admin-Login nicht mehr öffentlich verlinkt** — Die Mitglieder-Loginseite (`login.php`) zeigt nur noch „Melde dich mit deinem Mitglieder-Konto an.“ ohne Admin-Login-URL und ohne Panel-Admin-Erklärung. Auch die Wartungsseite (`wartung.php`) hat keinen Admin-Login-Knopf mehr, und Hinweise auf das Admin-Panel wurden auf öffentlichen Seiten (News, Chat-Fehler, Shop) neutral formuliert. Der Admin-Login selbst bleibt unverändert erreichbar, nur nicht mehr verlinkt. Kein Schema-Wechsel, weiter 151 Tabellen, Migration `migrate-v9.3.2-to-v9.3.3.sql` idempotent, Version zuletzt. Update per Ein-Klick, Demo-Inhalte NICHT anhaken, hart neu laden.
 
 **Neu in v9.3.2:** **GitHub-Name korrigiert** — Florian heißt auf GitHub **xxspobbixx**, nicht rusher2510. Die Migration `migrate-v9.3.1-to-v9.3.2.sql` ersetzt alle falschen `github.com/rusher2510`-Links (auch `www.`/http/Großschreibung/Pfade dahinter) in Einstellungen (`github_url`), Links, Projekten, Partner-Websites und im Profil des Mitglieds Rusher2510 durch `github.com/xxspobbixx`. Code-Defaults zeigten bereits auf xxspobbixx. Kein Schema-Wechsel, weiter 151 Tabellen, Migration idempotent, Version zuletzt. Update per Ein-Klick, Demo-Inhalte NICHT anhaken, hart neu laden.
 
