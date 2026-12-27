@@ -4,6 +4,7 @@
 // Nur aktive Mitglieder mit sichtbarem Profil (nicht 'private').
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
+require_once __DIR__ . '/includes/profile_settings.php';
 requireMemberArea('members_public', 'die Mitgliederliste');
 // v6.3: Berechtigung — Gruppe muss members_list_view dürfen (gilt nur für
 // eingeloggte Mitglieder; Gäste regelt members_public oben).
@@ -58,7 +59,7 @@ foreach ($params as $k => $v) {
 $stmt->bindValue(':lim', $perPage, PDO::PARAM_INT);
 $stmt->bindValue(':off', $offset, PDO::PARAM_INT);
 $stmt->execute();
-$members = $stmt->fetchAll();
+$members = $stmt->fetchAll(); if($listViewer!==null)$members=array_values(array_filter($members,fn($m)=>(int)$m['id']===(int)$listViewer['id']||privacyAllows($listViewer,$m,'privacy_search')));
 // v8.8.0: Dekoration/Namensschild aller Listeneinträge in einer Abfrage.
 require_once __DIR__ . '/includes/gamification.php';
 v70ShopDisplayBatch(array_map(static fn(array $m): int => (int) $m['id'], $members));

@@ -89,8 +89,9 @@
   }
 
   /* ---------- Wiedergabe ---------- */
-  function playCard(card) {
+  function playCard(card, userGesture) {
     if (!card) return;
+    if (!userGesture && document.body.dataset.autoplayClips !== '1') { currentCard=card; card.classList.add('paused'); return; }
     if (currentCard && currentCard !== card) {
       var prev = currentCard.querySelector('.clip-video');
       if (prev) prev.pause();

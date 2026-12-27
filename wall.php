@@ -163,19 +163,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $hidePost = $wfAction === 'hide';
                 // v7.0: anonymes Posten (Autor nur für Admins/Mods sichtbar).
-                $anonymous = isset($_POST['anonym']) && $_POST['anonym'] === '1' ? 1 : 0;
+                $anonymous = isset($_POST['anonym']) && $_POST['anonym'] === '1' ? 1 : 0; $audience=in_array($_POST['audience']??'', ['members','friends','only_me'],true)?$_POST['audience']:(profileSettingsGet((int)$me['id'])['wall_default_audience']??'members');
                 if ($anonymous === 1 && v70ColumnExists('wall_posts', 'anonymous')) {
-                    $stmt = $pdo->prepare('INSERT INTO {wall_posts} (member_id, content, image_url, video_url, image_path, anonymous, status, publish_at) VALUES (:m, :c, :img, :vid, :ip, :a, :s, :pub)');
-                    $stmt->execute([':m' => (int) $me['id'], ':c' => $content, ':img' => $imageUrl, ':vid' => $videoUrl, ':ip' => $imagePath, ':a' => $anonymous, ':s' => $hidePost ? 'hidden' : ($publishAt?'scheduled':'visible'), ':pub'=>$publishAt]);
+                    $stmt = $pdo->prepare('INSERT INTO {wall_posts} (member_id, content, image_url, video_url, image_path, anonymous, status, publish_at, audience) VALUES (:m, :c, :img, :vid, :ip, :a, :s, :pub, :aud)');
+                    $stmt->execute([':m' => (int) $me['id'], ':c' => $content, ':img' => $imageUrl, ':vid' => $videoUrl, ':ip' => $imagePath, ':a' => $anonymous, ':s' => $hidePost ? 'hidden' : ($publishAt?'scheduled':'visible'), ':pub'=>$publishAt,':aud'=>$audience]);
                 } else {
-                    $stmt = $pdo->prepare('INSERT INTO {wall_posts} (member_id, content, image_url, video_url, image_path, status, publish_at) VALUES (:m, :c, :img, :vid, :ip, :s, :pub)');
-                    $stmt->execute([':m' => (int) $me['id'], ':c' => $content, ':img' => $imageUrl, ':vid' => $videoUrl, ':ip' => $imagePath, ':s' => $hidePost ? 'hidden' : ($publishAt?'scheduled':'visible'), ':pub'=>$publishAt]);
+                    $stmt = $pdo->prepare('INSERT INTO {wall_posts} (member_id, content, image_url, video_url, image_path, status, publish_at, audience) VALUES (:m, :c, :img, :vid, :ip, :s, :pub, :aud)');
+                    $stmt->execute([':m' => (int) $me['id'], ':c' => $content, ':img' => $imageUrl, ':vid' => $videoUrl, ':ip' => $imagePath, ':s' => $hidePost ? 'hidden' : ($publishAt?'scheduled':'visible'), ':pub'=>$publishAt,':aud'=>$audience]);
                 }
                 // v7.3-Fix: Post-ID SOFORT nach dem INSERT sichern — die
                 // Quest-/Badge-Aufrufe unten führen eigene INSERTs aus, danach
                 // liefert lastInsertId() 0 bzw. eine fremde ID (ref_key 'wall-0'
                 // hat alle weiteren Wall-Awards per Dedup blockiert).
-                $newPostId = (int) $pdo->lastInsertId();
+                $newPostId = (int) $pdo->lastInsertId(); recordMentionReviews($content,$me,'wall',$newPostId);
                 // v7.0: Tagesaufgabe „Wall-Beitrag" + Entwurf löschen + Badges.
                 if(!$publishAt)v70MarkQuestDone((int) $me['id'], 'wall');
                 try { $pdo->prepare('DELETE FROM {wall_drafts} WHERE member_id = :m')->execute([':m' => (int) $me['id']]); } catch (Throwable $ex) {}
@@ -253,7 +253,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $linkCheck = linkCheckText($text, (int) $me['id'], 'wall');
             if (!$linkCheck['ok']) {
                 $error = 'Dieser Link ist nicht erlaubt: ' . $linkCheck['domain'];
-            } elseif (wordfilterCheck($text) !== '') {
+            } elseif (($postOwner=getMemberById((int)($post['member_id']??0))) && !interactionAllows($me,$postOwner,'who_comment')) { $error='Diese Person erlaubt keine Kommentare von dir.'; } elseif (wordfilterCheck($text) !== '') {
                 // v6.8: Wortfilter — Kommentare haben keinen Status, deshalb
                 // wird ein Treffer abgelehnt (statt ausgeblendet).
                 $error = 'Dein Kommentar enthält ein gesperrtes Wort („' . wordfilterCheck($text) . '") — bitte anders formulieren.';
@@ -803,7 +803,7 @@ include __DIR__ . '/includes/header.php';
             <input type="url" name="image_url" placeholder="https://…/bild.jpg">
           </label>
           <div class="wall-composer-foot">
-            <label class="wall-field">Später veröffentlichen (optional)<input type="datetime-local" name="publish_at"></label>
+            <label class="wall-field">Zielgruppe<select name="audience"><?php $defAud=profileSettingsGet((int)$me['id'])['wall_default_audience'];foreach(['members'=>'Mitglieder','friends'=>'Nur Freunde','only_me'=>'Nur ich'] as $ak=>$al):?><option value="<?=$ak?>" <?=$defAud===$ak?'selected':''?>><?=$al?></option><?php endforeach;?></select></label><label class="wall-field">Später veröffentlichen (optional)<input type="datetime-local" name="publish_at"></label>
             <label class="check"><input type="checkbox" name="anonym" value="1"> Anonym posten <span class="muted small">(Autor nur für Admins/Mods sichtbar)</span></label>
             <span class="wall-composer-actions">
               <button class="wall-btn-ghost" type="submit" onclick="this.form.querySelector('input[name=action]').value='entwurf';">Entwurf</button>

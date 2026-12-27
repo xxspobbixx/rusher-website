@@ -6,13 +6,14 @@
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/gamification.php';
+require_once __DIR__ . '/includes/profile_settings.php';
 requireMemberLogin('Bitte einloggen, um deine Daten zu exportieren.');
 $me = currentMember();
 if ($me === null) {
     header('Location: login.php');
     exit;
 }
-$data = v70MemberExportData((int) $me['id']);
+$data = v70MemberExportData((int) $me['id']); $data['profile_settings']=profileSettingsGet((int)$me['id']); $data['profile_details']=profileDetailsGet((int)$me['id']);
 $filename = 'rusher-datenexport-' . (string) $me['username'] . '-' . date('Y-m-d') . '.json';
 header('Content-Type: application/json; charset=utf-8');
 header('Content-Disposition: attachment; filename="' . $filename . '"');

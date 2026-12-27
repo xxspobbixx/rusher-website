@@ -7,6 +7,7 @@
 // wall_comment, comment_like, profile_answer, feedback_status,
 // private_message, forum_reply, giveaway_win.
 declare(strict_types=1);
+require_once __DIR__.'/profile_settings.php';
 
 /** Benachrichtigung anlegen (nicht an sich selbst, nicht an Gesperrte). */
 function notifyMember(int $recipientId, string $type, ?int $actorId, ?int $relatedId, string $message, string $link, bool $allowSelf = false): void
@@ -25,12 +26,15 @@ function notifyMember(int $recipientId, string $type, ?int $actorId, ?int $relat
         if ($row === false || ($row['status'] ?? '') !== 'active') {
             return;
         }
-        // v7.3: Plugin Benachrichtigungs-Einstellungen — Typ stummgeschaltet?
-        if (function_exists('notifyTypeEnabled') && !notifyTypeEnabled($recipientId, $type)) {
-            return;
-        }
-        $pdo->prepare('INSERT INTO {notifications} (member_id, type, actor_member_id, related_id, message, link) VALUES (:m, :t, :a, :r, :msg, :l)')
+        if ($actorId && isMutedBy($recipientId,$actorId)) return;
+        if (notifyChannelEnabled($recipientId,$type,'bell')) {
+          $pdo->prepare('INSERT INTO {notifications} (member_id, type, actor_member_id, related_id, message, link) VALUES (:m, :t, :a, :r, :msg, :l)')
             ->execute([':m' => $recipientId, ':t' => $type, ':a' => $actorId, ':r' => $relatedId, ':msg' => $message, ':l' => $link]);
+        }
+        if (notifyChannelEnabled($recipientId,$type,'email')) {
+          try { require_once __DIR__.'/email_confirmation.php'; $em=$pdo->prepare('SELECT email FROM {members} WHERE id=:id');$em->execute([':id'=>$recipientId]);$addr=(string)$em->fetchColumn(); if($addr!=='') sendSystemMail($addr,'Neue Benachrichtigung',$message."\n\n".$link); } catch(Throwable $e) {}
+        }
+        if (notifyChannelEnabled($recipientId,$type,'push') && function_exists('sendPushToMember')) { try{sendPushToMember($recipientId,'Benachrichtigung',$message,$link);}catch(Throwable $e){} }
     } catch (Throwable $ex) {
         // Tabelle fehlt (alte DB) → Benachrichtigung entfällt, Seite läuft weiter.
     }

@@ -5,6 +5,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/member_auth.php';
+require_once __DIR__ . '/profile_settings.php';
 require_once __DIR__ . '/link_security.php';
 
 /* ---------- Hashtags ---------- */
@@ -341,6 +342,8 @@ function getWallPosts(int $viewerId, array $opts = []): array
     $stmt->bindValue(':off', $offset, PDO::PARAM_INT);
     $stmt->execute();
     $posts = $stmt->fetchAll();
+    $viewerRow=['id'=>$viewerId,'status'=>'active'];
+    $posts=array_values(array_filter($posts,function($p)use($viewerId,$viewerRow){$author=['id'=>(int)$p['member_id'],'status'=>'active'];return !isMutedBy($viewerId,(int)$p['member_id']) && audienceAllows($viewerRow,$author,(string)($p['audience']??'members')) && privacyAllows($viewerRow,$author,'privacy_posts');}));
     // Original-Beitrag für Reposts nachladen (Inhalt + Autor).
     $origIds = [];
     foreach ($posts as $p) {

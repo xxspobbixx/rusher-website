@@ -12,6 +12,7 @@ require_once __DIR__ . '/member_auth.php';
 require_once __DIR__ . '/seo.php'; // v7.4: zentrales SEO-Modul (Core).
 require_once __DIR__ . '/menu.php'; // v7.9: Menü-Manager (DB-Menü mit Fallback).
 require_once __DIR__ . '/ip_guard.php'; // v9.0.0: Länder-/VPN-Sperre (Standard AUS).
+require_once __DIR__ . '/profile_settings.php'; // v10.1.0
 ipGuardCheck();
 touchMemberActivity();
 // v6.8: Besucher-Statistik (einmal je Sitzung und Tag).
@@ -66,13 +67,13 @@ $navGroup = match ($navScript) {
     'gaestebuch.php', 'feedback.php', 'neuigkeiten.php',
     'clips.php', 'melden.php', 'shop.php', 'pets.php', 'rad.php', 'games.php', 'badges.php',
     'umfragen.php', 'wettbewerbe.php', 'neu.php', 'regeln.php' => 'community',
-    'mein-profil.php', 'profil-bearbeiten.php', 'login.php', 'registrieren.php',
+    'mein-profil.php', 'profil-bearbeiten.php', 'einstellungen.php', 'login.php', 'registrieren.php',
     'passwort-vergessen.php', 'passwort-zuruecksetzen.php', 'email-bestaetigen.php', 'notifications.php' => 'account',
     default => '',
 };
 ?>
 <!DOCTYPE html>
-<html lang="de" class="<?php echo e(themeClass()); ?>" data-color-mode="light" data-color-mode-pref="<?php echo e($colorModePref); ?>">
+<html lang="<?php echo e($headerMember ? (profileSettingsGet((int)$headerMember['id'])['language'] ?? 'de') : 'de'); ?>" class="<?php echo e(themeClass()); ?>" data-color-mode="light" data-color-mode-pref="<?php echo e($colorModePref); ?>">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -108,7 +109,8 @@ if ($headerMember !== null) {
 ?>
 <?php echo customCssHtml(); ?>
 </head>
-<body<?php echo !empty($bodyClass) ? ' class="' . e((string) $bodyClass) . '"' : ''; ?>>
+<?php $pref101=$headerMember?profileSettingsGet((int)$headerMember['id']):profileSettingsDefaults(); $bodyClass101=trim(($bodyClass??'').' font-'.$pref101['font_size'].(!empty($pref101['reduce_motion'])?' reduce-motion':'').(!empty($pref101['high_contrast'])?' high-contrast':'').(!empty($pref101['underline_links'])?' underline-links':'')); ?>
+<body class="<?=e($bodyClass101)?>" data-autoplay-videos="<?=!empty($pref101['autoplay_videos'])?'1':'0'?>" data-autoplay-clips="<?=!empty($pref101['autoplay_clips'])?'1':'0'?>" data-media-quality="<?=e($pref101['media_quality'])?>" data-data-saver="<?=!empty($pref101['data_saver'])?'1':'0'?>">
 <header class="site-header">
   <?php if ($isChristmas): ?><div class="xmas-garland" aria-hidden="true"><?php for ($xmasBulb = 0; $xmasBulb < 36; $xmasBulb++): ?><i style="left:<?php echo round($xmasBulb * 2.78, 2); ?>%"></i><?php endfor; ?></div><?php endif; ?>
   <div class="container header-inner">

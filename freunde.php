@@ -4,6 +4,7 @@
 // gegenseitig nicht mehr (Profile, Freundesliste).
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
+require_once __DIR__ . '/includes/profile_settings.php';
 require_once __DIR__ . '/includes/gamification.php'; // v7.4.1: v70CheckBadges() nach Freundschafts-Annahme
 requireMemberLogin('Bitte einloggen, um Freunde zu verwalten.');
 $me = currentMember();
@@ -29,7 +30,7 @@ function friendTarget(PDO $pdo, string $username): ?array
 // Alle Aktionen nur per POST + CSRF (keine GET-Links, die etwas ändern).
 $action = (string) ($_POST['aktion'] ?? '');
 $targetUser = trim((string) ($_POST['username'] ?? ''));
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, ['annehmen', 'ablehnen', 'entfernen', 'entblocken', 'anfrage-post', 'blockieren-post'], true)) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, ['annehmen', 'ablehnen', 'entfernen', 'entblocken', 'anfrage-post', 'blockieren-post', 'stumm-post', 'entstumm-post'], true)) {
     csrf_check();
     $target = friendTarget($pdo, $targetUser);
     if ($target === null || (int) $target['id'] === $myId) {
@@ -41,7 +42,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, ['annehmen', 'abl
             $pdo->prepare("DELETE FROM {friends} WHERE (requester_id = :a1 AND addressee_id = :b1) OR (requester_id = :a2 AND addressee_id = :b2)")->execute([':a1' => $myId, ':b1' => $tid, ':a2' => $tid, ':b2' => $myId]);
             $msg = $target['display_name'] . ' wurde blockiert. Ihr seht euch gegenseitig nicht mehr.';
         }
-        if ($action === 'annehmen') {
+        if ($action === 'stumm-post') { profileSettingsEnsureTables(); $pdo->prepare('INSERT IGNORE INTO {member_mutes}(muter_id,muted_id) VALUES(:a,:b)')->execute([':a'=>$myId,':b'=>$tid]); $msg='Mitglied stummgeschaltet.'; }
+        elseif ($action === 'entstumm-post') { profileSettingsEnsureTables(); $pdo->prepare('DELETE FROM {member_mutes} WHERE muter_id=:a AND muted_id=:b')->execute([':a'=>$myId,':b'=>$tid]); $msg='Stummschaltung aufgehoben.'; }
+        elseif ($action === 'annehmen') {
             if (!memberCan($me, 'friends_accept')) {
                 $error = memberCanError($me, 'friends_accept');
             } else {
@@ -67,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, ['annehmen', 'abl
         } elseif ($action === 'anfrage-post') {
             if (!memberCan($me, 'friends_request')) {
                 $error = memberCanError($me, 'friends_request');
-            } elseif (isBlockedBetween($myId, $tid)) {
+            } elseif (!interactionAllows($me,$target,'who_friend')) { $error='Diese Person nimmt keine Freundschaftsanfragen von dir an.'; } elseif (isBlockedBetween($myId, $tid)) {
                 $error = 'Diese Person ist blockiert.';
             } elseif (getFriendStatus($myId, $tid) !== 'none') {
                 $error = 'Es gibt bereits eine Anfrage oder ihr seid schon befreundet.';

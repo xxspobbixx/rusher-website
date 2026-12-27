@@ -144,6 +144,8 @@ function isBlockedBetween(int $a, int $b): bool
 /** v4: Darf $viewer das Profil von $target sehen? */
 function canViewMemberProfile(?array $viewer, array $target): bool
 {
+    if (($target['status'] ?? 'active') !== 'active' && !($viewer !== null && (int)$viewer['id']===(int)$target['id'])) return false;
+    if (function_exists('privacyAllows')) { try { return privacyAllows($viewer,$target,'privacy_profile'); } catch(Throwable $e) {} }
     if ($viewer !== null && (int) $viewer['id'] === (int) $target['id']) {
         return true;
     }

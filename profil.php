@@ -6,6 +6,8 @@
 // Profilbesucher-Zähler nur für Inhaber (und Admin im Panel) sichtbar.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
+require_once __DIR__ . '/includes/profile_settings.php';
+require_once __DIR__ . '/includes/link_security.php';
 require_once __DIR__ . '/includes/gamification.php'; // v7.0: Shop-Style, Haustier, Streak, Badges
 require_once __DIR__ . '/includes/community.php';
 require_once __DIR__ . '/includes/profile_v8.php'; // v8.0: Discord-Style-Profil
@@ -130,12 +132,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $viewer !== null) {
 }
 $pageTitle = $member['display_name'] . ' (@' . $member['username'] . ')';
 $active = 'members';
+$profileSettings101=profileSettingsGet((int)$member['id']);$profileDetails101=profileDetailsGet((int)$member['id']);$canFields101=privacyAllows($viewer,$member,'privacy_fields');$sections101=profileSections($profileSettings101);
 $links = [
     'Twitch' => $member['twitch_url'],
     'YouTube' => $member['youtube_url'],
     'Discord' => $member['discord_url'],
-    'GitHub' => $member['github_url'],
-];
+    'GitHub' => $member['github_url'], 'Kick'=>$profileDetails101['kick_url'], 'Website'=>$profileDetails101['website_url'],
+]; if(!$canFields101)$links=[];
 // v8.0: Discord-Style-Daten (Extras, Statistik, Badges, Spiele).
 $profileExtras = profileV8GetExtras((int) $member['id'], (string) ($member['frame_style'] ?? 'none'));
 $profileStats = profileV8Stats((int) $member['id']);
@@ -182,18 +185,18 @@ include __DIR__ . '/includes/header.php';
             <span class="avatar avatar-xl" aria-hidden="true"><?php echo e(memberInitials($member)); ?></span>
           <?php endif; ?>
           <?php echo avatarDecorationHtml((int) $member['id']); ?>
-          <?php if (memberIsOnline($member['last_activity'], (bool) ($member['invisible_mode'] ?? 0))): ?><span class="online-dot" aria-hidden="true"></span><?php endif; ?>
+          <?php if (memberIsOnline($member['last_activity'], (bool) ($member['invisible_mode'] ?? 0)) && privacyAllows($viewer,$member,'privacy_online') && !empty($profileSettings101['show_last_seen'])): ?><span class="online-dot" aria-hidden="true"></span><?php endif; ?>
         </div>
         <div class="profile-hero-info">
           <h1 class="profile-hero-name"><?php echo v70StyledName($member); ?><?php echo badgeRowHtml($memberBadgesAll, $showcaseIds, 8, $showcaseLimit); ?></h1>
           <?php if (!empty($member['profile_title'])): ?><p class="profile-hero-status">💬 <?php echo e($member['profile_title']); ?></p><?php endif; ?>
-          <p class="profile-hero-meta">@<?php echo e($member['username']); ?> · <?php echo e(memberRoleLabel((string) ($member['role'] ?? 'member'))); ?><?php if (memberIsOnline($member['last_activity'], (bool) ($member['invisible_mode'] ?? 0))): ?> · <span class="online-text">online</span><?php endif; ?></p>
+          <p class="profile-hero-meta">@<?php echo e($member['username']); ?> · <?php echo e(memberRoleLabel((string) ($member['role'] ?? 'member'))); ?><?php if (memberIsOnline($member['last_activity'], (bool) ($member['invisible_mode'] ?? 0)) && privacyAllows($viewer,$member,'privacy_online') && !empty($profileSettings101['show_last_seen'])): ?> · <span class="online-text">online</span><?php endif; ?></p>
           <div class="profile-hero-badges"><?php echo verifiedBadgeHtml($member); ?> <?php echo groupBadgeHtml($member); ?> <?php echo levelBadgeHtml($memberPoints); ?></div>
           <?php $streamPill = profileV8StreamPillHtml($member, $profileExtras); if ($streamPill !== ''): ?><p><?php echo $streamPill; ?></p><?php endif; ?>
           <?php if ($isOwner): ?>
           <div class="profile-hero-actions profile-hero-actions--stack">
             <a class="btn" href="profil-bearbeiten.php">✏️ Profil bearbeiten</a>
-            <a class="btn btn-ghost" href="profil-bearbeiten.php">✏️ Einstellungen</a>
+            <a class="btn btn-ghost" href="einstellungen.php">⚙️ Einstellungen</a>
             <button class="btn btn-ghost btn-icon" type="button" title="Profil-Link kopieren" onclick="navigator.clipboard && navigator.clipboard.writeText(location.href); this.textContent = '✓';">🔗</button>
           </div>
           <?php else: ?>
@@ -208,7 +211,7 @@ include __DIR__ . '/includes/header.php';
             <?php elseif ($friendStatus === 'pending_sent'): ?><span class="muted small">Freundschaftsanfrage gesendet.</span>
             <?php elseif ($friendStatus === 'pending_received'): ?><a class="btn" href="freunde.php">Anfrage annehmen →</a>
             <?php elseif ($friendStatus === 'friends'): ?><span class="muted small">Ihr seid befreundet.</span><?php endif; ?>
-            <a class="btn btn-ghost" href="melden.php?typ=profil&amp;id=<?php echo (int) $member['id']; ?>">Melden</a>
+            <form method="post" action="freunde.php" class="inline-form"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="aktion" value="stumm-post"><input type="hidden" name="username" value="<?php echo e($member['username']); ?>"><button class="btn btn-ghost" type="submit">Stumm schalten</button></form><a class="btn btn-ghost" href="melden.php?typ=profil&amp;id=<?php echo (int) $member['id']; ?>">Melden</a>
             <form method="post" action="freunde.php" class="inline-form" data-confirm="Wirklich blockieren? Ihr seht euch dann gegenseitig nicht mehr.">
               <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
               <input type="hidden" name="aktion" value="blockieren-post">
@@ -248,7 +251,8 @@ include __DIR__ . '/includes/header.php';
       <button type="button" data-tab="badges" role="tab">Badges</button>
       <button type="button" data-tab="aktivitaeten" role="tab">Aktivitäten</button>
     </nav>
-    <?php if ($pinnedBadges !== [] || $restBadges !== []): ?>
+    <?php if(in_array('featured',$sections101,true)&&($profileSettings101['featured_friends']||$profileSettings101['featured_groups']||$profileSettings101['featured_photos'])):?><div class="profile-card"><h2>⭐ Hervorgehoben</h2><p class="muted">Freunde: <?=e($profileSettings101['featured_friends']?:'—')?> · Gruppen: <?=e($profileSettings101['featured_groups']?:'—')?> · Fotos: <?=e($profileSettings101['featured_photos']?:'—')?></p></div><?php endif;?>
+<?php if (in_array('badges',$sections101,true)&&!empty($profileSettings101['show_badges'])&&($pinnedBadges !== [] || $restBadges !== [])): ?>
     <div class="profile-card">
       <h2>🏅 Badges (<?php echo count($pinnedBadges) + count($restBadges); ?>)</h2>
       <?php if ($pinnedBadges !== []): ?>
@@ -297,7 +301,7 @@ include __DIR__ . '/includes/header.php';
       <p class="profile-chips"><?php foreach ($favoriteGames as $game): ?><span class="profile-chip">🎮 <?php echo e($game); ?></span><?php endforeach; ?></p>
     </div>
     <?php endif; ?>
-    <?php if (!empty($member['bio'])): ?>
+    <?php if (in_array('about',$sections101,true)&&!empty($member['bio'])): ?>
     <div class="card details-card">
       <h2>Über mich</h2>
       <p><?php echo nl2br(e($member['bio'])); ?></p>
@@ -306,7 +310,7 @@ include __DIR__ . '/includes/header.php';
     <div class="card details-card">
       <h2>Details</h2>
       <ul class="details-list">
-        <?php if (!empty($member['favorite_game'])): ?><li><span class="details-label">Lieblingsspiel</span><span class="details-value"><?php echo e($member['favorite_game']); ?></span></li><?php endif; ?>
+        <?php if($canFields101):?><?php foreach(['location'=>'Ort','birthday'=>'Geburtstag','gender'=>'Geschlecht','pronouns'=>'Pronomen','interests'=>'Interessen','platforms'=>'Plattformen'] as $fk=>$fl):?><?php if(!empty($profileDetails101[$fk])):?><li><span class="details-label"><?=$fl?></span><span class="details-value"><?=e($fk==='birthday'?formatDate((string)$profileDetails101[$fk]):(string)$profileDetails101[$fk])?></span></li><?php endif;?><?php endforeach;?><?php endif;?><?php if (!empty($member['favorite_game'])): ?><li><span class="details-label">Lieblingsspiel</span><span class="details-value"><?php echo e($member['favorite_game']); ?></span></li><?php endif; ?>
         <li><span class="details-label">Dabei seit</span><span class="details-value"><?php echo e(formatDate($member['created_at'])); ?></span></li>
         <li><span class="details-label">Zuletzt online</span><span class="details-value"><?php echo e(memberLastSeen($member['last_activity'], $member['last_login'], (bool) ($member['invisible_mode'] ?? 0))); ?></span></li>
         <li><span class="details-label">Gästebuch-Einträge</span><span class="details-value"><?php echo $guestbookCount; ?></span></li>
@@ -321,7 +325,7 @@ include __DIR__ . '/includes/header.php';
       <h2>Links</h2>
       <p class="profile-social">
         <?php foreach ($shownLinks as $label => $url): ?>
-          <a class="btn btn-small btn-ghost" href="<?php echo e($url); ?>" target="_blank" rel="noopener"><?php echo e($label); ?> ↗</a>
+          <a class="btn btn-small btn-ghost" href="<?php echo e(function_exists('linkExternalHref')?linkExternalHref((string)$url,$viewer?(int)$viewer['id']:0):$url); ?>" target="_blank" rel="noopener noreferrer"><?php echo e($label); ?> ↗</a>
         <?php endforeach; ?>
       </p>
     <?php endif; ?>
@@ -336,12 +340,12 @@ include __DIR__ . '/includes/header.php';
           $friendsList = $stmt->fetchAll();
       } catch (Throwable $ex) { $friendsList = []; }
     ?>
-    <?php if ($viewer !== null && $friendsList !== []): ?>
+    <?php if ($viewer !== null && in_array('friends',$sections101,true)&&privacyAllows($viewer,$member,'privacy_friends') && $friendsList !== []): ?>
       <h2>Freunde</h2>
       <p class="profile-friend-list"><?php foreach ($friendsList as $fr): ?><a class="btn btn-small btn-ghost" href="profil.php?user=<?php echo urlencode((string) $fr['username']); ?>"><?php echo e($fr['display_name']); ?></a><?php endforeach; ?></p>
     <?php endif; ?>
 
-    <?php if ($viewer !== null && $profileStats['squads'] !== []): ?>
+    <?php if ($viewer !== null && in_array('groups',$sections101,true)&&privacyAllows($viewer,$member,'privacy_groups') && $profileStats['squads'] !== []): ?>
       <h2>Gruppen</h2>
       <p class="profile-friend-list"><?php foreach ($profileStats['squads'] as $sq): ?><a class="btn btn-small btn-ghost" href="gruppe.php?id=<?php echo (int) $sq['id']; ?>">🛡️ <?php echo e((string) $sq['name']); ?><?php echo !empty($sq['game']) ? ' · ' . e((string) $sq['game']) : ''; ?><?php echo ($sq['role'] ?? '') === 'leader' ? ' · Besitzer' : ''; ?></a><?php endforeach; ?></p>
     <?php endif; ?>
@@ -455,7 +459,7 @@ include __DIR__ . '/includes/header.php';
         <p class="muted small">Nur du siehst diese Liste. Unsichtbare Mitglieder werden nicht erfasst.</p>
       <?php endif; ?>
     <?php endif; ?>
-    <?php require_once __DIR__ . '/includes/v90.php'; $v90acts = $viewer !== null ? v90ProfileActivity((int) $member['id']) : []; ?>
+    <?php require_once __DIR__ . '/includes/v90.php'; $v90acts = ($viewer !== null&&in_array('activity',$sections101,true)&&privacyAllows($viewer,$member,'privacy_activity')) ? v90ProfileActivity((int) $member['id']) : []; ?>
     <div class="profile-card">
       <h2>🕘 Aktivitäten</h2>
       <?php if ($v90acts === []): ?><p class="muted">Noch keine Aktivitäten.</p><?php else: ?>

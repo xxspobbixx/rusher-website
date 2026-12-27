@@ -88,6 +88,7 @@ function menuDefaultItems(): array
         ['regeln', 'Regeln', 'regeln.php', '📜', 'mein-bereich', 'members'],
         ['daten-export', 'Meine Daten exportieren (JSON)', 'daten-export.php', '⇩', 'mein-bereich', 'members'],
         ['profil-bearbeiten', 'Profil bearbeiten', 'profil-bearbeiten.php', '✏️', 'mein-bereich', 'members'],
+        ['einstellungen', 'Einstellungen', 'einstellungen.php', '⚙️', 'mein-bereich', 'members'],
         ['logout', 'Logout', 'logout.php', '🚪', 'mein-bereich', 'members'],
         ['login', 'Login', 'login.php', '🔑', 'konto', 'guests'],
         ['registrieren', 'Registrieren', 'registrieren.php', '📝', 'konto', 'guests'],

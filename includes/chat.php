@@ -1336,6 +1336,7 @@ function chatSendMessage(array|int $me, string $convKey, string $text, ?int $rep
         if ($recipient === null || ($recipient['status'] ?? '') !== 'active') {
             return ['ok' => false, 'error' => 'Dieses Mitglied ist nicht aktiv.'];
         }
+        if (!$isBot && !interactionAllows($sender,$recipient,'who_message')) { return ['ok'=>false,'error'=>'Diese Person nimmt keine Nachrichten von dir an.']; }
         if (!$isBot && chatIsBlockedBetween($senderId, $parsed['id'])) {
             return ['ok' => false, 'error' => 'Du kannst diesem Mitglied keine Nachricht schicken (blockiert oder gesperrt).'];
         }
@@ -1442,7 +1443,7 @@ function chatSendMessage(array|int $me, string $convKey, string $text, ?int $rep
     if (!$isBot && function_exists('v70CheckBadges')) { try { v70CheckBadges($senderId); } catch (Throwable $ex) {} } // v8.7.0 Chat-Badges
     // Benachrichtigungen: privat an Empfänger, im Raum nur Erwähnungen.
     if ($parsed['kind'] === 'private' && function_exists('notifyMember')
-        && !chatPref($parsed['id'], 'user:' . $senderId)['muted']) {
+        && !chatPref($parsed['id'], 'user:' . $senderId)['muted'] && !isMutedBy($parsed['id'],$senderId)) {
         notifyMember($parsed['id'], 'private_message', $senderId, $id,
             (string) ($sender['display_name'] ?? 'Ein Mitglied') . ' hat dir eine Nachricht geschrieben.',
             'chat.php?chat=user:' . $senderId);

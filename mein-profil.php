@@ -92,7 +92,7 @@ include __DIR__ . '/includes/header.php';
           <?php $streamPill = profileV8StreamPillHtml($member, $profileExtras); if ($streamPill !== ''): ?><p><?php echo $streamPill; ?></p><?php endif; ?>
           <div class="profile-hero-actions profile-hero-actions--stack">
             <a class="btn" href="profil-bearbeiten.php">✏️ Profil bearbeiten</a>
-            <a class="btn btn-ghost" href="profil-bearbeiten.php">✏️ Einstellungen</a>
+            <a class="btn btn-ghost" href="einstellungen.php">⚙️ Einstellungen</a>
             <button class="btn btn-ghost btn-icon" type="button" title="Profil-Link kopieren" onclick="navigator.clipboard && navigator.clipboard.writeText(location.origin + '/profil.php?user=<?php echo urlencode((string) $member['username']); ?>'); this.textContent = '✓';">🔗</button>
           </div>
         </div>
