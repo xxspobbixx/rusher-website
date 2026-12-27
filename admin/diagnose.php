@@ -17,7 +17,7 @@ require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
 
-/** Alle Tabellen, die v9.3.1 erwartet (151: 150 bis v9.3.0 + member_link_trust). */
+/** Alle Tabellen, die v9.3.2 erwartet (151: 150 bis v9.3.0 + member_link_trust). */
 function diagnoseExpectedTables(): array
 {
     return ['admin_audit_log', 'advent_opens', 'announcements', 'apk_downloads', 'apk_versions', 'apks', 'articles', 'badges', 'ban_appeals', 'banned_ips', 'blocks', 'changelog', 'chat_bot_log', 'chat_bridge_log', 'chat_bridge_mappings', 'chat_bridge_queue', 'chat_bridge_state', 'chat_messages', 'chat_prefs', 'chat_reactions', 'chat_reads', 'chat_reports', 'chat_room_members', 'chat_rooms', 'chat_sanctions', 'chat_typing', 'clip_comment_likes', 'clip_comments', 'clip_likes', 'clip_saves', 'clip_views', 'clips', 'competition_entries', 'competitions', 'contact_messages', 'content_revisions', 'daily_answers', 'daily_questions', 'email_blocklist', 'email_blocks_log', 'email_confirmations', 'error_log', 'event_registrations', 'events', 'faq', 'feedback_likes', 'feedback_posts', 'flood_log', 'forum_attachments', 'forum_bookmarks', 'forum_categories', 'forum_category_permissions', 'forum_drafts', 'forum_mention_log', 'forum_poll_votes', 'forum_post_history', 'forum_post_reactions', 'forum_post_votes', 'forum_posts', 'forum_prefixes', 'forum_subscriptions', 'forum_topic_polls', 'forum_topic_reads', 'forum_topics', 'forum_warnings', 'friends', 'gallery_album_likes', 'gallery_albums', 'gallery_comment_likes', 'gallery_comments', 'gallery_photo_likes', 'gallery_photos', 'game_scores', 'giveaway_entries', 'group_permissions', 'guestbook', 'integrations', 'ip_ban_hits', 'ip_guard_cache', 'ip_guard_log', 'lfg_posts', 'link_blocks', 'link_domains', 'links', 'login_attempts', 'login_history', 'member_badges', 'member_daily_quests', 'member_follows', 'member_favorites', 'member_groups', 'member_inventory', 'member_link_trust', 'member_notify_prefs', 'member_pets', 'member_profile_extras', 'member_quiz_questions', 'member_quizzes', 'members', 'menu_items', 'news_posts', 'newsletter_subscribers', 'notifications', 'password_resets', 'partner_applications', 'partners', 'permission_meta', 'pets', 'points_log', 'poll_votes', 'polls', 'profile_questions', 'profile_visitors', 'projects', 'quiz_questions', 'reports', 'rss_feeds', 'settings', 'shop_daily_claims', 'shop_items', 'shop_wishlist', 'squad_members', 'squad_memberships', 'squad_posts', 'squad_search', 'squads', 'store_downloads_log', 'store_files', 'store_follows', 'store_items', 'store_reviews', 'store_screenshots', 'store_sync_excluded', 'stories', 'story_reactions', 'story_views', 'support_tickets', 'ticket_replies', 'user_sessions', 'users', 'visitor_stats', 'wall_comment_likes', 'wall_comments', 'wall_drafts', 'wall_likes', 'wall_posts', 'wall_reactions', 'wall_reposts', 'wall_saved', 'wall_stories', 'wheel_spins'];
@@ -1066,6 +1066,17 @@ $addCheck('v9.3.1', 'Partner-Klick erst nach Bestätigung zählen', str_contains
 $addCheck('v9.3.1', 'Admin Warnseite/Countdown/Trusted-Liste', str_contains($adminLink931, 'external_link_warning_enabled') && str_contains($adminLink931, 'trustedList'), 'Admin-Einstellungen fehlen');
 $addCheck('v9.3.1', 'Migration Trusted-ENUM + member_link_trust + Version zuletzt', str_contains($mig931, "ENUM('allow', 'block', 'trusted')") && str_contains($mig931, 'member_link_trust') && str_contains($mig931, "site_version', '9.3.1'"), 'Migration fehlt');
 $addCheck('v9.3.1', 'site_version steht auf 9.3.1 oder neuer', version_compare(setting('site_version', '0'), '9.3.1', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
+
+
+// v9.3.2: GitHub-Benutzername xxspobbixx (nicht rusher2510).
+$mig932 = (string) @file_get_contents(__DIR__ . '/../migrate-v9.3.1-to-v9.3.2.sql');
+$addCheck('v9.3.2', 'Migration korrigiert GitHub-Links in Settings/Links/Projekten/Profil', str_contains($mig932, 'github.com/xxspobbixx') && str_contains($mig932, 'UPDATE links') && str_contains($mig932, 'UPDATE projects') && str_contains($mig932, 'UPDATE members') && str_contains($mig932, "site_version', '9.3.2'"), 'Migration fehlt');
+try {
+    $ghWrong932 = (int) $pdo->query("SELECT (SELECT COUNT(*) FROM settings WHERE `value` REGEXP '(?i)github\\\\.com/rusher2510(/|$|[?#])') + (SELECT COUNT(*) FROM links WHERE url REGEXP '(?i)github\\\\.com/rusher2510(/|$|[?#])') + (SELECT COUNT(*) FROM projects WHERE url REGEXP '(?i)github\\\\.com/rusher2510(/|$|[?#])') + (SELECT COUNT(*) FROM members WHERE LOWER(username)='rusher2510' AND github_url REGEXP '(?i)github\\\\.com/rusher2510(/|$|[?#])')")->fetchColumn();
+} catch (Throwable $ex) { $ghWrong932 = -1; }
+$addCheck('v9.3.2', 'Keine falschen github.com/rusher2510-Links mehr in der DB', $ghWrong932 === 0, 'falsche Links: ' . $ghWrong932);
+$addCheck('v9.3.2', 'github_url zeigt auf xxspobbixx', str_contains(strtolower(setting('github_url', '')), 'github.com/xxspobbixx'), 'aktuell: ' . setting('github_url', '(leer)'));
+$addCheck('v9.3.2', 'site_version steht auf 9.3.2 oder neuer', version_compare(setting('site_version', '0'), '9.3.2', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
