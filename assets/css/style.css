@@ -1076,3 +1076,15 @@ html[data-color-mode="dark"] {
 .link-warning-url { display: block; padding: .8rem 1rem; border-radius: 12px; background: rgba(127,127,127,.14); word-break: break-all; }
 .link-warning-actions { display: flex; gap: .8rem; flex-wrap: wrap; margin-top: 1.2rem; }
 .link-warning-actions .btn { min-height: 48px; }
+
+/* v10.2.0 SVG-Glücksrad */
+.wheel-wrap{width:min(380px,92vw)}
+.wheel-svg{width:100%;height:auto;display:block;border-radius:50%;box-shadow:0 14px 34px rgba(15,23,42,.25);transition:transform 4.5s cubic-bezier(.12,.8,.08,1);background:#fff}
+.wheel-svg-label{font-size:17px;font-weight:800;fill:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);paint-order:stroke;stroke:rgba(0,0,0,.35);stroke-width:3px;stroke-linejoin:round}
+.wheel-svg-icon{font-size:24px}
+.wheel-reveal{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.62);padding:18px}
+.wheel-reveal[hidden]{display:none}
+.wheel-reveal-card{background:var(--card,#fff);color:var(--text,#111827);border-radius:24px;padding:28px;text-align:center;max-width:420px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.35);animation:wheelRevealPop .45s cubic-bezier(.2,1.4,.4,1)}
+.wheel-reveal-icon{font-size:64px;animation:decoBob 1s ease-in-out infinite alternate}
+@keyframes wheelRevealPop{from{transform:scale(.7) rotate(-4deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
+@media (prefers-reduced-motion:reduce){.wheel-svg{transition:none}.wheel-reveal-card,.wheel-reveal-icon{animation:none}}

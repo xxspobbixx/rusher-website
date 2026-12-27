@@ -108,3 +108,43 @@
   .avatar-decoration,.avatar-decoration::before,.avatar-decoration::after,
   [class*="profile-overlay-"]::after{animation:none!important}
 }
+
+/* v10.2.0 animierte Items */
+@keyframes shopFloat{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-5px)}}
+@keyframes shopGlowPulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.35)}}
+@keyframes shopGradientMove{from{background-position:0 50%}to{background-position:200% 50%}}
+.avatar-decoration-silvester-funken{box-shadow:0 0 0 3px #facc15,0 0 20px #ec4899;animation:frameHue 3s linear infinite}.avatar-decoration-silvester-funken::before{content:"🎆";animation:shopFloat 1.6s ease-in-out infinite}.avatar-decoration-silvester-funken::after{content:"✦ 🎇 ✦"}
+.avatar-decoration-valentin-herzen{box-shadow:0 0 0 3px #ec4899,0 0 18px rgba(236,72,153,.8);animation:decoBob 2s ease-in-out infinite alternate}.avatar-decoration-valentin-herzen::before{content:"💘"}.avatar-decoration-valentin-herzen::after{content:"💖 💗 💖"}
+.avatar-decoration-ostern-eier{box-shadow:0 0 0 3px #86efac,0 0 16px rgba(34,197,94,.7)}.avatar-decoration-ostern-eier::before{content:"🐰"}.avatar-decoration-ostern-eier::after{content:"🥚 🌸 🥚"}
+.avatar-decoration-sommer-sonne{box-shadow:0 0 0 3px #facc15,0 0 22px rgba(250,204,21,.9);animation:shopGlowPulse 2.4s ease-in-out infinite}.avatar-decoration-sommer-sonne::before{content:"☀️"}.avatar-decoration-sommer-sonne::after{content:"🌊 🏖️ 🌊"}
+.avatar-decoration-halloween-fledermaus{box-shadow:0 0 0 3px #f97316,0 0 20px rgba(249,115,22,.85);animation:decoBob 1.8s ease-in-out infinite alternate}.avatar-decoration-halloween-fledermaus::before{content:"🦇"}.avatar-decoration-halloween-fledermaus::after{content:"🎃 🕸️ 🎃"}
+.avatar-decoration-cyber-orbit{box-shadow:0 0 0 3px #06b6d4,0 0 22px #7C3AED;animation:decoSpin 7s linear infinite}.avatar-decoration-cyber-orbit::before{content:"🛰️"}.avatar-decoration-cyber-orbit::after{content:"◆ ◇ ◆"}
+.avatar-decoration-kristall-krone{box-shadow:0 0 0 3px #67e8f9,0 0 24px rgba(103,232,249,.95);animation:shopGlowPulse 2s ease-in-out infinite}.avatar-decoration-kristall-krone::before{content:"👑";font-size:24px;top:-18px}.avatar-decoration-kristall-krone::after{content:"💎 ✦ 💎"}
+.avatar-decoration-regenbogen-schweif{box-shadow:0 0 0 4px #ec4899,0 0 20px rgba(124,58,237,.8);animation:frameHue 4s linear infinite}.avatar-decoration-regenbogen-schweif::before{content:"🌈"}.avatar-decoration-regenbogen-schweif::after{content:"✦ 🌈 ✦"}
+.profile-overlay-silvester-feuerwerk::after{content:"🎆 ✦ 🎇 ✦ 🎆 ✦ 🎇 ✦"}
+.profile-overlay-valentin-regen::after{content:"💖 💗 💘 💖 💗 💘 💖"}
+.profile-overlay-ostern-blueten::after{content:"🌸 🥚 🌷 🐰 🌸 🥚 🌷"}
+.profile-overlay-sommer-wellen::after{content:"☀️ 🌊 🏖️ 🌊 ☀️ 🌊 🏖️"}
+.profile-overlay-halloween-nebel::after{content:"🎃 🦇 🕸️ 👻 🎃 🦇 🕸️"}
+.profile-overlay-galaxie-nebel::after{content:"";background:radial-gradient(circle at 20% 30%,rgba(124,58,237,.45),transparent 35%),radial-gradient(circle at 80% 70%,rgba(14,165,233,.4),transparent 38%),linear-gradient(115deg,transparent,rgba(236,72,153,.25),transparent);background-size:200% 200%;animation:auroraShift 8s ease-in-out infinite alternate;opacity:1}
+.profile-overlay-neon-puls::after{content:"";background:repeating-linear-gradient(90deg,rgba(124,58,237,.25) 0 3px,transparent 3px 30px);animation:shopGlowPulse 1.8s ease-in-out infinite;opacity:1}
+.profile-effect-konfetti-explosion{position:relative;overflow:hidden}.profile-effect-konfetti-explosion::before{content:"🎉 ✦ 🎊 ✦ 🎉 ✦ 🎊";position:absolute;inset:0;pointer-events:none;font-size:16px;line-height:2.1;letter-spacing:32px;animation:profileParticles 7s linear infinite}
+.nameplate-silvester{background:linear-gradient(90deg,#111827,#facc15,#ec4899,#111827);background-size:200% 100%;animation:shopGradientMove 3s linear infinite}
+.nameplate-valentin{background:linear-gradient(90deg,#be123c,#ec4899,#f9a8d4,#be123c);background-size:200% 100%;animation:shopGradientMove 3s linear infinite}
+.nameplate-ostern{background:linear-gradient(90deg,#22c55e,#facc15,#ec4899)}
+.nameplate-sommer{background:linear-gradient(90deg,#0284c7,#22d3ee,#facc15);color:#082f49}
+.nameplate-halloween{background:linear-gradient(90deg,#111827,#f97316,#7c2d12);box-shadow:0 0 14px rgba(249,115,22,.7)}
+.nameplate-diamant{background:linear-gradient(90deg,#0ea5e9,#e0f2fe,#a855f7,#0ea5e9);background-size:200% 100%;animation:shopGradientMove 2.6s linear infinite;color:#082f49;box-shadow:0 0 18px rgba(103,232,249,.9)}
+.anim-frame-regenbogen-rotate{box-shadow:0 0 0 3px #ec4899,0 0 20px rgba(124,58,237,.8);animation:frameHue 3.5s linear infinite;border-radius:50%}
+.anim-frame-eis-puls{box-shadow:0 0 0 3px #67e8f9,0 0 18px rgba(103,232,249,.9);animation:framePuls 2s ease-in-out infinite;border-radius:50%}
+.anim-frame-lava{box-shadow:0 0 0 3px #f97316,0 0 22px rgba(220,38,38,.9);animation:frameShine 1.5s ease-in-out infinite alternate;border-radius:50%}
+.anim-frame-galaxie-spin{box-shadow:0 0 0 4px #7C3AED,0 0 24px rgba(14,165,233,.9);animation:frameHue 5s linear infinite;border-radius:50%}
+.chat-bubble-silvester{background:linear-gradient(135deg,#111827,#7C3AED)!important;color:#fff!important;border:1px solid #facc15;border-radius:16px;padding:4px 10px}
+.chat-bubble-herz{background:linear-gradient(135deg,#ec4899,#f9a8d4)!important;color:#fff!important;border-radius:16px;padding:4px 10px}
+.chat-bubble-neon-glow{background:linear-gradient(135deg,#7C3AED,#06b6d4)!important;color:#fff!important;border-radius:16px;padding:4px 10px;box-shadow:0 0 14px rgba(124,58,237,.8);animation:shopGlowPulse 2s ease-in-out infinite}
+.chat-bubble-pixel{background:#111827!important;color:#4ade80!important;border:2px solid #4ade80;border-radius:4px;padding:4px 10px;font-family:monospace}
+.wall-frame-silvester{border:2px solid #facc15!important;box-shadow:0 0 18px rgba(236,72,153,.55);border-radius:18px}
+.wall-frame-herz{border:2px solid #ec4899!important;box-shadow:0 0 16px rgba(236,72,153,.5);border-radius:18px}
+.wall-frame-neon-puls{border:2px solid #7C3AED!important;box-shadow:0 0 18px rgba(124,58,237,.65);border-radius:18px;animation:shopGlowPulse 2.2s ease-in-out infinite}
+.wall-frame-galaxie{border:2px solid #a855f7!important;box-shadow:0 0 22px rgba(14,165,233,.6);border-radius:18px}
+@media (prefers-reduced-motion:reduce){[class*="avatar-decoration-"],[class*="profile-overlay-"]::after,[class*="nameplate-"],[class*="anim-frame-"],.chat-bubble-neon-glow,.wall-frame-neon-puls{animation:none!important}}

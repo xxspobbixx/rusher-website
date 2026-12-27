@@ -6,6 +6,7 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/admin_layout.php';
 require_once __DIR__ . '/../includes/gamification.php';
 require_once __DIR__ . '/../includes/shop.php';
+require_once __DIR__ . '/../includes/wheel.php';
 requireLogin();
 $pdo = getPDO();
 $msg = '';
@@ -86,6 +87,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $msg = 'Shop-Item gelöscht (bereits gekaufte Exemplare im Inventar bleiben erhalten).';
         auditLog('shop_item_geloescht', 'Shop-Item #' . (int) ($_POST['id'] ?? 0) . ' gelöscht.');
     }
+    } elseif ($action === 'voucher_anlegen') {
+        $code=strtoupper(preg_replace('/[^A-Za-z0-9_-]/','',trim((string)($_POST['code']??''))));
+        $type=in_array($_POST['discount_type']??'',['percent','fixed'],true)?$_POST['discount_type']:'percent';
+        $value=max(1,(int)($_POST['discount_value']??10)); if($type==='percent')$value=min(95,$value);
+        $exp=trim((string)($_POST['expires_at']??''));$exp=$exp!==''&&strtotime($exp)!==false?date('Y-m-d H:i:s',strtotime($exp)):null;
+        if($code==='')$error='Bitte Gutschein-Code angeben.';
+        else{try{$pdo->prepare('INSERT INTO {shop_vouchers} (code,discount_type,discount_value,min_points,category,max_uses,max_per_user,expires_at,active) VALUES (:c,:t,:v,:min,:cat,:mu,:mpu,:exp,1)')->execute([':c'=>$code,':t'=>$type,':v'=>$value,':min'=>max(0,(int)($_POST['min_points']??0)),':cat'=>(string)($_POST['category']??''),':mu'=>max(0,(int)($_POST['max_uses']??0)),':mpu'=>max(0,(int)($_POST['max_per_user']??1)),':exp'=>$exp]);$msg='Gutschein '.$code.' angelegt.';auditLog('shop_voucher','Gutschein '.$code.' angelegt.');}catch(Throwable $e){$error='Gutschein-Code existiert schon oder Migration fehlt.';}}
+    } elseif ($action === 'voucher_umschalten') {
+        $pdo->prepare('UPDATE {shop_vouchers} SET active=1-active WHERE id=:id')->execute([':id'=>(int)($_POST['id']??0)]);$msg='Gutschein umgeschaltet.';
+    } elseif ($action === 'voucher_loeschen') {
+        $pdo->prepare('DELETE FROM {shop_vouchers} WHERE id=:id')->execute([':id'=>(int)($_POST['id']??0)]);$msg='Gutschein gelöscht.';
+    } elseif ($action === 'offer_anlegen') {
+        $scope=in_array($_POST['scope_type']??'',['item','category','collection','bundle'],true)?$_POST['scope_type']:'category';
+        $starts=trim((string)($_POST['starts_at']??''));$starts=$starts!==''&&strtotime($starts)!==false?date('Y-m-d H:i:s',strtotime($starts)):null;
+        $ends=trim((string)($_POST['ends_at']??''));$ends=$ends!==''&&strtotime($ends)!==false?date('Y-m-d H:i:s',strtotime($ends)):null;
+        try{$pdo->prepare('INSERT INTO {shop_offers} (label,scope_type,scope_value,percent,starts_at,ends_at,active) VALUES (:l,:s,:v,:p,:st,:en,1)')->execute([':l'=>trim((string)($_POST['label']??'Sale')),':s'=>$scope,':v'=>trim((string)($_POST['scope_value']??'')),':p'=>max(1,min(95,(int)($_POST['percent']??10))),':st'=>$starts,':en'=>$ends]);$msg='Sonderangebot angelegt.';auditLog('shop_offer','Sonderangebot angelegt.');}catch(Throwable $e){$error='Angebot konnte nicht angelegt werden (Migration?).';}
+    } elseif ($action === 'offer_umschalten') {
+        $pdo->prepare('UPDATE {shop_offers} SET active=1-active WHERE id=:id')->execute([':id'=>(int)($_POST['id']??0)]);$msg='Angebot umgeschaltet.';
+    } elseif ($action === 'offer_loeschen') {
+        $pdo->prepare('DELETE FROM {shop_offers} WHERE id=:id')->execute([':id'=>(int)($_POST['id']??0)]);$msg='Angebot gelöscht.';
+    } elseif ($action === 'wheel_segment') {
+        $idx=max(0,min(7,(int)($_POST['segment_index']??0)));
+        $kind=in_array($_POST['kind']??'',['points','item','random_item','secret'],true)?$_POST['kind']:'points';
+        $data=[':idx'=>$idx,':label'=>mb_substr(trim((string)($_POST['label']??'Preis')),0,80),':icon'=>mb_substr(trim((string)($_POST['icon']??'🎁')),0,16),':color'=>preg_match('/^#[0-9a-fA-F]{6}$/',(string)($_POST['color']??''))?$_POST['color']:'#7C3AED',':kind'=>$kind,':points'=>max(0,(int)($_POST['points']??0)),':item'=>((int)($_POST['shop_item_id']??0))?:null,':rarity'=>(string)($_POST['rarity']??''),':weight'=>max(1,(int)($_POST['weight']??1)),':fallback'=>max(0,(int)($_POST['fallback_points']??25))];
+        $exists=$pdo->prepare('SELECT id FROM {wheel_prize_pool} WHERE segment_index=:idx ORDER BY id LIMIT 1');$exists->execute([':idx'=>$idx]);$id=(int)($exists->fetchColumn()?:0);
+        if($id>0){$data[':id']=$id;unset($data[':idx']);$pdo->prepare('UPDATE {wheel_prize_pool} SET label=:label,icon=:icon,color=:color,kind=:kind,points=:points,shop_item_id=:item,rarity=:rarity,weight=:weight,fallback_points=:fallback,active=1 WHERE id=:id')->execute($data);}
+        else $pdo->prepare('INSERT INTO {wheel_prize_pool} (segment_index,label,icon,color,kind,points,shop_item_id,rarity,weight,fallback_points,active) VALUES (:idx,:label,:icon,:color,:kind,:points,:item,:rarity,:weight,:fallback,1)')->execute($data);
+        $msg='Glücksrad-Segment '.($idx+1).' gespeichert.';auditLog('wheel_segment','Glücksrad-Segment '.$idx.' geändert.');
+    } elseif ($action === 'secret_anlegen') {
+        $kind=in_array($_POST['kind']??'',['points','item','random_item','voucher'],true)?$_POST['kind']:'points';
+        $pdo->prepare('INSERT INTO {wheel_prize_pool} (segment_index,label,icon,color,kind,points,shop_item_id,rarity,weight,fallback_points,voucher_percent,voucher_fixed,active) VALUES (-1,:label,\'🎁\',\'#ec4899\',:kind,:points,:item,:rarity,:weight,:fallback,:vp,:vf,1)')
+          ->execute([':label'=>mb_substr(trim((string)($_POST['label']??'Secret Preis')),0,80),':kind'=>$kind,':points'=>max(0,(int)($_POST['points']??0)),':item'=>((int)($_POST['shop_item_id']??0))?:null,':rarity'=>(string)($_POST['rarity']??''),':weight'=>max(1,(int)($_POST['weight']??1)),':fallback'=>max(0,(int)($_POST['fallback_points']??50)),':vp'=>max(0,min(95,(int)($_POST['voucher_percent']??0))),':vf'=>max(0,(int)($_POST['voucher_fixed']??0))]);
+        $msg='Secret-Preis angelegt.';
+    } elseif ($action === 'secret_loeschen') {
+        $pdo->prepare('DELETE FROM {wheel_prize_pool} WHERE id=:id AND segment_index=-1')->execute([':id'=>(int)($_POST['id']??0)]);$msg='Secret-Preis gelöscht.';
+
 }
 $items = v70ShopItems(false);
 $typeLabels = ['name_color' => 'Namensfarbe', 'title' => 'Titel', 'frame' => 'Profilrahmen', 'glow' => 'Glow-Effekt', 'freezer' => 'Streak-Freezer', 'background' => 'Profilhintergrund', 'animated_color' => 'Animierte Namensfarbe', 'chat_effect' => 'Chat-Effekt', 'booster' => 'Punkte-Booster', 'custom_title' => 'Eigener Titel', 'badge' => 'Exklusives Badge', 'emoji_pack' => 'Emoji-Pack', 'bundle' => 'Bundle', 'profile_bg' => 'Profil-Hintergrund', 'banner_effect' => 'Banner-Effekt', 'anim_frame' => 'Animierter Rahmen', 'name_effect' => 'Namens-Effekt', 'profile_theme' => 'Profil-Theme', 'chat_bubble' => 'Chat-Bubble', 'wall_frame' => 'Wall-Post-Rahmen', 'badge_slot' => 'Badge-Slots', 'profile_effect' => 'Profil-Effekt', 'avatar_decoration' => 'Avatar-Dekoration', 'profile_overlay' => 'Profil-Effekt (Overlay)', 'nameplate' => 'Namensschild'];
@@ -225,5 +262,70 @@ $typeLabels = ['name_color' => 'Namensfarbe', 'title' => 'Titel', 'frame' => 'Pr
 <?php endforeach; ?>
 </tbody></table></div></div>
 <?php endif; ?>
+
+<?php
+$vouchers=[];$offers=[];$secretPool=[];
+try{$vouchers=$pdo->query('SELECT * FROM {shop_vouchers} ORDER BY created_at DESC')->fetchAll()?:[];}catch(Throwable $e){}
+try{$offers=$pdo->query('SELECT * FROM {shop_offers} ORDER BY created_at DESC')->fetchAll()?:[];}catch(Throwable $e){}
+try{$secretPool=$pdo->query('SELECT * FROM {wheel_prize_pool} WHERE segment_index=-1 ORDER BY id')->fetchAll()?:[];}catch(Throwable $e){}
+?>
+<h2>🎟️ Gutscheine / Coupons</h2>
+<div class="card"><form method="post" action="shop.php">
+<input type="hidden" name="csrf_token" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="voucher_anlegen">
+<label>Code<input name="code" maxlength="40" required placeholder="z. B. SOMMER20"></label>
+<label>Rabatt-Typ<select name="discount_type"><option value="percent">Prozent %</option><option value="fixed">Feste Punkte</option></select></label>
+<label>Wert<input type="number" name="discount_value" min="1" value="10" required></label>
+<label>Mindestpreis (Punkte)<input type="number" name="min_points" min="0" value="0"></label>
+<label>Kategorie (leer = alle)<select name="category"><option value="">Alle</option><?php foreach(shopCategories() as $ck=>$cm):if($ck==='alle')continue;?><option value="<?=e($ck)?>"><?=e($cm['label'])?></option><?php endforeach;?></select></label>
+<label>Max. Einlösungen gesamt (0 = unbegrenzt)<input type="number" name="max_uses" min="0" value="0"></label>
+<label>Max. pro Mitglied (0 = unbegrenzt)<input type="number" name="max_per_user" min="0" value="1"></label>
+<label>Ablauf<input type="datetime-local" name="expires_at"></label>
+<button class="btn" type="submit">Gutschein anlegen</button></form>
+<?php foreach($vouchers as $v):?><p><code><?=e($v['code'])?></code> — <?=$v['discount_type']==='percent'?(int)$v['discount_value'].'%':(int)$v['discount_value'].' Punkte'?> · genutzt <?=(int)$v['used_count']?><?=(int)$v['max_uses']>0?' / '.(int)$v['max_uses']:''?> · <?=!empty($v['active'])?'aktiv':'inaktiv'?><?=!empty($v['expires_at'])?' · bis '.e(formatDate((string)$v['expires_at'])):''?>
+<form method="post" class="inline-form"><input type="hidden" name="csrf_token" value="<?=e(csrf_token())?>"><input type="hidden" name="id" value="<?=(int)$v['id']?>"><button class="btn btn-small btn-ghost" name="action" value="voucher_umschalten">Umschalten</button><button class="btn btn-small btn-danger" name="action" value="voucher_loeschen">Löschen</button></form></p><?php endforeach;?>
+</div>
+<h2>🔥 Sonderangebote / Sale</h2>
+<div class="card"><form method="post" action="shop.php">
+<input type="hidden" name="csrf_token" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="offer_anlegen">
+<label>Label<input name="label" maxlength="100" value="Sale"></label>
+<label>Gilt für<select name="scope_type"><option value="category">Kategorie</option><option value="collection">Kollektion</option><option value="item">Einzel-Item (ID oder Slug)</option><option value="bundle">Bundles (Wert leer/Kollektion/Slug)</option></select></label>
+<label>Wert (Kategorie/Kollektion/Item-ID/Slug)<input name="scope_value" maxlength="80" placeholder="z. B. profil, silvester, 123"></label>
+<label>Rabatt %<input type="number" name="percent" min="1" max="95" value="20" required></label>
+<label>Start<input type="datetime-local" name="starts_at"></label><label>Ende<input type="datetime-local" name="ends_at"></label>
+<button class="btn" type="submit">Angebot anlegen</button></form>
+<?php foreach($offers as $o):?><p><strong><?=e($o['label'])?></strong> -<?=(int)$o['percent']?>% · <?=e($o['scope_type'])?>: <?=e($o['scope_value'])?> · <?=!empty($o['active'])?'aktiv':'inaktiv'?>
+<form method="post" class="inline-form"><input type="hidden" name="csrf_token" value="<?=e(csrf_token())?>"><input type="hidden" name="id" value="<?=(int)$o['id']?>"><button class="btn btn-small btn-ghost" name="action" value="offer_umschalten">Umschalten</button><button class="btn btn-small btn-danger" name="action" value="offer_loeschen">Löschen</button></form></p><?php endforeach;?>
+</div>
+<h2>🎡 Glücksrad-Preise</h2>
+<div class="card">
+<?php foreach(wheelSegments102() as $seg):?>
+<form method="post" action="shop.php" class="form-block"><input type="hidden" name="csrf_token" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="wheel_segment"><input type="hidden" name="segment_index" value="<?=(int)$seg['segment_index']?>">
+<strong>Segment <?=(int)$seg['segment_index']+1?></strong>
+<label>Label<input name="label" maxlength="80" value="<?=e((string)$seg['label'])?>"></label>
+<label>Icon<input name="icon" maxlength="16" value="<?=e((string)$seg['icon'])?>"></label>
+<label>Farbe<input type="color" name="color" value="<?=e((string)$seg['color'])?>"></label>
+<label>Preis-Typ<select name="kind"><?php foreach(['points'=>'Punkte','item'=>'Festes Item','random_item'=>'Zufälliges Item','secret'=>'Secret Geschenk'] as $k=>$l):?><option value="<?=$k?>"<?=$seg['kind']===$k?' selected':''?>><?=$l?></option><?php endforeach;?></select></label>
+<label>Punkte<input type="number" name="points" min="0" value="<?=(int)($seg['points']??0)?>"></label>
+<label>Festes Item-ID (optional)<input type="number" name="shop_item_id" min="0" value="<?=(int)($seg['shop_item_id']??0)?>"></label>
+<label>Item-Seltenheit (Zufall)<select name="rarity"><option value="">Alle</option><?php foreach(shopRarities() as $rk=>$rm):?><option value="<?=$rk?>"<?=($seg['rarity']??'')===$rk?' selected':''?>><?=e($rm['label'])?></option><?php endforeach;?></select></label>
+<label>Gewicht (Chance)<input type="number" name="weight" min="1" value="<?=(int)($seg['weight']??1)?>"></label>
+<label>Ersatz-Punkte bei Duplikat/kein Item<input type="number" name="fallback_points" min="0" value="<?=(int)($seg['fallback_points']??25)?>"></label>
+<button class="btn btn-small" type="submit">Segment speichern</button></form><hr>
+<?php endforeach;?>
+<h3>🎁 Secret-Geschenk-Pool</h3>
+<?php foreach($secretPool as $sp):?><p><strong><?=e($sp['label'])?></strong> · <?=e($sp['kind'])?> · Gewicht <?=(int)$sp['weight']?>
+<form method="post" class="inline-form"><input type="hidden" name="csrf_token" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="secret_loeschen"><input type="hidden" name="id" value="<?=(int)$sp['id']?>"><button class="btn btn-small btn-danger">Löschen</button></form></p><?php endforeach;?>
+<form method="post" action="shop.php"><input type="hidden" name="csrf_token" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="secret_anlegen">
+<label>Label<input name="label" maxlength="80" required placeholder="Secret: ..."></label>
+<label>Typ<select name="kind"><option value="points">Punkte</option><option value="random_item">Zufälliges Item</option><option value="item">Festes Item</option><option value="voucher">Gutschein</option></select></label>
+<label>Punkte<input type="number" name="points" min="0" value="75"></label>
+<label>Festes Item-ID<input type="number" name="shop_item_id" min="0" value="0"></label>
+<label>Seltenheit<select name="rarity"><option value="">Alle</option><?php foreach(shopRarities() as $rk=>$rm):?><option value="<?=$rk?>"><?=e($rm['label'])?></option><?php endforeach;?></select></label>
+<label>Gewicht<input type="number" name="weight" min="1" value="10"></label>
+<label>Ersatz-Punkte<input type="number" name="fallback_points" min="0" value="50"></label>
+<label>Gutschein %<input type="number" name="voucher_percent" min="0" max="95" value="0"></label>
+<label>Gutschein Punkte<input type="number" name="voucher_fixed" min="0" value="0"></label>
+<button class="btn" type="submit">Secret-Preis anlegen</button></form>
+</div>
 <p class="muted">Mitglieder kaufen Items in <a href="../shop.php">shop.php</a> und können sie verschenken; gekauftes bleibt im Inventar, auch wenn das Item hier gelöscht wird.</p>
 <?php admin_page_end(); ?>

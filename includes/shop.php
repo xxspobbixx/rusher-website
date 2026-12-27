@@ -224,7 +224,7 @@ function shopClaimDaily(int $memberId): array
  * ausreichendem Guthaben (bedingtes UPDATE in Transaktion), Bundles
  * packen alle Inhalte aus, Beschenkte bekommen eine Benachrichtigung.
  */
-function shopPurchase(int $buyerId, int $itemId, ?string $giftToUsername = null): array
+function shopPurchase(int $buyerId, int $itemId, ?string $giftToUsername = null, string $voucherCode = ''): array
 {
     $item = v70ShopItem($itemId);
     if ($item === null) {
@@ -232,8 +232,8 @@ function shopPurchase(int $buyerId, int $itemId, ?string $giftToUsername = null)
     }
     // v8.8.0: Limitierte Items nach Ablauf serverseitig sperren
     // (gekaufte Items bleiben im Inventar nutzbar).
-    if (shopItemExpired($item)) {
-        return ['ok' => false, 'error' => 'Dieses limitierte Item ist leider abgelaufen und nicht mehr kaufbar.'];
+    if (!shopItemAvailable($item)) {
+        return ['ok' => false, 'error' => shopItemStockLeft($item)===0 ? 'Dieses limitierte Item ist ausverkauft.' : 'Dieses limitierte Item ist leider abgelaufen und nicht mehr kaufbar.'];
     }
     $pdo = getPDO();
     $ownerId = $buyerId;
@@ -260,6 +260,14 @@ function shopPurchase(int $buyerId, int $itemId, ?string $giftToUsername = null)
         }
     }
     $deliver = array_merge([$item], $contents);
+    $sale = shopSalePrice($item); $price = (int)$sale['new']; $voucher=null; $voucherDiscount=0;
+    if (trim($voucherCode)!=='') {
+        $voucher=shopVoucherByCode($voucherCode);
+        if($voucher===null)return ['ok'=>false,'error'=>'Dieser Gutschein-Code ist ungültig.'];
+        $vd=shopVoucherDiscount($voucher,$item,$price,$buyerId);
+        if(!$vd['ok'])return $vd;
+        $voucherDiscount=(int)$vd['discount'];$price=(int)$vd['price'];
+    }
 
     try {
         $pdo->beginTransaction();
@@ -267,7 +275,6 @@ function shopPurchase(int $buyerId, int $itemId, ?string $giftToUsername = null)
         $lock = $pdo->prepare('SELECT points FROM {members} WHERE id = :m FOR UPDATE');
         $lock->execute([':m' => $buyerId]);
         $balance = (int) ($lock->fetchColumn() ?: 0);
-        $price = (int) $item['price'];
         if ($balance < $price) {
             $pdo->rollBack();
             return ['ok' => false, 'error' => 'Nicht genug Punkte für dieses Item (du hast ' . $balance . ', es kostet ' . $price . ').'];
@@ -300,6 +307,17 @@ function shopPurchase(int $buyerId, int $itemId, ?string $giftToUsername = null)
         if ($deduct->rowCount() !== 1) {
             $pdo->rollBack();
             return ['ok' => false, 'error' => 'Nicht genug Punkte für dieses Item.'];
+        }
+        if (isset($item['stock_total']) && $item['stock_total']!==null && $item['stock_total']!=='') {
+            $st=$pdo->prepare('UPDATE {shop_items} SET stock_sold=stock_sold+1 WHERE id=:i AND stock_sold<stock_total');$st->execute([':i'=>$itemId]);
+            if($st->rowCount()!==1){$pdo->rollBack();return ['ok'=>false,'error'=>'Dieses limitierte Item ist gerade ausverkauft.'];}
+        }
+        if ($voucher!==null) {
+            $vu=$pdo->prepare('UPDATE {shop_vouchers} SET used_count=used_count+1 WHERE id=:v AND active=1 AND (max_uses=0 OR used_count<max_uses)');$vu->execute([':v'=>(int)$voucher['id']]);
+            if($vu->rowCount()!==1){$pdo->rollBack();return ['ok'=>false,'error'=>'Dieser Gutschein ist bereits aufgebraucht.'];}
+            // Re-check per-user inside transaction
+            if((int)$voucher['max_per_user']>0){$rc=$pdo->prepare('SELECT COUNT(*) FROM {shop_voucher_redemptions} WHERE voucher_id=:v AND member_id=:m');$rc->execute([':v'=>(int)$voucher['id'],':m'=>$buyerId]);if((int)$rc->fetchColumn()>=(int)$voucher['max_per_user']){$pdo->rollBack();return ['ok'=>false,'error'=>'Du hast diesen Gutschein schon eingelöst.'];}}
+            $pdo->prepare('INSERT INTO {shop_voucher_redemptions} (voucher_id,member_id,shop_item_id,discount_points) VALUES (:v,:m,:i,:d)')->execute([':v'=>(int)$voucher['id'],':m'=>$buyerId,':i'=>$itemId,':d'=>$voucherDiscount]);
         }
         $pdo->prepare('INSERT INTO {points_log} (member_id, action, points, ref_key) VALUES (:m, :a, :p, :r)')
             ->execute([':m' => $buyerId, ':a' => 'shop_kauf', ':p' => -$price, ':r' => 'shop-' . $itemId . '-' . $buyerId . '-' . time() . '-' . bin2hex(random_bytes(3))]);
@@ -341,7 +359,8 @@ function shopPurchase(int $buyerId, int $itemId, ?string $giftToUsername = null)
     v70MarkQuestDone($ownerId, 'shop');
     v70CheckBadges($ownerId);
     $what = (string) $item['type'] === 'bundle' ? 'Bundle „' . (string) $item['name'] . '“' : '„' . (string) $item['name'] . '“';
-    return ['ok' => true, 'msg' => $what . ' gekauft' . ($giftedBy !== null ? ' und verschenkt 🎁' : ' — du findest es in deinem Inventar') . '.'];
+    $extra=($sale['percent']>0?' Sale -'.$sale['percent'].'%':'').($voucherDiscount>0?', Gutschein -'.$voucherDiscount.' Punkte':'');
+    return ['ok' => true, 'price'=>$price,'old_price'=>(int)$sale['old'],'discount'=>$voucherDiscount,'msg' => $what . ' für '.$price.' Punkte gekauft'.$extra . ($giftedBy !== null ? ' und verschenkt 🎁' : ' — du findest es in deinem Inventar') . '.'];
 }
 
 /** Mitglieder für die Geschenk-Suche (aktiv, ohne einen selbst). */
@@ -384,6 +403,11 @@ function shopCollections(): array
         'neon' => ['label' => 'Neon', 'icon' => '💜'],
         'natur' => ['label' => 'Natur', 'icon' => '🌿'],
         'gaming' => ['label' => 'Gaming', 'icon' => '🎮'],
+        'silvester' => ['label' => 'Silvester', 'icon' => '🎆'],
+        'valentin' => ['label' => 'Valentin', 'icon' => '💘'],
+        'ostern' => ['label' => 'Ostern', 'icon' => '🐰'],
+        'sommer' => ['label' => 'Sommer', 'icon' => '☀️'],
+        'halloween' => ['label' => 'Halloween', 'icon' => '🎃'],
     ];
 }
 
@@ -485,4 +509,57 @@ function shopWishlistToggle(int $memberId, int $itemId): array
     } catch (Throwable $ex) {
         return ['ok' => false, 'error' => 'Wunschliste konnte nicht gespeichert werden.'];
     }
+}
+
+/* ================= v10.2.0 Angebote/Gutscheine/Bestand ================= */
+function shopCollections102(): array { return shopCollections(); }
+function shopItemStockLeft(array $item): ?int {
+    if (!isset($item['stock_total']) || $item['stock_total']===null || $item['stock_total']==='') return null;
+    return max(0,(int)$item['stock_total']-(int)($item['stock_sold']??0));
+}
+function shopItemAvailable(array $item): bool {
+    if (shopItemExpired($item)) return false;
+    if (!empty($item['starts_at']) && strtotime((string)$item['starts_at'])>time()) return false;
+    $left=shopItemStockLeft($item); return $left===null||$left>0;
+}
+function shopActiveOffers(): array {
+    static $cache=null; if($cache!==null)return $cache; $cache=[];
+    if(!v70TableExists('shop_offers'))return $cache;
+    try{$cache=getPDO()->query("SELECT * FROM {shop_offers} WHERE active=1 AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>=NOW()) ORDER BY percent DESC")->fetchAll()?:[];}catch(Throwable $e){}
+    return $cache;
+}
+function shopBestOffer(array $item): ?array {
+    $best=null;
+    foreach(shopActiveOffers() as $o){
+        $match=match((string)$o['scope_type']){
+            'item'=>(string)$o['scope_value']===(string)$item['id']||(string)$o['scope_value']===(string)($item['slug']??''),
+            'category'=>(string)$o['scope_value']===shopCategoryOf($item),
+            'collection'=>(string)$o['scope_value']===(string)($item['collection']??''),
+            'bundle'=>(string)($item['type']??'')==='bundle'&&((string)$o['scope_value']===''||(string)$o['scope_value']===(string)($item['collection']??'')||(string)$o['scope_value']===(string)($item['slug']??'')),
+            default=>false};
+        if($match&&($best===null||(int)$o['percent']>(int)$best['percent']))$best=$o;
+    }
+    return $best;
+}
+function shopSalePrice(array $item): array {
+    $old=(int)$item['price'];$offer=shopBestOffer($item);$percent=$offer?max(0,min(95,(int)$offer['percent'])):0;
+    $new=$percent>0?max(0,(int)floor($old*(100-$percent)/100)):$old;
+    return ['old'=>$old,'new'=>$new,'percent'=>$percent,'offer'=>$offer];
+}
+function shopVoucherByCode(string $code): ?array {
+    $code=strtoupper(trim($code)); if($code===''||!v70TableExists('shop_vouchers'))return null;
+    try{$s=getPDO()->prepare('SELECT * FROM {shop_vouchers} WHERE UPPER(code)=:c LIMIT 1');$s->execute([':c'=>$code]);$r=$s->fetch();return $r?:null;}catch(Throwable $e){return null;}
+}
+function shopVoucherDiscount(array $voucher,array $item,int $price,int $buyerId): array {
+    if(empty($voucher['active']))return ['ok'=>false,'error'=>'Dieser Gutschein ist nicht aktiv.'];
+    if(!empty($voucher['expires_at'])&&strtotime((string)$voucher['expires_at'])<time())return ['ok'=>false,'error'=>'Dieser Gutschein ist abgelaufen.'];
+    if($price<(int)$voucher['min_points'])return ['ok'=>false,'error'=>'Gutschein erst ab '.(int)$voucher['min_points'].' Punkten einlösbar.'];
+    if((string)$voucher['category']!==''&&(string)$voucher['category']!==shopCategoryOf($item))return ['ok'=>false,'error'=>'Gutschein gilt nicht für diese Kategorie.'];
+    if((int)$voucher['max_uses']>0&&(int)$voucher['used_count']>=(int)$voucher['max_uses'])return ['ok'=>false,'error'=>'Dieser Gutschein ist bereits aufgebraucht.'];
+    if((int)$voucher['max_per_user']>0&&v70TableExists('shop_voucher_redemptions')){
+        $s=getPDO()->prepare('SELECT COUNT(*) FROM {shop_voucher_redemptions} WHERE voucher_id=:v AND member_id=:m');$s->execute([':v'=>(int)$voucher['id'],':m'=>$buyerId]);
+        if((int)$s->fetchColumn()>=(int)$voucher['max_per_user'])return ['ok'=>false,'error'=>'Du hast diesen Gutschein schon eingelöst.'];
+    }
+    $discount=(string)$voucher['discount_type']==='percent'?(int)floor($price*max(0,min(95,(int)$voucher['discount_value']))/100):min($price,(int)$voucher['discount_value']);
+    return ['ok'=>true,'discount'=>$discount,'price'=>max(0,$price-$discount)];
 }

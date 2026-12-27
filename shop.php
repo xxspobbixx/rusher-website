@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($action === 'verschenken' && $gift === '') {
                 $error = 'Bitte ein Mitglied für das Geschenk auswählen.';
             } else {
-                $res = shopPurchase((int) $me['id'], (int) ($_POST['item_id'] ?? 0), $gift);
+                $res = shopPurchase((int) $me['id'], (int) ($_POST['item_id'] ?? 0), $gift, (string)($_POST['voucher_code'] ?? ''));
                 if ($res['ok']) {
                     $msg = $res['msg'];
                     $me = currentMember() ?? $me;
@@ -243,8 +243,8 @@ function shopCardHtml(array $it, array $owned, int $points, string $initial, arr
     $isOwned = isset($owned[(int) $it['id']]);
     $isActive = ($owned[(int) $it['id']] ?? 0) === 1;
     $consumable = in_array((string) $it['type'], ['freezer', 'booster'], true);
-    $price = (int) $it['price'];
-    $expired = shopItemExpired($it);
+    $sale = shopSalePrice($it); $price = (int)$sale['new']; $stockLeft = shopItemStockLeft($it);
+    $expired = !shopItemAvailable($it);
     $limitedUntil = trim((string) ($it['limited_until'] ?? ''));
     $collection = (string) ($it['collection'] ?? '');
     $contents = (string) $it['type'] === 'bundle' ? shopBundleContents($it, $allItems) : [];
@@ -253,6 +253,8 @@ function shopCardHtml(array $it, array $owned, int $points, string $initial, arr
     ?>
     <article class="shop-card rarity-<?php echo e($rarity); ?>">
       <div class="shop-card-preview"><?php echo shopPreviewHtml($it, $initial); ?>
+        <?php if($sale['percent']>0):?><span class="shop-sale-badge">SALE -<?=$sale['percent']?>%</span><?php endif;?>
+        <?php if(!empty($it['animated'])):?><span class="shop-animated-badge">✨ Animiert</span><?php endif;?>
         <span class="shop-rarity" style="--rarity:<?php echo e($rarityMeta['color']); ?>"><?php echo e($rarityMeta['label']); ?></span>
         <?php if ((int) ($it['buy_count'] ?? 0) > 0): ?><span class="shop-buycount"><?php echo (int) $it['buy_count']; ?>× gekauft</span><?php endif; ?>
         <form method="post" action="shop.php" class="shop-wish-form">
@@ -265,15 +267,16 @@ function shopCardHtml(array $it, array $owned, int $points, string $initial, arr
       <h3><?php echo e((string) $it['name']); ?></h3>
       <?php if ($collection !== '' && isset(shopCollections()[$collection])): ?><p class="shop-collection-label"><?php echo e(shopCollections()[$collection]['icon'] . ' Kollektion ' . shopCollections()[$collection]['label']); ?></p><?php endif; ?>
       <p class="muted small shop-desc"><?php echo e((string) $it['description']); ?><?php echo !empty($it['season']) ? ' · Saison: ' . e((string) $it['season']) : ''; ?></p>
+      <?php if($stockLeft!==null):?><p class="shop-stock<?=$stockLeft===0?' shop-stock-out':''?>"><?=$stockLeft===0?'Ausverkauft':'Nur noch '.$stockLeft.' Stück verfügbar'?></p><?php endif;?>
       <?php if ($expired): ?>
-        <p><span class="shop-expired">⏳ Limitiert — abgelaufen<?php echo $isOwned ? ' (deins bleibt nutzbar)' : ''; ?></span></p>
+        <p><span class="shop-expired">⏳ Limitiert — <?=$stockLeft===0?'ausverkauft':'abgelaufen'?><?php echo $isOwned ? ' (deins bleibt nutzbar)' : ''; ?></span></p>
       <?php elseif ($limitedUntil !== ''): ?>
         <p><span class="shop-countdown" data-countdown-to="<?php echo e($limitedUntil); ?>">⏳ Limitiert bis <?php echo e(formatDate($limitedUntil)); ?></span></p>
       <?php endif; ?>
       <?php if ($contents !== []): ?>
         <p class="shop-bundle-contents">Enthält: <?php echo e(implode(' + ', array_map(static fn(array $c): string => (string) $c['name'], $contents))); ?><?php if ($savings > 0): ?><br><strong>Du sparst <?php echo number_format($savings, 0, ',', '.'); ?> Punkte</strong> gegenüber dem Einzelkauf.<?php endif; ?></p>
       <?php endif; ?>
-      <p class="shop-price">🪙 <?php echo number_format($price, 0, ',', '.'); ?> Punkte
+      <p class="shop-price">🪙 <?php if($sale['percent']>0):?><span class="shop-old-price"><?=number_format($sale['old'],0,',','.')?></span> <span class="shop-sale-price"><?=number_format($price,0,',','.')?> Punkte</span><?php else:?><?=number_format($price,0,',','.')?> Punkte<?php endif;?>
         <?php if ($isActive): ?><span class="badge-repost">AKTIV</span><?php elseif ($isOwned && !$consumable): ?><span class="badge-repost">GEKAUFT</span><?php endif; ?>
       </p>
       <div class="shop-card-actions">
@@ -285,6 +288,7 @@ function shopCardHtml(array $it, array $owned, int $points, string $initial, arr
             <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
             <input type="hidden" name="action" value="kaufen">
             <input type="hidden" name="item_id" value="<?php echo (int) $it['id']; ?>">
+            <input class="shop-voucher-input" type="text" name="voucher_code" maxlength="40" placeholder="Gutschein-Code (optional)" autocomplete="off">
             <button class="btn btn-small" type="submit"<?php echo $points < $price ? ' disabled title="Nicht genug Punkte"' : ''; ?>>Kaufen</button>
           </form>
           <button class="btn btn-small btn-ghost" type="button" data-gift-toggle="<?php echo e($uid); ?>" aria-expanded="false">🎁 Verschenken</button>
@@ -293,6 +297,7 @@ function shopCardHtml(array $it, array $owned, int $points, string $initial, arr
           <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
           <input type="hidden" name="action" value="verschenken">
           <input type="hidden" name="item_id" value="<?php echo (int) $it['id']; ?>">
+          <label>Gutschein-Code (optional)<input type="text" name="voucher_code" maxlength="40" placeholder="z. B. WILLKOMMEN10" autocomplete="off"></label>
           <label>An Mitglied (Benutzername suchen)
             <input type="text" name="geschenk_an" list="shop-gift-members" maxlength="30" placeholder="Benutzername" autocomplete="off" required>
           </label>
@@ -330,6 +335,7 @@ include __DIR__ . '/includes/header.php';
       </div>
     </div>
 
+    <?php $activeOffers=shopActiveOffers(); if($activeOffers):?><div class="shop-offer-banner">🔥 Sonderangebote: <?=e(implode(' · ',array_map(fn($o)=>($o['label']?:'Sale').' -'.(int)$o['percent'].'%',array_slice($activeOffers,0,3))))?> — Sale-Preise stehen direkt an den Items. Gutschein-Code beim Kauf eingeben.</div><?php endif;?>
     <div class="shop-layout">
       <div class="shop-main">
         <nav class="shop-tabs" aria-label="Shop-Bereiche">

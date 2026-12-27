@@ -538,17 +538,8 @@ function v70CanSpinToday(int $memberId): bool
 
 function v70SpinWheel(int $memberId): array
 {
-    if (!v70CanSpinToday($memberId)) {
-        return ['ok' => false, 'error' => 'Du hast heute schon gedreht — morgen gibt es den nächsten Dreh.'];
-    }
-    $segments = v70WheelSegments();
-    $segmentIndex = array_rand($segments);
-    $prize = $segments[$segmentIndex];
-    $label = $prize === 250 ? 'JACKPOT 250' : (string) $prize . ' Punkte';
-    getPDO()->prepare('INSERT INTO {wheel_spins} (member_id, prize, segment) VALUES (:m, :p, :s)')->execute([':m' => $memberId, ':p' => $prize, ':s' => $label]);
-    v70Award($memberId, 'gluecksrad', $prize, 'wheel-' . date('Y-m-d') . '-' . $memberId);
-    v70CheckBadges($memberId);
-    return ['ok' => true, 'prize' => $prize, 'segment_index' => $segmentIndex, 'label' => $label, 'msg' => 'Das Rad stoppt bei: ' . $label . '! +' . $prize . ' Punkte.'];
+    require_once __DIR__ . '/wheel.php';
+    return wheelSpin102($memberId);
 }
 
 /* ================= Mini-Spiele ================= */
