@@ -530,3 +530,9 @@ html[data-color-mode="dark"] .prt-partner {
     background: var(--bg2, #16213B); color: var(--text, #E8EEF9);
   }
 }
+
+/* v10.2.0 Avatar-Initialen global zentriert (Screenshot-Fix Mitgliederliste).
+   .member-head span span{display:block} darf Avatar-Spans nicht treffen. */
+.avatar,.avatar-lg,.avatar-xl,.wall-avatar-initials,.clip-avatar-initials,.story-avatar-initials,.chat-avatar,.chat-conv-avatar,.chat-msg-avatar,.chatbar-avatar,.chatbar-window-avatar,.chatbar-msg-avatar,.shop-prev-avatar,.home-discord-initial,.quests-top-initials,.store-avatar-fallback,.group-avatar-fallback,.member-card .member-head .avatar,.wall-head .member-head .avatar{display:inline-flex!important;align-items:center!important;justify-content:center!important;text-align:center!important;line-height:1!important;padding:0!important;box-sizing:border-box;overflow:hidden;flex:0 0 auto;vertical-align:middle}
+.avatar-deco-wrap{display:inline-flex!important;align-items:center;justify-content:center;line-height:1;flex:0 0 auto}
+.avatar-deco-wrap>.avatar{margin:0!important}

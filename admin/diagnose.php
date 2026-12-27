@@ -1147,6 +1147,7 @@ $addCheck('v10.2.0','Glücksrad Item/Secret/Voucher Preise',str_contains($wheelC
 $addCheck('v10.2.0','Admin Gutscheine/Angebote/Wheel',str_contains((string)@file_get_contents(__DIR__.'/shop.php'),'voucher_anlegen')&&str_contains((string)@file_get_contents(__DIR__.'/shop.php'),'offer_anlegen')&&str_contains((string)@file_get_contents(__DIR__.'/shop.php'),'secret_anlegen'),'Admin fehlt');
 $addCheck('v10.2.0','Migration Version zuletzt',str_contains($mig102,"'site_version','10.2.0'"),'Migration fehlt');
 $addCheck('v10.2.0','site_version 10.2.0 oder neuer',version_compare(setting('site_version','0'),'10.2.0','>='),'aktuell: '.setting('site_version','(leer)'));
+$addCheck('v10.2.0','Avatar-Initialen global zentriert',str_contains((string)@file_get_contents(__DIR__.'/../assets/css/design.css'),'.member-card .member-head .avatar')&&str_contains((string)@file_get_contents(__DIR__.'/../assets/css/design.css'),'justify-content:center!important'),'Avatar-Zentrierung fehlt');
 
 
 

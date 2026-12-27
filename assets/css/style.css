@@ -1088,3 +1088,6 @@ html[data-color-mode="dark"] {
 .wheel-reveal-icon{font-size:64px;animation:decoBob 1s ease-in-out infinite alternate}
 @keyframes wheelRevealPop{from{transform:scale(.7) rotate(-4deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
 @media (prefers-reduced-motion:reduce){.wheel-svg{transition:none}.wheel-reveal-card,.wheel-reveal-icon{animation:none}}
+
+/* v10.2.0 Avatar-Initialen: member-head span-span Block-Regel ausnehmen */
+.member-card .member-head .avatar,.wall-head .member-head .avatar{display:inline-flex;align-items:center;justify-content:center;text-align:center;line-height:1;padding:0}
