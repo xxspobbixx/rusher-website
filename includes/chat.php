@@ -972,7 +972,7 @@ function chatLeaveRoom(array|int $me, int $roomId): array
 }
 
 /** Mitglieder eines Raums (mit Rolle + Online-Flag). Aufrufer prüft Zugang. */
-function chatRoomMembers(int $roomId): array
+function chatRoomMembers(int $roomId, int $viewerId = 0): array
 {
     try {
         $stmt = getPDO()->prepare(
@@ -981,7 +981,7 @@ function chatRoomMembers(int $roomId): array
             . " ORDER BY FIELD(rm.role, 'owner', 'moderator', 'member'), m.display_name ASC"
         );
         $stmt->execute([':r' => $roomId]);
-        return array_map(static fn(array $r): array => [
+        return array_map(static function(array $r) use ($viewerId): array { return [
             'id' => (int) $r['id'],
             'username' => (string) $r['username'],
             'display_name' => (string) $r['display_name'],
@@ -990,8 +990,9 @@ function chatRoomMembers(int $roomId): array
             'room_role' => (string) $r['role'],
             'joined_at' => (string) $r['joined_at'],
             'online' => (int) $r['invisible_mode'] !== 1 && !empty($r['last_activity'])
-                && (time() - strtotime((string) $r['last_activity']) < 5 * 60),
-        ], $stmt->fetchAll());
+                && (time() - strtotime((string) $r['last_activity']) < 5 * 60)
+                && ($viewerId===(int)$r['id'] || privacyAllows(['id'=>$viewerId,'status'=>'active'],['id'=>(int)$r['id'],'status'=>'active','invisible_mode'=>$r['invisible_mode']],'privacy_online')),
+        ]; }, $stmt->fetchAll());
     } catch (Throwable $ex) {
         return [];
     }
@@ -1172,7 +1173,8 @@ function chatPrivateConversations(int $memberId): array
                 'avatar_url' => (string) ($partner['avatar_url'] ?? ''),
                 'role' => (string) ($partner['role'] ?? 'member'),
                 'online' => (int) ($partner['invisible_mode'] ?? 0) !== 1 && !empty($partner['last_activity'])
-                    && (time() - strtotime((string) $partner['last_activity']) < 5 * 60),
+                    && (time() - strtotime((string) $partner['last_activity']) < 5 * 60)
+                    && privacyAllows(['id'=>$memberId,'status'=>'active'],['id'=>$partnerId,'status'=>'active'],'privacy_online'),
             ],
             'name' => (string) $partner['display_name'],
             'unread' => (int) ($unread[$conv] ?? 0),
@@ -1208,13 +1210,15 @@ function chatOnlineMembers(int $memberId, int $limit = 20): array
     try {
         $stmt = getPDO()->prepare("SELECT m.id, m.username, m.display_name, m.avatar_url, m.role, m.last_activity FROM {members} m WHERE m.status = 'active' AND m.invisible_mode = 0 AND m.id != :me AND m.last_activity >= DATE_SUB(NOW(), INTERVAL 5 MINUTE) ORDER BY m.last_activity DESC LIMIT :lim");
         $stmt->bindValue(':me', $memberId, PDO::PARAM_INT);
-        $stmt->bindValue(':lim', max(1, min(100, $limit)), PDO::PARAM_INT);
+        $stmt->bindValue(':lim', 100, PDO::PARAM_INT);
         $stmt->execute();
-        return array_map(static fn(array $r): array => [
+        $rows=privacyFilterRows(['id'=>$memberId,'status'=>'active'],$stmt->fetchAll(),'id','privacy_online');
+        $rows=privacyFilterRows(['id'=>$memberId,'status'=>'active'],$rows,'id','privacy_search');
+        return array_slice(array_map(static fn(array $r): array => [
             'id' => (int) $r['id'], 'username' => (string) $r['username'],
             'display_name' => (string) $r['display_name'], 'avatar_url' => (string) $r['avatar_url'],
             'role' => (string) $r['role'], 'online' => true,
-        ], $stmt->fetchAll());
+        ], $rows),0,max(1,min(100,$limit)));
     } catch (Throwable $ex) {
         return [];
     }
@@ -1280,7 +1284,7 @@ function chatMentionNotify(array $ctx): void
         $stmt->execute(array_merge([$roomId], $names));
         foreach ($stmt->fetchAll() as $row) {
             $targetId = (int) $row['id'];
-            if ($targetId === $senderId || chatPref($targetId, 'room:' . $roomId)['muted']) {
+            if ($targetId === $senderId || chatPref($targetId, 'room:' . $roomId)['muted'] || ($sender!==null&&!mentionAllowed($sender,['id'=>$targetId,'status'=>'active']))) {
                 continue;
             }
             notifyMember($targetId, 'chat_mention', $senderId, (int) ($ctx['message_id'] ?? 0) ?: null,
@@ -1668,7 +1672,8 @@ function chatMessages(array|int $me, string $convKey, int $afterId = 0, int $bef
                 'avatar_url' => (string) ($partner['avatar_url'] ?? ''),
                 'role' => (string) ($partner['role'] ?? 'member'),
                 'online' => (int) ($partner['invisible_mode'] ?? 0) !== 1 && !empty($partner['last_activity'])
-                    && (time() - strtotime((string) $partner['last_activity']) < 5 * 60),
+                    && (time() - strtotime((string) $partner['last_activity']) < 5 * 60)
+                    && privacyAllows(['id'=>$memberId,'status'=>'active'],['id'=>$partnerId,'status'=>'active'],'privacy_online'),
             ],
             'can_write' => !chatIsBlockedBetween($memberId, $parsed['id'])
                 && chatSanctionCheck($memberId) === null,
@@ -1944,13 +1949,16 @@ function chatSearchMembers(array|int $me, string $query, int $limit = 20): array
         $stmt->bindValue(':q2', $like);
         $stmt->bindValue(':lim', max(1, min(50, $limit)), PDO::PARAM_INT);
         $stmt->execute();
+        $viewer=['id'=>$memberId,'status'=>'active'];
+        $rows=array_values(array_filter($stmt->fetchAll(),fn($r)=>searchVisibleTo($viewer,['id'=>(int)$r['id'],'status'=>'active'])&&interactionAllows($viewer,['id'=>(int)$r['id'],'status'=>'active'],'who_message')));
         return array_map(static fn(array $r): array => [
             'id' => (int) $r['id'], 'username' => (string) $r['username'],
             'display_name' => (string) $r['display_name'], 'avatar_url' => (string) $r['avatar_url'],
             'role' => (string) $r['role'], 'conv' => 'user:' . (int) $r['id'],
             'online' => (int) $r['invisible_mode'] !== 1 && !empty($r['last_activity'])
-                && (time() - strtotime((string) $r['last_activity']) < 5 * 60),
-        ], $stmt->fetchAll());
+                && (time() - strtotime((string) $r['last_activity']) < 5 * 60)
+                && privacyAllows(['id'=>$memberId,'status'=>'active'],['id'=>(int)$r['id'],'status'=>'active'],'privacy_online'),
+        ], $rows);
     } catch (Throwable $ex) {
         return [];
     }

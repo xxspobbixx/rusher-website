@@ -1095,7 +1095,7 @@ function v70CreateWallStory(int $memberId, string $text, string $imagePath = '')
     return ['ok' => true, 'msg' => 'Story erstellt — sie ist 24 Stunden sichtbar.'];
 }
 
-function v70ActiveWallStories(int $limit = 20): array
+function v70ActiveWallStories(int $limit = 20, int $viewerId = 0): array
 {
     v70PruneExpiredStories();
     if (!v70TableExists('wall_stories')) {
@@ -1105,7 +1105,7 @@ function v70ActiveWallStories(int $limit = 20): array
         $stmt = getPDO()->prepare('SELECT ws.*, m.username, m.display_name, m.avatar_url FROM {wall_stories} ws JOIN {members} m ON m.id = ws.member_id WHERE ws.expires_at > NOW() AND m.status = \'active\' ORDER BY ws.created_at DESC LIMIT :lim');
         $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
         $stmt->execute();
-        return $stmt->fetchAll();
+        $rows=$stmt->fetchAll(); return $viewerId>0?privacyFilterRows(['id'=>$viewerId,'status'=>'active'],$rows,'member_id','privacy_posts'):[];
     } catch (Throwable $ex) {
         return [];
     }
@@ -1243,6 +1243,7 @@ function v70ToggleWallSaved(int $memberId, int $postId): array
         $pdo->prepare('DELETE FROM {wall_saved} WHERE member_id = :m AND post_id = :p')->execute([':m' => $memberId, ':p' => $postId]);
         return ['ok' => true, 'saved' => false, 'msg' => 'Beitrag nicht mehr gemerkt.'];
     }
+    $ps=$pdo->prepare('SELECT * FROM {wall_posts} WHERE id=:p LIMIT 1');$ps->execute([':p'=>$postId]);$post=$ps->fetch();if(!$post||!canViewWallPostRow(['id'=>$memberId,'status'=>'active'],$post))return ['ok'=>false,'error'=>'Beitrag nicht sichtbar.'];
     $pdo->prepare('INSERT INTO {wall_saved} (member_id, post_id) VALUES (:m, :p)')->execute([':m' => $memberId, ':p' => $postId]);
     return ['ok' => true, 'saved' => true, 'msg' => 'Beitrag gemerkt — du findest ihn unter „Gemerkte Beiträge“.'];
 }
@@ -1267,7 +1268,7 @@ function v70MySavedPosts(int $memberId, int $limit = 30): array
         $stmt->bindValue(':m', $memberId, PDO::PARAM_INT);
         $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
         $stmt->execute();
-        return $stmt->fetchAll();
+        return array_values(array_filter($stmt->fetchAll(),fn($r)=>canViewWallPostRow(['id'=>$memberId,'status'=>'active'],$r)));
     } catch (Throwable $ex) {
         return [];
     }
@@ -1358,7 +1359,7 @@ function v70NotifyForumSubscribers(int $topicId, int $exceptMemberId, int $postI
         return;
     }
     try {
-        $stmt = getPDO()->prepare('SELECT member_id FROM {forum_subscriptions} WHERE topic_id = :t AND member_id != :e');
+        $stmt = getPDO()->prepare('SELECT s.member_id FROM {forum_subscriptions} s JOIN {forum_topics} t ON t.id=s.topic_id WHERE s.topic_id = :t AND s.member_id != :e AND s.member_id != t.member_id');
         $stmt->execute([':t' => $topicId, ':e' => $exceptMemberId]);
         foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $mid) {
             notifyMember((int) $mid, 'forum_reply', $exceptMemberId, $postId, 'Neue Antwort im abonnierten Thema „' . mb_substr($topicTitle, 0, 80) . '“. ', 'forum-thema.php?id=' . $topicId . '#post-' . $postId);

@@ -8,22 +8,7 @@ declare(strict_types=1);
 /** Benachrichtigungstypen mit deutschen Namen. */
 function notifyTypes(): array
 {
-    return [
-        'private_message' => 'Private Nachrichten',
-        'friend_request' => 'Freundschaftsanfragen',
-        'friend_accepted' => 'Freundschaft angenommen',
-        'wall_comment' => 'Kommentare auf Wall-Beiträge',
-        'wall_like' => 'Likes auf Wall-Beiträge',
-        'wall_repost' => 'Reposts',
-        'forum_reply' => 'Forum-Antworten',
-        'forum_mention' => 'Forum-Erwähnungen (@Name)',
-        'forum_group_mention' => 'Forum-Gruppen-Erwähnungen (@Mitglied)',
-        'giveaway_win' => 'Gewinnspiel-Gewinne',
-        'event_reminder' => 'Event-Erinnerungen',
-        'event_waitlist' => 'Event-Warteliste (Nachrücken)',
-        'profile_answer' => 'Antworten auf Profilfragen',
-        'feedback_status' => 'Feedback-Status',
-    ];
+    return function_exists('notifyTypes101') ? notifyTypes101() : ['private_message'=>'Private Nachrichten','friend_request'=>'Freundschaftsanfragen','wall_comment'=>'Wall-Kommentare','wall_like'=>'Wall-Likes','forum_reply'=>'Forum-Antworten','event_reminder'=>'Event-Erinnerungen'];
 }
 
 /** Ist ein Typ für ein Mitglied eingeschaltet? Standard: alle an. */

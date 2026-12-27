@@ -57,7 +57,8 @@ function friendSuggestions(int $memberId): array
         $in = implode(',', array_fill(0, count($ids), '?'));
         $stmt = $pdo->prepare("SELECT id, display_name, username, avatar_url FROM {members} WHERE id IN ({$in}) AND status = 'active' ORDER BY FIELD(id, {$in})");
         $stmt->execute(array_merge($ids, $ids));
-        return $stmt->fetchAll();
+        $rows=$stmt->fetchAll();
+        return function_exists('privacyFilterRows')?privacyFilterRows(['id'=>$memberId,'status'=>'active'],$rows,'id','privacy_search'):$rows;
     } catch (Throwable $ex) {
         return [];
     }

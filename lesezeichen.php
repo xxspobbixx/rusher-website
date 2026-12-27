@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/includes/member_auth.php';
+require_once __DIR__.'/includes/forum.php';
 requireMemberLogin('Bitte einloggen, um deine Lesezeichen zu sehen.');
 $me=currentMember();if($me===null){header('Location: login.php');exit;}
 $pdo=getPDO();$msg='';
@@ -14,9 +15,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){csrf_check();$type=(string)($_POST['typ'
 }
 $filter=in_array($_GET['typ']??'', ['alle','wall','forum','clips'],true)?$_GET['typ']:'alle';
 $items=[];
-try{$st=$pdo->prepare("SELECT 'wall' typ,w.id,w.content titel,w.created_at datum,s.created_at gespeichert,m.display_name autor FROM {wall_saved} s JOIN {wall_posts} w ON w.id=s.post_id JOIN {members} m ON m.id=w.member_id WHERE s.member_id=:m AND w.status='visible'");$st->execute([':m'=>(int)$me['id']]);$items=array_merge($items,$st->fetchAll());}catch(Throwable $ex){}
-try{$st=$pdo->prepare("SELECT 'forum' typ,t.id,t.title titel,t.created_at datum,b.created_at gespeichert,m.display_name autor FROM {forum_bookmarks} b JOIN {forum_topics} t ON t.id=b.topic_id JOIN {members} m ON m.id=t.member_id WHERE b.member_id=:m AND t.status<>'hidden' AND COALESCE(t.is_archived,0)=0");$st->execute([':m'=>(int)$me['id']]);$items=array_merge($items,$st->fetchAll());}catch(Throwable $ex){}
-try{$st=$pdo->prepare("SELECT 'clip' typ,c.id,c.title titel,c.created_at datum,s.created_at gespeichert,m.display_name autor FROM {clip_saves} s JOIN {clips} c ON c.id=s.clip_id JOIN {members} m ON m.id=c.member_id WHERE s.member_id=:m AND c.visible=1");$st->execute([':m'=>(int)$me['id']]);$items=array_merge($items,$st->fetchAll());}catch(Throwable $ex){}
+try{$st=$pdo->prepare("SELECT 'wall' typ,w.id,w.member_id autor_id,w.audience,w.content titel,w.created_at datum,s.created_at gespeichert,m.display_name autor FROM {wall_saved} s JOIN {wall_posts} w ON w.id=s.post_id JOIN {members} m ON m.id=w.member_id WHERE s.member_id=:m AND w.status='visible'");$st->execute([':m'=>(int)$me['id']]);$items=array_merge($items,array_values(array_filter($st->fetchAll(),fn($r)=>canViewAuthorContent($me,(int)$r['autor_id'],'privacy_posts',(string)($r['audience']??'members')))));}catch(Throwable $ex){}
+try{$st=$pdo->prepare("SELECT 'forum' typ,t.id,t.member_id autor_id,t.category_id,t.title titel,t.created_at datum,b.created_at gespeichert,m.display_name autor FROM {forum_bookmarks} b JOIN {forum_topics} t ON t.id=b.topic_id JOIN {members} m ON m.id=t.member_id WHERE b.member_id=:m AND t.status<>'hidden' AND COALESCE(t.is_archived,0)=0");$st->execute([':m'=>(int)$me['id']]);$rows=$st->fetchAll();foreach($rows as $r){$cs=$pdo->prepare('SELECT * FROM {forum_categories} WHERE id=:id');$cs->execute([':id'=>(int)$r['category_id']]);$cat=$cs->fetch();if($cat&&forumCategoryCan($me,$cat,'read')&&canViewAuthorContent($me,(int)$r['autor_id'],'privacy_posts'))$items[]=$r;}}catch(Throwable $ex){}
+try{$st=$pdo->prepare("SELECT 'clip' typ,c.id,c.member_id autor_id,c.title titel,c.created_at datum,s.created_at gespeichert,m.display_name autor FROM {clip_saves} s JOIN {clips} c ON c.id=s.clip_id JOIN {members} m ON m.id=c.member_id WHERE s.member_id=:m AND c.visible=1");$st->execute([':m'=>(int)$me['id']]);$items=array_merge($items,privacyFilterRows($me,$st->fetchAll(),'autor_id','privacy_posts'));}catch(Throwable $ex){}
 usort($items,fn($a,$b)=>strcmp((string)$b['gespeichert'],(string)$a['gespeichert']));
 if($filter!=='alle')$items=array_values(array_filter($items,fn($i)=>$i['typ']===($filter==='clips'?'clip':$filter)));
 $pageTitle='Lesezeichen';$active='members';include __DIR__.'/includes/header.php';

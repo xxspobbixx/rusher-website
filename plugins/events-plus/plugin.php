@@ -49,8 +49,8 @@ function eventsPlusGet(int $eventId): ?array
  * notifications-Text). Nur wenn das Plugin aktiv ist. */
 function eventsReminderCheck(): void
 {
-    if (!isPluginActive('events-plus')) {
-        return;
+    if (!isPluginActive('events-plus') || function_exists('eventReminderCheckCore')) {
+        return; // Core is the single event-reminder producer since v10.0.0.
     }
     try {
         $pdo = getPDO();

@@ -441,7 +441,7 @@ $renderWallPost = static function (array $p) use ($me, $base, $singleId, $wallAv
 ?>
             <?php
             $isAnon = !empty($p['anonymous']) && (int) $p['member_id'] !== (int) $me['id'] && !isCommunityModerator();
-            $authorOnline = !$isAnon && memberIsOnline($p['last_activity'] ?? null, !empty($p['invisible_mode']));
+            $authorOnline = !$isAnon && memberIsOnline($p['last_activity'] ?? null, !empty($p['invisible_mode'])) && privacyAllows($me,['id'=>(int)$p['member_id'],'status'=>'active'],'privacy_online');
             $isPinned = !empty($p['is_pinned']);
             $wallFrame870 = (!$isAnon && function_exists('v70ShopDisplay')) ? (string) (v70ShopDisplay((int) $p['member_id'])['wall_frame'] ?? '') : '';
             ?>
@@ -513,7 +513,7 @@ $renderWallPost = static function (array $p) use ($me, $base, $singleId, $wallAv
                 <?php if (!empty($p['image_url'])): ?><p><img class="wall-image" src="<?php echo e($p['image_url']); ?>" alt="Bild zum Wall-Beitrag" loading="lazy"></p><?php endif; ?>
                 <?php if (!empty($p['image_path'])): ?><p><a class="wall-lightbox-link" href="<?php echo e($p['image_path']); ?>"><img class="wall-image wall-upload-image" src="<?php echo e($p['image_path']); ?>" alt="Hochgeladenes Bild zum Wall-Beitrag" loading="lazy"></a></p><?php endif; ?>
                 <?php echo wallVideoHtml((string) ($p['video_url'] ?? '')); ?>
-                <?php if (!empty($p['clip_id'])): $clipCard = clipsForWallPost((int) $p['clip_id']); if ($clipCard !== null) { echo clipsWallCardHtml($clipCard); } endif; ?>
+                <?php if (!empty($p['clip_id'])): $clipCard = clipsForWallPost((int) $p['clip_id'],(int)$me['id']); if ($clipCard !== null) { echo clipsWallCardHtml($clipCard); } endif; ?>
                 <?php // v7.3: Plugin Link-Vorschau — Vorschaukarte für den ersten externen Link. ?>
                 <?php if (function_exists('linkPreviewHtml')): echo linkPreviewHtml((string) $p['content']); endif; ?>
               <?php endif; ?>

@@ -354,8 +354,8 @@ function getWallPosts(int $viewerId, array $opts = []): array
     $originals = [];
     if ($origIds !== []) {
         $in = implode(',', array_map('intval', array_keys($origIds)));
-        foreach ($pdo->query("SELECT p.*, m.username, m.display_name, m.points, m.verified FROM {wall_posts} p JOIN {members} m ON m.id = p.member_id WHERE p.id IN ($in)")->fetchAll() as $o) {
-            $originals[(int) $o['id']] = $o;
+        foreach ($pdo->query("SELECT p.*, m.username, m.display_name, m.points, m.verified FROM {wall_posts} p JOIN {members} m ON m.id = p.member_id WHERE p.id IN ($in) AND p.status='visible' AND m.status='active'")->fetchAll() as $o) {
+            if (canViewWallPostRow($viewerRow,$o)) $originals[(int) $o['id']] = $o;
         }
     }
     foreach ($posts as &$p) {
@@ -417,9 +417,9 @@ function countWallPosts(int $viewerId, array $opts = []): int
 function repostWallPost(int $postId, int $memberId): bool
 {
     $pdo = getPDO();
-    $stmt = $pdo->prepare('SELECT id FROM {wall_posts} WHERE id = :id AND status = \'visible\' LIMIT 1');
+    $stmt = $pdo->prepare('SELECT * FROM {wall_posts} WHERE id = :id AND status = \'visible\' LIMIT 1');
     $stmt->execute([':id' => $postId]);
-    if ($stmt->fetch() === false) {
+    $orig=$stmt->fetch(); if ($orig === false || !canViewWallPostRow(['id'=>$memberId,'status'=>'active'],$orig)) {
         return false;
     }
     try {
@@ -457,8 +457,9 @@ function getWallComments(int $postId, int $viewerId): array
             . ' EXISTS (SELECT 1 FROM {wall_comment_likes} cl2 WHERE cl2.comment_id = c.id AND cl2.member_id = :me) AS liked_by_me'
             . ' FROM {wall_comments} c JOIN {members} m ON m.id = c.member_id'
             . " WHERE c.post_id = :p AND m.status = 'active' AND " . shadowBanWhere('m') . ' ORDER BY c.created_at ASC, c.id ASC');
+        $ps=getPDO()->prepare('SELECT * FROM {wall_posts} WHERE id=:p LIMIT 1');$ps->execute([':p'=>$postId]);$post=$ps->fetch();if(!$post||!canViewWallPostRow(['id'=>$viewerId,'status'=>'active'],$post))return [];
         $stmt->execute([':p' => $postId, ':me' => $viewerId, ':sb_me' => $viewerId]);
-        return $stmt->fetchAll();
+        return privacyFilterRows(['id'=>$viewerId,'status'=>'active'],$stmt->fetchAll(),'member_id','privacy_posts');
     } catch (Throwable $ex) {
         return [];
     }

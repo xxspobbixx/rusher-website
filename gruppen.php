@@ -56,7 +56,7 @@ else { $where[]="(s.visibility='public' OR EXISTS(SELECT 1 FROM {squad_membershi
 if ($q!=='') { $where[]='(s.name LIKE :q OR s.description LIKE :q OR s.game LIKE :q OR s.category LIKE :q OR s.tags LIKE :q)'; $params[':q']='%'.$q.'%'; }
 $sql='SELECT s.*,o.username owner_username,o.display_name owner_display,(SELECT COUNT(*) FROM {squad_memberships} sm WHERE sm.squad_id=s.id AND sm.status=\'active\') member_count,(SELECT role FROM {squad_memberships} mine WHERE mine.squad_id=s.id AND mine.member_id=:me2 AND mine.status=\'active\' LIMIT 1) my_role FROM {squads} s JOIN {members} o ON o.id=COALESCE(NULLIF(s.owner_id,0),s.created_by) WHERE '.implode(' AND ',$where).' ORDER BY s.updated_at DESC,s.id DESC LIMIT 100';
 $params[':me2']=(int)$me['id'];
-try{$st=$pdo->prepare($sql);$st->execute($params);$groups=$st->fetchAll();}catch(Throwable $ex){$groups=[];$error='Gruppen konnten nicht geladen werden. Bitte Update/Repair ausführen.';}
+try{$st=$pdo->prepare($sql);$st->execute($params);$groups=array_values(array_filter($st->fetchAll(),fn($g)=>!empty($g['my_role'])||privacyAllows($me,['id'=>(int)($g['owner_id']?:$g['created_by']),'status'=>'active'],'privacy_groups')));}catch(Throwable $ex){$groups=[];$error='Gruppen konnten nicht geladen werden. Bitte Update/Repair ausführen.';}
 $invites=[];
 try{$st=$pdo->prepare("SELECT i.*,s.name,s.description,m.display_name inviter FROM {squad_invites} i JOIN {squads} s ON s.id=i.squad_id JOIN {members} m ON m.id=i.invited_by WHERE i.member_id=:m AND i.status='pending' ORDER BY i.created_at DESC");$st->execute([':m'=>(int)$me['id']]);$invites=$st->fetchAll();}catch(Throwable $ex){}
 include __DIR__.'/includes/header.php';

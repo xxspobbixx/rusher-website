@@ -1126,6 +1126,11 @@ $addCheck('v10.1.0','Wall Zielgruppe',str_contains($mig101,'audience')&&str_cont
 $addCheck('v10.1.0','Daten/Deaktivieren/Löschen',str_contains($setCode,'daten-export.php')&&str_contains($setCode,'deactivate')&&str_contains($setCode,'LOESCHEN'),'Daten fehlen');
 $addCheck('v10.1.0','Migration Version zuletzt',str_contains($mig101,"site_version','10.1.0'")||str_contains($mig101,"'site_version','10.1.0'"),'Migration fehlt');
 $addCheck('v10.1.0','site_version 10.1.0 oder neuer',version_compare(setting('site_version','0'),'10.1.0','>='),'aktuell: '.setting('site_version','(leer)'));
+$notifCode101=(string)@file_get_contents(__DIR__.'/../includes/notifications.php');
+$addCheck('v10.1.0','Notification ENUM vollständig inkl follow/story/system',str_contains($mig101,"'follow','story_reaction','system'")&&str_contains($mig101,'moderation_warning')&&str_contains($mig101,'forum_group_mention'),'ENUM unvollständig');
+$addCheck('v10.1.0','Notification Dispatch Claim/Owner-Flags',str_contains($mig101,'bell_visible')&&str_contains($mig101,'email_wanted')&&str_contains($mig101,'notify_email_owner')&&str_contains($notifCode101,'email_dispatched_at=NOW() WHERE id=:id AND email_dispatched_at IS NULL'),'Dispatch fehlt');
+$addCheck('v10.1.0','Privacy alte Oberflächen',str_contains($helperCode,'canViewAuthorContent')&&str_contains((string)@file_get_contents(__DIR__.'/../includes/forum.php'),'privacyFilterRows($viewerMember')&&str_contains((string)@file_get_contents(__DIR__.'/../includes/gallery.php'),'privacy_photos'),'Privacy-Filter fehlen');
+$addCheck('v10.1.0','Online/Suche/Erwähnung Privacy',str_contains($helperCode,'onlineVisibleTo')&&str_contains($helperCode,'searchVisibleTo')&&str_contains($helperCode,'mentionAllowed'),'Helper fehlen');
 
 
 

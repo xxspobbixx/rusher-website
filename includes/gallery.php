@@ -3,6 +3,7 @@
 // Sichtbarkeit: Gäste nie; private Alben nur Inhaber; Mitglieder-Alben
 // nur, wenn Profil sichtbar (canViewMemberProfile) und keine Blockierung.
 declare(strict_types=1);
+require_once __DIR__ . '/profile_settings.php';
 
 function galleryEnsureTables(): void
 {
@@ -26,6 +27,7 @@ function galleryCanViewOwner(?array $viewer, array $owner): bool
     if ($viewer === null) return false;
     if ((int) $viewer['id'] === (int) $owner['id']) return true;
     if (function_exists('isBlockedBetween') && isBlockedBetween((int) $viewer['id'], (int) $owner['id'])) return false;
+    if (!privacyAllows($viewer,$owner,'privacy_photos')) return false;
     return function_exists('canViewMemberProfile') ? canViewMemberProfile($viewer, $owner) : true;
 }
 
@@ -63,7 +65,9 @@ function galleryAlbumsFor(int $ownerId, ?array $viewer): array
             . ' ORDER BY a.sort_order, a.created_at DESC';
         $stmt = getPDO()->prepare($sql);
         $stmt->execute([':m' => $ownerId]);
-        return $stmt->fetchAll() ?: [];
+        $rows=$stmt->fetchAll() ?: [];
+        if(!$own && ($viewer===null||!privacyAllows($viewer,['id'=>$ownerId,'status'=>'active'],'privacy_photos')))return [];
+        return $rows;
     } catch (Throwable $ex) { return []; }
 }
 
@@ -77,7 +81,7 @@ function galleryPhotos(int $albumId, int $viewerId): array
             . ' EXISTS(SELECT 1 FROM {gallery_photo_likes} l2 WHERE l2.photo_id = p.id AND l2.member_id = :v) AS liked'
             . ' FROM {gallery_photos} p WHERE p.album_id = :a AND p.status = \'visible\' ORDER BY p.sort_order, p.id');
         $stmt->execute([':a' => $albumId, ':v' => $viewerId]);
-        return $stmt->fetchAll() ?: [];
+        return $viewerId>0?privacyFilterRows(['id'=>$viewerId,'status'=>'active'],$stmt->fetchAll()?:[],'member_id','privacy_posts'):[];
     } catch (Throwable $ex) { return []; }
 }
 
@@ -239,7 +243,7 @@ function galleryComments(int $photoId, int $viewerId = 0): array
             . ' EXISTS(SELECT 1 FROM {gallery_comment_likes} cl2 WHERE cl2.comment_id = c.id AND cl2.member_id = :v) AS liked'
             . ' FROM {gallery_comments} c JOIN {members} m ON m.id = c.member_id WHERE c.photo_id = :p AND c.status = \'visible\' ORDER BY c.created_at, c.id');
         $stmt->execute([':p' => $photoId, ':v' => $viewerId]);
-        return $stmt->fetchAll() ?: [];
+        return $viewerId>0?privacyFilterRows(['id'=>$viewerId,'status'=>'active'],$stmt->fetchAll()?:[],'member_id','privacy_posts'):[];
     } catch (Throwable $ex) { return []; }
 }
 
@@ -255,7 +259,7 @@ function galleryAlbumComments(int $albumId, int $viewerId = 0, int $limit = 30):
             . ' FROM {gallery_comments} c JOIN {gallery_photos} p ON p.id = c.photo_id AND p.album_id = :a AND p.status = \'visible\''
             . ' JOIN {members} m ON m.id = c.member_id WHERE c.status = \'visible\' ORDER BY c.created_at DESC, c.id DESC LIMIT ' . max(1, min(100, $limit)));
         $stmt->execute([':a' => $albumId, ':v' => $viewerId]);
-        return $stmt->fetchAll() ?: [];
+        return $viewerId>0?privacyFilterRows(['id'=>$viewerId,'status'=>'active'],$stmt->fetchAll()?:[],'member_id','privacy_posts'):[];
     } catch (Throwable $ex) { return []; }
 }
 

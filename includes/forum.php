@@ -144,7 +144,8 @@ function getForumTopics(int $categoryId, int $limit = 30, int $offset = 0, int $
     $stmt->bindValue(':off', $offset, PDO::PARAM_INT);
     if ($tag !== '') $stmt->bindValue(':tag', $tag);
     $stmt->execute();
-    return $stmt->fetchAll();
+    $rows=$stmt->fetchAll();
+    return $viewerMember!==null&&!forumIsModerator($viewerMember)?privacyFilterRows($viewerMember,$rows,'member_id','privacy_posts'):$rows;
 }
 
 /** Anzahl sichtbarer Themen in einer Kategorie. */
@@ -194,6 +195,7 @@ function getForumPosts(int $topicId, bool $includeHidden = false, int $viewerId 
         $stmt->execute([':t' => $topicId, ':sb_me' => $viewerId]);
     }
     $posts = $stmt->fetchAll();
+    if(!$includeHidden&&$viewerId>0){$viewer0=forumMemberById($viewerId);if($viewer0!==null&&!forumIsModerator($viewer0))$posts=privacyFilterRows($viewer0,$posts,'member_id','privacy_posts');}
     // v9.2.0: Warteschlange — ausstehende Beiträge nur Autor + Mod.
     if (!$includeHidden && forumColumnExists('forum_posts', 'approval_status')) {
         $viewer = forumMemberById($viewerId);
@@ -307,12 +309,11 @@ function searchForum(string $q, ?array $member, array $filters = []): array
     $results = [];
     // v6.8: Shadow-Ban auch in der Forum-Suche (Autor sieht eigene Themen).
     $shadow = shadowBanColumnExists() ? ' AND (m.shadow_banned = 0 OR m.id = :sb_me)' : '';
-    $stmt = $pdo->prepare('SELECT t.id, t.title, t.tags, t.prefix_id, t.topic_type, t.is_solved, t.is_archived, t.is_featured, t.best_post_id, t.category_id, c.name AS category_name, c.public_read, p.content AS text FROM {forum_topics} t JOIN {forum_categories} c ON c.id = t.category_id JOIN {forum_posts} p ON p.topic_id = t.id JOIN {members} m ON m.id = t.member_id WHERE t.status <> \'hidden\' AND t.deleted_at IS NULL AND p.status = \'visible\' AND p.deleted_at IS NULL' . forumArchiveSql($member, 't') . forumApprovalSql($member, 't') . $shadow . $filterSql . ' AND (:q3 = \'%%\' OR t.title LIKE :q1 OR p.content LIKE :q2) GROUP BY t.id ORDER BY t.is_featured DESC, t.last_post_at DESC, t.id DESC LIMIT 30');
+    $stmt = $pdo->prepare('SELECT t.id, t.member_id, p.member_id AS post_member_id, t.title, t.tags, t.prefix_id, t.topic_type, t.is_solved, t.is_archived, t.is_featured, t.best_post_id, t.category_id, c.name AS category_name, c.public_read, p.content AS text FROM {forum_topics} t JOIN {forum_categories} c ON c.id = t.category_id JOIN {forum_posts} p ON p.topic_id = t.id JOIN {members} m ON m.id = t.member_id WHERE t.status <> \'hidden\' AND t.deleted_at IS NULL AND p.status = \'visible\' AND p.deleted_at IS NULL' . forumArchiveSql($member, 't') . forumApprovalSql($member, 't') . $shadow . $filterSql . ' AND (:q3 = \'%%\' OR t.title LIKE :q1 OR p.content LIKE :q2) GROUP BY t.id ORDER BY t.is_featured DESC, t.last_post_at DESC, t.id DESC LIMIT 30');
     $stmt->execute($params);
     foreach ($stmt->fetchAll() as $r) {
-        if (!forumCanReadCategory($member, $r)) {
-            continue;
-        }
+        if (!forumCanReadCategory($member, $r)) continue;
+        if($member!==null&&!forumIsModerator($member)&&(!canViewAuthorContent($member,(int)$r['member_id'])||!canViewAuthorContent($member,(int)$r['post_member_id'])))continue;
         $results[] = ['type' => 'Forum', 'title' => (string) $r['title'], 'text' => (string) $r['text'], 'url' => 'forum-thema.php?id=' . (int) $r['id'], 'tags' => (string) ($r['tags'] ?? ''), 'category_name' => (string) $r['category_name'], 'solved' => !empty($r['is_solved']) || !empty($r['best_post_id']), 'archived' => !empty($r['is_archived']), 'featured' => !empty($r['is_featured'])];
     }
     return $results;
@@ -759,7 +760,7 @@ function forumFeaturedTopics(?array $member, int $limit = 5): array
         $stmt->execute();
         $out = [];
         foreach ($stmt->fetchAll() ?: [] as $r) {
-            if (forumCanReadCategory($member, $r)) $out[] = $r;
+            if (forumCanReadCategory($member, $r)&&($member===null||forumIsModerator($member)||canViewAuthorContent($member,(int)$r['member_id']))) $out[] = $r;
         }
         return $out;
     } catch (Throwable $ex) { return []; }
@@ -1148,6 +1149,7 @@ function forumGroupMentionRecipients(array $group, int $actorId, ?array $topic =
         if (!in_array($slug, $group['slugs'], true)) continue;
         if ($topic !== null && !empty($topic['is_archived']) && !forumIsModerator($row)) continue;
         if ($category !== null && !forumCanReadCategory($row, $category)) continue;
+        $actorRow=forumMemberById($actorId); if($actorRow!==null&&!mentionAllowed($actorRow,$row))continue;
         $out[] = $row;
     }
     return $out;
@@ -1232,6 +1234,7 @@ function forumNotifyMentions(string $text, int $actorId, int $topicId, string $t
         if ($rid === $actorId && !$settings['notify_self']) continue;
         if ($topic !== null && !empty($topic['is_archived']) && !forumIsModerator($row)) continue;
         if ($category !== null && !forumCanReadCategory($row, $category)) continue;
+        if ($actor !== null && $rid !== $actorId && !mentionAllowed($actor,$row)) continue;
         if (forumMentionLogExists($postId, 'user', (string) $rid)) { $notifiedIds[$rid] = true; continue; }
         if (function_exists('notifyMember')) {
             notifyMember($rid, 'forum_mention', $actorId, $topicId,
@@ -1310,13 +1313,15 @@ function forumMentionSearch(string $q, int $limit = 8, ?array $actor = null): ar
         }
     }
     try {
-        $stmt = getPDO()->prepare("SELECT username, display_name, avatar_url FROM {members} WHERE status = 'active' AND (username LIKE :q OR display_name LIKE :q2) ORDER BY username ASC LIMIT :lim");
+        $stmt = getPDO()->prepare("SELECT id, username, display_name, avatar_url, status FROM {members} WHERE status = 'active' AND (username LIKE :q OR display_name LIKE :q2) ORDER BY username ASC LIMIT :lim");
         $stmt->bindValue(':q', $q . '%');
         $stmt->bindValue(':q2', $q . '%');
         $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
         $stmt->execute();
         foreach ($stmt->fetchAll() ?: [] as $row) {
             if (forumResolveGroupMention((string) $row['username']) !== null && $actor !== null && forumIsModerator($actor)) continue;
+            if ($actor !== null && ((int)$row['id']!==(int)$actor['id']) && (!searchVisibleTo($actor,$row)||!mentionAllowed($actor,$row))) continue;
+            unset($row['id'],$row['status']);
             $row['is_group'] = 0;
             $out[] = $row;
         }
@@ -1412,7 +1417,7 @@ function forumSimilarTopics(array $topic, ?array $member, int $limit = 5): array
         $stmt->execute($params);
         $out = [];
         foreach ($stmt->fetchAll() ?: [] as $r) {
-            if (forumCanReadCategory($member, $r)) $out[] = $r;
+            if (forumCanReadCategory($member, $r)&&($member===null||forumIsModerator($member)||canViewAuthorContent($member,(int)$r['member_id']))) $out[] = $r;
         }
         return $out;
     } catch (Throwable $ex) { return []; }
@@ -1440,7 +1445,7 @@ function forumTopWeek(?array $member): array
 {
     $out = ['topics' => [], 'members' => []];
     try {
-        $stmt = getPDO()->prepare('SELECT t.id, t.title, t.reply_count, t.views, COUNT(p.id) AS week_posts FROM {forum_topics} t LEFT JOIN {forum_posts} p ON p.topic_id = t.id AND p.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) AND p.status = \'visible\' WHERE t.status <> \'hidden\' AND t.deleted_at IS NULL'
+        $stmt = getPDO()->prepare('SELECT t.id, t.member_id, p.member_id AS post_member_id, t.title, t.reply_count, t.views, COUNT(p.id) AS week_posts FROM {forum_topics} t LEFT JOIN {forum_posts} p ON p.topic_id = t.id AND p.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) AND p.status = \'visible\' WHERE t.status <> \'hidden\' AND t.deleted_at IS NULL'
             . forumArchiveSql($member, 't') . forumApprovalSql($member, 't')
             . ' GROUP BY t.id ORDER BY week_posts DESC, t.views DESC LIMIT 5');
         $stmt->execute();

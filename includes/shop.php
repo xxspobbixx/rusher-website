@@ -332,7 +332,7 @@ function shopPurchase(int $buyerId, int $itemId, ?string $giftToUsername = null)
     }
 
     if ($giftedBy !== null && function_exists('notifyMember')) {
-        $buyerStmt = $pdo->prepare('SELECT username, display_name FROM {members} WHERE id = :m LIMIT 1');
+        $buyerStmt = $pdo->prepare('SELECT id, username, display_name, status FROM {members} WHERE id = :m LIMIT 1');
         $buyerStmt->execute([':m' => $buyerId]);
         $buyer = $buyerStmt->fetch() ?: [];
         $buyerName = (string) ($buyer['display_name'] ?? $buyer['username'] ?? 'Ein Mitglied');
@@ -348,11 +348,13 @@ function shopPurchase(int $buyerId, int $itemId, ?string $giftToUsername = null)
 function shopGiftCandidates(int $exceptId, int $limit = 200): array
 {
     try {
-        $stmt = getPDO()->prepare("SELECT username, display_name FROM {members} WHERE status = 'active' AND id <> :m ORDER BY display_name ASC LIMIT :lim");
+        $stmt = getPDO()->prepare("SELECT id, username, display_name, status FROM {members} WHERE status = 'active' AND id <> :m ORDER BY display_name ASC LIMIT :lim");
         $stmt->bindValue(':m', $exceptId, PDO::PARAM_INT);
         $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
         $stmt->execute();
-        return $stmt->fetchAll();
+        $rows=$stmt->fetchAll();
+        if(function_exists('privacyFilterRows'))$rows=privacyFilterRows(['id'=>$exceptId,'status'=>'active'],$rows,'id','privacy_search');
+        return array_map(fn($r)=>['username'=>$r['username'],'display_name'=>$r['display_name']],$rows);
     } catch (Throwable $ex) {
         return [];
     }

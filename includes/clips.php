@@ -196,7 +196,7 @@ function clipsFeed(int $viewerId, string $tab, string $query, string $tag, int $
     $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
     $stmt->bindValue(':off', $offset, PDO::PARAM_INT);
     $stmt->execute();
-    return $stmt->fetchAll();
+    return privacyFilterRows(['id'=>$viewerId,'status'=>'active'],$stmt->fetchAll(),'member_id','privacy_posts');
 }
 
 function clipsCount(int $viewerId, string $tab, string $query, string $tag): int
@@ -216,7 +216,7 @@ function clipsRecordView(int $viewerId, int $clipId): array
     $stmt = $pdo->prepare('SELECT member_id, views FROM {clips} WHERE id = :id AND visible = 1 LIMIT 1');
     $stmt->execute([':id' => $clipId]);
     $clip = $stmt->fetch();
-    if ($clip === false) {
+    if ($clip === false || !canViewAuthorContent(['id'=>$viewerId,'status'=>'active'],(int)$clip['member_id'],'privacy_posts')) {
         return ['ok' => false, 'error' => 'Clip nicht gefunden.'];
     }
     $views = (int) $clip['views'];
@@ -243,6 +243,7 @@ function clipsToggleSave(int $memberId, int $clipId): array
         $pdo->prepare('DELETE FROM {clip_saves} WHERE clip_id = :c AND member_id = :m')->execute([':c' => $clipId, ':m' => $memberId]);
         return ['ok' => true, 'saved' => false];
     }
+    $cs=$pdo->prepare('SELECT member_id FROM {clips} WHERE id=:c AND visible=1 LIMIT 1');$cs->execute([':c'=>$clipId]);$clip=$cs->fetch();if(!$clip||!canViewAuthorContent(['id'=>$memberId,'status'=>'active'],(int)$clip['member_id'],'privacy_posts'))return ['ok'=>false,'error'=>'Clip nicht sichtbar.'];
     $pdo->prepare('INSERT IGNORE INTO {clip_saves} (clip_id, member_id) VALUES (:c, :m)')->execute([':c' => $clipId, ':m' => $memberId]);
     return ['ok' => true, 'saved' => true];
 }
@@ -256,6 +257,7 @@ function clipsToggleFollow(int $followerId, int $followedId): array
         return ['ok' => false, 'error' => 'Folgen ist noch nicht eingerichtet (Migration fehlt).'];
     }
     $pdo = getPDO();
+    if(!canViewAuthorContent(['id'=>$followerId,'status'=>'active'],$followedId,'privacy_search'))return ['ok'=>false,'error'=>'Profil nicht sichtbar.'];
     $stmt = $pdo->prepare('SELECT id FROM {member_follows} WHERE follower_id = :a AND followed_id = :b LIMIT 1');
     $stmt->execute([':a' => $followerId, ':b' => $followedId]);
     if ($stmt->fetch() !== false) {
@@ -286,7 +288,7 @@ function clipsRepostToWall(int $memberId, int $clipId): array
     $stmt = $pdo->prepare('SELECT c.*, m.username FROM {clips} c JOIN {members} m ON m.id = c.member_id WHERE c.id = :id AND c.visible = 1 LIMIT 1');
     $stmt->execute([':id' => $clipId]);
     $clip = $stmt->fetch();
-    if ($clip === false) {
+    if ($clip === false || !canViewAuthorContent(['id'=>$memberId,'status'=>'active'],(int)$clip['member_id'],'privacy_posts')) {
         return ['ok' => false, 'error' => 'Clip nicht gefunden.'];
     }
     $dup = $pdo->prepare('SELECT id FROM {wall_posts} WHERE member_id = :m AND clip_id = :c AND status = \'visible\' LIMIT 1');
@@ -321,7 +323,7 @@ function clipsCreateWallPost(int $memberId, int $clipId, string $title, string $
 }
 
 /** Clip-Daten für eine Wall-Karte laden (oder null). */
-function clipsForWallPost(int $clipId): ?array
+function clipsForWallPost(int $clipId,int $viewerId=0): ?array
 {
     if ($clipId <= 0) {
         return null;
@@ -335,7 +337,7 @@ function clipsForWallPost(int $clipId): ?array
         );
         $stmt->execute([':id' => $clipId]);
         $row = $stmt->fetch();
-        return $row === false ? null : $row;
+        return ($row === false || $viewerId<=0 || !canViewAuthorContent(['id'=>$viewerId,'status'=>'active'],(int)$row['member_id'],'privacy_posts')) ? null : $row;
     } catch (Throwable $ex) {
         return null;
     }
@@ -419,7 +421,7 @@ function clipsActiveStoriesGrouped(int $viewerId): array
         }
         $stmt->execute();
         $groups = [];
-        foreach ($stmt->fetchAll() as $row) {
+        foreach (privacyFilterRows(['id'=>$viewerId,'status'=>'active'],$stmt->fetchAll(),'member_id','privacy_posts') as $row) {
             $mid = (int) $row['member_id'];
             if (!isset($groups[$mid])) {
                 $groups[$mid] = [
@@ -465,7 +467,7 @@ function clipsRecordStoryView(int $viewerId, int $storyId): array
     $stmt = $pdo->prepare('SELECT member_id, views FROM {wall_stories} WHERE id = :id AND expires_at > NOW() LIMIT 1');
     $stmt->execute([':id' => $storyId]);
     $story = $stmt->fetch();
-    if ($story === false) {
+    if ($story === false || !canViewAuthorContent(['id'=>$viewerId,'status'=>'active'],(int)$story['member_id'],'privacy_posts')) {
         return ['ok' => false, 'error' => 'Story nicht gefunden oder abgelaufen.'];
     }
     $views = (int) $story['views'];
@@ -493,7 +495,7 @@ function clipsReactToStory(int $memberId, int $storyId, string $emoji): array
     $stmt = $pdo->prepare('SELECT member_id FROM {wall_stories} WHERE id = :id AND expires_at > NOW() LIMIT 1');
     $stmt->execute([':id' => $storyId]);
     $story = $stmt->fetch();
-    if ($story === false) {
+    if ($story === false || !canViewAuthorContent(['id'=>$memberId,'status'=>'active'],(int)$story['member_id'],'privacy_posts')) {
         return ['ok' => false, 'error' => 'Story nicht gefunden oder abgelaufen.'];
     }
     $pdo->prepare('INSERT INTO {story_reactions} (story_id, member_id, emoji) VALUES (:s, :m, :e) ON DUPLICATE KEY UPDATE emoji = VALUES(emoji)')

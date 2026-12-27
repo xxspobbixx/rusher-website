@@ -29,9 +29,10 @@ function profileSettingsEnsureTables(): void {
     }catch(Throwable $e){}
 }
 function profileSettingsGet(int $memberId): array {
+    static $cache=[]; if(isset($cache[$memberId]))return $cache[$memberId];
     profileSettingsEnsureTables(); $out=profileSettingsDefaults();
     try{$s=getPDO()->prepare('SELECT settings_json FROM {member_settings} WHERE member_id=:m');$s->execute([':m'=>$memberId]);$j=$s->fetchColumn();$a=is_string($j)?json_decode($j,true):null;if(is_array($a))$out=array_merge($out,array_intersect_key($a,$out));}catch(Throwable $e){}
-    return $out;
+    return $cache[$memberId]=$out;
 }
 function profileSettingsSave(int $memberId,array $values): array {
     profileSettingsEnsureTables(); $cur=profileSettingsGet($memberId); $aud=['public','members','friends','only_me'];
@@ -70,6 +71,25 @@ function privacyAllows(?array $viewer,array $target,string $key): bool {
 }
 function isMutedBy(int $memberId,int $otherId): bool {profileSettingsEnsureTables();try{$s=getPDO()->prepare('SELECT COUNT(*) FROM {member_mutes} WHERE muter_id=:a AND muted_id=:b');$s->execute([':a'=>$memberId,':b'=>$otherId]);return (int)$s->fetchColumn()>0;}catch(Throwable $e){return false;}}
 function interactionAllows(array $actor,array $target,string $key): bool {return audienceAllows($actor,$target,(string)(profileSettingsGet((int)$target['id'])[$key]??'members'));}
+
+function canViewAuthorContent(?array $viewer,int $authorId,string $privacyKey='privacy_posts',?string $audience=null): bool {
+    if($viewer!==null&&(int)$viewer['id']===$authorId)return true;
+    if($viewer===null)return false;
+    if(isBlockedBetween((int)$viewer['id'],$authorId)||isMutedBy((int)$viewer['id'],$authorId))return false;
+    $author=['id'=>$authorId,'status'=>'active'];
+    if($audience!==null&&!audienceAllows($viewer,$author,$audience))return false;
+    return privacyAllows($viewer,$author,$privacyKey);
+}
+function privacyFilterRows(?array $viewer,array $rows,string $authorKey='member_id',string $privacyKey='privacy_posts',?string $audienceKey=null): array {
+    return array_values(array_filter($rows,fn($r)=>canViewAuthorContent($viewer,(int)($r[$authorKey]??0),$privacyKey,$audienceKey!==null?(string)($r[$audienceKey]??'members'):null)));
+}
+function canViewWallPostRow(?array $viewer,array $post): bool {
+    if(($post['status']??'visible')!=='visible'&&($viewer===null||(int)$viewer['id']!==(int)($post['member_id']??0)))return false;
+    return canViewAuthorContent($viewer,(int)($post['member_id']??0),'privacy_posts',(string)($post['audience']??'members'));
+}
+function mentionAllowed(array $actor,array $target): bool {return interactionAllows($actor,$target,'allow_mentions')&&!isMutedBy((int)$target['id'],(int)$actor['id']);}
+function onlineVisibleTo(?array $viewer,array $target): bool {return privacyAllows($viewer,$target,'privacy_online')&&empty($target['invisible_mode']);}
+function searchVisibleTo(?array $viewer,array $target): bool {return $viewer!==null&&((int)$viewer['id']===(int)$target['id']||privacyAllows($viewer,$target,'privacy_search'));}
 function profileSections(array $settings): array {
     $all=['about','featured','friends','groups','badges','photos','activity'];
     $order=array_values(array_filter(array_map('trim',explode(',',(string)$settings['profile_sections'])),fn($x)=>in_array($x,$all,true)));
@@ -79,14 +99,16 @@ function profileSections(array $settings): array {
 }
 function notifyChannels(): array {return ['bell','email','push'];}
 function notifyTypes101(): array {return [
- 'friend_request'=>'Freundschaftsanfragen','friend_accepted'=>'Freundschaft angenommen','private_message'=>'Private Nachrichten',
- 'wall_like'=>'Wall-Likes','wall_comment'=>'Wall-Kommentare','wall_repost'=>'Wall-Reposts','comment_like'=>'Kommentar-Likes',
- 'forum_reply'=>'Forum-Antworten','forum_mention'=>'Forum-Erwähnungen','chat_mention'=>'Chat-Erwähnungen',
+ 'friend_request'=>'Freundschaftsanfragen','friend_accepted'=>'Freundschaft angenommen','private_message'=>'Private Nachrichten','follow'=>'Neue Follower',
+ 'wall_like'=>'Wall-Likes','wall_comment'=>'Wall-Kommentare','wall_repost'=>'Wall-Reposts','comment_like'=>'Kommentar-Likes','story_reaction'=>'Story-Reaktionen',
+ 'forum_reply'=>'Forum-Antworten','forum_mention'=>'Forum-Erwähnungen','forum_group_mention'=>'Forum-Gruppen-Erwähnungen','chat_mention'=>'Chat-Erwähnungen','group_message'=>'Gruppen-Nachrichten',
  'group_invite'=>'Gruppen-Einladungen','group_request'=>'Gruppen-Anfragen','group_post'=>'Gruppen-Beiträge','group_comment'=>'Gruppen-Kommentare','group_role'=>'Gruppen-Rollen',
- 'gallery_like'=>'Galerie-Likes','gallery_comment'=>'Galerie-Kommentare','event_reminder'=>'Event-Erinnerungen','badge'=>'Badges','shop_gift'=>'Shop-Geschenke','ticket_reply'=>'Ticket-Antworten'];}
+ 'gallery_like'=>'Galerie-Likes','gallery_comment'=>'Galerie-Kommentare','event_reminder'=>'Event-Erinnerungen','event_waitlist'=>'Event-Warteliste','giveaway_win'=>'Gewinnspiele','competition'=>'Wettbewerbe','poll'=>'Umfragen',
+ 'badge'=>'Badges','streak'=>'Login-Serie','wheel'=>'Glücksrad','shop_gift'=>'Shop-Geschenke','ticket_reply'=>'Ticket-Antworten','feedback_status'=>'Feedback-Status','profile_answer'=>'Profil-Antworten',
+ 'apk_approved'=>'Store-Freigaben','quiz_approved'=>'Quiz-Freigaben','store_update'=>'Store-Updates','store_review'=>'Store-Bewertungen','moderation_warning'=>'Moderations-Hinweise','system'=>'System'];}
 function notifyPrefGet(int $memberId,string $type): array {
     $out=['bell'=>1,'email'=>0,'push'=>1];
-    try{$s=getPDO()->prepare('SELECT enabled,email_enabled,push_enabled FROM {member_notify_prefs} WHERE member_id=:m AND type=:t');$s->execute([':m'=>$memberId,':t'=>$type]);$r=$s->fetch();if($r)$out=['bell'=>(int)$r['enabled'],'email'=>(int)($r['email_enabled']??0),'push'=>(int)($r['push_enabled']??1)];}catch(Throwable $e){}
+    try{$s=getPDO()->prepare('SELECT enabled,email_enabled,push_enabled FROM {member_notify_prefs} WHERE member_id=:m AND type=:t');$s->execute([':m'=>$memberId,':t'=>$type]);$r=$s->fetch();if($r)$out=['bell'=>(int)$r['enabled'],'email'=>(int)($r['email_enabled']??0),'push'=>(int)($r['push_enabled']??1)];}catch(Throwable $e){try{$s=getPDO()->prepare('SELECT enabled FROM {member_notify_prefs} WHERE member_id=:m AND type=:t');$s->execute([':m'=>$memberId,':t'=>$type]);$r=$s->fetch();if($r)$out['bell']=(int)$r['enabled'];}catch(Throwable $e2){}}
     return $out;
 }
 function notifyChannelEnabled(int $memberId,string $type,string $channel): bool {$p=notifyPrefGet($memberId,$type);return !empty($p[$channel]);}

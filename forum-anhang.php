@@ -10,7 +10,7 @@ if (!forumAttachmentsTableExists()) {
     header('Location: forum.php');
     exit;
 }
-$stmt = getPDO()->prepare('SELECT a.*, t.category_id, t.is_archived, t.deleted_at AS topic_deleted_at FROM {forum_attachments} a JOIN {forum_topics} t ON t.id = a.topic_id WHERE a.id = :id LIMIT 1');
+$stmt = getPDO()->prepare('SELECT a.*, t.member_id AS topic_member_id, t.category_id, t.is_archived, t.deleted_at AS topic_deleted_at FROM {forum_attachments} a JOIN {forum_topics} t ON t.id = a.topic_id WHERE a.id = :id LIMIT 1');
 $stmt->execute([':id' => $id]);
 $a = $stmt->fetch();
 if ($a === false) {
@@ -23,6 +23,7 @@ if (!empty($a['is_archived']) && !forumCanSeeArchived($me)) {
     header('Location: forum.php');
     exit;
 }
+if($me!==null&&!forumIsModerator($me)&&!canViewAuthorContent($me,(int)$a['topic_member_id'])){http_response_code(404);header('Location: forum.php');exit;}
 $category = getForumCategory((int) $a['category_id']);
 if ($category === null || !forumCanReadCategory($me, $category)) {
     requireMemberLogin('Bitte einloggen, um diesen Anhang zu sehen.');

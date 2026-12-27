@@ -146,7 +146,7 @@ try {
             if (!chatCanReadConv($meId, ['kind' => 'room', 'id' => $roomId, 'key' => 'room:' . $roomId])) {
                 chatApiError('Dieser Raum ist privat — der Admin muss dich einladen.', 403);
             }
-            $members = chatRoomMembers($roomId);
+            $members = chatRoomMembers($roomId,$meId);
             chatApiOut([
                 'ok' => true,
                 'room' => chatRoomShape($room, ['member_count' => count($members), 'joined' => chatIsRoomMember($meId, $roomId), 'my_role' => chatRoomRole($meId, $roomId)]),
