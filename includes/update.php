@@ -86,6 +86,74 @@ function updateVersionNewer(string $latest, string $current): bool
 }
 
 /**
+ * Wirksam installierte Version: die KLEINERE aus config.php
+ * (SITE_VERSION) und Datenbank (settings.site_version). Hintergrund
+ * v10.2.1: Beim direkten Sprung v10.0.0 -> v10.2.0 wurden die Dateien
+ * kopiert, die Migration lief aber nur fuer den letzten Schritt — DB
+ * blieb v10.0.0, Dateien zeigten v10.2.0. Wer nur die config-Version
+ * vergleicht, sieht dann kein Update mehr und die fehlenden Tabellen
+ * (v10.1) bleiben fuer immer weg. Mit der kleineren Version wird das
+ * Reparatur-Update angeboten und die Kette ab der DB-Version gefahren.
+ */
+function updateEffectiveInstalledVersion(): string
+{
+    $cfg = updateReleaseVersion(SITE_VERSION);
+    $db = '';
+    try {
+        $db = updateReleaseVersion((string) setting('site_version', ''));
+    } catch (Throwable) {
+        $db = '';
+    }
+    if ($db === '' || preg_match('/^[0-9]+(\.[0-9]+)*$/', $db) !== 1) {
+        return $cfg;
+    }
+    return version_compare($db, $cfg, '<') ? $db : $cfg;
+}
+
+/**
+ * Migrations-KETTE von $from nach $target aus den migrate-vA-to-vB.sql
+ * im Paket bauen (v10.2.1-Fix: vorher wurde nur EINE Datei gesucht —
+ * migrate-v{from}-to-v{target}.sql bzw. irgendeine *-to-v{target} —,
+ * beim Ueberspringen von Versionen fehlten dadurch alle Zwischen-
+ * Migrationen). Gewaehlt wird je Schritt die Datei mit dem groessten
+ * Fortschritt (hoechstes B <= Ziel); so entsteht z. B. fuer
+ * 10.0.0 -> 10.2.1 die Kette 10.0.0->10.1.0, 10.1.0->10.2.0,
+ * 10.2.0->10.2.1. Rueckgabe: Liste absoluter Pfade in Reihenfolge,
+ * leer wenn keine Kette existiert (Aufrufer faellt dann auf die
+ * kumulative Direkt-Datei *-to-v{target}.sql zurueck).
+ */
+function updateMigrationChain(string $packageRoot, string $from, string $target): array
+{
+    $from = updateReleaseVersion($from);
+    $target = updateReleaseVersion($target);
+    if ($from === '' || version_compare($from, $target, '>=')) {
+        return [];
+    }
+    $edges = [];
+    foreach (glob(rtrim($packageRoot, '/') . '/migrate-v*-to-v*.sql') ?: [] as $file) {
+        if (preg_match('/migrate-v([0-9]+(?:\.[0-9]+)*)-to-v([0-9]+(?:\.[0-9]+)*)\.sql$/', basename($file), $m) === 1
+            && version_compare($m[2], $m[1], '>')
+            && version_compare($m[2], $target, '<=')) {
+            $edges[$m[1]][] = ['to' => $m[2], 'file' => $file];
+        }
+    }
+    $chain = [];
+    $current = $from;
+    $guard = 0;
+    while (version_compare($current, $target, '<') && $guard++ < 100) {
+        $options = $edges[$current] ?? [];
+        if ($options === []) {
+            return [];
+        }
+        usort($options, static fn(array $a, array $b): int => version_compare($b['to'], $a['to']));
+        $next = $options[0];
+        $chain[] = $next['file'];
+        $current = $next['to'];
+    }
+    return $current === $target ? $chain : [];
+}
+
+/**
  * Neuestes Release von der GitHub-API holen — IMMER ohne Token, weil
  * das Repo öffentlich ist (xxspobbixx/rusher-website).
  * WICHTIG: Es wird die Release-LISTE (/releases) gelesen, NICHT

@@ -1157,6 +1157,10 @@ $mig1021=(string)@file_get_contents(__DIR__.'/../migrate-v10.2.0-to-v10.2.1.sql'
 $addCheck('v10.2.1','Logo Mitglieder zur Wall / Gäste Startseite',str_contains($headerCode1021,"\$logoHref = \$headerLoggedIn ? 'wall.php' : 'index.php'")&&str_contains($headerCode1021,'class="logo" href="<?php echo e($logoHref); ?>"'),'Logo-Ziel fehlt');
 $addCheck('v10.2.1','Migration Version zuletzt',str_contains($mig1021,"'site_version','10.2.1'"),'Migration fehlt');
 $addCheck('v10.2.1','site_version 10.2.1 oder neuer',version_compare(setting('site_version','0'),'10.2.1','>='),'aktuell: '.setting('site_version','(leer)'));
+$updCode1021=(string)@file_get_contents(__DIR__.'/../includes/update.php');
+$addCheck('v10.2.1','Kumulative Migration enthält v10.1+v10.2 Schema',str_contains($mig1021,'CREATE TABLE IF NOT EXISTS member_settings')&&str_contains($mig1021,'CREATE TABLE IF NOT EXISTS shop_vouchers')&&str_contains($mig1021,'CREATE TABLE IF NOT EXISTS wheel_prize_pool')&&substr_count($mig1021,"'site_version','10.2.1'")===1&&!str_contains($mig1021,"'site_version','10.1.0'")&&!str_contains($mig1021,"'site_version','10.2.0'"),'Kumulativ-Migration unvollständig');
+$addCheck('v10.2.1','Updater Migrations-Kette ab DB-Version',str_contains($updCode1021,'function updateMigrationChain')&&str_contains($updCode1021,'function updateEffectiveInstalledVersion')&&str_contains((string)@file_get_contents(__DIR__.'/update.php'),'updateMigrationChain('),'Ketten-Logik fehlt');
+$addCheck('v10.2.1','DB-Version nicht älter als Dateien',version_compare(setting('site_version','0'),SITE_VERSION,'>='),'DB '.setting('site_version','(leer)').' / Dateien '.SITE_VERSION);
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);

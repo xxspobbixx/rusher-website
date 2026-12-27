@@ -94,10 +94,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($check['ok']) {
             $_SESSION['update_latest_release'] = $check['release'];
             $tag = (string) $check['release']['tag_name'];
-            $msg = updateVersionNewer($tag, SITE_VERSION)
-                ? 'Neue Version gefunden: ' . $tag . ' (aktuell v' . SITE_VERSION . ').'
-                : 'Du bist auf dem neuesten Stand (v' . SITE_VERSION . '). Neueste Version: ' . $tag . '.';
-            $msgKind = updateVersionNewer($tag, SITE_VERSION) ? 'warn' : 'ok';
+            $effective = updateEffectiveInstalledVersion();
+            $msg = updateVersionNewer($tag, $effective)
+                ? 'Neue Version gefunden: ' . $tag . ' (aktuell v' . $effective . ').'
+                : 'Du bist auf dem neuesten Stand (v' . $effective . '). Neueste Version: ' . $tag . '.';
+            $msgKind = updateVersionNewer($tag, $effective) ? 'warn' : 'ok';
         } else {
             $msg = 'Update-Prüfung fehlgeschlagen: ' . $check['error'];
             $msgKind = 'error';
@@ -146,8 +147,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!is_array($release) || empty($release['tag_name'])) {
             $msg = 'Kein Release bekannt — bitte zuerst „Nach Updates suchen".';
             $msgKind = 'error';
-        } elseif (!updateVersionNewer((string) $release['tag_name'], SITE_VERSION)) {
-            $msg = 'Kein Update nötig — du bist schon auf dem neuesten Stand (v' . SITE_VERSION . ').';
+        } elseif (!updateVersionNewer((string) $release['tag_name'], updateEffectiveInstalledVersion())) {
+            $msg = 'Kein Update nötig — du bist schon auf dem neuesten Stand (v' . updateEffectiveInstalledVersion() . ').';
             $msgKind = 'ok';
             $installStartNoUpdate = true; // v6.9-Fix (B8): kein „Erfolg" melden.
         } else {
@@ -162,7 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // v6.9-Fix (B3): Von-Version merken — nach Schritt 4 ist
                     // SITE_VERSION schon die Ziel-Version, die Migration
                     // muss aber von der ALTEN Version aus gesucht werden.
-                    'from_version' => SITE_VERSION,
+                    'from_version' => updateEffectiveInstalledVersion(),
                     'release' => $release,
                     'asset_url' => (string) ($asset['url'] ?? $asset['browser_download_url'] ?? ''),
                     'asset_name' => (string) ($asset['name'] ?? ''),
@@ -278,34 +279,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $msgKind = 'ok';
                 }
             } elseif ($step === 5) {
-                $migration = null;
-                // v6.9-Fix (B3): Von-Version aus dem Lauf nehmen — seit
-                // v7.3.1 bleibt SITE_VERSION bis Schritt 5 auf der alten
-                // Version (vorher war sie nach Schritt 4 schon die
-                // Ziel-Version), die Kandidaten wären sonst
-                // migrate-vZIEL-to-vZIEL.sql.
+                // v10.2.1-Fix: Migrations-KETTE statt nur einer Datei.
+                // Ausgangspunkt ist die DATENBANK-Version (settings.
+                // site_version), nicht die Datei-Version: Beim direkten
+                // Sprung v10.0.0 -> v10.2.0 lief frueher nur die letzte
+                // Migration, die v10.1-Tabellen fehlten, DB blieb v10.0.0
+                // bei Dateien v10.2.0 (halb aktualisiert). Die Kette
+                // faehrt alle Zwischenschritte in Reihenfolge; gibt es
+                // keine Kette, greift die kumulative Direkt-Datei
+                // migrate-*-to-v{target}.sql (v10.2.1 enthaelt v10.1 +
+                // v10.2 + v10.2.1 in einer Datei, idempotent).
                 $fromVersion = (string) ($run['from_version'] ?? SITE_VERSION);
-                $candidates = [
-                    $run['package_root'] . '/migrate-v' . updateReleaseVersion($fromVersion) . '-to-v' . $target . '.sql',
-                    $run['package_root'] . '/migrate-v' . $fromVersion . '-to-v' . $target . '.sql',
-                ];
-                foreach ($candidates as $cand) {
-                    if (is_file($cand)) {
-                        $migration = $cand;
-                        break;
+                $dbVersion = updateReleaseVersion((string) setting('site_version', ''));
+                if ($dbVersion !== '' && preg_match('/^[0-9]+(\.[0-9]+)*$/', $dbVersion) === 1
+                    && version_compare($dbVersion, $fromVersion, '<')) {
+                    $fromVersion = $dbVersion;
+                }
+                $migrations = function_exists('updateMigrationChain')
+                    ? updateMigrationChain((string) $run['package_root'], $fromVersion, $target)
+                    : [];
+                if ($migrations === []) {
+                    $direct = $run['package_root'] . '/migrate-v' . updateReleaseVersion($fromVersion) . '-to-v' . $target . '.sql';
+                    if (is_file($direct)) {
+                        $migrations = [$direct];
+                    } else {
+                        foreach (glob($run['package_root'] . '/migrate-*-to-v' . $target . '.sql') ?: [] as $cand) {
+                            $migrations = [$cand];
+                            break;
+                        }
                     }
                 }
-                if ($migration === null) {
-                    foreach (glob($run['package_root'] . '/migrate-*-to-v' . $target . '.sql') ?: [] as $cand) {
-                        $migration = $cand;
-                        break;
-                    }
-                }
-                if ($migration === null) {
+                if ($migrations === []) {
                     setSetting('site_version', $target);
-                    // v7.3.1-Fix: config.php erst nach erfolgreicher
-                    // Migration (hier: keine Migrations-Datei nötig)
-                    // auf die Ziel-Version setzen.
                     $patch = updatePatchConfigVersion($target);
                     if (!$patch['ok']) {
                         $fail('Keine Migrations-Datei, aber ' . $patch['error']);
@@ -317,18 +322,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $msgKind = 'ok';
                     }
                 } else {
-                    $mig = updateRunSqlFile($migration, $pdo);
-                    if (!$mig['ok']) {
-                        $fail('Migration ' . basename($migration) . ' fehlgeschlagen: ' . $mig['error']);
+                    $executedTotal = 0;
+                    $migError = '';
+                    foreach ($migrations as $migration) {
+                        $mig = updateRunSqlFile($migration, $pdo);
+                        $executedTotal += (int) ($mig['executed'] ?? 0);
+                        if (!$mig['ok']) {
+                            $migError = 'Migration ' . basename($migration) . ' fehlgeschlagen: ' . $mig['error'];
+                            break;
+                        }
+                        $run['log'][] = 'Migration ' . basename($migration) . ' ausgeführt (' . $mig['executed'] . ' Anweisungen)';
+                    }
+                    if ($migError !== '') {
+                        $fail($migError);
                     } else {
-                        // v7.3.1-Fix: Erst JETZT, nach erfolgreicher
-                        // Migration, darf die Version gesetzt werden —
-                        // vorher würde die Anzeige lügen, falls die
-                        // Migration fehlschlägt. Die DB-Version setzt die
-                        // Migration selbst (site_version am Dateiende);
-                        // falls eine Migrations-Datei das nicht tut, wird
-                        // sie hier nachgetragen — die Migration ist ja
-                        // erfolgreich durchgelaufen, das ist keine Lüge.
+                        // Version erst nach erfolgreicher Kette setzen.
                         if (setting('site_version', '') !== $target) {
                             setSetting('site_version', $target);
                         }
@@ -336,10 +344,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         if (!$patch['ok']) {
                             $fail('Migration lief, aber ' . $patch['error']);
                         } else {
-                            $run['log'][] = 'Migration ' . basename($migration) . ' ausgeführt (' . $mig['executed'] . ' Anweisungen); Version nach erfolgreicher Migration auf v' . $target . ' gesetzt';
+                            $run['log'][] = 'Migrations-Kette ab v' . $fromVersion . ' fertig (' . count($migrations) . ' Datei(en), ' . $executedTotal . ' Anweisungen); Version auf v' . $target . ' gesetzt';
                             $run['step'] = 6;
                             $_SESSION['update_run'] = $run;
-                            $msg = 'Schritt 5 fertig: Migration ' . e(basename($migration)) . ' ausgeführt (' . $mig['executed'] . ' Anweisungen).';
+                            $msg = 'Schritt 5 fertig: ' . count($migrations) . ' Migration(en) ab v' . e($fromVersion) . ' ausgeführt (' . $executedTotal . ' Anweisungen).';
                             $msgKind = 'ok';
                         }
                     }
@@ -541,7 +549,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 $zipOk = class_exists('ZipArchive');
 $curlOk = function_exists('curl_init');
 $latestTag = is_array($release) ? (string) ($release['tag_name'] ?? '') : '';
-$updateAvailable = $latestTag !== '' && updateVersionNewer($latestTag, SITE_VERSION);
+$effectiveVersion = updateEffectiveInstalledVersion();
+$updateAvailable = $latestTag !== '' && updateVersionNewer($latestTag, $effectiveVersion);
 $backups = updateListBackups();
 $backupPairs = [];
 foreach ($backups as $b) {
@@ -607,7 +616,8 @@ if (!$zipOk || !$curlOk) {
 <div class="card">
   <h2>Version</h2>
   <ul class="kv-list">
-    <li><span class="kv-key">Installiert</span><span class="kv-val">v<?php echo e(SITE_VERSION); ?></span></li>
+    <li><span class="kv-key">Installiert (Dateien)</span><span class="kv-val">v<?php echo e(SITE_VERSION); ?></span></li>
+    <li><span class="kv-key">Datenbank-Version</span><span class="kv-val">v<?php echo e(setting('site_version', '(leer)')); ?><?php echo $effectiveVersion !== SITE_VERSION ? ' — halb aktualisiert, Update repariert die Datenbank' : ''; ?></span></li>
     <li><span class="kv-key">Neueste Version (GitHub)</span><span class="kv-val"><?php echo $latestTag !== '' ? e($latestTag) : '— (noch keine Prüfung möglich)'; ?></span></li>
     <li><span class="kv-key">Letzte Prüfung</span><span class="kv-val"><?php echo (int) ($check['checked_at'] ?? 0) > 0 ? date('d.m.Y H:i', (int) $check['checked_at']) . ' Uhr' . (!empty($check['cached']) ? ' (aus dem Cache, max. 1 Stunde alt)' : '') : 'noch nie'; ?></span></li>
   </ul>
@@ -625,9 +635,9 @@ if (!$zipOk || !$curlOk) {
   <?php if (!$check['ok']): ?>
     <p class="alert alert-error"><strong>Prüfung fehlgeschlagen:</strong> <?php echo e($check['error']); ?></p>
   <?php elseif ($updateAvailable): ?>
-    <p class="alert alert-warn"><strong>Neue Version verfügbar: <?php echo e($latestTag); ?></strong> (installiert: v<?php echo e(SITE_VERSION); ?>) — <a href="#update-installieren">zum Update ↓</a></p>
+    <p class="alert alert-warn"><strong>Neue Version verfügbar: <?php echo e($latestTag); ?></strong> (installiert: v<?php echo e($effectiveVersion); ?>) — <a href="#update-installieren">zum Update ↓</a></p>
   <?php else: ?>
-    <p class="alert">Du bist auf dem neuesten Stand (v<?php echo e(SITE_VERSION); ?>).</p>
+    <p class="alert">Du bist auf dem neuesten Stand (v<?php echo e($effectiveVersion); ?>).</p>
   <?php endif; ?>
 </div>
 
