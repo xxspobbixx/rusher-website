@@ -31,7 +31,7 @@ function profileSettingsEnsureTables(): void {
 function profileSettingsGet(int $memberId): array {
     static $cache=[]; if(isset($cache[$memberId]))return $cache[$memberId];
     profileSettingsEnsureTables(); $out=profileSettingsDefaults();
-    try{$s=getPDO()->prepare('SELECT settings_json FROM {member_settings} WHERE member_id=:m');$s->execute([':m'=>$memberId]);$j=$s->fetchColumn();$a=is_string($j)?json_decode($j,true):null;if(is_array($a))$out=array_merge($out,array_intersect_key($a,$out));}catch(Throwable $e){}
+    try{$s=getPDO()->prepare('SELECT settings_json FROM {member_settings} WHERE member_id=:m');$s->execute([':m'=>$memberId]);$j=$s->fetchColumn();$a=is_string($j)?json_decode($j,true):null;if(is_array($a))$out=array_merge($out,array_intersect_key($a,$out));else{$l=getPDO()->prepare('SELECT profile_visibility,is_public,invisible_mode FROM {members} WHERE id=:m');$l->execute([':m'=>$memberId]);$lr=$l->fetch();if(is_array($lr)){$vis=(string)($lr['profile_visibility']??'members');$out['privacy_profile']=$vis==='private'||empty($lr['is_public'])?'only_me':($vis==='friends'?'friends':'members');if(!empty($lr['invisible_mode']))$out['privacy_online']='only_me';}}}catch(Throwable $e){}
     return $cache[$memberId]=$out;
 }
 function profileSettingsSave(int $memberId,array $values): array {

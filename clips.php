@@ -123,6 +123,7 @@ if ((string) ($_GET['ajax'] ?? '') === 'feed') {
 }
 if ((string) ($_GET['ajax'] ?? '') === 'comments') {
     $clipId = (int) ($_GET['id'] ?? 0);
+    $cq=$pdo->prepare('SELECT member_id,visible FROM {clips} WHERE id=:id LIMIT 1');$cq->execute([':id'=>$clipId]);$crow=$cq->fetch();if($crow===false||(empty($crow['visible'])&&(int)$crow['member_id']!==(int)$me['id']&&!$isMod)||!canViewAuthorContent($me,(int)$crow['member_id']))$jsonOut(['ok'=>false,'error'=>'Clip nicht gefunden.'],404);
     $stmt = $pdo->prepare(
         'SELECT cc.*, m.username, m.display_name, m.avatar_url,'
         . (clipsTableExists('clip_comment_likes')
@@ -138,7 +139,8 @@ if ((string) ($_GET['ajax'] ?? '') === 'comments') {
     }
     $stmt->execute();
     $comments = [];
-    foreach ($stmt->fetchAll() as $c) {
+    $commentRows=privacyFilterRows($me,$stmt->fetchAll());
+    foreach ($commentRows as $c) {
         $comments[] = [
             'id' => (int) $c['id'], 'username' => (string) $c['username'],
             'display_name' => (string) $c['display_name'], 'avatar_url' => (string) ($c['avatar_url'] ?? ''),
@@ -220,6 +222,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $jsonOut(['ok' => true]);
     }
     if ($action === 'comment') {
+        $cq=$pdo->prepare('SELECT member_id,visible FROM {clips} WHERE id=:id LIMIT 1');$cq->execute([':id'=>$clipId]);$crow=$cq->fetch();if($crow===false||(empty($crow['visible'])&&(int)$crow['member_id']!==(int)$me['id']&&!$isMod)||!canViewAuthorContent($me,(int)$crow['member_id']))$jsonOut(['ok'=>false,'error'=>'Clip nicht gefunden.'],404);$co=getMemberById((int)$crow['member_id']);if($co&&!interactionAllows($me,$co,'who_comment'))$jsonOut(['ok'=>false,'error'=>'Diese Person erlaubt keine Kommentare von dir.'],403);
         $text = trim((string) ($_POST['kommentar'] ?? ''));
         if ($text === '' || mb_strlen($text) > 500) {
             $jsonOut(['ok' => false, 'error' => 'Bitte einen Kommentar eingeben (max. 500 Zeichen).'], 422);
@@ -234,6 +237,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($action === 'comment_like') {
         $commentId = (int) ($_POST['comment_id'] ?? 0);
+        $cq=$pdo->prepare('SELECT c.member_id AS clip_member,c.visible FROM {clip_comments} cc JOIN {clips} c ON c.id=cc.clip_id WHERE cc.id=:id LIMIT 1');$cq->execute([':id'=>$commentId]);$crow=$cq->fetch();if($crow===false||(empty($crow['visible'])&&(int)$crow['clip_member']!==(int)$me['id']&&!$isMod)||!canViewAuthorContent($me,(int)$crow['clip_member']))$jsonOut(['ok'=>false,'error'=>'Kommentar nicht gefunden.'],404);
         if (!clipsTableExists('clip_comment_likes')) {
             $jsonOut(['ok' => false, 'error' => 'Kommentar-Likes sind noch nicht eingerichtet.'], 500);
         }

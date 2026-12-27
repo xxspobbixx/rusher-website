@@ -32,7 +32,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     else{$pdo->prepare('UPDATE {members} SET username=:u WHERE id=:id')->execute([':u'=>$new,':id'=>(int)$member['id']]);$pdo->prepare('INSERT INTO {member_username_history}(member_id,old_username,new_username) VALUES(:m,:o,:n)')->execute([':m'=>(int)$member['id'],':o'=>$member['username'],':n'=>$new]);$_SESSION['member_username']=$new;$msg='Benutzername geändert. Neue Profil-URL: profil.php?user='.urlencode($new);$member=currentMember();}}
   } elseif(in_array($action,['privatsphaere','darstellung','medien','beitraege'],true)){
    $vals=$_POST;
-   foreach(['tag_review','mention_review','reduce_motion','high_contrast','underline_links','autoplay_videos','autoplay_clips','data_saver','show_badges','show_level','show_join_date','show_last_seen'] as $k)if($action==='privatsphaere'||$action==='darstellung'||$action==='medien')$vals[$k]=!empty($_POST[$k])?1:0;
+   $cb=['privatsphaere'=>['tag_review','mention_review'],'darstellung'=>['reduce_motion','high_contrast','underline_links','show_badges','show_level','show_join_date','show_last_seen'],'medien'=>['autoplay_videos','autoplay_clips','data_saver'],'beitraege'=>[]];foreach($cb[$action]??[] as $k)$vals[$k]=!empty($_POST[$k])?1:0;
    if($action==='profil'){}
    profileSettingsSave((int)$member['id'],$vals);
    if($action==='privatsphaere'){

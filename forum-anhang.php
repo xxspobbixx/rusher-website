@@ -26,7 +26,8 @@ if (!empty($a['is_archived']) && !forumCanSeeArchived($me)) {
 if($me!==null&&!forumIsModerator($me)&&!canViewAuthorContent($me,(int)$a['topic_member_id'])){http_response_code(404);header('Location: forum.php');exit;}
 $category = getForumCategory((int) $a['category_id']);
 if ($category === null || !forumCanReadCategory($me, $category)) {
-    requireMemberLogin('Bitte einloggen, um diesen Anhang zu sehen.');
+    if($me===null)requireMemberLogin('Bitte einloggen, um diesen Anhang zu sehen.');
+    http_response_code(404);header('Location: forum.php');exit;
 }
 $root = realpath(__DIR__);
 $real = realpath($root . '/' . (string) $a['filename']);

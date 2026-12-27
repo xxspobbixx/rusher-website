@@ -206,7 +206,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = memberCanError($me, 'wall_like');
         } else {
             $liked = false;
-            try {
+            $ps=$pdo->prepare('SELECT * FROM {wall_posts} WHERE id=:id LIMIT 1');$ps->execute([':id'=>$id]);$prow=$ps->fetch();
+            if($prow===false||!canViewWallPostRow($me,$prow)){$error='Beitrag nicht gefunden.';}else try {
                 $pdo->prepare('INSERT INTO {wall_likes} (post_id, member_id) VALUES (:p, :m)')->execute([':p' => $id, ':m' => (int) $me['id']]);
                 $liked = true;
             } catch (Throwable $ex) {
@@ -253,16 +254,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $linkCheck = linkCheckText($text, (int) $me['id'], 'wall');
             if (!$linkCheck['ok']) {
                 $error = 'Dieser Link ist nicht erlaubt: ' . $linkCheck['domain'];
-            } elseif (($postOwner=getMemberById((int)($post['member_id']??0))) && !interactionAllows($me,$postOwner,'who_comment')) { $error='Diese Person erlaubt keine Kommentare von dir.'; } elseif (wordfilterCheck($text) !== '') {
+            } elseif (wordfilterCheck($text) !== '') {
                 // v6.8: Wortfilter — Kommentare haben keinen Status, deshalb
                 // wird ein Treffer abgelehnt (statt ausgeblendet).
                 $error = 'Dein Kommentar enthält ein gesperrtes Wort („' . wordfilterCheck($text) . '") — bitte anders formulieren.';
             } else {
-                $stmt = $pdo->prepare('SELECT id, member_id FROM {wall_posts} WHERE id = :id LIMIT 1');
+                $stmt = $pdo->prepare('SELECT * FROM {wall_posts} WHERE id = :id LIMIT 1');
                 $stmt->execute([':id' => $id]);
                 $post = $stmt->fetch();
-                if ($post === false) {
+                if ($post === false || !canViewWallPostRow($me,$post)) {
                     $error = 'Beitrag nicht gefunden.';
+                } elseif (($postOwner=getMemberById((int)$post['member_id'])) && !interactionAllows($me,$postOwner,'who_comment')) { $error='Diese Person erlaubt keine Kommentare von dir.';
                 } elseif (!floodCheck('wall_kommentar', 'member:' . (int) $me['id'], 10, 1)) {
                     // v6.4: Flood-Schutz — max. 1 Kommentar je 10 Sekunden.
                     $error = 'Bitte warte 10 Sekunden, bevor du den nächsten Kommentar schreibst.';
@@ -283,7 +285,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = memberCanError($me, 'wall_comment_like');
         } else {
             $liked = false;
-            try {
+            $cs=$pdo->prepare('SELECT p.* FROM {wall_comments} c JOIN {wall_posts} p ON p.id=c.post_id WHERE c.id=:id LIMIT 1');$cs->execute([':id'=>$cid]);$crow=$cs->fetch();
+            if($crow===false||!canViewWallPostRow($me,$crow)){$error='Kommentar nicht gefunden.';}else try {
                 $pdo->prepare('INSERT INTO {wall_comment_likes} (comment_id, member_id) VALUES (:c, :m)')->execute([':c' => $cid, ':m' => (int) $me['id']]);
                 $liked = true;
             } catch (Throwable $ex) {
