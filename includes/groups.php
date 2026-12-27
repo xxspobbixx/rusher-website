@@ -100,12 +100,13 @@ function groupSyncChatMembers(int $groupId): void {
         }
     } catch (Throwable $ex) {}
 }
-function groupEnsureChat(array $group, int $memberId): array {
+/** Nur aus dem Admin-Panel (admin/squad.php, Team & Gruppen) aufrufen: Chaträume legt ausschließlich der Panel-Admin an. */
+function groupAdminEnsureChat(array $group): array {
     $pdo = getPDO();
     if (!empty($group['chat_room_id'])) { groupSyncChatMembers((int) $group['id']); return ['ok' => true, 'room_id' => (int) $group['chat_room_id']]; }
     try {
         $slug = 'gruppe-' . (int) $group['id'] . '-' . bin2hex(random_bytes(3));
-        $pdo->prepare('INSERT INTO {chat_rooms} (name,slug,icon,description,is_public,sort_order,slowmode_seconds,is_locked,created_by_admin,squad_id) VALUES (:n,:s,:i,:d,0,999,0,0,0,:g)')
+        $pdo->prepare('INSERT INTO {chat_rooms} (name,slug,icon,description,is_public,sort_order,slowmode_seconds,is_locked,created_by_admin,squad_id) VALUES (:n,:s,:i,:d,0,999,0,0,1,:g)')
             ->execute([':n' => mb_substr((string) $group['name'], 0, 100), ':s' => $slug, ':i' => '👥', ':d' => 'Gruppenchat: ' . (string) $group['name'], ':g' => (int) $group['id']]);
         $room = (int) $pdo->lastInsertId();
         $pdo->prepare('UPDATE {squads} SET chat_room_id=:r WHERE id=:g')->execute([':r' => $room, ':g' => (int) $group['id']]);

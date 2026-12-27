@@ -1100,7 +1100,8 @@ $addCheck('v10.0.0','Besitz übertragen mit Bestätigung',str_contains($gruppeCo
 $addCheck('v10.0.0','Sichtbarkeit öffentlich/privat/verborgen',str_contains($groupsCode,'hidden')&&str_contains($gruppenCode,'visibility'),'Sichtbarkeit fehlt');
 $addCheck('v10.0.0','Beitritt offen/Anfrage/Einladung',str_contains($gruppeCode,'squad_join_requests')&&str_contains($gruppeCode,'squad_invites'),'Beitritt fehlt');
 $addCheck('v10.0.0','Gruppen-Wall Umfrage/Reaktionen/Kommentare',str_contains($gruppeCode,'poll_options')&&str_contains($gruppeCode,'squad_post_reactions')&&str_contains($gruppeCode,'squad_post_comments'),'Wall fehlt');
-$addCheck('v10.0.0','Gruppenchat privat verknüpft',str_contains($groupsCode,'groupEnsureChat')&&str_contains($gruppeCode,'chat=room:'),'Chat fehlt');
+$adminSquadCode=(string)@file_get_contents(__DIR__.'/squad.php');
+$addCheck('v10.0.0','Gruppenchat nur Panel-Admin erstellt/verknüpft',str_contains($groupsCode,'groupAdminEnsureChat')&&str_contains($groupsCode,'created_by_admin,squad_id) VALUES (:n,:s,:i,:d,0,999,0,0,1,:g)')&&str_contains($adminSquadCode,'squad_chat_erstellen')&&!str_contains($gruppeCode,'chat_erstellen')&&!str_contains($gruppeCode,'groupAdminEnsureChat')&&str_contains($gruppeCode,'chat=room:'),'Gruppenchat-Regel verletzt');
 $addCheck('v10.0.0','Freunde gerade aktiv',str_contains((string)@file_get_contents(__DIR__.'/../freunde.php'),'gerade aktiv'),'Aktivität fehlt');
 $addCheck('v10.0.0','Sprach-Wellenform',is_file(__DIR__.'/../assets/js/voice-wave.js'),'voice-wave.js fehlt');
 $addCheck('v10.0.0','Wall-Beiträge planen',str_contains((string)@file_get_contents(__DIR__.'/../wall.php'),'publish_at'),'Planen fehlt');

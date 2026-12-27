@@ -38,6 +38,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'squad
         auditLog('squad_bearbeitet', 'Community-Gruppe #' . $sid . ' bearbeitet.');
     }
 }
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'squad_chat_erstellen') {
+    csrf_check();
+    $sid = (int) ($_POST['id'] ?? 0);
+    $grp = communityGroupById($sid);
+    if (!$grp) {
+        $msg = 'Gruppe nicht gefunden.';
+    } elseif (!empty($grp['chat_room_id'])) {
+        groupSyncChatMembers($sid);
+        $msg = 'Gruppenchat ist bereits verknüpft; Mitglieder wurden synchronisiert.';
+    } else {
+        $res = groupAdminEnsureChat($grp);
+        if ($res['ok']) {
+            $msg = 'Privater Gruppenchat erstellt und mit der Gruppe verknüpft.';
+            auditLog('gruppenchat_erstellt', 'Gruppenchat-Raum #' . (int) $res['room_id'] . ' für Community-Gruppe #' . $sid . ' im Admin-Panel erstellt.');
+        } else {
+            $msg = $res['error'];
+        }
+    }
+}
 $rows = $pdo->query('SELECT * FROM {squad_members} ORDER BY sort_order ASC, id ASC')->fetchAll();
 // v6.5: Community-Gruppen laden (falls die Tabellen noch fehlen: leer).
 $communityGruppen = [];
@@ -92,7 +111,7 @@ if ($editId > 0) {
 <?php if ($rows === []): ?><p class="muted">Noch keine Team-Mitglieder vorhanden.</p><?php endif; ?>
 
 <h2>Community-Gruppen (<?php echo count($communityGruppen); ?>)</h2>
-<p class="muted">Eigene Gruppen der Mitglieder (Frontend: gruppen.php) — hier bearbeiten oder löschen. Löschen entfernt auch Mitgliedschaften und Gruppenbeiträge.</p>
+<p class="muted">Eigene Gruppen der Mitglieder (Frontend: gruppen.php) — hier bearbeiten oder löschen. Löschen entfernt auch Mitgliedschaften und Gruppenbeiträge. Private Gruppenchats legt nur der Panel-Admin hier an; Gruppen-Besitzer/Admins/Moderatoren können keine Chaträume erstellen. Bereits verknüpfte Gruppenchats bleiben bestehen.</p>
 <?php if ($editGruppe !== null): ?>
 <div class="card">
 <form method="post" action="squad.php">
@@ -121,7 +140,7 @@ if ($editId > 0) {
 <?php else: ?>
 <div class="card"><div class="table-wrap">
 <table class="admin-table">
-<thead><tr><th>Name</th><th>Spiel</th><th>Besitzer</th><th>Sichtbarkeit</th><th>Beitritt</th><th>Mitglieder</th><th>Aktionen</th></tr></thead>
+<thead><tr><th>Name</th><th>Spiel</th><th>Besitzer</th><th>Sichtbarkeit</th><th>Beitritt</th><th>Mitglieder</th><th>Gruppenchat</th><th>Aktionen</th></tr></thead>
 <tbody>
 <?php foreach ($communityGruppen as $cs): ?>
 <tr>
@@ -129,6 +148,7 @@ if ($editId > 0) {
   <td><?php echo e((string) $cs['game']); ?></td>
   <td><?php echo e($cs['leader_display']); ?> <span class="muted small">@<?php echo e($cs['leader_username']); ?></span></td>
   <td><?php echo e(groupVisibilityLabel((string)($cs['visibility'] ?? 'public'))); ?></td><td><?php echo e(groupJoinLabel((string)($cs['join_mode'] ?? 'open'))); ?></td><td><?php echo (int) $cs['member_count']; ?><?php echo (int) $cs['max_members'] > 0 ? ' / ' . (int) $cs['max_members'] : ''; ?></td>
+  <td><?php if (!empty($cs['chat_room_id'])): ?><?php echo admin_badge('Verknüpft', 'ok'); ?><?php else: ?><form method="post" action="squad.php" class="inline-form"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="squad_chat_erstellen"><input type="hidden" name="id" value="<?php echo (int) $cs['id']; ?>"><button type="submit" class="btn btn-small">Chat erstellen</button></form><?php endif; ?></td>
   <td>
     <a class="btn btn-small" href="../gruppe.php?id=<?php echo (int) $cs['id']; ?>" target="_blank" rel="noopener">Ansehen ↗</a>
     <a class="btn btn-small" href="squad.php?squad=<?php echo (int) $cs['id']; ?>">Bearbeiten</a>
