@@ -40,6 +40,9 @@ if ($headerMember !== null && !in_array(basename((string) ($_SERVER['SCRIPT_NAME
     }
 }
 $headerLoggedIn = $headerMember !== null;
+// v10.2.1: Logo-Klick — Mitglieder direkt zur Wall, Gäste zur Startseite.
+$logoHref = $headerLoggedIn ? 'wall.php' : 'index.php';
+$logoLabel = $headerLoggedIn ? 'Zur Wall' : 'Zur Startseite';
 $headerIsPanelAdmin = isPanelAdmin();
 // v8.0: Farbmodus (auto/light/dark). Mitgliedswert (members.color_mode,
 // Spalte darf noch fehlen) schlägt das Cookie; Cookie wird bei Bedarf
@@ -114,7 +117,7 @@ if ($headerMember !== null) {
 <header class="site-header">
   <?php if ($isChristmas): ?><div class="xmas-garland" aria-hidden="true"><?php for ($xmasBulb = 0; $xmasBulb < 36; $xmasBulb++): ?><i style="left:<?php echo round($xmasBulb * 2.78, 2); ?>%"></i><?php endfor; ?></div><?php endif; ?>
   <div class="container header-inner">
-    <a class="logo" href="index.php"><span class="logo-mark">&lt;/&gt;<?php if ($isChristmas): ?><span class="xmas-santa-hat" aria-hidden="true"></span><?php endif; ?></span> rusher<span>2510</span><span class="logo-dot">_</span><?php if ($isChristmas): ?> <span class="xmas-merry-small">Merry Christmas</span><?php endif; ?></a>
+    <a class="logo" href="<?php echo e($logoHref); ?>" aria-label="<?php echo e($logoLabel); ?>" title="<?php echo e($logoLabel); ?>"><span class="logo-mark">&lt;/&gt;<?php if ($isChristmas): ?><span class="xmas-santa-hat" aria-hidden="true"></span><?php endif; ?></span> rusher<span>2510</span><span class="logo-dot">_</span><?php if ($isChristmas): ?> <span class="xmas-merry-small">Merry Christmas</span><?php endif; ?></a>
     <button class="menu-toggle" id="menuToggle" aria-label="Menü öffnen" aria-expanded="false" aria-controls="mobileMenu">☰</button>
     <?php
     // v7.9: Navigation aus dem Menü-Manager (admin/menue-manager.php).

@@ -17,7 +17,7 @@ require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
 
-/** Alle Tabellen, die v10.2.0 erwartet (167). */
+/** Alle Tabellen, die v10.2.1 erwartet (167). */
 function diagnoseExpectedTables(): array
 {
     return ['admin_audit_log', 'advent_opens', 'announcements', 'apk_downloads', 'apk_versions', 'apks', 'articles', 'badges', 'ban_appeals', 'banned_ips', 'blocks', 'changelog', 'chat_bot_log', 'chat_bridge_log', 'chat_bridge_mappings', 'chat_bridge_queue', 'chat_bridge_state', 'chat_messages', 'chat_prefs', 'chat_reactions', 'chat_reads', 'chat_reports', 'chat_room_members', 'chat_rooms', 'chat_sanctions', 'chat_typing', 'clip_comment_likes', 'clip_comments', 'clip_likes', 'clip_saves', 'clip_views', 'clips', 'competition_entries', 'competitions', 'contact_messages', 'content_revisions', 'daily_answers', 'daily_questions', 'email_blocklist', 'email_blocks_log', 'email_confirmations', 'error_log', 'event_registrations', 'events', 'faq', 'feedback_likes', 'feedback_posts', 'flood_log', 'forum_attachments', 'forum_bookmarks', 'forum_categories', 'forum_category_permissions', 'forum_drafts', 'forum_mention_log', 'forum_poll_votes', 'forum_post_history', 'forum_post_reactions', 'forum_post_votes', 'forum_posts', 'forum_prefixes', 'forum_subscriptions', 'forum_topic_polls', 'forum_topic_reads', 'forum_topics', 'forum_warnings', 'friends', 'gallery_album_likes', 'gallery_albums', 'gallery_comment_likes', 'gallery_comments', 'gallery_photo_likes', 'gallery_photos', 'game_scores', 'giveaway_entries', 'group_permissions', 'guestbook', 'integrations', 'ip_ban_hits', 'ip_guard_cache', 'ip_guard_log', 'lfg_posts', 'link_blocks', 'link_domains', 'links', 'login_attempts', 'login_history', 'member_badges', 'member_daily_quests', 'member_email_2fa_codes', 'member_favorites', 'member_follows', 'member_groups', 'member_inventory', 'member_link_trust', 'member_notify_prefs', 'member_username_history', 'member_tag_reviews', 'member_mutes', 'member_profile_details', 'member_settings', 'member_pets', 'member_profile_extras', 'member_quiz_questions', 'member_quizzes', 'members', 'menu_items', 'news_posts', 'newsletter_subscribers', 'notifications', 'partner_applications', 'partners', 'password_resets', 'permission_meta', 'pets', 'points_log', 'poll_votes', 'polls', 'profile_questions', 'profile_visitors', 'projects', 'quiz_questions', 'reports', 'rss_feeds', 'settings', 'shop_daily_claims', 'shop_items', 'shop_wishlist', 'squad_invites', 'squad_join_requests', 'squad_members', 'squad_memberships', 'squad_poll_votes', 'squad_post_comments', 'squad_post_reactions', 'squad_posts', 'squad_search', 'squads', 'store_downloads_log', 'store_files', 'store_follows', 'store_items', 'store_reviews', 'store_screenshots', 'store_sync_excluded', 'stories', 'story_reactions', 'story_views', 'support_tickets', 'ticket_replies', 'user_sessions', 'users', 'visitor_stats', 'wall_comment_likes', 'wall_comments', 'wall_drafts', 'wall_likes', 'wall_posts', 'wall_reactions', 'wall_reposts', 'wall_saved', 'wall_stories', 'wheel_spins', 'shop_vouchers', 'shop_voucher_redemptions', 'shop_offers', 'wheel_prize_pool', 'wheel_prize_history'];
@@ -1150,6 +1150,13 @@ $addCheck('v10.2.0','site_version 10.2.0 oder neuer',version_compare(setting('si
 $addCheck('v10.2.0','Avatar-Initialen global zentriert',str_contains((string)@file_get_contents(__DIR__.'/../assets/css/design.css'),'.member-card .member-head .avatar')&&str_contains((string)@file_get_contents(__DIR__.'/../assets/css/design.css'),'justify-content:center!important'),'Avatar-Zentrierung fehlt');
 
 
+
+// v10.2.1 Logo-Klick.
+$headerCode1021=(string)@file_get_contents(__DIR__.'/../includes/header.php');
+$mig1021=(string)@file_get_contents(__DIR__.'/../migrate-v10.2.0-to-v10.2.1.sql');
+$addCheck('v10.2.1','Logo Mitglieder zur Wall / Gäste Startseite',str_contains($headerCode1021,"\$logoHref = \$headerLoggedIn ? 'wall.php' : 'index.php'")&&str_contains($headerCode1021,'class="logo" href="<?php echo e($logoHref); ?>"'),'Logo-Ziel fehlt');
+$addCheck('v10.2.1','Migration Version zuletzt',str_contains($mig1021,"'site_version','10.2.1'"),'Migration fehlt');
+$addCheck('v10.2.1','site_version 10.2.1 oder neuer',version_compare(setting('site_version','0'),'10.2.1','>='),'aktuell: '.setting('site_version','(leer)'));
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
