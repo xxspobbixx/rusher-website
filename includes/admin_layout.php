@@ -40,7 +40,7 @@ function adminNavGroups(): array
             // v7.9: Store / Downloads + Menü-Manager.
             'store'      => ['store.php', 'Store / Downloads', '🛍'],
             'menue-manager' => ['menue-manager.php', 'Menü-Manager', '☰'],
-            'squad'      => ['squad.php', 'Squad', '⬢'],
+            'squad'      => ['squad.php', 'Team & Gruppen', '⬢'],
             'gaestebuch' => ['gaestebuch.php', 'Gästebuch', '✉'],
             'moderation' => ['moderation.php', 'Moderation', '⚑'],
             'meldungen'  => ['meldungen.php', 'Meldungen', '⚐'],

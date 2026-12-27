@@ -148,6 +148,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $streamLive = (int) ($_POST['stream_live'] ?? 0) === 1 ? 1 : 0;
         $invisible = (int) ($_POST['invisible_mode'] ?? 0) === 1 ? 1 : 0;
+        $colorMode = in_array($_POST['color_mode'] ?? '', ['auto','light','dark'], true) ? $_POST['color_mode'] : 'auto';
         if (!isValidCoverColor($coverColor)) {
             $errors[] = 'Cover-Farbe: bitte eine Farbe im Format #rrggbb angeben (oder leer lassen).';
         }
@@ -193,6 +194,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'stream_status_text' => $streamStatusText,
                 'stream_live' => $streamLive,
             ]);
+            try{$pdo->prepare('UPDATE {members} SET color_mode=:cm WHERE id=:id')->execute([':cm'=>$colorMode,':id'=>(int)$member['id']]);if(function_exists('setColorModeCookie'))setColorModeCookie($colorMode);}catch(Throwable $ex){}
             $msg = $extrasSaved
                 ? 'Profil gespeichert.'
                 : 'Profil gespeichert. Hinweis: Banner/Rahmen/Stream-Status konnten noch nicht gespeichert werden (v8.0-Tabelle fehlt) — bitte später erneut versuchen.';
@@ -248,7 +250,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare('UPDATE {members} SET password_hash = :h WHERE id = :id')->execute([
                 ':h' => password_hash($new, PASSWORD_DEFAULT), ':id' => (int) $member['id'],
             ]);
-            $msg = 'Passwort geändert.';
+            if(function_exists('revokeOtherSessions'))revokeOtherSessions('member',(int)$member['id']);
+            $msg = 'Passwort geändert. Andere Sitzungen wurden abgemeldet.';
         }
     }
 }
@@ -408,6 +411,9 @@ include __DIR__ . '/includes/header.php';
           <input type="checkbox" name="stream_live" value="1"<?php echo (int) $profileExtras['stream_live'] === 1 ? ' checked' : ''; ?> style="width:auto;"> 🔴 Ich bin gerade live (roter Live-Punkt im Profil<?php echo !empty($member['twitch_url']) ? ', verlinkt auf deinen Twitch-Kanal' : ' — trag oben deine Twitch-URL ein, damit die Pille verlinkt'; ?>)
         </label>
       </fieldset>
+      <label>Farbmodus (wird in deinem Konto gespeichert und gilt auf allen Geräten)
+        <select name="color_mode"><?php foreach(['auto'=>'Automatisch (Gerät)','light'=>'Hell','dark'=>'Dunkel'] as $v=>$l):?><option value="<?=$v?>" <?=($member['color_mode']??'auto')===$v?'selected':''?>><?=$l?></option><?php endforeach;?></select>
+      </label>
       <label class="check" style="display:flex;gap:8px;align-items:center;font-weight:400;">
         <input type="checkbox" name="invisible_mode" value="1"<?php echo (bool) ($member['invisible_mode'] ?? 0) ? ' checked' : ''; ?> style="width:auto;"> Unsichtbar sein (kein Online-Status, keine „Zuletzt online"-Zeit, nicht im Online-Zähler)
       </label>

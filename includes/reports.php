@@ -26,7 +26,8 @@ function reportTypeLabels(): array
         'frage' => 'AMA-Frage',
         'forum_thema' => 'Forum-Thema',
         'forum_antwort' => 'Forum-Antwort',
-        'gruppe' => 'Gruppe/Squad',
+        'gruppe' => 'Gruppe',
+        'gruppenbeitrag' => 'Gruppenbeitrag',
         'nachricht' => 'Private Nachricht',
         'chat_nachricht' => 'Chat-Nachricht',
         'apk' => 'APK',
@@ -233,10 +234,13 @@ function reportTargetPreview(string $type, int $targetId, string $kind = ''): ar
             $author(['author_id' => $row['created_by'], 'author_display' => $row['author_display'], 'author_username' => $row['author_username'], 'created_at' => $row['created_at']]);
             $p['title'] = (string) $row['name'] . ((string) ($row['game'] ?? '') !== '' ? ' · ' . (string) $row['game'] : '');
             $p['text'] = (string) $row['description'];
-            $p['status_label'] = 'Squad';
+            $p['status_label'] = 'Gruppe';
             $p['can_delete'] = true;
-            $p['url'] = 'squad-detail.php?id=' . $targetId;
+            $p['url'] = 'gruppe.php?id=' . $targetId;
             break;
+        case 'gruppenbeitrag':
+            $row=$one('SELECT sp.*,s.name AS group_name,m.username AS author_username,m.display_name AS author_display FROM {squad_posts} sp JOIN {squads} s ON s.id=sp.squad_id JOIN {members} m ON m.id=sp.member_id WHERE sp.id=:id LIMIT 1',[':id'=>$targetId]);
+            if($row===null)break;$p['exists']=true;$author($row);$p['title']='Beitrag in „'.$row['group_name'].'“';$p['text']=(string)$row['content'];$p['thumb']=(string)($row['image_path']??'');$p['status_label']=(string)($row['status']??'visible')==='hidden'?'Ausgeblendet':'Sichtbar';$p['hidden']=(string)($row['status']??'')==='hidden';$p['can_hide']=true;$p['can_delete']=true;$p['url']='gruppe.php?id='.(int)$row['squad_id'];break;
         case 'nachricht':
         case 'chat_nachricht':
             $row = $one('SELECT cm.*, m.username AS author_username, m.display_name AS author_display FROM {chat_messages} cm JOIN {members} m ON m.id = cm.sender_id WHERE cm.id = :id LIMIT 1', [':id' => $targetId]);
@@ -332,6 +336,8 @@ function reportSetTargetHidden(string $type, int $targetId, bool $hide): bool
             case 'galerie_kommentar':
                 $pdo->prepare('UPDATE {gallery_comments} SET status = :s WHERE id = :id')->execute([':s' => $hide ? 'hidden' : 'visible', ':id' => $targetId]);
                 return true;
+            case 'gruppenbeitrag':
+                $pdo->prepare('UPDATE {squad_posts} SET status=:s WHERE id=:id')->execute([':s'=>$hide?'hidden':'visible',':id'=>$targetId]);return true;
             case 'apk':
                 return function_exists('apkSetStatus') && apkSetStatus($targetId, $hide ? 'rejected' : 'approved');
         }
@@ -390,11 +396,12 @@ function reportDeleteTarget(string $type, int $targetId): bool
                 deleteForumPostCompletely($targetId);
                 return true;
             case 'gruppe':
-                $pdo->prepare('DELETE FROM {squad_posts} WHERE squad_id = :id')->execute([':id' => $targetId]);
-                $pdo->prepare('DELETE FROM {squad_memberships} WHERE squad_id = :id')->execute([':id' => $targetId]);
-                $pdo->prepare('DELETE FROM {squads} WHERE id = :id')->execute([':id' => $targetId]);
+                if(function_exists('groupDelete'))groupDelete($targetId);else{$pdo->prepare('DELETE FROM {squad_posts} WHERE squad_id=:id')->execute([':id'=>$targetId]);$pdo->prepare('DELETE FROM {squad_memberships} WHERE squad_id=:id')->execute([':id'=>$targetId]);$pdo->prepare('DELETE FROM {squads} WHERE id=:id')->execute([':id'=>$targetId]);}
                 return true;
-            case 'nachricht':
+            case 'gruppenbeitrag':
+            $row=$one('SELECT sp.*,s.name AS group_name,m.username AS author_username,m.display_name AS author_display FROM {squad_posts} sp JOIN {squads} s ON s.id=sp.squad_id JOIN {members} m ON m.id=sp.member_id WHERE sp.id=:id LIMIT 1',[':id'=>$targetId]);
+            if($row===null)break;$p['exists']=true;$author($row);$p['title']='Beitrag in „'.$row['group_name'].'“';$p['text']=(string)$row['content'];$p['thumb']=(string)($row['image_path']??'');$p['status_label']=(string)($row['status']??'visible')==='hidden'?'Ausgeblendet':'Sichtbar';$p['hidden']=(string)($row['status']??'')==='hidden';$p['can_hide']=true;$p['can_delete']=true;$p['url']='gruppe.php?id='.(int)$row['squad_id'];break;
+        case 'nachricht':
             case 'chat_nachricht':
                 $pdo->prepare('UPDATE {chat_messages} SET is_deleted = 1 WHERE id = :id')->execute([':id' => $targetId]);
                 try { $pdo->prepare("UPDATE {chat_reports} SET status = 'reviewed' WHERE message_id = :id AND status = 'open'")->execute([':id' => $targetId]); } catch (Throwable $ex) {}

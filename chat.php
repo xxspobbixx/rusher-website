@@ -178,5 +178,6 @@ include __DIR__ . '/includes/header.php';
     <div class="chat-modal-actions" id="chatModalActions"></div>
   </div>
 </div>
+<script src="<?php echo e(asset('assets/js/voice-wave.js')); ?>"></script>
 <script src="<?php echo e(asset('assets/js/chat.js')); ?>"></script>
 <?php include __DIR__ . '/includes/footer.php'; ?>

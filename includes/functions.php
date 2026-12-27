@@ -342,8 +342,8 @@ function getQuizQuestions(int $limit = 10): array
     return $stmt->fetchAll();
 }
 
-/** Sichtbare Squad-Mitglieder in Reihenfolge. */
-function getSquadMembers(): array
+/** Sichtbare Team-Mitglieder in Reihenfolge. */
+function getGruppeMembers(): array
 {
     $stmt = getPDO()->query('SELECT * FROM {squad_members} WHERE visible = 1 ORDER BY sort_order ASC, id ASC');
     return $stmt->fetchAll();
@@ -373,10 +373,10 @@ function getEvents(bool $upcomingOnly = true): array
 {
     $pdo = getPDO();
     if ($upcomingOnly) {
-        $stmt = $pdo->prepare("SELECT * FROM {events} WHERE visible = 1 AND event_date >= CURDATE() ORDER BY event_date ASC, id ASC");
+        $stmt = $pdo->prepare("SELECT * FROM {events} WHERE visible=1 AND squad_id IS NULL AND event_date >= CURDATE() ORDER BY event_date ASC, id ASC");
         $stmt->execute();
     } else {
-        $stmt = $pdo->query('SELECT * FROM {events} WHERE visible = 1 ORDER BY event_date ASC, id ASC');
+        $stmt = $pdo->query('SELECT * FROM {events} WHERE visible=1 AND squad_id IS NULL ORDER BY event_date ASC, id ASC');
     }
     return $stmt->fetchAll();
 }
@@ -581,8 +581,8 @@ function awardPoints(int $memberId, string $action, int $points, string $refKey 
     }
 }
 
-/** Aktive Squad-Suche-Einträge (nicht abgelaufen), neueste zuerst. */
-function getSquadSearchEntries(): array
+/** Aktive Mitspieler-Suche-Einträge (nicht abgelaufen), neueste zuerst. */
+function getGruppeSearchEntries(): array
 {
     $stmt = getPDO()->query("SELECT s.*, m.username, m.display_name, m.profile_title FROM {squad_search} s JOIN {members} m ON m.id = s.member_id WHERE s.expires_at > NOW() AND m.status = 'active' ORDER BY s.created_at DESC");
     return $stmt->fetchAll();

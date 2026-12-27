@@ -31,6 +31,13 @@ if ($userFilter !== '') {
     }
 }
 $perPage = 15;
+// v10.0.0: Faellige geplante Beitraege veroeffentlichen (kein Cron noetig).
+try {
+  $due=$pdo->query("SELECT id,member_id FROM {wall_posts} WHERE status='scheduled' AND publish_at IS NOT NULL AND publish_at<=NOW() ORDER BY publish_at LIMIT 50")->fetchAll();
+  foreach($due as $d){$pdo->prepare("UPDATE {wall_posts} SET status='visible',created_at=publish_at WHERE id=:id AND status='scheduled'")->execute([':id'=>(int)$d['id']]);
+    if(function_exists('v70Award'))v70Award((int)$d['member_id'],'wall',5,'wall-'.(int)$d['id']);elseif(function_exists('awardPoints'))awardPoints((int)$d['member_id'],'wall',5,'wall-'.(int)$d['id']);
+    notifyMember((int)$d['member_id'],'wall_like',(int)$d['member_id'],(int)$d['id'],'Dein geplanter Wall-Beitrag wurde veröffentlicht.','wall.php?id='.(int)$d['id'],true);}
+} catch(Throwable $ex) {}
 // v8.2.2: Autoload statt Seiten-Navigation — normale Ansicht startet immer
 // bei den neuesten Beiträgen, weitere lädt der Sentinel per Ajax nach.
 $isAjax = (string) ($_GET['ajax'] ?? '') === '1';
@@ -97,6 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $imageUrl = trim((string) ($_POST['image_url'] ?? ''));
         // v6.3: optionales Video (nur Embed-Link, kein Upload).
         $videoUrl = trim((string) ($_POST['video_url'] ?? ''));
+        $publishRaw=trim((string)($_POST['publish_at']??''));$publishAt=null;$publishTs=$publishRaw!==''?strtotime($publishRaw):false;if($publishRaw!==''&&$publishTs!==false&&$publishTs>time()+60)$publishAt=date('Y-m-d H:i:s',$publishTs);
         // v6.3: Berechtigung — Gruppe muss wall_post dürfen.
         if (!memberCan($me, 'wall_post')) {
             $error = memberCanError($me, 'wall_post');
@@ -109,7 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Diese IP-Adresse ist gesperrt.';
         } elseif ($content === '' && $imageUrl === '' && $videoUrl === '' && empty($_FILES['wall_image']['name'] ?? '')) {
             $error = 'Bitte einen Text eingeben (oder ein Bild/Video).';
-        } elseif (mb_strlen($content) > 500) {
+        } elseif ($publishRaw!==''&&$publishAt===null) { $error='Geplante Zeit muss in der Zukunft liegen.'; } elseif (mb_strlen($content) > 500) {
             $error = 'Der Beitrag darf höchstens 500 Zeichen lang sein.';
         } elseif ($imageUrl !== '' && !isValidWallImageUrl($imageUrl)) {
             $error = 'Bitte eine gültige Bild-URL angeben (http(s), .jpg/.png/.gif/.webp).';
@@ -157,11 +165,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // v7.0: anonymes Posten (Autor nur für Admins/Mods sichtbar).
                 $anonymous = isset($_POST['anonym']) && $_POST['anonym'] === '1' ? 1 : 0;
                 if ($anonymous === 1 && v70ColumnExists('wall_posts', 'anonymous')) {
-                    $stmt = $pdo->prepare('INSERT INTO {wall_posts} (member_id, content, image_url, video_url, image_path, anonymous, status) VALUES (:m, :c, :img, :vid, :ip, :a, :s)');
-                    $stmt->execute([':m' => (int) $me['id'], ':c' => $content, ':img' => $imageUrl, ':vid' => $videoUrl, ':ip' => $imagePath, ':a' => $anonymous, ':s' => $hidePost ? 'hidden' : 'visible']);
+                    $stmt = $pdo->prepare('INSERT INTO {wall_posts} (member_id, content, image_url, video_url, image_path, anonymous, status, publish_at) VALUES (:m, :c, :img, :vid, :ip, :a, :s, :pub)');
+                    $stmt->execute([':m' => (int) $me['id'], ':c' => $content, ':img' => $imageUrl, ':vid' => $videoUrl, ':ip' => $imagePath, ':a' => $anonymous, ':s' => $hidePost ? 'hidden' : ($publishAt?'scheduled':'visible'), ':pub'=>$publishAt]);
                 } else {
-                    $stmt = $pdo->prepare('INSERT INTO {wall_posts} (member_id, content, image_url, video_url, image_path, status) VALUES (:m, :c, :img, :vid, :ip, :s)');
-                    $stmt->execute([':m' => (int) $me['id'], ':c' => $content, ':img' => $imageUrl, ':vid' => $videoUrl, ':ip' => $imagePath, ':s' => $hidePost ? 'hidden' : 'visible']);
+                    $stmt = $pdo->prepare('INSERT INTO {wall_posts} (member_id, content, image_url, video_url, image_path, status, publish_at) VALUES (:m, :c, :img, :vid, :ip, :s, :pub)');
+                    $stmt->execute([':m' => (int) $me['id'], ':c' => $content, ':img' => $imageUrl, ':vid' => $videoUrl, ':ip' => $imagePath, ':s' => $hidePost ? 'hidden' : ($publishAt?'scheduled':'visible'), ':pub'=>$publishAt]);
                 }
                 // v7.3-Fix: Post-ID SOFORT nach dem INSERT sichern — die
                 // Quest-/Badge-Aufrufe unten führen eigene INSERTs aus, danach
@@ -169,10 +177,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // hat alle weiteren Wall-Awards per Dedup blockiert).
                 $newPostId = (int) $pdo->lastInsertId();
                 // v7.0: Tagesaufgabe „Wall-Beitrag" + Entwurf löschen + Badges.
-                v70MarkQuestDone((int) $me['id'], 'wall');
+                if(!$publishAt)v70MarkQuestDone((int) $me['id'], 'wall');
                 try { $pdo->prepare('DELETE FROM {wall_drafts} WHERE member_id = :m')->execute([':m' => (int) $me['id']]); } catch (Throwable $ex) {}
-                v70CheckBadges((int) $me['id']);
-                if ($hidePost) {
+                if(!$publishAt)v70CheckBadges((int) $me['id']);
+                if ($publishAt && !$hidePost) { $msg='Beitrag geplant für '.date('d.m.Y H:i',$publishTs).' Uhr.'; } elseif ($hidePost) {
                     $msg = 'Dein Beitrag enthält ein gesperrtes Wort und wurde automatisch ausgeblendet — ein Moderator prüft ihn (Moderation).';
                 } else {
                     // v7.3-Fix: v70Award statt awardPoints — so greifen
@@ -342,6 +350,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $error = 'Anpinnen nicht möglich — bitte zuerst das Update ausführen (install/?repair=1).';
         }
+    } elseif ($action === 'geplant_loeschen' || $action === 'geplant_jetzt') {
+        $id=(int)($_POST['id']??0);
+        if($action==='geplant_loeschen'){$pdo->prepare("DELETE FROM {wall_posts} WHERE id=:id AND member_id=:m AND status='scheduled'")->execute([':id'=>$id,':m'=>(int)$me['id']]);$msg='Geplanter Beitrag gelöscht.';}
+        else{$pdo->prepare("UPDATE {wall_posts} SET status='visible',created_at=NOW(),publish_at=NULL WHERE id=:id AND member_id=:m AND status='scheduled'")->execute([':id'=>$id,':m'=>(int)$me['id']]);if(function_exists('v70Award'))v70Award((int)$me['id'],'wall',5,'wall-'.$id);elseif(function_exists('awardPoints'))awardPoints((int)$me['id'],'wall',5,'wall-'.$id);$msg='Beitrag jetzt veröffentlicht.';}
     } elseif ($action === 'loeschen') {
         $id = (int) ($_POST['id'] ?? 0);
         $stmt = $pdo->prepare('SELECT * FROM {wall_posts} WHERE id = :id LIMIT 1');
@@ -791,6 +803,7 @@ include __DIR__ . '/includes/header.php';
             <input type="url" name="image_url" placeholder="https://…/bild.jpg">
           </label>
           <div class="wall-composer-foot">
+            <label class="wall-field">Später veröffentlichen (optional)<input type="datetime-local" name="publish_at"></label>
             <label class="check"><input type="checkbox" name="anonym" value="1"> Anonym posten <span class="muted small">(Autor nur für Admins/Mods sichtbar)</span></label>
             <span class="wall-composer-actions">
               <button class="wall-btn-ghost" type="submit" onclick="this.form.querySelector('input[name=action]').value='entwurf';">Entwurf</button>
@@ -799,6 +812,7 @@ include __DIR__ . '/includes/header.php';
           </div>
           <?php if (trim((string) ($draft['content'] ?? '')) !== ''): ?><p class="muted small">Entwurf vom letzten Besuch geladen.</p><?php endif; ?>
         </form>
+        <?php try{$scheduled=$pdo->prepare("SELECT * FROM {wall_posts} WHERE member_id=:m AND status='scheduled' ORDER BY publish_at");$scheduled->execute([':m'=>(int)$me['id']]);foreach($scheduled->fetchAll() as $sp):?><div class="wall-card"><strong>⏰ Geplant: <?=e(date('d.m.Y H:i',strtotime((string)$sp['publish_at'])))?> Uhr</strong><p><?=e($sp['content'])?></p><form method="post" class="inline-form"><input type="hidden" name="csrf_token" value="<?=e(csrf_token())?>"><input type="hidden" name="id" value="<?=(int)$sp['id']?>"><button class="btn btn-small" name="action" value="geplant_jetzt">Jetzt veröffentlichen</button><button class="btn btn-small btn-ghost" name="action" value="geplant_loeschen">Löschen</button></form></div><?php endforeach;}catch(Throwable $ex){}?>
         <?php else: ?>
         <p class="alert"><?php echo e(memberCanError($me, 'wall_post')); ?></p>
         <?php endif; ?>

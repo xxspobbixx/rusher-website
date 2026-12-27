@@ -1,6 +1,6 @@
 <?php
 // v6.5: „Was ist neu" — Übersicht nach dem Login: neue Wall-Beiträge von
-// Freunden, neue Squad-Beiträge, neue Nachrichten, neue Feedback-Antworten
+// Freunden, neue Gruppenbeiträge, neue Nachrichten, neue Feedback-Antworten
 // seit dem letzten Login. Nur für eingeloggte Mitglieder, keine E-Mails.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
@@ -48,13 +48,13 @@ include __DIR__ . '/includes/header.php';
       </ul>
     <?php endif; ?>
 
-    <h2>Squad-Beiträge (<?php echo count($news['squad_posts']); ?>)</h2>
+    <h2>Gruppenbeiträge (<?php echo count($news['squad_posts']); ?>)</h2>
     <?php if ($news['squad_posts'] === []): ?>
-      <p class="muted">Keine neuen Beiträge in deinen Squads.</p>
+      <p class="muted">Keine neuen Beiträge in deine Gruppen.</p>
     <?php else: ?>
       <ul class="news-list">
         <?php foreach ($news['squad_posts'] as $sp): ?>
-          <li><strong><a href="squad-detail.php?id=<?php echo (int) $sp['squad_id']; ?>"><?php echo e($sp['squad_name']); ?></a></strong> — <a href="profil.php?user=<?php echo urlencode((string) $sp['username']); ?>"><?php echo e($sp['display_name']); ?></a>
+          <li><strong><a href="gruppe.php?id=<?php echo (int) $sp['squad_id']; ?>"><?php echo e($sp['squad_name']); ?></a></strong> — <a href="profil.php?user=<?php echo urlencode((string) $sp['username']); ?>"><?php echo e($sp['display_name']); ?></a>
           <br><?php echo nl2br(e((string) $sp['content'])); ?>
           <br><span class="muted small"><?php echo e(formatDate((string) $sp['created_at'])); ?></span></li>
         <?php endforeach; ?>

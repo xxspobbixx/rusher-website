@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $suffix = trim((string) ($_POST['seo_title_suffix'] ?? ''));
     $siteUrl = rtrim(trim((string) ($_POST['site_url'] ?? '')), '/');
     if ($desc === '') {
-        $desc = 'Rusher-Website – Gaming, Coding & Streaming Community: Mitglieder, Wall, Squads, Forum, Events und mehr. Jetzt Mitglied werden.';
+        $desc = 'Rusher-Website – Gaming, Coding & Streaming Community: Mitglieder, Wall, Gruppen, Forum, Events und mehr. Jetzt Mitglied werden.';
     }
     if ($suffix === '') {
         $suffix = 'rusher2510 – Gaming, Coding & Streaming';

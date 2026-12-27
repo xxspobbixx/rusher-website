@@ -16,7 +16,7 @@ if (!function_exists('seoDefaultDescription')) {
     {
         return setting(
             'seo_meta_description',
-            'Rusher-Website – Gaming, Coding & Streaming Community: Mitglieder, Wall, Squads, Forum, Events und mehr. Jetzt Mitglied werden.'
+            'Rusher-Website – Gaming, Coding & Streaming Community: Mitglieder, Wall, Gruppen, Forum, Events und mehr. Jetzt Mitglied werden.'
         );
     }
 }
@@ -92,8 +92,8 @@ if (!function_exists('seoMemberOnlyScripts')) {
         return [
             'wall.php', 'mitglieder.php', 'profil.php', 'mein-profil.php',
             'profil-bearbeiten.php', 'freunde.php', 'chat.php',
-            'squad.php', 'squads.php', 'squad-detail.php',
-            'squad-suche.php', 'apk-hochladen.php', 'apk-download.php', 'store-download.php',
+            'squad.php', 'gruppen.php', 'gruppe.php',
+            'gruppen.php', 'gruppe.php', 'lesezeichen.php', 'apk-hochladen.php', 'apk-download.php', 'store-download.php',
             'notifications.php', 'neuigkeiten.php',
             'punkte.php', 'shop.php', 'pets.php', 'rad.php', 'games.php',
             'badges.php', 'clips.php', 'feedback.php', 'gaestebuch.php',
@@ -319,7 +319,7 @@ if (!function_exists('seoSitemapUrls')) {
     /**
      * Öffentliche URLs für die Sitemap (Pfad => lastmod Y-m-d).
      * NUR öffentlich lesbare Inhalte — keine Mitglieder-URLs
-     * (Wall, Mitglieder, Profile, Chat, Squads, APK …).
+     * (Wall, Mitglieder, Profile, Chat, Gruppen, APK …).
      * Forum-Kategorien nur, wenn public_read = 1.
      */
     function seoSitemapUrls(): array
@@ -441,7 +441,7 @@ if (!function_exists('seoDefaultRobotsTxt')) {
             . "Disallow: /profil.php\n"
             . "Disallow: /chat.php\n"
             . "Disallow: /chat-api.php\n"
-            . "Disallow: /squads.php\n"
+            . "Disallow: /gruppen.php\n"
             . "Disallow: /store-download.php\n"
             . "Sitemap: " . $base . "/sitemap.xml\n";
     }

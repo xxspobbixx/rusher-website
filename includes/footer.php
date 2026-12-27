@@ -240,6 +240,7 @@ if ($footerLoggedIn && basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')) !== 'c
     <div class="chatbar-modal-actions" id="chatbarModalActions"></div>
   </div>
 </div>
+<script src="<?php echo e(asset('assets/js/voice-wave.js')); ?>"></script>
 <script src="<?php echo e(asset('assets/js/chatbar.js')); ?>"></script>
 <?php
     endif;

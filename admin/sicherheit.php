@@ -101,6 +101,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = 'Login-Sperre für IP ' . $ip . ' aufgehoben.';
             auditLog('login_sperre_aufgehoben', 'Login-Sperre für IP ' . $ip . ' aufgehoben.');
         }
+    } elseif ($action === 'sitzung_abmelden') {
+        $ok=revokeSessionRecord('admin',(int)$_SESSION['admin_id'],(int)($_POST['session_id']??0));$msg=$ok?'Gerät abgemeldet.':'Diese Sitzung kann hier nicht abgemeldet werden.';if($ok)auditLog('sitzungen_abgemeldet','Einzelne Admin-Sitzung abgemeldet.');
     } elseif ($action === 'sitzungen_abmelden') {
         $revoked = revokeOtherSessions('admin', (int) $_SESSION['admin_id']);
         $msg = $revoked . ' andere Admin-Sitzung(en) abgemeldet.';
@@ -350,9 +352,9 @@ admin_page_start('Sicherheit', 'sicherheit', [
   <?php else: ?>
   <ul>
     <?php foreach ($mySessions as $s): ?>
-    <li><strong><?php echo e((string) ($s['ip'] ?? '')); ?></strong> · <span class="muted small"><?php echo e(mb_substr((string) ($s['user_agent'] ?? ''), 0, 60)); ?></span><br>
+    <li><strong><?=e(sessionDeviceLabel((string)($s['user_agent']??'')))?></strong> · IP <?=e((string)($s['ip']??''))?><br>
     <span class="muted small">Angemeldet: <?php echo e((string) ($s['created_at'] ?? '')); ?> · Zuletzt aktiv: <?php echo e((string) ($s['last_activity'] ?? '')); ?></span>
-    <?php if ((int) $s['id'] === (int) ($_SESSION['session_record_admin'] ?? 0)): ?> <span class="role-badge">Diese Sitzung</span><?php endif; ?></li>
+    <?php if ((int) $s['id'] === (int) ($_SESSION['session_record_admin'] ?? 0)): ?> <span class="role-badge">Diese Sitzung</span><?php else:?><form method="post" style="display:inline"><input type="hidden" name="csrf_token" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="sitzung_abmelden"><input type="hidden" name="session_id" value="<?=(int)$s['id']?>"><button class="btn btn-small btn-ghost">Dieses Gerät abmelden</button></form><?php endif; ?></li>
     <?php endforeach; ?>
   </ul>
   <form method="post" action="sicherheit.php">

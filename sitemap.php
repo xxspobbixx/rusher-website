@@ -2,7 +2,7 @@
 // XML-Sitemap (v7.4: CORE — kein Plugin nötig, v7.4.1: nutzt
 // seoSitemapXml()). Nur öffentliche Seiten, Artikel, News, Events und
 // öffentlich lesbare Forum-Kategorien. Mitglieder-URLs (Wall,
-// Mitglieder, Profile, Nachrichten, Shoutbox, Squads, APK …) erscheinen
+// Mitglieder, Profile, Nachrichten, Shoutbox, Gruppen, APK …) erscheinen
 // hier NICHT. Erreichbar als /sitemap.xml (statische Datei, s. unten)
 // und als /sitemap.php (dynamischer Fallback).
 // Hinweis: Auf nginx-Servern greift der .htaccess-Rewrite

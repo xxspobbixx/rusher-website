@@ -18,6 +18,7 @@ function isLoggedIn(): bool
 
 function requireLogin(): void
 {
+    if (isLoggedIn() && function_exists('touchSessionRecord')) touchSessionRecord('admin');
     if (!isLoggedIn()) {
         header('Location: login.php');
         exit;

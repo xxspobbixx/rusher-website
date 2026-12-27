@@ -701,7 +701,7 @@ function badgeRuleKeys(): array
         'quests_done' => 'Quests abgeschlossen', 'shop' => 'Shop-Items', 'gifts_given' => 'Geschenke verschenkt',
         'daily_claims' => 'Tages-Gratis abgeholt', 'wheel' => 'Glücksrad-Drehs', 'wheel_jackpot' => 'Jackpot',
         'events_joined' => 'Event-Anmeldungen', 'games' => 'Mini-Spiele', 'pets' => 'Haustiere',
-        'squad' => 'Squad-Mitgliedschaft', 'squad_posts' => 'Squad-Beiträge', 'lfg_posts' => 'LFG-Beiträge',
+        'squad' => 'Team-Mitgliedschaft', 'squad_posts' => 'Gruppenbeiträge', 'lfg_posts' => 'LFG-Beiträge',
         'poll_votes' => 'Umfragen', 'competitions' => 'Wettbewerbe', 'advent_opens' => 'Advents-Türchen',
         'christmas_posts' => 'Dezember-Wall-Beiträge', 'december_logins' => 'Dezember-Login-Tage',
         'member_days' => 'Mitgliedsdauer (Tage)', 'badges_earned' => 'Badges freigeschaltet',
@@ -1019,12 +1019,12 @@ function v70TodaysQuests(int $memberId): array
     return $out;
 }
 
-/** Onboarding: 6 Schritte — Profilbild, Über-mich, erster Wall-Beitrag, erster Freund, Squad, Forum-Beitrag. */
+/** Onboarding: 6 Schritte — Profilbild, Über-mich, erster Wall-Beitrag, erster Freund, Gruppe, Forum-Beitrag. */
 function v70OnboardingSteps(array $member): array
 {
     $pdo = getPDO();
     $id = (int) $member['id'];
-    $hasWall = $hasForum = $hasSquad = $hasFriend = false;
+    $hasWall = $hasForum = $hasGruppe = $hasFriend = false;
     try {
         $hasWall = (int) $pdo->query('SELECT COUNT(*) FROM {wall_posts} WHERE member_id = ' . $id . ' AND repost_of IS NULL')->fetchColumn() > 0;
     } catch (Throwable $ex) {
@@ -1034,7 +1034,7 @@ function v70OnboardingSteps(array $member): array
     } catch (Throwable $ex) {
     }
     try {
-        $hasSquad = (int) $pdo->query('SELECT COUNT(*) FROM {squad_memberships} WHERE member_id = ' . $id)->fetchColumn() > 0;
+        $hasGruppe = (int) $pdo->query('SELECT COUNT(*) FROM {squad_memberships} WHERE member_id = ' . $id)->fetchColumn() > 0;
     } catch (Throwable $ex) {
     }
     try {
@@ -1046,7 +1046,7 @@ function v70OnboardingSteps(array $member): array
         ['key' => 'bio', 'label' => 'Über-mich-Text schreiben', 'link' => 'profil-bearbeiten.php', 'done' => trim((string) ($member['bio'] ?? '')) !== ''],
         ['key' => 'wall', 'label' => 'Ersten Wall-Beitrag schreiben', 'link' => 'wall.php', 'done' => $hasWall],
         ['key' => 'freund', 'label' => 'Ersten Freund finden', 'link' => 'mitglieder.php', 'done' => $hasFriend],
-        ['key' => 'squad', 'label' => 'Einem Squad beitreten', 'link' => 'squads.php', 'done' => $hasSquad],
+        ['key' => 'squad', 'label' => 'Einer Gruppe beitreten', 'link' => 'gruppen.php', 'done' => $hasGruppe],
         ['key' => 'forum', 'label' => 'Ersten Forum-Beitrag schreiben', 'link' => 'forum.php', 'done' => $hasForum],
     ];
 }
@@ -1367,7 +1367,7 @@ function v70NotifyForumSubscribers(int $topicId, int $exceptMemberId, int $postI
     }
 }
 
-/* ================= Squad-LFG ================= */
+/* ================= Gruppe-LFG ================= */
 
 function v70LfgGames(): array
 {

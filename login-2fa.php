@@ -12,6 +12,7 @@ if (isMemberLoggedIn()) {
     exit;
 }
 $pending = $_SESSION['member_2fa_pending'] ?? null;
+if(is_array($pending)&&!empty($pending['expires'])&&(int)$pending['expires']<time()){unset($_SESSION['member_2fa_pending']);$pending=null;}
 if (!is_array($pending) || empty($pending['id']) || empty($pending['username'])) {
     header('Location: login.php');
     exit;
@@ -21,7 +22,12 @@ $next = (string) ($pending['next'] ?? '');
 if (!preg_match('/^[a-z0-9\-]+\.php(\?[a-zA-Z0-9\-_=&%+.\/]*)?$/', $next)) {
     $next = '';
 }
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+$memberForMail=null;try{$st=getPDO()->prepare('SELECT * FROM {members} WHERE id=:id');$st->execute([':id'=>(int)$pending['id']]);$memberForMail=$st->fetch()?:null;}catch(Throwable $ex){}
+$notice='';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action']??'')==='email_code') {
+    csrf_check();
+    $notice=($memberForMail&&!empty($memberForMail['email_2fa_enabled'])&&email2faSend($memberForMail,'login'))?'Code an deine E-Mail-Adresse geschickt (10 Minuten gültig).':'Code konnte nicht geschickt werden — bitte 60 Sekunden warten und erneut versuchen.';
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $code = trim((string) ($_POST['code'] ?? ''));
     $lock = loginLockStatus($username);
     if ($lock['locked']) {
@@ -31,12 +37,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->execute([':id' => (int) $pending['id']]);
         $member = $stmt->fetch();
         $ok = false;
-        if ($member !== false && (int) ($member['totp_enabled'] ?? 0) === 1 && !empty($member['totp_secret'])) {
-            if (totpVerify((string) $member['totp_secret'], $code)) {
-                $ok = true;
-            } elseif (backupCodeUse('members', (int) $member['id'], $code)) {
-                $ok = true;
-            }
+        if ($member !== false) {
+            if ((int)($member['totp_enabled']??0)===1&&!empty($member['totp_secret'])&&totpVerify((string)$member['totp_secret'],$code)) $ok=true;
+            elseif(!empty($member['email_2fa_enabled'])&&email2faVerify((int)$member['id'],$code,'login')) $ok=true;
+            elseif(backupCodeUse('members',(int)$member['id'],$code)) $ok=true;
         }
         if ($ok) {
             unset($_SESSION['member_2fa_pending']);
@@ -59,14 +63,15 @@ include __DIR__ . '/includes/header.php';
   <div class="container narrow">
     <p class="eyebrow">Mitglieder · 2. Schritt</p>
     <h1>Zwei-Faktor-Code</h1>
-    <p class="muted">Angemeldet als <strong><?php echo e($username); ?></strong> — bitte den 6-stelligen Code aus deiner Authenticator-App eingeben. Alternativ funktioniert ein Backup-Code (Format XXXX-XXXX).</p>
-    <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
+    <p class="muted">Angemeldet als <strong><?php echo e($username); ?></strong> — bitte einen 6-stelligen Code eingeben: aus der Authenticator-App<?php if(!empty($memberForMail['email_2fa_enabled'])):?> oder per E-Mail an <?=e(email2faMask((string)$memberForMail['email']))?><?php endif;?>. Alternativ funktioniert ein Backup-Code (Format XXXX-XXXX).</p>
+    <?php if($notice!==''):?><p class="alert"><?=e($notice)?></p><?php endif;?><?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
     <form method="post" action="login-2fa.php" class="form-block">
       <label>Code
         <input type="text" name="code" required inputmode="numeric" autocomplete="one-time-code" autofocus maxlength="9" placeholder="123456 oder XXXX-XXXX">
       </label>
       <button class="btn" type="submit">Bestätigen &amp; einloggen</button>
     </form>
+    <?php if(!empty($memberForMail['email_2fa_enabled'])):?><form method="post"><input type="hidden" name="csrf_token" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="email_code"><button class="btn btn-ghost">E-Mail-Code senden</button></form><?php endif;?>
     <p class="muted"><a href="login.php">← Zurück zum Passwort-Login</a></p>
   </div>
 </section>

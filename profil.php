@@ -342,8 +342,8 @@ include __DIR__ . '/includes/header.php';
     <?php endif; ?>
 
     <?php if ($viewer !== null && $profileStats['squads'] !== []): ?>
-      <h2>Squads</h2>
-      <p class="profile-friend-list"><?php foreach ($profileStats['squads'] as $sq): ?><a class="btn btn-small btn-ghost" href="squad-detail.php?id=<?php echo (int) $sq['id']; ?>">🛡️ <?php echo e((string) $sq['name']); ?><?php echo !empty($sq['game']) ? ' · ' . e((string) $sq['game']) : ''; ?><?php echo ($sq['role'] ?? '') === 'leader' ? ' · Leader' : ''; ?></a><?php endforeach; ?></p>
+      <h2>Gruppen</h2>
+      <p class="profile-friend-list"><?php foreach ($profileStats['squads'] as $sq): ?><a class="btn btn-small btn-ghost" href="gruppe.php?id=<?php echo (int) $sq['id']; ?>">🛡️ <?php echo e((string) $sq['name']); ?><?php echo !empty($sq['game']) ? ' · ' . e((string) $sq['game']) : ''; ?><?php echo ($sq['role'] ?? '') === 'leader' ? ' · Besitzer' : ''; ?></a><?php endforeach; ?></p>
     <?php endif; ?>
 
     <?php if ($viewer !== null): ?>

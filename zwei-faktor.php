@@ -22,9 +22,11 @@ $err = '';
 $showBackupCodes = null;
 
 // Aktuellen Stand frisch laden (totp-Spalten).
-$stmt = $pdo->prepare('SELECT totp_secret, totp_enabled, totp_backup_codes FROM {members} WHERE id = :id LIMIT 1');
+try{$stmt=$pdo->prepare('SELECT totp_secret, totp_enabled, totp_backup_codes, email_2fa_enabled FROM {members} WHERE id=:id LIMIT 1');$stmt->execute([':id'=>(int)$member['id']]);$totp=$stmt->fetch()?:[];}catch(Throwable $ex){$totp=[];}
+$emailEnabled=!empty($totp['email_2fa_enabled']);
+if(false){$stmt = $pdo->prepare('SELECT totp_secret, totp_enabled, totp_backup_codes FROM {members} WHERE id = :id LIMIT 1');
 $stmt->execute([':id' => (int) $member['id']]);
-$totp = $stmt->fetch() ?: ['totp_secret' => null, 'totp_enabled' => 0, 'totp_backup_codes' => null];
+$totp = $stmt->fetch() ?: ['totp_secret' => null, 'totp_enabled' => 0, 'totp_backup_codes' => null];}
 $enabled = (int) ($totp['totp_enabled'] ?? 0) === 1 && !empty($totp['totp_secret']);
 $remaining = backupCodesRemaining('members', (int) $member['id']);
 
@@ -70,6 +72,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $remaining = 0;
             $msg = 'Zwei-Faktor-Authentifizierung ist jetzt deaktiviert.';
         }
+    } elseif ($action==='email_setup_send') {
+        if(empty($member['email_confirmed_at'])&&function_exists('emailConfirmationEnabled')&&emailConfirmationEnabled())$err='Bitte zuerst deine E-Mail-Adresse bestätigen.';
+        else $msg=email2faSend($member,'setup')?'Testcode geschickt. Gib ihn unten ein, um E-Mail-2FA zu aktivieren.':'Testcode konnte nicht geschickt werden (60 Sekunden warten / Mailversand prüfen).';
+    } elseif ($action==='email_setup_confirm') {
+        if(email2faVerify((int)$member['id'],(string)($_POST['code']??''),'setup')){$pdo->prepare('UPDATE {members} SET email_2fa_enabled=1 WHERE id=:id')->execute([':id'=>(int)$member['id']]);$emailEnabled=true;$msg='E-Mail-2FA ist aktiviert.';}
+        else $err='Der E-Mail-Code ist falsch oder abgelaufen.';
+    } elseif ($action==='email_disable') {
+        $row=$pdo->prepare('SELECT password_hash FROM {members} WHERE id=:id');$row->execute([':id'=>(int)$member['id']]);$me=$row->fetch();
+        if(!$me||!password_verify((string)($_POST['password']??''),(string)$me['password_hash']))$err='Das Passwort ist falsch.';
+        elseif(!email2faVerify((int)$member['id'],(string)($_POST['code']??''),'setup'))$err='Bitte zuerst einen Code anfordern und den gültigen Code eingeben.';
+        else{$pdo->prepare('UPDATE {members} SET email_2fa_enabled=0 WHERE id=:id')->execute([':id'=>(int)$member['id']]);$emailEnabled=false;$msg='E-Mail-2FA ist deaktiviert.';}
     } elseif ($action === 'backup_neu') {
         // Neue Backup-Codes erzeugen (alte werden ungültig) — nur mit Code.
         $code = trim((string) ($_POST['code'] ?? ''));
@@ -175,7 +188,11 @@ include __DIR__ . '/includes/header.php';
         </form>
       </div>
     <?php endif; ?>
-    <p><a href="mein-profil.php">← Zurück zu Mein Profil</a></p>
+    <div class="card"><h2>E-Mail-2FA</h2><p>Status: <strong><?=$emailEnabled?'aktiviert':'nicht aktiviert'?></strong> für <?=e(email2faMask((string)$member['email']))?>. Codes sind 10 Minuten gültig, einmalig und werden nur als Hash gespeichert. Aktivierung erst nach erfolgreichem Testcode — so sperrst du dich bei fehlendem Mailversand nicht aus.</p>
+<form method="post" class="form-block"><input type="hidden" name="csrf_token" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="email_setup_send"><button class="btn btn-ghost">Code an meine E-Mail senden</button></form>
+<?php if(!$emailEnabled):?><form method="post" class="form-block"><input type="hidden" name="csrf_token" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="email_setup_confirm"><label>Testcode<input name="code" inputmode="numeric" maxlength="6" required></label><button class="btn">E-Mail-2FA aktivieren</button></form>
+<?php else:?><form method="post" class="form-block"><input type="hidden" name="csrf_token" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="email_disable"><label>Passwort<input type="password" name="password" required></label><label>E-Mail-Code<input name="code" inputmode="numeric" maxlength="6" required></label><button class="btn btn-ghost">E-Mail-2FA deaktivieren</button></form><?php endif;?></div>
+<p><a href="mein-profil.php">← Zurück zu Mein Profil</a></p>
   </div>
 </section>
 <?php include __DIR__ . '/includes/footer.php'; ?>

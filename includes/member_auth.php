@@ -12,6 +12,7 @@ require_once __DIR__ . '/ip_bans.php'; // visitorIp() / isIpBanned() / ipBanChec
 require_once __DIR__ . '/permissions.php'; // Gruppen & Berechtigungen (v6.3)
 require_once __DIR__ . '/notifications.php'; // Benachrichtigungs-Glocke (v6.3)
 require_once __DIR__ . '/email_confirmation.php'; // v7.6: E-Mail-Bestätigung
+require_once __DIR__ . '/email_2fa.php'; // v10.0.0
 require_once __DIR__ . '/welcome.php'; // v7.6: Willkommens-Ablauf
 
 /** Aktuell eingeloggtes Mitglied (oder null). Lädt frisch aus der DB. */
@@ -266,13 +267,16 @@ function touchMemberActivity(): void
         return;
     }
     $last = (int) ($_SESSION['member_activity_updated'] ?? 0);
-    if (time() - $last < 300) {
+    if (time() - $last < 60) {
         return;
     }
     $_SESSION['member_activity_updated'] = time();
     try {
-        $stmt = getPDO()->prepare('UPDATE {members} SET last_activity = NOW() WHERE id = :id');
-        $stmt->execute([':id' => (int) $_SESSION['member_id']]);
+        $script = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+        $labels = ['wall.php'=>'auf der Wall','gruppen.php'=>'bei den Gruppen','gruppe.php'=>'in einer Gruppe','chat.php'=>'im Chat','forum.php'=>'im Forum','forum-thema.php'=>'im Forum','clips.php'=>'bei den Clips','events.php'=>'bei den Events','freunde.php'=>'bei den Freunden','profil.php'=>'auf einem Profil','shop.php'=>'im Punkte-Shop','games.php'=>'bei den Spielen','index.php'=>'auf der Startseite'];
+        $activity = $labels[$script] ?? 'in der Community';
+        try { $stmt = getPDO()->prepare('UPDATE {members} SET last_activity = NOW(), current_activity = IF(invisible_mode=1,\'\',:a), activity_updated_at = NOW() WHERE id = :id'); $stmt->execute([':a'=>$activity,':id'=>(int)$_SESSION['member_id']]); }
+        catch (Throwable $ex2) { $stmt = getPDO()->prepare('UPDATE {members} SET last_activity = NOW() WHERE id = :id'); $stmt->execute([':id' => (int) $_SESSION['member_id']]); }
     } catch (Throwable $ex) {
         // Aktivitäts-Update darf die Seite nie brechen.
     }

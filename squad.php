@@ -1,25 +1,25 @@
 <?php
-// Squad / Team-Seite.
+// Gruppe / Team-Seite.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/gamification.php'; // v7.0: LFG-Board
 $squadLoggedIn = isMemberLoggedIn();
 if (!$squadLoggedIn && !isAreaPublic('squad_public')) {
-    requireMemberLogin('Bitte einloggen, um den Squad zu sehen.');
+    requireMemberLogin('Bitte einloggen, um den Gruppe zu sehen.');
 }
-$pageTitle = 'Squad';
+$pageTitle = 'Gruppe';
 $active = 'squad';
-$members = getSquadMembers();
-// v6.5: Community-Squads (eigene Squads der Mitglieder, Detailseiten).
-$communitySquads = [];
+$members = getGruppeMembers();
+// v6.5: Community-Gruppen (eigene Gruppen der Mitglieder, Detailseiten).
+$communityGruppen = [];
 try {
-    $communitySquads = getPDO()->query('SELECT s.*, m.username AS leader_username, m.display_name AS leader_display,'
+    $communityGruppen = getPDO()->query('SELECT s.*, m.username AS leader_username, m.display_name AS leader_display,'
         . ' (SELECT COUNT(*) FROM {squad_memberships} sm WHERE sm.squad_id = s.id) AS member_count'
         . ' FROM {squads} s JOIN {members} m ON m.id = s.created_by ORDER BY s.created_at DESC, s.id DESC LIMIT 12')->fetchAll();
 } catch (Throwable $ex) {
-    $communitySquads = [];
+    $communityGruppen = [];
 }
-// v7.0: LFG-Board (Looking for Group) — 30-Minuten-Ablauf, feste Squads bleiben.
+// v7.0: LFG-Board (Looking for Group) — 30-Minuten-Ablauf, feste Gruppen bleiben.
 $lfgMsg = '';
 $lfgError = '';
 if ($squadLoggedIn) {
@@ -45,14 +45,14 @@ include __DIR__ . '/includes/header.php';
 ?>
 <section class="section">
   <div class="container">
-    <p class="eyebrow">Squad · Team</p>
+    <p class="eyebrow">Gruppe · Team</p>
     <h1>Mit wem ich zocke und baue.</h1>
     <p class="muted">Die Leute aus meiner Community und meinem Team.</p>
     <?php if ($lfgMsg !== ''): ?><p class="alert"><?php echo e($lfgMsg); ?></p><?php endif; ?>
     <?php if ($lfgError !== ''): ?><p class="alert alert-error"><?php echo e($lfgError); ?></p><?php endif; ?>
     <?php if ($squadLoggedIn): ?>
       <h2>Looking for Group (LFG)</h2>
-      <p class="muted">Suche Mitspieler für die nächsten 30 Minuten — Einträge laufen automatisch ab. Feste Squads bleiben wie bisher unten.</p>
+      <p class="muted">Suche Mitspieler für die nächsten 30 Minuten — Einträge laufen automatisch ab. Feste Gruppen bleiben wie bisher unten.</p>
       <form method="post" action="squad.php" class="form-block">
         <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
         <input type="hidden" name="action" value="lfg_erstellen">
@@ -110,26 +110,26 @@ include __DIR__ . '/includes/header.php';
       <?php endif; ?>
     <?php endif; ?>
     <?php if ($squadLoggedIn): ?>
-      <h2>Community-Squads</h2>
-      <?php if ($communitySquads === []): ?>
-        <p class="muted">Noch keine Community-Squads — <a href="squads.php">leg den ersten an!</a></p>
+      <h2>Community-Gruppen</h2>
+      <?php if ($communityGruppen === []): ?>
+        <p class="muted">Noch keine Community-Gruppen — <a href="gruppen.php">leg den ersten an!</a></p>
       <?php else: ?>
         <div class="cards">
-          <?php foreach ($communitySquads as $sq): ?>
+          <?php foreach ($communityGruppen as $sq): ?>
             <article class="card">
-              <p class="eyebrow"><?php echo $sq['game'] !== '' ? e($sq['game']) : 'Community-Squad'; ?> · <?php echo (int) $sq['member_count']; ?> Mitglieder</p>
-              <h3><a href="squad-detail.php?id=<?php echo (int) $sq['id']; ?>"><?php echo e($sq['name']); ?></a></h3>
+              <p class="eyebrow"><?php echo $sq['game'] !== '' ? e($sq['game']) : 'Community-Gruppe'; ?> · <?php echo (int) $sq['member_count']; ?> Mitglieder</p>
+              <h3><a href="gruppe.php?id=<?php echo (int) $sq['id']; ?>"><?php echo e($sq['name']); ?></a></h3>
               <p class="muted small">Geleitet von <?php echo e($sq['leader_display']); ?></p>
-              <a href="squad-detail.php?id=<?php echo (int) $sq['id']; ?>">Squad ansehen →</a>
+              <a href="gruppe.php?id=<?php echo (int) $sq['id']; ?>">Gruppe ansehen →</a>
             </article>
           <?php endforeach; ?>
         </div>
       <?php endif; ?>
-      <p><a class="btn" href="squads.php">Alle Squads ansehen →</a></p>
+      <p><a class="btn" href="gruppen.php">Alle Gruppen ansehen →</a></p>
     <?php endif; ?>
     <h2>Team</h2>
     <?php if ($members === []): ?>
-      <p class="muted">Noch keine Squad-Mitglieder eingetragen.</p>
+      <p class="muted">Noch keine Team-Mitglieder eingetragen.</p>
     <?php else: ?>
       <div class="cards">
         <?php foreach ($members as $m): ?>

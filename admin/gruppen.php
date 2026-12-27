@@ -222,7 +222,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Admin-Name ist schreibgeschützt.
             $name = $isAdminGroup ? (string) $existing['name'] : trim((string) ($_POST['name'] ?? ''));
             if ($name === '' || mb_strlen($name) > 50) {
-                throw new RuntimeException('Bitte einen Gruppennamen angeben (max. 50 Zeichen).');
+                throw new RuntimeException('Bitte eine Gruppennamen angeben (max. 50 Zeichen).');
             }
             $parentId = (int) ($_POST['parent_id'] ?? 0);
             $parentId = $parentId > 0 ? $parentId : null;

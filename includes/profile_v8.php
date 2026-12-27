@@ -201,7 +201,7 @@ function profileV8SortBadges(array $badges, array $extras): array
     return [$pinned, array_values($byId)];
 }
 
-/** Zähler + Squads für die Profil-Statistik (fehlende Tabellen = 0/leer). */
+/** Zähler + Gruppen für die Profil-Statistik (fehlende Tabellen = 0/leer). */
 function profileV8Stats(int $memberId): array
 {
     $stats = ['wall_posts' => 0, 'friends' => 0, 'squads' => []];
@@ -220,7 +220,7 @@ function profileV8Stats(int $memberId): array
     try {
         $stmt = getPDO()->prepare(
             'SELECT s.id, s.name, s.game, sm.role FROM {squad_memberships} sm JOIN {squads} s ON s.id = sm.squad_id '
-            . 'WHERE sm.member_id = :id ORDER BY s.name ASC LIMIT 6'
+            . 'WHERE sm.member_id=:id AND sm.status=\'active\' AND COALESCE(s.visibility,\'public\')=\'public\' ORDER BY s.name ASC LIMIT 6'
         );
         $stmt->execute([':id' => $memberId]);
         $stats['squads'] = $stmt->fetchAll() ?: [];

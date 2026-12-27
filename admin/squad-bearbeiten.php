@@ -1,5 +1,5 @@
 <?php
-// Squad-Mitglied anlegen / bearbeiten.
+// Team-Mitglied anlegen / bearbeiten.
 declare(strict_types=1);
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/admin_layout.php';
@@ -35,17 +35,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($id > 0) {
         $data[':id'] = $id;
         $pdo->prepare('UPDATE {squad_members} SET name=:name, role=:role, game=:game, description=:description, url=:url, visible=:visible, sort_order=:sort_order WHERE id=:id')->execute($data);
-        $msg = 'Squad-Mitglied gespeichert.';
+        $msg = 'Team-Mitglied gespeichert.';
     } else {
         $pdo->prepare('INSERT INTO {squad_members} (name, role, game, description, url, visible, sort_order) VALUES (:name, :role, :game, :description, :url, :visible, :sort_order)')->execute($data);
         $id = (int) $pdo->lastInsertId();
-        $msg = 'Squad-Mitglied angelegt.';
+        $msg = 'Team-Mitglied angelegt.';
     }
     $row = array_merge($row, ['name' => $data[':name'], 'role' => $data[':role'], 'game' => $data[':game'], 'description' => $data[':description'], 'url' => $data[':url'], 'visible' => $data[':visible'], 'sort_order' => $data[':sort_order']]);
 }
 ?>
-<?php admin_page_start(($id > 0 ? 'Squad-Mitglied bearbeiten' : 'Neues Squad-Mitglied'), 'squad', [
-    'actions' => '<a class="btn btn-ghost" href="squad.php">← Zurück zu Squad</a>',
+<?php admin_page_start(($id > 0 ? 'Team-Mitglied bearbeiten' : 'Neues Team-Mitglied'), 'squad', [
+    'actions' => '<a class="btn btn-ghost" href="squad.php">← Zurück zum Team</a>',
 ]); ?>
 <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
 <div class="card">

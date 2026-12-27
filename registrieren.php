@@ -9,7 +9,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/email_blocklist.php';
 $pageTitle = 'Registrieren';
-$pageDescription = 'Werde kostenlos Mitglied der rusher2510-Community: Gaming, Coding und Streaming mit Wall, Forum, Squads und Events.';
+$pageDescription = 'Werde kostenlos Mitglied der rusher2510-Community: Gaming, Coding und Streaming mit Wall, Forum, Gruppen und Events.';
 $active = 'members';
 $errors = [];
 $success = '';

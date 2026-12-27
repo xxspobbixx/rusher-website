@@ -12,7 +12,7 @@ $msg = '';
 $privacyKeys = [
     'members_public'       => 'Mitgliederliste &amp; Profile für Gäste öffentlich (Standard: AUS — nur eingeloggt)',
     'guestbook_public'     => 'Gästebuch für Gäste öffentlich (Standard: AUS — nur eingeloggt)',
-    'squad_public'         => 'Squad für Gäste öffentlich (Standard: AUS — nur eingeloggt, Links nie für Gäste)',
+    'squad_public'         => 'Gruppe für Gäste öffentlich (Standard: AUS — nur eingeloggt, Links nie für Gäste)',
     'show_new_members_home' => 'Neueste Mitglieder auf der Startseite auch für Gäste zeigen (Standard: AUS — Gäste sehen nur einen Teaser mit der Zahl)',
 ];
 $keys = [
@@ -129,7 +129,7 @@ foreach ($pdo->query('SELECT `key`, `value` FROM {settings}')->fetchAll() as $ro
     </label>
   <?php endforeach; ?>
   <h2>Privatsphäre — was Gäste sehen dürfen</h2>
-  <p class="muted">Standard ist überall AUS: Gäste sehen keine Mitglieder, Profile, Gästebuch oder Squad-Details und werden auf die Login-Seite geschickt. E-Mail-Adressen sind nie öffentlich — das lässt sich hier nicht einschalten.</p>
+  <p class="muted">Standard ist überall AUS: Gäste sehen keine Mitglieder, Profile, Gästebuch oder Gruppe-Details und werden auf die Login-Seite geschickt. E-Mail-Adressen sind nie öffentlich — das lässt sich hier nicht einschalten.</p>
   <?php foreach ($privacyKeys as $k => $label): ?>
     <label class="check"><input type="checkbox" name="<?php echo e($k); ?>" value="1"<?php echo ((string) ($values[$k] ?? '0')) === '1' ? ' checked' : ''; ?>> <?php echo $label; ?></label>
   <?php endforeach; ?>
@@ -147,7 +147,7 @@ foreach ($pdo->query('SELECT `key`, `value` FROM {settings}')->fetchAll() as $ro
   <label>Absender-E-Mail für System-Mails (leer = noreply@Seiten-Host bzw. Plugin-Absender)
     <input type="email" name="mail_from" value="<?php echo e((string) ($values['mail_from'] ?? '')); ?>" placeholder="noreply@beispiel.de">
   </label>
-  <p class="muted">Willkommens-Ablauf: Checkliste für neue Mitglieder (Profil, Wall, Freund, Squad, Forum) auf Startseite, Profil und Wall — nur in den ersten 30 Tagen, ausblendbar, mit einmaliger Punkte-Belohnung beim Abschluss.</p>
+  <p class="muted">Willkommens-Ablauf: Checkliste für neue Mitglieder (Profil, Wall, Freund, Gruppe, Forum) auf Startseite, Profil und Wall — nur in den ersten 30 Tagen, ausblendbar, mit einmaliger Punkte-Belohnung beim Abschluss.</p>
   <label class="check"><input type="checkbox" name="welcome_enabled" value="1"<?php echo ((string) ($values['welcome_enabled'] ?? '1')) === '1' ? ' checked' : ''; ?>> Willkommens-Ablauf anzeigen (Standard: AN)</label>
   <label>Punkte für den abgeschlossenen Willkommens-Ablauf (einmalig, Standard 50)
     <input type="number" name="welcome_points" min="0" max="10000" value="<?php echo (int) ($values['welcome_points'] ?? 50); ?>">

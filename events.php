@@ -48,11 +48,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error = 'Dieses Event ist ausgebucht (max. ' . (int) $event['max_participants'] . ' Teilnehmer).';
             }
         } else {
-            $pdo->prepare("INSERT INTO {event_registrations} (event_id, member_id, status) VALUES (:e, :m, 'registered') ON DUPLICATE KEY UPDATE status = 'registered'")
-                ->execute([':e' => $eventId, ':m' => (int) $eventsMember['id']]);
+            $reminderHours=in_array((int)($_POST['reminder_hours']??24),[0,1,3,24,72],true)?(int)($_POST['reminder_hours']??24):24;
+            $pdo->prepare("INSERT INTO {event_registrations} (event_id, member_id, status, reminder_hours, reminder_sent_at) VALUES (:e, :m, 'registered', :rh, NULL) ON DUPLICATE KEY UPDATE status='registered',reminder_hours=VALUES(reminder_hours),reminder_sent_at=NULL")
+                ->execute([':e'=>$eventId,':m'=>(int)$eventsMember['id'],':rh'=>$reminderHours]);
             $msg = 'Du bist für „' . $event['title'] . '" angemeldet.';
             require_once __DIR__ . '/includes/gamification.php'; v70CheckBadges((int) $eventsMember['id']); // v8.7.0 Event-Badges
         }
+    } elseif ($action === 'erinnerung') {
+        $rh=in_array((int)($_POST['reminder_hours']??24),[0,1,3,24,72],true)?(int)($_POST['reminder_hours']??24):24;
+        $pdo->prepare('UPDATE {event_registrations} SET reminder_hours=:rh,reminder_sent_at=NULL WHERE event_id=:e AND member_id=:m')->execute([':rh'=>$rh,':e'=>$eventId,':m'=>(int)$eventsMember['id']]);
+        $msg=$rh>0?'Erinnerung '.$rh.' Stunde(n) vor dem Event gespeichert.':'Event-Erinnerung ausgeschaltet.';
     } elseif ($action === 'abmelden' && !eventIsGiveaway($event)) {
         $pdo->prepare("UPDATE {event_registrations} SET status = 'cancelled' WHERE event_id = :e AND member_id = :m")
             ->execute([':e' => $eventId, ':m' => (int) $eventsMember['id']]);
@@ -82,9 +87,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 // v7.3: Plugin Events-Plus — Erinnerungen 1 Tag vor Events prüfen.
-if (function_exists('eventsReminderCheck')) {
-    eventsReminderCheck();
-}
+eventReminderCheckCore();
+if (function_exists('eventsReminderCheck')) eventsReminderCheck();
 $events = getEvents(true);
 $pastEvents = getEvents(false);
 $pastEvents = array_values(array_filter($pastEvents, static fn(array $ev): bool => strtotime((string) $ev['event_date']) < strtotime('today')));
@@ -108,7 +112,7 @@ include __DIR__ . '/includes/header.php';
             <h3><?php echo e($ev['title']); ?></h3>
             <p><?php echo e($ev['description']); ?></p>
             <?php if ($ev['location'] !== ''): ?><p class="muted small">Ort: <?php echo e($ev['location']); ?></p><?php endif; ?>
-            <?php if (isPluginActive('events-plus')): ?><p><a class="btn btn-small btn-ghost" href="event-ics.php?id=<?php echo (int) $ev['id']; ?>">📅 In den Kalender (.ics)</a></p><?php endif; ?>
+            <?php if ($eventsMember !== null): ?><p><a class="btn btn-small btn-ghost" href="event-ics.php?id=<?php echo (int) $ev['id']; ?>">📅 In den Kalender (.ics)</a></p><?php endif; ?>
             <?php if ($isGiveaway && trim((string) ($ev['prize'] ?? '')) !== ''): ?><p><strong>Gewinn:</strong> <?php echo e((string) $ev['prize']); ?></p><?php endif; ?>
             <?php if (!empty($ev['registration_deadline'])): ?><p class="muted small"><?php echo $isGiveaway ? 'Teilnahmeschluss' : 'Anmeldeschluss'; ?>: <?php echo e(date('d.m.Y H:i', strtotime((string) $ev['registration_deadline']))); ?> Uhr</p><?php endif; ?>
             <?php if ($isGiveaway): ?>
@@ -145,6 +149,7 @@ include __DIR__ . '/includes/header.php';
               <?php if ($eventsMember !== null): ?>
                 <?php if (isEventRegistered((int) $ev['id'], (int) $eventsMember['id'])): ?>
                   <p class="muted small">Du bist angemeldet. ✓</p>
+                  <form method="post" action="events.php" class="form-block"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="erinnerung"><input type="hidden" name="event_id" value="<?php echo (int)$ev['id']; ?>"><label>Erinnerung<select name="reminder_hours"><option value="24">1 Tag vorher</option><option value="3">3 Stunden vorher</option><option value="1">1 Stunde vorher</option><option value="72">3 Tage vorher</option><option value="0">Keine</option></select></label><button class="btn btn-small btn-ghost">Erinnerung speichern</button></form>
                   <form method="post" action="events.php" class="form-block">
                     <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
                     <input type="hidden" name="action" value="abmelden">
@@ -178,7 +183,7 @@ include __DIR__ . '/includes/header.php';
                     <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
                     <input type="hidden" name="action" value="anmelden">
                     <input type="hidden" name="event_id" value="<?php echo (int) $ev['id']; ?>">
-                    <button class="btn btn-small" type="submit">Anmelden</button>
+                    <label>Erinnerung<select name="reminder_hours"><option value="24">1 Tag vorher</option><option value="3">3 Stunden vorher</option><option value="1">1 Stunde vorher</option><option value="72">3 Tage vorher</option><option value="0">Keine</option></select></label><button class="btn btn-small" type="submit">Anmelden</button>
                   </form>
                 <?php endif; ?>
                 <?php $regs = getEventRegistrations((int) $ev['id']); ?>

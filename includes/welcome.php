@@ -9,7 +9,7 @@
 //   3. Freund hinzufügen (gesendete ODER angenommene Anfrage zählt —
 //      niemand muss auf die Annahme warten; eine nur erhaltene, noch
 //      offene Anfrage zählt erst nach dem Annehmen)
-//   4. Squad beitreten oder erstellen
+//   4. Gruppe beitreten oder erstellen
 //   5. Im Forum vorstellen (erstes Thema oder erste Antwort)
 // Die Schritte werden bei jedem Laden frisch aus der DB erkannt.
 // Sind alle erledigt, gibt es einmalig Punkte (Einstellung
@@ -53,7 +53,7 @@ function welcomeColumnsExist(): bool
 function welcomeSteps(array $member): array
 {
     $id = (int) ($member['id'] ?? 0);
-    $hasWall = $hasFriend = $hasSquad = $hasForum = false;
+    $hasWall = $hasFriend = $hasGruppe = $hasForum = false;
     if ($id > 0) {
         $pdo = getPDO();
         $count = static function (string $sql, array $params) use ($pdo): bool {
@@ -72,7 +72,7 @@ function welcomeSteps(array $member): array
             "SELECT COUNT(*) FROM {friends} WHERE requester_id = :m1 OR (addressee_id = :m2 AND status = 'accepted')",
             [':m1' => $id, ':m2' => $id]
         );
-        $hasSquad = $count('SELECT COUNT(*) FROM {squad_memberships} WHERE member_id = :m', [':m' => $id])
+        $hasGruppe = $count('SELECT COUNT(*) FROM {squad_memberships} WHERE member_id = :m', [':m' => $id])
             || $count('SELECT COUNT(*) FROM {squads} WHERE created_by = :m', [':m' => $id]);
         $hasForum = $count('SELECT COUNT(*) FROM {forum_posts} WHERE member_id = :m', [':m' => $id])
             || $count('SELECT COUNT(*) FROM {forum_topics} WHERE member_id = :m', [':m' => $id]);
@@ -83,7 +83,7 @@ function welcomeSteps(array $member): array
         ['key' => 'profil', 'label' => 'Profil ausfüllen (Avatar und Bio)', 'link' => 'profil-bearbeiten.php', 'done' => $profileDone],
         ['key' => 'wall', 'label' => 'Ersten Wall-Beitrag schreiben', 'link' => 'wall.php', 'done' => $hasWall],
         ['key' => 'freund', 'label' => 'Freund hinzufügen (Anfrage senden reicht)', 'link' => 'mitglieder.php', 'done' => $hasFriend],
-        ['key' => 'squad', 'label' => 'Squad beitreten oder erstellen', 'link' => 'squads.php', 'done' => $hasSquad],
+        ['key' => 'squad', 'label' => 'Gruppe beitreten oder erstellen', 'link' => 'gruppen.php', 'done' => $hasGruppe],
         ['key' => 'forum', 'label' => 'Im Forum vorstellen (erstes Thema oder erste Antwort)', 'link' => 'forum.php', 'done' => $hasForum],
     ];
 }
@@ -181,7 +181,7 @@ function welcomeCardHtml(array $member, string $returnTo = 'index.php'): string
         }
         $reward = $points > 0 ? ' Du hast <strong>+' . $points . ' Punkte</strong> bekommen.' : '';
         return '<div class="card welcome-card"><h2>🎉 Willkommens-Ablauf abgeschlossen!</h2>'
-            . '<p>Alle ' . $total . ' Schritte erledigt — Profil, Wall, Freund, Squad und Forum sitzen.' . $reward
+            . '<p>Alle ' . $total . ' Schritte erledigt — Profil, Wall, Freund, Gruppe und Forum sitzen.' . $reward
             . ' Schön, dass du dabei bist!</p></div>';
     }
     $percent = (int) round($done / max(1, $total) * 100);

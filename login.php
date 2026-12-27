@@ -18,7 +18,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 $pageTitle = 'Anmelden';
-$pageDescription = 'Melde dich bei der rusher2510-Community an: Wall, Forum, Squads, Shoutbox und Events warten auf dich.';
+$pageDescription = 'Melde dich bei der rusher2510-Community an: Wall, Forum, Gruppen, Shoutbox und Events warten auf dich.';
 $active = 'members';
 $error = '';
 $showResendLink = false;
@@ -78,11 +78,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $showResendLink = true;
             } elseif ($loggedInMember !== null) {
                 // v6.4: 2FA-Zwischenschritt, falls das Mitglied 2FA aktiviert hat.
-                if ((int) ($loggedInMember['totp_enabled'] ?? 0) === 1 && !empty($loggedInMember['totp_secret'])) {
+                if (((int) ($loggedInMember['totp_enabled'] ?? 0) === 1 && !empty($loggedInMember['totp_secret'])) || !empty($loggedInMember['email_2fa_enabled'])) {
                     $_SESSION['member_2fa_pending'] = [
                         'id' => (int) $loggedInMember['id'],
                         'username' => (string) $loggedInMember['username'],
-                        'next' => $next,
+                        'next' => $next, 'expires' => time()+900,
                     ];
                     header('Location: login-2fa.php');
                     exit;
@@ -121,7 +121,7 @@ include __DIR__ . '/includes/header.php';
       </label>
       <button class="btn" type="submit">Einloggen</button>
     </form>
-    <p class="muted">Mit aktivierter 2FA folgt nach dem Passwort noch der 6-stellige Code aus deiner Authenticator-App.</p>
+    <p class="muted">Mit aktivierter 2FA folgt nach dem Passwort noch ein Code aus der Authenticator-App oder per E-Mail.</p>
     <p class="muted"><a href="passwort-vergessen.php">Passwort vergessen?</a> · <a href="email-bestaetigen.php">Bestätigungsmail erneut senden</a> · Noch kein Konto? <a href="registrieren.php">Registrieren →</a></p>
   </div>
 </section>

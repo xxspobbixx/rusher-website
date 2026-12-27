@@ -189,8 +189,8 @@ try {
 } catch (Throwable $ex) {}
 $allGroups = [];
 try { $allGroups = $pdo->query('SELECT id, name, slug FROM {member_groups} ORDER BY id')->fetchAll() ?: []; } catch (Throwable $ex) {}
-$allSquads = [];
-try { $allSquads = $pdo->query('SELECT id, name FROM {squads} ORDER BY name')->fetchAll() ?: []; } catch (Throwable $ex) {}
+$allGruppen = [];
+try { $allGruppen = $pdo->query('SELECT id, name FROM {squads} ORDER BY name')->fetchAll() ?: []; } catch (Throwable $ex) {}
 $recentWarnings = [];
 try {
     $recentWarnings = $pdo->query('SELECT w.*, m.username, m.display_name, m.forum_posting_banned_until FROM {forum_warnings} w JOIN {members} m ON m.id = w.member_id ORDER BY w.created_at DESC LIMIT 20')->fetchAll() ?: [];
@@ -356,13 +356,13 @@ Lesen: <?php echo !empty($cp['can_read']) ? '✅' : '—'; ?> Antworten: <?php e
     <select name="category_id"><?php foreach ($rows as $r): ?><option value="<?php echo (int) $r['id']; ?>"><?php echo e((string) $r['name']); ?></option><?php endforeach; ?></select>
   </label>
   <label>Ziel-Art
-    <select name="subject_type"><option value="group">Gruppe</option><option value="squad">Team (Squad)</option><option value="member">Mitglied</option></select>
+    <select name="subject_type"><option value="group">Gruppe</option><option value="squad">Gruppe</option><option value="member">Mitglied</option></select>
   </label>
   <label>Gruppe/Team-ID (bei Mitglied leer lassen)
     <select name="subject_id">
       <option value="0">— wählen —</option>
       <?php foreach ($allGroups as $g): ?><option value="<?php echo (int) $g['id']; ?>">Gruppe: <?php echo e((string) $g['name']); ?> (#<?php echo (int) $g['id']; ?>)</option><?php endforeach; ?>
-      <?php foreach ($allSquads as $sq): ?><option value="<?php echo (int) $sq['id']; ?>">Team: <?php echo e((string) $sq['name']); ?> (#<?php echo (int) $sq['id']; ?>)</option><?php endforeach; ?>
+      <?php foreach ($allGruppen as $sq): ?><option value="<?php echo (int) $sq['id']; ?>">Team: <?php echo e((string) $sq['name']); ?> (#<?php echo (int) $sq['id']; ?>)</option><?php endforeach; ?>
     </select>
   </label>
   <label>Mitglied-Benutzername (nur bei Ziel-Art Mitglied) <input type="text" name="username" maxlength="50" placeholder="Benutzername"></label>

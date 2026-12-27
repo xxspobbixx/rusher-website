@@ -62,7 +62,7 @@ $navGroup = match ($navScript) {
     'projekte.php', 'artikel.php', 'artikel-detail.php', 'news.php', 'streams.php',
     'quiz.php', 'events.php', 'faq.php', 'store.php' => 'content',
     'wall.php', 'forum.php', 'forum-kategorie.php', 'forum-thema.php', 'forum-suche.php', 'mitglieder.php', 'profil.php', 'freunde.php', 'chat.php',
-    'punkte.php', 'squad.php', 'squad-suche.php', 'squads.php', 'squad-detail.php',
+    'punkte.php', 'squad.php', 'gruppen.php', 'gruppe.php', 'lesezeichen.php',
     'gaestebuch.php', 'feedback.php', 'neuigkeiten.php',
     'clips.php', 'melden.php', 'shop.php', 'pets.php', 'rad.php', 'games.php', 'badges.php',
     'umfragen.php', 'wettbewerbe.php', 'neu.php', 'regeln.php' => 'community',

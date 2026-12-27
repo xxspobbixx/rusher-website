@@ -147,3 +147,19 @@ function drawGiveawayWinner(int $eventId): ?array
     }
     return $winner;
 }
+
+/** v10.0.0: .ics im Kern (kein Plugin noetig), inkl. VALARM. */
+function eventIcs(array $event, int $reminderHours = 24): string {
+    $ts = strtotime((string)($event['event_date'] ?? 'now')) ?: time();
+    $esc = static fn(string $s): string => str_replace(['\\',',',';',"\r","\n"],['\\\\','\\,','\\;','','\\n'],$s);
+    $lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Rusher-Website//Events//DE','BEGIN:VEVENT','UID:event-'.(int)$event['id'].'@rusher-website','DTSTAMP:'.gmdate('Ymd\THis\Z'),'DTSTART:'.gmdate('Ymd\THis\Z',$ts),'DTEND:'.gmdate('Ymd\THis\Z',$ts+7200),'SUMMARY:'.$esc((string)$event['title']),'DESCRIPTION:'.$esc((string)($event['description']??'')),'LOCATION:'.$esc((string)($event['location']??''))];
+    if($reminderHours>0){$lines[]='BEGIN:VALARM';$lines[]='TRIGGER:-PT'.$reminderHours.'H';$lines[]='ACTION:DISPLAY';$lines[]='DESCRIPTION:'.$esc((string)$event['title']);$lines[]='END:VALARM';}
+    $lines[]='END:VEVENT';$lines[]='END:VCALENDAR';return implode("\r\n",$lines)."\r\n";
+}
+/** v10.0.0: Erinnerungen nach persoenlicher Vorlaufzeit, einmalig. */
+function eventReminderCheckCore(): void {
+    try{$pdo=getPDO();$rows=$pdo->query("SELECT r.event_id,r.member_id,r.reminder_hours,e.title,e.event_date FROM {event_registrations} r JOIN {events} e ON e.id=r.event_id WHERE r.status='registered' AND r.reminder_hours>0 AND r.reminder_sent_at IS NULL AND e.event_date>NOW() AND e.event_date<=DATE_ADD(NOW(),INTERVAL r.reminder_hours HOUR) LIMIT 100")->fetchAll();
+    foreach($rows as $r){notifyMember((int)$r['member_id'],'event_reminder',null,(int)$r['event_id'],'Erinnerung: „'.$r['title'].'“ startet am '.date('d.m.Y H:i',strtotime((string)$r['event_date'])).' Uhr.','events.php');
+      $pdo->prepare('UPDATE {event_registrations} SET reminder_sent_at=NOW() WHERE event_id=:e AND member_id=:m')->execute([':e'=>(int)$r['event_id'],':m'=>(int)$r['member_id']]);}
+    }catch(Throwable $ex){}
+}

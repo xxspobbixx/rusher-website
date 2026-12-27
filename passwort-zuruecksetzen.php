@@ -44,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->prepare('UPDATE {members} SET password_hash = :h WHERE id = :id')->execute([
             ':h' => password_hash($new, PASSWORD_DEFAULT), ':id' => (int) $row['member_id'],
         ]);
+        if(function_exists('revokeAllSessions'))revokeAllSessions('member',(int)$row['member_id']);
         $pdo->prepare('DELETE FROM {password_resets} WHERE member_id = :id')->execute([':id' => (int) $row['member_id']]);
         $msg = 'Passwort geändert! Du kannst dich jetzt mit dem neuen Passwort einloggen.';
         $valid = false;

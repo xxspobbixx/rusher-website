@@ -83,7 +83,7 @@ function integrationCoreDefs(): array
         'badges' => ['Badges', '24 Badges mit Fortschritt und automatischer Vergabe (Community → Badges).', 'community'],
         'chat' => ['Private Chats & Chat-Leiste', 'Private Chats und Gruppen-Chats mit Chat-Leiste unten auf jeder Seite, max. 3 Fenster.', 'community'],
         'wall' => ['Wall', 'Beiträge mit Reaktionen, Kommentaren, Stories (24h), Hashtags und Bild-Upload (Community → Wall).', 'community'],
-        'squads' => ['Squads & LFG', 'Persistente Squads mit eigener Wall und LFG-Board für spontane Runden (Community → Squads).', 'community'],
+        'squads' => ['Gruppen & LFG', 'Persistente Gruppen mit eigener Wall und LFG-Board für spontane Runden (Community → Gruppen).', 'community'],
         'umfragen' => ['Umfragen', 'Umfragen mit Abstimmung und Ergebnis-Anzeige (Community → Umfragen).', 'community'],
         'wettbewerbe' => ['Wettbewerbe', 'Wettbewerbe mit Teilnahme und Gewinner-Ziehung durch den Admin (Community → Wettbewerbe).', 'community'],
         'clips' => ['Clips', 'Kurze Video-Clips (MP4/WebM, max. 50 MB) mit Likes und Kommentaren (Community → Clips).', 'inhalt_design'],

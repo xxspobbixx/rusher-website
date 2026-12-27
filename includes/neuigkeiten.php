@@ -4,7 +4,7 @@
 // `member_prev_login` wird beim Login in der Session gespeichert (s.
 // memberLogin() in includes/member_auth.php), bevor last_login auf JETZT
 // gesetzt wird — sonst wäre „seit letztem Login" immer leer.
-// Zeigt: neue Wall-Beiträge von Freunden, neue Squad-Beiträge (Squads, in
+// Zeigt: neue Wall-Beiträge von Freunden, neue Gruppenbeiträge (Gruppen, in
 // denen man Mitglied ist), neue/unlesene Nachrichten und neue
 // Feedback-Antworten (AMA-Antworten auf eigene Fragen + Statusänderungen
 // eigener Feedback-Einträge). Keine E-Mails.
@@ -38,8 +38,8 @@ function whatsNewSince(?array $member): string
  *  // 2026-12-10: vorher zeigte die Seite 0, obwohl es neue Artikel,
  *  // Mitglieder, Events, Changelog-Einträge und Forum-Themen gab —
  *  // getWhatsNew() zählte nur persönliche Inhalte (eigene Nachrichten,
- *  // Wall-Beiträge von Freunden, eigene Squads, eigenes Feedback);
- *  // ein Mitglied ohne Freunde/Squads sah immer 0):
+ *  // Wall-Beiträge von Freunden, eigene Gruppen, eigenes Feedback);
+ *  // ein Mitglied ohne Freunde/Gruppen sah immer 0):
  *  'articles' => [...], 'members' => [...], 'events' => [...],
  *  'changelog' => [...], 'forum_topics' => [...], 'total' => int].
  * Tabellen fehlen (alte DB) → leere Listen, Seite läuft weiter.
@@ -64,7 +64,7 @@ function getWhatsNew(int $memberId, string $since): array
     }
     try {
         $pdo = getPDO();
-        // Squad-Beiträge aus Squads, in denen man Mitglied ist.
+        // Gruppenbeiträge aus Gruppen, in denen man Mitglied ist.
         $stmt = $pdo->prepare('SELECT sp.id, sp.content, sp.created_at, s.name AS squad_name, s.id AS squad_id, m.username, m.display_name FROM {squad_posts} sp'
             . ' JOIN {squads} s ON s.id = sp.squad_id'
             . ' JOIN {members} m ON m.id = sp.member_id'

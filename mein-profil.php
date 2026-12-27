@@ -19,10 +19,10 @@ $guestbookCount = countGuestbookByMember((int) $member['id']);
 $welcome = isset($_GET['welcome']);
 // v6.4: Sitzungen — „Alle anderen abmelden" + Liste.
 $sessionMsg = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'sitzungen_abmelden') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action']??'',['sitzungen_abmelden','sitzung_abmelden'],true)) {
     csrf_check();
-    $revoked = revokeOtherSessions('member', (int) $member['id']);
-    $sessionMsg = $revoked . ' andere Sitzung(en) abgemeldet.';
+    if(($_POST['action']??'')==='sitzung_abmelden'){$sessionMsg=revokeSessionRecord('member',(int)$member['id'],(int)($_POST['session_id']??0))?'Gerät abgemeldet.':'Diese Sitzung kann hier nicht abgemeldet werden.';}
+    else{$revoked = revokeOtherSessions('member', (int) $member['id']);$sessionMsg = $revoked . ' andere Sitzung(en) abgemeldet.';}
 }
 $mySessions = getUserSessions('member', (int) $member['id']);
 $totpEnabled = (int) ($member['totp_enabled'] ?? 0) === 1;
@@ -194,9 +194,9 @@ include __DIR__ . '/includes/header.php';
     <div class="card">
       <h3>Zwei-Faktor-Authentifizierung (2FA)</h3>
       <?php if ($totpEnabled): ?>
-        <p>2FA ist <strong>aktiviert</strong> für dein Konto (noch <?php echo backupCodesRemaining('members', (int) $member['id']); ?> Backup-Codes übrig). <a href="zwei-faktor.php">Verwalten →</a></p>
+        <p>Authenticator-2FA ist <strong>aktiviert</strong> für dein Konto (noch <?php echo backupCodesRemaining('members', (int) $member['id']); ?> Backup-Codes übrig). <a href="zwei-faktor.php">Verwalten →</a></p>
       <?php else: ?>
-        <p>2FA ist <strong>nicht aktiviert</strong>. Mit 2FA brauchst du beim Login zusätzlich einen 6-stelligen Code aus deiner Authenticator-App. <a href="zwei-faktor.php">Jetzt einrichten →</a></p>
+        <p>Authenticator-2FA ist <strong>nicht aktiviert</strong>. Alternativ oder zusätzlich geht E-Mail-2FA: <strong><?=!empty($member['email_2fa_enabled'])?'aktiviert':'nicht aktiviert'?></strong>. <a href="zwei-faktor.php">Jetzt einrichten →</a></p>
       <?php endif; ?>
     </div>
     <h2 id="sitzungen">Meine Sitzungen</h2>
@@ -207,7 +207,7 @@ include __DIR__ . '/includes/header.php';
       <ul class="news-list">
         <?php foreach ($mySessions as $s): ?>
         <li><strong><?php echo e(shortUserAgent72((string) ($s['user_agent'] ?? ''))); ?></strong><?php if ((int) $s['id'] === (int) ($_SESSION['session_record_member'] ?? 0)): ?> <span class="role-badge">Diese Sitzung</span><?php endif; ?><br>
-        <span class="muted small">IP <?php echo e((string) ($s['ip'] ?? '')); ?> · Angemeldet: <?php echo e((string) ($s['created_at'] ?? '')); ?> · Zuletzt aktiv: <?php echo e((string) ($s['last_activity'] ?? '')); ?></span></li>
+        <span class="muted small">IP <?php echo e((string) ($s['ip'] ?? '')); ?> · Angemeldet: <?php echo e((string) ($s['created_at'] ?? '')); ?> · Zuletzt aktiv: <?php echo e((string) ($s['last_activity'] ?? '')); ?></span><?php if((int)$s['id']!==(int)($_SESSION['session_record_member']??0)):?><form method="post" style="display:inline"><input type="hidden" name="csrf_token" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="sitzung_abmelden"><input type="hidden" name="session_id" value="<?=(int)$s['id']?>"><button class="btn btn-small btn-ghost">Dieses Gerät abmelden</button></form><?php endif;?></li>
         <?php endforeach; ?>
       </ul>
       <form method="post" action="mein-profil.php">

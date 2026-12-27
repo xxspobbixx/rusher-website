@@ -35,7 +35,7 @@ if (!function_exists('alDefaults')) {
             'ticker_guests' => '1',
             'banner_on' => '1',
             'banner_title' => 'Willkommen bei rusher2510!',
-            'banner_text' => 'Gaming, Coding & Streaming – werde Mitglied und sei bei Wall, Forum, Squads und Events dabei.',
+            'banner_text' => 'Gaming, Coding & Streaming – werde Mitglied und sei bei Wall, Forum, Gruppen und Events dabei.',
             'banner_link_text' => 'Mitglied werden',
             'banner_link_url' => 'registrieren.php',
             'banner_color' => 'gradient',

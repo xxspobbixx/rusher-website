@@ -109,7 +109,7 @@ include __DIR__ . '/includes/header.php';
       <?php if ($sugg !== []): ?>
       <div class="card">
         <h2>Kennst du …?</h2>
-        <p class="muted small">Mitglieder mit gemeinsamen Freunden oder aus deinen Squads.</p>
+        <p class="muted small">Mitglieder mit gemeinsamen Freunden oder aus deine Gruppen.</p>
         <ul class="news-list">
           <?php foreach ($sugg as $sg): ?>
             <li>
@@ -170,7 +170,7 @@ include __DIR__ . '/includes/header.php';
       <?php foreach ($friends as $m): ?><li>
         <strong><a href="profil.php?user=<?php echo urlencode((string) $m['username']); ?>"><?php echo e($m['display_name']); ?></a></strong>
         <span class="muted small">@<?php echo e($m['username']); ?></span>
-        <?php if (memberIsOnline($m['last_activity'], (bool) ($m['invisible_mode'] ?? 0))): ?><span class="online-dot" aria-hidden="true"></span> <span class="online-text">online</span><?php endif; ?>
+        <?php if (memberIsOnline($m['last_activity'], (bool) ($m['invisible_mode'] ?? 0))): ?><span class="online-dot" aria-hidden="true"></span> <span class="online-text">online<?php if(!empty($m['current_activity'])):?> · gerade aktiv <?=e($m['current_activity'])?><?php endif;?></span><?php elseif(empty($m['invisible_mode']) && !empty($m['last_activity'])):?><span class="muted small">zuletzt aktiv <?=e(formatDate($m['last_activity']))?></span><?php endif;?> <a class="btn btn-small btn-ghost" href="chat.php?chat=user:<?=(int)$m['id']?>">Chat</a>
         <form method="post" action="freunde.php" class="inline-form">
           <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
           <input type="hidden" name="aktion" value="entfernen">

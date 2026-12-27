@@ -688,3 +688,17 @@ function adminSecurityWarnings(): array
     }
     return $warnings;
 }
+
+/** v10.0.0: einzelne eigene Sitzung/Gerät abmelden (Ownership-Check). */
+function revokeSessionRecord(string $userType,int $userId,int $recordId): bool {
+    if($recordId<=0||$recordId===(int)($_SESSION['session_record_'.$userType]??0))return false;
+    try{$st=getPDO()->prepare('DELETE FROM {user_sessions} WHERE id=:id AND user_type=:t AND user_id=:uid');$st->execute([':id'=>$recordId,':t'=>$userType,':uid'=>$userId]);return $st->rowCount()>0;}catch(Throwable $ex){return false;}
+}
+function revokeAllSessions(string $userType,int $userId): int {
+    try{$st=getPDO()->prepare('DELETE FROM {user_sessions} WHERE user_type=:t AND user_id=:uid');$st->execute([':t'=>$userType,':uid'=>$userId]);return $st->rowCount();}catch(Throwable $ex){return 0;}
+}
+function sessionDeviceLabel(string $ua): string {
+    $os=str_contains($ua,'Android')?'Android':(str_contains($ua,'iPhone')||str_contains($ua,'iPad')?'iOS':(str_contains($ua,'Windows')?'Windows':(str_contains($ua,'Macintosh')?'macOS':(str_contains($ua,'Linux')?'Linux':'Gerät'))));
+    $br=str_contains($ua,'Edg/')?'Edge':(str_contains($ua,'Firefox')?'Firefox':(str_contains($ua,'Chrome')?'Chrome':(str_contains($ua,'Safari')?'Safari':'Browser')));
+    return $br.' · '.$os;
+}
