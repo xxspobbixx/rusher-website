@@ -130,6 +130,7 @@ function v90RunBackup(string $trigger = 'manuell'): array {
     setSetting('backup_last_status', $res['ok'] ? 'OK (' . $trigger . '): ' . $res['base'] : 'Fehler (' . $trigger . '): ' . $res['error']);
     if ($res['ok']) {
         $res['cleaned'] = v90BackupCleanup(v90BackupSettings()['retention']);
+        try { require_once __DIR__.'/cloud_backup.php'; if (cloudBackupSettings()['enabled']) { $cr=cloudBackupUploadBase((string)$res['base'],$trigger); $res['cloud']=$cr; } } catch(Throwable $ex) { cloudBackupLog('❌ Cloud-Upload: '.$ex->getMessage()); }
         auditLog('backup_erstellt', 'Backup ' . $res['base'] . ' (' . $trigger . '), ' . $res['cleaned'] . ' alte Datei(en) entfernt.');
     }
     return $res;

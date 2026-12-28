@@ -1185,6 +1185,17 @@ $addCheck('v10.2.3','Admin Demo-Konten verwalten',str_contains($demoAdminPage,'d
 $addCheck('v10.2.3','Seed deaktiviert + Migration Version zuletzt',str_contains($mig1023,"'demo-admin','!disabled-demo!',1,0")&&str_contains($mig1023,"'site_version','10.2.3'"),'Migration fehlt');
 $addCheck('v10.2.3','site_version 10.2.3 oder neuer',version_compare(setting('site_version','0'),'10.2.3','>='),'aktuell: '.setting('site_version','(leer)'));
 
+// v10.2.4 Cloud-Backup.
+$cloudCode=(string)@file_get_contents(__DIR__.'/../includes/cloud_backup.php');
+$backupsPage=(string)@file_get_contents(__DIR__.'/backups.php');
+$mig1024=(string)@file_get_contents(__DIR__.'/../migrate-v10.2.3-to-v10.2.4.sql');
+$addCheck('v10.2.4','Cloud Anbieter Dropbox/Drive/WebDAV/SFTP',str_contains($cloudCode,'content.dropboxapi.com')&&str_contains($cloudCode,'googleapis.com/upload/drive')&&str_contains($cloudCode,'PROPFIND')&&str_contains($cloudCode,'sftp://'),'Anbieter fehlen');
+$addCheck('v10.2.4','Test/Upload/Retention/Download/Log',str_contains($cloudCode,'function cloudBackupTest')&&str_contains($cloudCode,'function cloudBackupUploadBase')&&str_contains($cloudCode,'function cloudBackupRetention')&&str_contains($cloudCode,'function cloudBackupDownload')&&str_contains($cloudCode,'cloud_backup_log'),'Cloud-Funktionen fehlen');
+$addCheck('v10.2.4','Auto-Upload nach Backup + Admin UI',str_contains((string)@file_get_contents(__DIR__.'/../includes/v90.php'),'cloudBackupUploadBase')&&str_contains($backupsPage,'cloud_test')&&str_contains($backupsPage,'Cloud-Backup'),'Hook/UI fehlt');
+$addCheck('v10.2.4','Secrets maskiert (Passwortfelder)',str_contains($backupsPage,'type="password" name="cloud_dropbox_access_token"')&&str_contains($backupsPage,'gesetzt, leer lassen'),'Maskierung fehlt');
+$addCheck('v10.2.4','Migration Version zuletzt',str_contains($mig1024,"'site_version','10.2.4'"),'Migration fehlt');
+$addCheck('v10.2.4','site_version 10.2.4 oder neuer',version_compare(setting('site_version','0'),'10.2.4','>='),'aktuell: '.setting('site_version','(leer)'));
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;

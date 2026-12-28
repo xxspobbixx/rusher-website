@@ -4136,4 +4136,6 @@ ALTER TABLE members ADD COLUMN IF NOT EXISTS is_demo TINYINT(1) NOT NULL DEFAULT
 INSERT INTO users (username,password_hash,is_demo,demo_enabled) VALUES ('demo-admin','!disabled-demo!',1,0) ON DUPLICATE KEY UPDATE is_demo=1;
 INSERT INTO members (username,email,password_hash,display_name,role,status,is_demo,email_confirmed_at) VALUES ('demo','demo@example.invalid','!disabled-demo!','Demo-Mitglied','member','deactivated',1,NOW()) ON DUPLICATE KEY UPDATE is_demo=1;
 INSERT INTO changelog (title,`text`,version,`public`,created_at) SELECT 'v10.2.3 — Demo-Konten','Demo-Mitglied und Demo-Admin (nur ansehen), standardmäßig deaktiviert.','10.2.3',1,NOW() FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version='10.2.3');
-INSERT INTO settings (`key`,`value`) VALUES ('site_version','10.2.3') ON DUPLICATE KEY UPDATE `value`='10.2.3';
+INSERT INTO settings (`key`,`value`) VALUES ('cloud_backup_provider','none'),('cloud_backup_enabled','0'),('cloud_backup_folder','Rusher-Backups'),('cloud_backup_retention','7') ON DUPLICATE KEY UPDATE `value`=`value`;
+INSERT INTO changelog (title,`text`,version,`public`,created_at) SELECT 'v10.2.4 — Cloud-Backup','Dropbox, Google Drive, WebDAV/Nextcloud und SFTP Backup-Upload.','10.2.4',1,NOW() FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version='10.2.4');
+INSERT INTO settings (`key`,`value`) VALUES ('site_version','10.2.4') ON DUPLICATE KEY UPDATE `value`='10.2.4';

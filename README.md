@@ -1,4 +1,6 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v10.2.3)
+# rusher2510 — Persönliche Website mit Admin-Panel (v10.2.4)
+
+**Neu in v10.2.4:** Cloud-Backup zu Dropbox, Google Drive, WebDAV/Nextcloud oder SFTP (PHP/cURL) unter Admin → Backups: Test, manueller/automatischer Upload nach Backup, Ordner, Cloud-Aufbewahrung, Status/Log, Cloud-Liste und Download zurück für Restore. Secrets maskiert, Demo-Admin blockiert.
 
 **Neu in v10.2.3:** Demo-Konten (Demo-Mitglied + Demo-Admin nur ansehen), standardmäßig deaktiviert. Aktivierung/Passwort-Reset unter Admin → System → Demo-Konten; Passwort wird einmalig angezeigt. Demo-Admin: alle Änderungen serverseitig blockiert, sensible Daten maskiert, kein Export/Backup. Demo-Mitglied: keine PM/E-Mail/Passwort/Käufe/Uploads, max. 3 markierte Wall-Testbeiträge/Stunde.
 
