@@ -1195,6 +1195,13 @@ $addCheck('v10.2.4','Auto-Upload nach Backup + Admin UI',str_contains((string)@f
 $addCheck('v10.2.4','Secrets maskiert (Passwortfelder)',str_contains($backupsPage,'type="password" name="cloud_dropbox_access_token"')&&str_contains($backupsPage,'gesetzt, leer lassen'),'Maskierung fehlt');
 $addCheck('v10.2.4','Migration Version zuletzt',str_contains($mig1024,"'site_version','10.2.4'"),'Migration fehlt');
 $addCheck('v10.2.4','site_version 10.2.4 oder neuer',version_compare(setting('site_version','0'),'10.2.4','>='),'aktuell: '.setting('site_version','(leer)'));
+// v10.2.5 SEO-Text Über die Community editierbar.
+$seoCode1025=(string)@file_get_contents(__DIR__.'/../includes/seo.php'); $index1025=(string)@file_get_contents(__DIR__.'/../index.php'); $adminSeo1025=(string)@file_get_contents(__DIR__.'/../admin/seo.php'); $mig1025=(string)@file_get_contents(__DIR__.'/../migrate-v10.2.4-to-v10.2.5.sql');
+$addCheck('v10.2.5','Standardtext Chat/Wall statt Shoutbox',str_contains($seoCode1025,'der Chat ist der schnelle Kanal')&&!str_contains($seoCode1025,'Shoutbox ist'),'Standardtext veraltet');
+$addCheck('v10.2.5','Startseite rendert Setting-Text',str_contains($index1025,'seoHomeAboutHtml()')&&str_contains($seoCode1025,"setting('home_about_text'"),'index.php/Setting fehlt');
+$addCheck('v10.2.5','Admin SEO Textfeld',str_contains($adminSeo1025,'name="home_about_text"')&&str_contains($adminSeo1025,"setSetting('home_about_text'"),'Admin-Feld fehlt');
+$addCheck('v10.2.5','Migration erhält eigenen Text, Version zuletzt',str_contains($mig1025,'ON DUPLICATE KEY UPDATE `value`=`value`')&&str_contains($mig1025,"'site_version','10.2.5'"),'Migration fehlt');
+$addCheck('v10.2.5','site_version 10.2.5 oder neuer',version_compare(setting('site_version','0'),'10.2.5','>='),'aktuell: '.setting('site_version','(leer)'));
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);

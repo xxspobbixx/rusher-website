@@ -41,6 +41,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     setSetting('seo_meta_description', $desc);
     setSetting('seo_title_suffix', $suffix);
     setSetting('site_url', $siteUrl);
+    $aboutText = trim((string) ($_POST['home_about_text'] ?? ''));
+    if ($aboutText === '') { $aboutText = seoHomeAboutDefaultText(); }
+    setSetting('home_about_text', mb_substr($aboutText, 0, 20000));
     // robots.txt speichern (nur wenn die Datei beschreibbar ist).
     $robotsNew = (string) ($_POST['robots_txt'] ?? '');
     $robotsSaved = null;
@@ -55,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $robotsSaved = false;
         }
     }
-    auditLog('seo_geaendert', 'SEO-Einstellungen gespeichert (Meta-Description, Titel-Suffix, Seiten-URL' . ($robotsSaved === true ? ', robots.txt' : '') . ').');
+    auditLog('seo_geaendert', 'SEO-Einstellungen gespeichert (Meta-Description, Titel-Suffix, Seiten-URL, Über-die-Community-Text' . ($robotsSaved === true ? ', robots.txt' : '') . ').');
     $msg = 'SEO-Einstellungen gespeichert.';
     if ($robotsSaved === false) {
         $msgError = 'Hinweis: robots.txt konnte nicht geschrieben werden (Datei nicht beschreibbar) — die SEO-Einstellungen sind trotzdem gespeichert. Datei-Rechte prüfen oder robots.txt per FTP ersetzen.';
@@ -69,6 +72,7 @@ foreach ($pdo->query('SELECT `key`, `value` FROM {settings}')->fetchAll() as $ro
 $seoDesc = (string) ($values['seo_meta_description'] ?? seoDefaultDescription());
 $seoSuffix = (string) ($values['seo_title_suffix'] ?? seoTitleSuffix());
 $seoSiteUrl = (string) ($values['site_url'] ?? 'https://forum.rusher2510.de');
+$homeAboutText = trim((string) ($values['home_about_text'] ?? '')) !== '' ? (string) $values['home_about_text'] : seoHomeAboutDefaultText();
 $base = rtrim($seoSiteUrl, '/');
 ?>
 <?php admin_page_start('SEO', 'seo', ['subtitle' => 'Meta-Description, Titel, kanonische URL, robots.txt und Sitemap — die SEO-Grundlagen aus v7.4 (Seobility-Check 2026-12-10: On-page 73 %).']); ?>
@@ -88,6 +92,10 @@ $base = rtrim($seoSiteUrl, '/');
   <label>Seiten-URL (kanonischer Host für Canonical, Open Graph und Sitemap)
     <input type="text" name="site_url" value="<?php echo e($seoSiteUrl); ?>" placeholder="https://forum.rusher2510.de">
   </label>
+  <label>SEO-Text „Über die Community“ (Startseite, unten)
+    <textarea name="home_about_text" rows="16"><?php echo e($homeAboutText); ?></textarea>
+  </label>
+  <p class="muted small">Leerzeile = neuer Absatz, Zeile mit <code>## </code> am Anfang = Zwischenüberschrift. HTML wird nicht übernommen. Leer speichern setzt den Standardtext zurück.</p>
   <label>robots.txt (wird in die Datei <code>robots.txt</code> im Paket-Root geschrieben)
     <textarea name="robots_txt" rows="18" spellcheck="false"><?php echo e($robotsCurrent); ?></textarea>
   </label>

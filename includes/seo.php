@@ -446,3 +446,32 @@ if (!function_exists('seoDefaultRobotsTxt')) {
             . "Sitemap: " . $base . "/sitemap.xml\n";
     }
 }
+
+if (!function_exists('seoHomeAboutDefaultText')) {
+    /** v10.2.5: Standard-SEO-Text „Über die Community" (Startseite). Leerzeile = neuer Absatz, Zeile mit ## = Zwischenüberschrift. */
+    function seoHomeAboutDefaultText(): string { return 'Die rusher2510-Community ist der Treffpunkt rund um Gaming, Coding und Streaming. Was als persönliche Seite mit ein paar Projekten und Stream-Terminen begann, ist heute ein kleiner, aber aktiver Ort für alle, die gerne spielen, programmieren und sich über Technik austauschen. Hier geht es nicht um Reichweite um jeden Preis, sondern um Leute, die wirklich dabei sind: Sie zocken zusammen, helfen sich bei Code-Problemen, schauen Streams und bringen die Seite mit ihren Ideen weiter voran. Wer neu ist, findet schnell Anschluss, und wer schon länger dabei ist, kennt die Gesichter, die Namen und die laufenden Themen.
+
+## Gaming und gemeinsame Runden
+
+Gaming ist der Kern der Community. In den Gruppen verabreden sich Mitglieder zu festen Runden, suchen Mitspieler über die Mitspieler-Suche oder stellen sich im Forum neue Spiele und Strategien vor. Dazu kommen Mini-Spiele direkt auf der Seite, ein Quiz rund um Gaming und Programmierung, Punkte, Level und Badges für alle, die regelmäßig mitmachen, sowie das Glücksrad und die Tagesquests für alle, die zwischendurch kurz vorbeischauen. Wer lieber zuschaut, findet auf der Streams-Seite die aktuellen Live-Termine und Clips aus der Community. So bleibt immer etwas zu tun, auch wenn gerade keine große Runde ansteht.
+
+## Coding, Projekte und Wissen teilen
+
+Der zweite Schwerpunkt ist das Programmieren. Auf der Projekte-Seite stehen Webseiten, Tools und Bots, die hier entstanden sind — gebaut mit PHP, CSS und JavaScript, von der ersten Idee bis zum laufenden System. In den Artikeln und Tutorials geht es um das, was beim Bauen wirklich passiert: kleine Lösungen für konkrete Probleme, Erfahrungen aus eigenen Projekten und Tipps, die man so in keinem Lehrbuch findet. Im Forum und auf der Wall können Mitglieder Fragen stellen, Code-Schnipsel diskutieren oder eigene Projekte vorstellen. Gerade für alle, die selbst anfangen zu programmieren, ist das ein guter Ort, um Feedback zu bekommen und dranzubleiben.
+
+## Streaming, Forum, Wall und Events
+
+Streaming verbindet beides: Beim Streamen wird gespielt, gebaut und gequatscht, und die Community ist live dabei. Zwischen den Streams läuft der Austausch auf der Wall weiter — kurze Beiträge, Hashtags, Reposts und Kommentare — und im Forum gibt es Platz für längere Diskussionen, Fragen und Ankündigungen. Regelmäßige Events und Gewinnspiele sorgen für Abwechslung, und der Chat ist der schnelle Kanal für zwischendurch, während auf der Wall alles Wichtige sichtbar bleibt. Wer Mitglied wird, kann außerdem private Nachrichten schreiben, Freunde hinzufügen, eigene Gruppen gründen und sein Profil ganz nach seinem Stil gestalten. Das meiste davon bleibt bewusst hinter dem Login: Die Community soll ein geschützter Raum sein, in dem man sich kennt und in dem nicht jeder Gast alles lesen kann.
+
+Wer dazugehören will, kann sich kostenlos registrieren und direkt mitmachen: ein Profil anlegen, im Forum vorbeischauen, die Wall entdecken und beim nächsten Event dabei sein. Wer zuerst nur schauen will, findet auf dieser Seite Projekte, Artikel und News — und kann jederzeit Mitglied werden, wenn es passt.'; }
+    function seoHomeAboutText(): string { $t=trim(setting('home_about_text','')); return $t!=='' ? $t : seoHomeAboutDefaultText(); }
+    function seoHomeAboutHtml(): string {
+        $html='';
+        foreach (preg_split('/\R{2,}/', seoHomeAboutText()) ?: [] as $block) {
+            $block=trim($block); if ($block==='') continue;
+            if (str_starts_with($block,'## ')) $html.='<h3>'.e(trim(substr($block,3))).'</h3>';
+            else $html.='<p>'.nl2br(e($block)).'</p>';
+        }
+        return $html;
+    }
+}

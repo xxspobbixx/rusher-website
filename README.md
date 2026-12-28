@@ -1,4 +1,6 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v10.2.4)
+# rusher2510 — Persönliche Website mit Admin-Panel (v10.2.5)
+
+**Neu in v10.2.5:** SEO-Text „Über die Community“ auf der Startseite unter Admin → System → SEO bearbeitbar (Absätze/Zwischenüberschriften), Standardtext aktualisiert: Chat/Wall statt Shoutbox.
 
 **Neu in v10.2.4:** Cloud-Backup zu Dropbox, Google Drive, WebDAV/Nextcloud oder SFTP (PHP/cURL) unter Admin → Backups: Test, manueller/automatischer Upload nach Backup, Ordner, Cloud-Aufbewahrung, Status/Log, Cloud-Liste und Download zurück für Restore. Secrets maskiert, Demo-Admin blockiert.
 

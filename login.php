@@ -18,7 +18,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 $pageTitle = 'Anmelden';
-$pageDescription = 'Melde dich bei der rusher2510-Community an: Wall, Forum, Gruppen, Shoutbox und Events warten auf dich.';
+$pageDescription = 'Melde dich bei der rusher2510-Community an: Wall, Forum, Gruppen, Chat und Events warten auf dich.';
 $active = 'members';
 $error = '';
 $showResendLink = false;
