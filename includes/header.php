@@ -201,7 +201,7 @@ if ($headerMember !== null) {
     <span class="status-pill">● ONLINE</span>
   </div>
 
-</header>
+</header><?php if (!empty($_SESSION['demo_member'])): ?><div style="background:#7c3aed;color:#fff;text-align:center;padding:8px">👀 Demo-Mitglied — eingeschränkter Testmodus</div><?php endif; ?>
 <?php
 // v7.9: Mobiles Menü neu — statt langer Liste ein kompaktes Overlay
 // mit Suche, Schnellzugriffen und Icon-Kacheln in Gruppen (kein

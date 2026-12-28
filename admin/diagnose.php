@@ -1174,6 +1174,17 @@ $addCheck('v10.2.2','Dismiss nur Session, Login zeigt wieder',str_contains($noti
 $addCheck('v10.2.2','Migration Version zuletzt',str_contains($mig1022,"'site_version','10.2.2'"),'Migration fehlt');
 $addCheck('v10.2.2','site_version 10.2.2 oder neuer',version_compare(setting('site_version','0'),'10.2.2','>='),'aktuell: '.setting('site_version','(leer)'));
 
+// v10.2.3 Demo-Konten.
+$demoCode=(string)@file_get_contents(__DIR__.'/../includes/demo.php');
+$demoAdminPage=(string)@file_get_contents(__DIR__.'/demo.php');
+$mig1023=(string)@file_get_contents(__DIR__.'/../migrate-v10.2.2-to-v10.2.3.sql');
+$addCheck('v10.2.3','Demo-Admin POST/Export serverseitig blockiert',str_contains($demoCode,'isDemoAdmin')&&str_contains($demoCode,'export.php')&&str_contains($demoCode,'demoBlock'),'Demo-Guard fehlt');
+$addCheck('v10.2.3','Demo-Mitglied eingeschränkt + Rate-Limit',str_contains($demoCode,'demo_post_times')&&str_contains($demoCode,'[Demo]'),'Demo-Member fehlt');
+$addCheck('v10.2.3','Sensible Daten maskiert + Banner',str_contains($demoCode,'demoMaskHtml')&&str_contains((string)@file_get_contents(__DIR__.'/../includes/admin_layout.php'),'Demo-Modus — nur ansehen'),'Maskierung fehlt');
+$addCheck('v10.2.3','Admin Demo-Konten verwalten',str_contains($demoAdminPage,'demo_admin_enable')&&str_contains($demoAdminPage,'Einmalig'),'Demo-Seite fehlt');
+$addCheck('v10.2.3','Seed deaktiviert + Migration Version zuletzt',str_contains($mig1023,"'demo-admin','!disabled-demo!',1,0")&&str_contains($mig1023,"'site_version','10.2.3'"),'Migration fehlt');
+$addCheck('v10.2.3','site_version 10.2.3 oder neuer',version_compare(setting('site_version','0'),'10.2.3','>='),'aktuell: '.setting('site_version','(leer)'));
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;

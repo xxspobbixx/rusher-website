@@ -26,10 +26,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($username === '' || $password === '') {
         $error = 'Bitte Benutzername und Passwort eingeben.';
     } else {
-        $stmt = getPDO()->prepare('SELECT id, username, password_hash, totp_secret, totp_enabled FROM {users} WHERE username = :u LIMIT 1');
+        $stmt = getPDO()->prepare('SELECT id, username, password_hash, totp_secret, totp_enabled, is_demo, demo_enabled FROM {users} WHERE username = :u LIMIT 1');
         $stmt->execute([':u' => $username]);
         $user = $stmt->fetch();
-        if ($user && password_verify($password, $user['password_hash'])) {
+        if ($user && !empty($user['is_demo']) && empty($user['demo_enabled'])) { $error='Demo-Admin ist deaktiviert.'; } elseif ($user && password_verify($password, $user['password_hash'])) {
             if ((int) ($user['totp_enabled'] ?? 0) === 1 && !empty($user['totp_secret'])) {
                 // Zweiter Schritt: 2FA-Code (admin/login-2fa.php).
                 $_SESSION['admin_2fa_pending'] = [
@@ -44,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             recordLoginAttempt($username, true, 'admin', (int) $user['id']);
             loginUser((int) $user['id'], (string) $user['username']);
             $_SESSION['update_notice_force_check'] = true; // v10.2.2
+            $_SESSION['demo_admin'] = !empty($user['is_demo']);
             auditLog('admin_login', 'Admin-Login (ohne 2FA — bitte einrichten).');
             header('Location: index.php');
             exit;

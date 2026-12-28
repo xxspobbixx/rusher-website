@@ -210,6 +210,7 @@ function memberLogin(array $member): void
     $_SESSION['member_id'] = (int) $member['id'];
     $_SESSION['member_username'] = (string) $member['username'];
     $_SESSION['member_role'] = (string) $member['role'];
+    $_SESSION['demo_member'] = !empty($member['is_demo']);
     $_SESSION['member_activity_updated'] = time();
     // v6.5: Vorheriges last_login merken (für „Was ist neu" — sonst wäre
     // „seit letztem Login" nach dem Update von last_login immer leer).
@@ -237,7 +238,7 @@ function memberLogout(): void
 {
     // v6.4: Sitzungs-Datensatz löschen.
     deleteSessionRecord('member');
-    unset($_SESSION['member_id'], $_SESSION['member_username'], $_SESSION['member_role'], $_SESSION['member_activity_updated']);
+    unset($_SESSION['member_id'], $_SESSION['member_username'], $_SESSION['member_role'], $_SESSION['member_activity_updated'], $_SESSION['demo_member']);
 }
 
 /** Rolle des eingeloggten Mitglieds (member/moderator/admin) oder ''. */

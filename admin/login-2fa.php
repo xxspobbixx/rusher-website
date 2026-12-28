@@ -43,6 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             recordLoginAttempt($username, true, 'admin', (int) $user['id']);
             loginUser((int) $user['id'], (string) $user['username']);
             $_SESSION['update_notice_force_check'] = true; // v10.2.2
+            $_SESSION['demo_admin'] = (($user['username'] ?? '') === 'demo-admin');
             auditLog('admin_login', 'Admin-Login mit 2FA' . ($viaBackup ? ' (Backup-Code, jetzt verbraucht)' : '') . '.');
             header('Location: index.php');
             exit;

@@ -1,4 +1,6 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v10.2.2)
+# rusher2510 — Persönliche Website mit Admin-Panel (v10.2.3)
+
+**Neu in v10.2.3:** Demo-Konten (Demo-Mitglied + Demo-Admin nur ansehen), standardmäßig deaktiviert. Aktivierung/Passwort-Reset unter Admin → System → Demo-Konten; Passwort wird einmalig angezeigt. Demo-Admin: alle Änderungen serverseitig blockiert, sensible Daten maskiert, kein Export/Backup. Demo-Mitglied: keine PM/E-Mail/Passwort/Käufe/Uploads, max. 3 markierte Wall-Testbeiträge/Stunde.
 
 **Neu in v10.2.2:** Direkt nach Admin-Login prüft das Dashboard frisch auf Website- und Plugin-Updates und zeigt verfügbare Updates prominent oben mit Version, Release-Notizen und Update-Button. Wegklicken gilt nur für diese Admin-Sitzung; beim nächsten Login erscheint der Hinweis wieder. Gäste/Mitglieder sehen nichts davon.
 

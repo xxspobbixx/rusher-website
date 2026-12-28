@@ -81,6 +81,7 @@ function adminNavGroups(): array
             'features'       => ['features.php', 'Features', '▣'],
             // v7.3: Plugin Manager (ersetzt die alte Plugins-Seite).
             'plugins'        => ['plugins.php', 'Plugin Manager', '🧩'],
+            'demo'           => ['demo.php', 'Demo-Konten', '👀'], // v10.2.3
             'bereinigung'    => ['bereinigung.php', 'Bereinigung', '✂'],
             'modlog'         => ['modlog.php', 'Mod-Log', '≣'],
         ],
@@ -145,6 +146,7 @@ function admin_page_start(string $title, string $active, array $opts = []): void
     $group = adminNavGroupOf($active);
     $adminUser = (string) ($_SESSION['admin_user'] ?? '');
     updateNoticeHandlePost();
+    if (function_exists('isDemoAdmin') && isDemoAdmin()) { ob_start('demoMaskHtml'); }
     ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -204,6 +206,7 @@ function admin_page_start(string $title, string $active, array $opts = []): void
 
     <?php echo announcementBannerHtml(activeAnnouncement(true)); ?>
     <main class="admin-main">
+      <?php if (function_exists('isDemoAdmin') && isDemoAdmin()): ?><section class="update-notice update-notice-prominent" role="status"><div class="update-notice-main"><strong>👀 Demo-Modus — nur ansehen</strong><span>Änderungen, Export und Backup sind deaktiviert. Sensible Daten sind maskiert.</span></div></section><?php endif; ?>
       <?php echo updateNoticeHtml($active); ?>
       <div class="page-head">
         <div class="page-head-text">

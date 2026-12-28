@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/demo.php'; // v10.2.3
 
 // Polyfill, falls die PHP-Erweiterung mbstring fehlt (XAMPP hat sie
 // normalerweise; auf Minimal-Installationen fehlt sie). Verhindert
