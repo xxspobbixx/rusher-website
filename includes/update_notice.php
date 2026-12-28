@@ -12,7 +12,7 @@ require_once __DIR__ . '/plugin_updates.php';
 
 function updateNoticeDismissedVersion(): string
 {
-    return (string) ($_SESSION['update_notice_dismissed'] ?? setting('update_notice_dismissed_version', ''));
+    return (string) ($_SESSION['update_notice_dismissed'] ?? ''); // v10.2.2: nur Session, nächster Login zeigt wieder
 }
 
 function pluginUpdateNoticeKey(array $updates): string
@@ -27,7 +27,7 @@ function pluginUpdateNoticeKey(array $updates): string
 
 function pluginUpdateNoticeDismissedKey(): string
 {
-    return (string) ($_SESSION['plugin_update_notice_dismissed'] ?? setting('plugin_update_notice_dismissed_key', ''));
+    return (string) ($_SESSION['plugin_update_notice_dismissed'] ?? ''); // v10.2.2: nur Session
 }
 
 /** Aktuelle Hinweise aus dem Cache (kein API-Aufruf). */
@@ -64,6 +64,17 @@ function updateNotices(): array
     } catch (Throwable $ex) {
     }
     return $notices;
+}
+
+/** v10.2.2: Nach Admin-Login auf Dashboard frisch prüfen. */
+function updateNoticeForceCheckAfterLogin(): void
+{
+    if (empty($_SESSION['update_notice_force_check'])) return;
+    unset($_SESSION['update_notice_force_check'], $_SESSION['update_notice_dismissed'], $_SESSION['plugin_update_notice_dismissed']);
+    try { updateCheckLatest(true); } catch (Throwable $ex) {}
+    try { pluginUpdateCheck(true); } catch (Throwable $ex) {}
+    $_SESSION['update_notice_checked_at'] = time();
+    $_SESSION['update_notice_show_again'] = true;
 }
 
 /**
@@ -120,13 +131,13 @@ function updateNoticeHandlePost(): void
     if ($action === 'update_notice_dismiss') {
         $version = trim((string) ($_POST['version'] ?? ''));
         if ($version !== '') {
-            setSetting('update_notice_dismissed_version', $version);
+            setSetting('update_notice_dismissed_version', '');
             $_SESSION['update_notice_dismissed'] = $version;
         }
     } elseif ($action === 'plugin_update_notice_dismiss') {
         $key = trim((string) ($_POST['key'] ?? ''));
         if (preg_match('/^[a-f0-9]{64}$/', $key) === 1) {
-            setSetting('plugin_update_notice_dismissed_key', $key);
+            setSetting('plugin_update_notice_dismissed_key', '');
             $_SESSION['plugin_update_notice_dismissed'] = $key;
         }
     } else {
@@ -156,12 +167,12 @@ function updateNoticeHtml(string $active): string
     $html = '';
     if ($notices['website'] !== null && $active !== 'update') {
         $tag = (string) $notices['website']['version'];
-        $html .= '<section class="update-notice" data-update-notice="website" data-version="' . e($tag) . '" role="status">'
+        $html .= '<section class="update-notice update-notice-prominent" data-update-notice="website" data-version="' . e($tag) . '" role="status">'
             . '<div class="update-notice-main"><strong>⬆️ Neue Version verfügbar: ' . e($tag) . '</strong>'
             . '<span class="muted">Installiert: v' . e(SITE_VERSION) . '</span></div>'
             . '<div class="update-notice-actions">'
-            . ($notices['website']['release_url'] !== '' ? '<a class="btn btn-small btn-ghost" href="' . e($notices['website']['release_url']) . '" target="_blank" rel="noopener">Release-Notizen ↗</a>' : '')
-            . '<a class="btn btn-small" href="update.php">Update</a>'
+            . '<a class="btn btn-small btn-ghost" href="' . e($notices['website']['release_url'] !== '' ? $notices['website']['release_url'] : 'https://github.com/' . UPDATE_GITHUB_REPO . '/releases/tag/' . $tag) . '" target="_blank" rel="noopener">Release-Notizen ↗</a>'
+            . '<a class="btn" href="update.php">Jetzt updaten</a>'
             . '<form method="post" class="update-notice-dismiss"><input type="hidden" name="csrf_token" value="' . e(csrf_token()) . '">'
             . '<input type="hidden" name="action" value="update_notice_dismiss"><input type="hidden" name="version" value="' . e($tag) . '">'
             . '<button type="submit" class="update-notice-x" aria-label="Update-Hinweis für ' . e($tag) . ' ausblenden" title="Ausblenden">×</button></form>'
@@ -173,7 +184,7 @@ function updateNoticeHtml(string $active): string
         foreach ($notices['plugins'] as $u) {
             $names[] = (string) $u['name'] . ' ' . (string) $u['available'];
         }
-        $html .= '<section class="update-notice" data-update-notice="plugins" data-key="' . e($notices['plugin_key']) . '" role="status">'
+        $html .= '<section class="update-notice update-notice-prominent" data-update-notice="plugins" data-key="' . e($notices['plugin_key']) . '" role="status">'
             . '<div class="update-notice-main"><strong>🧩 ' . $count . ' Plugin-Update' . ($count === 1 ? '' : 's') . ' verfügbar</strong>'
             . '<span class="muted">' . e(implode(', ', array_slice($names, 0, 3))) . ($count > 3 ? ' …' : '') . '</span></div>'
             . '<div class="update-notice-actions"><a class="btn btn-small" href="plugins.php">Plugin Manager</a>'

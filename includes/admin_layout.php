@@ -140,6 +140,7 @@ function admin_page_start(string $title, string $active, array $opts = []): void
 {
     $subtitle = (string) ($opts['subtitle'] ?? '');
     $actions = (string) ($opts['actions'] ?? '');
+    if ($active === 'dashboard') { updateNoticeForceCheckAfterLogin(); }
     $badges = adminNavBadges();
     $group = adminNavGroupOf($active);
     $adminUser = (string) ($_SESSION['admin_user'] ?? '');

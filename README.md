@@ -1,4 +1,6 @@
-# rusher2510 — Persönliche Website mit Admin-Panel (v10.2.1)
+# rusher2510 — Persönliche Website mit Admin-Panel (v10.2.2)
+
+**Neu in v10.2.2:** Direkt nach Admin-Login prüft das Dashboard frisch auf Website- und Plugin-Updates und zeigt verfügbare Updates prominent oben mit Version, Release-Notizen und Update-Button. Wegklicken gilt nur für diese Admin-Sitzung; beim nächsten Login erscheint der Hinweis wieder. Gäste/Mitglieder sehen nichts davon.
 
 **Neu in v10.2.1:** **Logo-Klick** — Eingeloggte Mitglieder kommen per Klick auf Logo/Seitenname oben links direkt zur Wall (`wall.php`), Gäste weiterhin zur Startseite (`index.php`). Gilt für alle Themes und mobil (gemeinsamer Header); Admin-Panel-Logo bleibt Admin-Dashboard. Migration `migrate-v10.2.0-to-v10.2.1.sql` ist KUMULATIV (enthält v10.1.0 + v10.2.0 + v10.2.1, idempotent, Version zuletzt, weiter 167 Tabellen) und heilt auch halb aktualisierte Stände (Dateien v10.2.x, DB noch v10.0.0). Der Updater fährt außerdem eine Migrations-Kette ab der Datenbank-Version und vergleicht die wirksame Version als Minimum aus Dateien und DB. Update per Ein-Klick, Demo-Inhalte NICHT anhaken, hart neu laden.
 

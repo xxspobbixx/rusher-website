@@ -4127,4 +4127,7 @@ INSERT INTO settings (`key`,`value`) VALUES ('site_version','10.2.0') ON DUPLICA
 INSERT INTO changelog (title,`text`,version,`public`,created_at)
 SELECT 'v10.2.1 — Logo-Klick zur Wall','Eingeloggte Mitglieder kommen per Logo-Klick oben links direkt zur Wall, Gaeste weiterhin zur Startseite. 167 Tabellen.','10.2.1',1,NOW()
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version='10.2.1');
-INSERT INTO settings (`key`,`value`) VALUES ('site_version','10.2.1') ON DUPLICATE KEY UPDATE `value`='10.2.1';
+INSERT INTO changelog (title,`text`,version,`public`,created_at)
+SELECT 'v10.2.2 — Update-Hinweis nach Admin-Login','Dashboard prüft nach Admin-Login frisch auf Updates und zeigt sie prominent.','10.2.2',1,NOW()
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version='10.2.2');
+INSERT INTO settings (`key`,`value`) VALUES ('site_version','10.2.2') ON DUPLICATE KEY UPDATE `value`='10.2.2';

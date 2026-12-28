@@ -138,3 +138,7 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto
   .update-badge{min-height:44px;padding:6px 9px}
 }
 @media (max-width:400px){.update-badge{font-size:.75rem;padding:6px 7px}}
+
+/* v10.2.2 prominenter Update-Hinweis nach Admin-Login */
+.update-notice-prominent{border:2px solid #f59e0b;background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff;padding:16px;box-shadow:0 12px 32px rgba(37,99,235,.35)}
+.update-notice-prominent strong{font-size:1.15rem}.update-notice-prominent .btn{background:#fff;color:#1d4ed8}.update-notice-prominent .btn-ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.7)}.update-notice-prominent .update-notice-x{color:#fff;border-color:rgba(255,255,255,.7)}

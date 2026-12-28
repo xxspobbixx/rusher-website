@@ -61,20 +61,21 @@
 
   /* v8.9.2: Update-Hinweise wegklicken (localStorage + Server-Setting). */
   try {
+    localStorage.removeItem('r2510_update_notice_dismissed'); localStorage.removeItem('r2510_plugin_update_notice_dismissed');
     if (document.querySelector('[data-update-notice-reset]')) {
-      localStorage.removeItem('r2510_update_notice_dismissed');
-      localStorage.removeItem('r2510_plugin_update_notice_dismissed');
+      sessionStorage.removeItem('r2510_update_notice_dismissed');
+      sessionStorage.removeItem('r2510_plugin_update_notice_dismissed');
     }
     document.querySelectorAll('[data-update-notice]').forEach(function (box) {
       var kind = box.getAttribute('data-update-notice');
       var key = kind === 'website' ? 'r2510_update_notice_dismissed' : 'r2510_plugin_update_notice_dismissed';
       var value = box.getAttribute(kind === 'website' ? 'data-version' : 'data-key') || '';
-      if (value && localStorage.getItem(key) === value) { box.remove(); return; }
+      if (value && sessionStorage.getItem(key) === value) { box.remove(); return; }
       var form = box.querySelector('.update-notice-dismiss');
       if (!form) return;
       form.addEventListener('submit', function (ev) {
         ev.preventDefault();
-        if (value) localStorage.setItem(key, value);
+        if (value) sessionStorage.setItem(key, value);
         box.remove();
         var data = new FormData(form);
         data.append('ajax', '1');

@@ -905,7 +905,7 @@ $addCheck('v8.9.2', 'Migration v8.9.2 vorhanden (Version zuletzt)', $mig892 !== 
 $addCheck('v8.9.2', 'site_version steht auf 8.9.2 oder neuer', version_compare(setting('site_version', '0'), '8.9.2', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
 $updateNotice892 = (string) @file_get_contents(__DIR__ . '/../includes/update_notice.php');
-$addCheck('v8.9.2', 'Update-Hinweis wegklickbar pro Version (Setting+Session+localStorage)', str_contains($updateNotice892, 'update_notice_dismissed_version') && str_contains($updateNotice892, "updateNoticeDismissedVersion() !== \$tag") && str_contains($adminJs892, 'r2510_update_notice_dismissed'), 'Dismiss-Logik fehlt');
+$addCheck('v8.9.2', 'Update-Hinweis wegklickbar pro Version (Setting+Session+localStorage)', str_contains($updateNotice892, 'update_notice_dismissed') && str_contains($updateNotice892, "updateNoticeDismissedVersion() !== \$tag") && str_contains($adminJs892, 'r2510_update_notice_dismissed'), 'Dismiss-Logik fehlt');
 $addCheck('v8.9.2', 'Update-Hinweis Cache + gedrosselte Prüfung nach Antwort', str_contains($updateNotice892, 'updateCachedLatestNewer()') && str_contains($updateNotice892, 'register_shutdown_function') && str_contains($updateNotice892, 'fastcgi_finish_request'), 'Cache/Throttle fehlt');
 $addCheck('v8.9.2', 'Plugin-Update-Hinweis + Header-Badge + wieder anzeigen', str_contains($updateNotice892, 'pluginUpdateAvailable()') && str_contains($updateNotice892, 'function updateNoticeBadgeHtml') && str_contains((string) @file_get_contents(__DIR__ . '/update.php'), 'update_notice_show_again'), 'Plugin-Hinweis fehlt');
 
@@ -1161,6 +1161,18 @@ $updCode1021=(string)@file_get_contents(__DIR__.'/../includes/update.php');
 $addCheck('v10.2.1','Kumulative Migration enthält v10.1+v10.2 Schema',str_contains($mig1021,'CREATE TABLE IF NOT EXISTS member_settings')&&str_contains($mig1021,'CREATE TABLE IF NOT EXISTS shop_vouchers')&&str_contains($mig1021,'CREATE TABLE IF NOT EXISTS wheel_prize_pool')&&substr_count($mig1021,"'site_version','10.2.1'")===1&&!str_contains($mig1021,"'site_version','10.1.0'")&&!str_contains($mig1021,"'site_version','10.2.0'"),'Kumulativ-Migration unvollständig');
 $addCheck('v10.2.1','Updater Migrations-Kette ab DB-Version',str_contains($updCode1021,'function updateMigrationChain')&&str_contains($updCode1021,'function updateEffectiveInstalledVersion')&&str_contains((string)@file_get_contents(__DIR__.'/update.php'),'updateMigrationChain('),'Ketten-Logik fehlt');
 $addCheck('v10.2.1','DB-Version nicht älter als Dateien',version_compare(setting('site_version','0'),SITE_VERSION,'>='),'DB '.setting('site_version','(leer)').' / Dateien '.SITE_VERSION);
+
+// v10.2.2 Update-Hinweis nach Admin-Login.
+$notice1022=(string)@file_get_contents(__DIR__.'/../includes/update_notice.php');
+$layout1022=(string)@file_get_contents(__DIR__.'/../includes/admin_layout.php');
+$login1022=(string)@file_get_contents(__DIR__.'/login.php').(string)@file_get_contents(__DIR__.'/login-2fa.php');
+$mig1022=(string)@file_get_contents(__DIR__.'/../migrate-v10.2.1-to-v10.2.2.sql');
+$addCheck('v10.2.2','Login setzt Force-Check (Passwort+2FA)',substr_count($login1022,"update_notice_force_check")>=2,'Login-Flag fehlt');
+$addCheck('v10.2.2','Dashboard prüft frisch Website+Plugins',str_contains($layout1022,"updateNoticeForceCheckAfterLogin")&&str_contains($notice1022,'updateCheckLatest(true)')&&str_contains($notice1022,'pluginUpdateCheck(true)'),'Force-Check fehlt');
+$addCheck('v10.2.2','Prominenter Hinweis Version/Notizen/Button',str_contains($notice1022,'update-notice-prominent')&&str_contains($notice1022,'Release-Notizen')&&str_contains($notice1022,'Jetzt updaten'),'Banner fehlt');
+$addCheck('v10.2.2','Dismiss nur Session, Login zeigt wieder',str_contains($notice1022,"unset(\$_SESSION['update_notice_force_check'], \$_SESSION['update_notice_dismissed']")&&!str_contains($notice1022,"setting('update_notice_dismissed_version'"),'Dismiss-Logik falsch');
+$addCheck('v10.2.2','Migration Version zuletzt',str_contains($mig1022,"'site_version','10.2.2'"),'Migration fehlt');
+$addCheck('v10.2.2','site_version 10.2.2 oder neuer',version_compare(setting('site_version','0'),'10.2.2','>='),'aktuell: '.setting('site_version','(leer)'));
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);

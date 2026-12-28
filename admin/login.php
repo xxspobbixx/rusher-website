@@ -43,6 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             clearLoginAttempts($username);
             recordLoginAttempt($username, true, 'admin', (int) $user['id']);
             loginUser((int) $user['id'], (string) $user['username']);
+            $_SESSION['update_notice_force_check'] = true; // v10.2.2
             auditLog('admin_login', 'Admin-Login (ohne 2FA — bitte einrichten).');
             header('Location: index.php');
             exit;
