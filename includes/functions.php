@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/demo.php'; // v10.2.3
+require_once __DIR__ . '/i18n.php'; // v10.3.0: DE/EN UI-Sprache (t())
 
 // Polyfill, falls die PHP-Erweiterung mbstring fehlt (XAMPP hat sie
 // normalerweise; auf Minimal-Installationen fehlt sie). Verhindert

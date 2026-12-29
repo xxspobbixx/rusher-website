@@ -7,9 +7,9 @@ require_once __DIR__.'/includes/email_blocklist.php';
 $pageCss=['assets/css/profile.css','assets/css/settings.css'];
 requireMemberLogin('Bitte einloggen, um deine Einstellungen zu ändern.');
 $member=currentMember(); if(!$member){header('Location: login.php');exit;}
-$pageTitle='Einstellungen';$active='members';$pdo=getPDO();$msg='';$errors=[];
+$pageTitle=t('settings.title');$active='members';$pdo=getPDO();$msg='';$errors=[];
 $tab=(string)($_GET['tab']??$_POST['tab']??'profil');
-$tabs=['profil'=>'Profil','privatsphaere'=>'Privatsphäre','benachrichtigungen'=>'Benachrichtigungen','sicherheit'=>'Sicherheit','darstellung'=>'Darstellung','medien'=>'Medien','beitraege'=>'Beiträge & Gruppen','daten'=>'Daten & Konto'];
+$tabs=['profil'=>t('settings.tab.profil'),'privatsphaere'=>t('settings.tab.privatsphaere'),'benachrichtigungen'=>t('settings.tab.benachrichtigungen'),'sicherheit'=>t('settings.tab.sicherheit'),'darstellung'=>t('settings.tab.darstellung'),'medien'=>t('settings.tab.medien'),'beitraege'=>t('settings.tab.beitraege'),'daten'=>t('settings.tab.daten')];
 if(!isset($tabs[$tab]))$tab='profil';
 function audSelect(string $name,string $value):void{$o=['members'=>'Eingeloggte Mitglieder','friends'=>'Nur Freunde','only_me'=>'Nur ich'];echo '<select name="'.e($name).'">';foreach($o as $k=>$l)echo '<option value="'.$k.'"'.($value===$k?' selected':'').'>'.$l.'</option>';echo '</select>';}
 function checkField(string $name,string $label,$value):void{echo '<label class="settings-check"><input type="checkbox" name="'.e($name).'" value="1"'.(!empty($value)?' checked':'').'> '.e($label).'</label>';}
@@ -39,6 +39,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
      $vis=(string)($vals['privacy_profile']??'members');$legacy=$vis==='friends'?'friends':($vis==='only_me'?'private':'members');
      $pdo->prepare('UPDATE {members} SET profile_visibility=:v,is_public=:p,invisible_mode=:i WHERE id=:id')->execute([':v'=>$legacy,':p'=>$legacy==='private'?0:1,':i'=>($vals['privacy_online']??'')==='only_me'?1:0,':id'=>(int)$member['id']]);
    }
+   if($action==='darstellung'&&isset($_POST['language'])){i18nSetCookie(i18nNormalize((string)$_POST['language']));}
    if($action==='darstellung'&&isset($_POST['color_mode'])){try{$pdo->prepare('UPDATE {members} SET color_mode=:c WHERE id=:id')->execute([':c'=>in_array($_POST['color_mode'],['auto','light','dark'],true)?$_POST['color_mode']:'auto',':id'=>(int)$member['id']]);setColorModeCookie((string)$_POST['color_mode']);}catch(Throwable $e){}}
    $msg='Einstellungen gespeichert.';
   } elseif($action==='sections'){
@@ -77,7 +78,7 @@ $settings=profileSettingsGet((int)$member['id']);$details=profileDetailsGet((int
 include __DIR__.'/includes/header.php';
 ?>
 <section class="section"><div class="container settings-wrap">
-<p class="eyebrow">Mein Bereich</p><h1>Einstellungen</h1>
+<p class="eyebrow"><?=e(t('nav.my_area'))?></p><h1><?=e(t('settings.title'))?></h1>
 <p class="muted">Alles an einem Ort. Mitglied-Inhalte bleiben hinter Login; „Öffentlich“ wird deshalb höchstens „eingeloggte Mitglieder“.</p>
 <?php if($msg):?><p class="alert"><?=e($msg)?></p><?php endif;?><?php foreach($errors as $err):?><p class="alert alert-error"><?=e($err)?></p><?php endforeach;?>
 <nav class="settings-tabs" aria-label="Einstellungsbereiche"><?php foreach($tabs as $k=>$l):?><a class="<?=$tab===$k?'active':''?>" href="einstellungen.php?tab=<?=$k?>"><?=e($l)?></a><?php endforeach;?></nav>
@@ -138,7 +139,7 @@ include __DIR__.'/includes/header.php';
 <?php elseif($tab==='darstellung'):?>
 <div class="settings-card"><h2>Darstellung & Barrierefreiheit</h2><form method="post" class="settings-form"><input type="hidden" name="csrf_token" value="<?=e(csrf_token())?>"><input type="hidden" name="tab" value="darstellung"><input type="hidden" name="action" value="darstellung">
 <label>Farbmodus<select name="color_mode"><?php foreach(['auto'=>'Automatisch','light'=>'Hell','dark'=>'Dunkel'] as $k=>$l):?><option value="<?=$k?>" <?=($member['color_mode']??'auto')===$k?'selected':''?>><?=$l?></option><?php endforeach;?></select></label>
-<label>Sprache<select name="language"><option value="de" <?=$settings['language']==='de'?'selected':''?>>Deutsch</option><option value="en" <?=$settings['language']==='en'?'selected':''?>>English (Einstellung)</option></select></label>
+<label><?=e(t('settings.language'))?><select name="language"><option value="de" <?=$settings['language']==='de'?'selected':''?>>Deutsch</option><option value="en" <?=$settings['language']==='en'?'selected':''?>>English</option></select><small class="muted"><?=e(t('settings.language_hint'))?></small></label>
 <label>Zeitzone<select name="timezone"><?php foreach(['Europe/Berlin','Europe/Vienna','Europe/Zurich','UTC'] as $tz):?><option <?=$settings['timezone']===$tz?'selected':''?>><?=$tz?></option><?php endforeach;?></select></label>
 <div class="settings-grid"><label>Datumsformat<select name="date_format"><?php foreach(['d.m.Y','Y-m-d','d/m/Y'] as $f):?><option <?=$settings['date_format']===$f?'selected':''?>><?=$f?></option><?php endforeach;?></select></label>
 <label>Zeitformat<select name="time_format"><?php foreach(['H:i'=>'24 Stunden','h:i A'=>'12 Stunden'] as $k=>$l):?><option value="<?=$k?>" <?=$settings['time_format']===$k?'selected':''?>><?=$l?></option><?php endforeach;?></select></label>

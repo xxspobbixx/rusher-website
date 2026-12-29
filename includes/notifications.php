@@ -133,3 +133,105 @@ function deleteNotification(int $id, int $memberId): void
     } catch (Throwable $ex) {
     }
 }
+
+/* ---- v10.3.0: Gruppierte Benachrichtigungen ----
+   Gleiche Benachrichtigungen (gleicher Typ + gleiches Ziel) werden in
+   Glocke und Liste zu einer Gruppe zusammengefasst, z. B. „Anna, Ben
+   und 3 weitere haben deinen Wall-Beitrag gelikt.“ Ziel = related_id,
+   sonst der Link. Freundschaftsanfragen gruppieren über den Link
+   (alle Anfragen zusammen), private Nachrichten je Absender. */
+function notificationGroupKey(array $n): string
+{
+    $type = (string) ($n['type'] ?? 'system');
+    $related = (int) ($n['related_id'] ?? 0);
+    if ($related > 0 && $type !== 'friend_request') return $type . ':' . $related;
+    return $type . ':link:' . (string) ($n['link'] ?? '');
+}
+
+function notificationGroupSummary(array $group): string
+{
+    $actors = $group['actors'];
+    $count = (int) $group['count'];
+    if ($count <= 1 || $actors === []) return (string) $group['message'];
+    // Bis 3 Akteure alle nennen, sonst 2 + Rest.
+    $shown = array_slice($actors, 0, count($actors) <= 3 && $count <= 3 ? 3 : 2);
+    $rest = count($actors) - count($shown);
+    // Weitere Benachrichtigungen ohne (neuen) Akteur zählen mit.
+    $rest += max(0, $count - count($actors));
+    if (count($shown) > 1 && $rest === 0) {
+        $last = array_pop($shown);
+        $names = implode(', ', $shown) . (currentLang() === 'en' ? ' and ' : ' und ') . $last;
+    } else {
+        $names = implode(', ', $shown);
+    }
+    if ($rest === 1) $names = t('notif.and_one_other', ['names' => $names]);
+    elseif ($rest > 1) $names = t('notif.and_others', ['names' => $names, 'n' => $rest]);
+    $key = 'notif.group.' . (string) $group['type'];
+    if (isset(i18nDict()[$key])) return t($key, ['actors' => $names, 'n' => $count]);
+    return t('notif.group.generic', ['actors' => $names, 'n' => $count]);
+}
+
+/** Gruppierte Benachrichtigungen (neueste Gruppe zuerst). */
+function getGroupedNotifications(int $memberId, int $limitGroups = 20): array
+{
+    $rows = getNotifications($memberId, 50);
+    // Für viele Gruppen weiter zurück laden.
+    if (count($rows) >= 50) {
+        $rows = array_merge($rows, getNotifications($memberId, 50, 50), getNotifications($memberId, 50, 100));
+    }
+    $groups = [];
+    foreach ($rows as $n) {
+        $key = notificationGroupKey($n);
+        if (!isset($groups[$key])) {
+            $groups[$key] = [
+                'key' => $key, 'type' => (string) $n['type'], 'related_id' => (int) ($n['related_id'] ?? 0),
+                'message' => (string) $n['message'], 'link' => (string) $n['link'],
+                'created_at' => (string) $n['created_at'], 'count' => 0, 'unread' => 0,
+                'actors' => [], 'ids' => [], 'is_read' => 1,
+            ];
+        }
+        $groups[$key]['count']++;
+        $groups[$key]['ids'][] = (int) $n['id'];
+        if ((int) $n['is_read'] === 0) { $groups[$key]['unread']++; $groups[$key]['is_read'] = 0; }
+        $actorName = trim((string) ($n['actor_display_name'] ?? ''));
+        if ($actorName !== '' && !in_array($actorName, $groups[$key]['actors'], true)) {
+            $groups[$key]['actors'][] = $actorName;
+        }
+    }
+    $out = array_values($groups);
+    foreach ($out as &$g) $g['summary'] = notificationGroupSummary($g);
+    unset($g);
+    return array_slice($out, 0, max(1, $limitGroups));
+}
+
+/** Ungelesene Gruppen (für die Glocke) statt einzelner Zeilen. */
+function unreadNotificationGroupCount(int $memberId): int
+{
+    $n = 0;
+    foreach (getGroupedNotifications($memberId, 100) as $g) {
+        if ($g['unread'] > 0) $n++;
+    }
+    return $n;
+}
+
+/** Eine Gruppe als gelesen markieren / löschen (nur eigene IDs). */
+function markNotificationGroupRead(int $memberId, array $ids): void
+{
+    $ids = array_values(array_filter(array_map('intval', $ids)));
+    if ($ids === []) return;
+    try {
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $st = getPDO()->prepare("UPDATE {notifications} SET is_read = 1 WHERE member_id = ? AND id IN ($in)");
+        $st->execute(array_merge([$memberId], $ids));
+    } catch (Throwable $ex) {}
+}
+function deleteNotificationGroup(int $memberId, array $ids): void
+{
+    $ids = array_values(array_filter(array_map('intval', $ids)));
+    if ($ids === []) return;
+    try {
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $st = getPDO()->prepare("DELETE FROM {notifications} WHERE member_id = ? AND id IN ($in)");
+        $st->execute(array_merge([$memberId], $ids));
+    } catch (Throwable $ex) {}
+}

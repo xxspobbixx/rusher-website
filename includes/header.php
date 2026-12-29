@@ -42,7 +42,7 @@ if ($headerMember !== null && !in_array(basename((string) ($_SERVER['SCRIPT_NAME
 $headerLoggedIn = $headerMember !== null;
 // v10.2.1: Logo-Klick — Mitglieder direkt zur Wall, Gäste zur Startseite.
 $logoHref = $headerLoggedIn ? 'wall.php' : 'index.php';
-$logoLabel = $headerLoggedIn ? 'Zur Wall' : 'Zur Startseite';
+$logoLabel = $headerLoggedIn ? t('nav.to_wall') : t('nav.to_home');
 $headerIsPanelAdmin = isPanelAdmin();
 // v8.0: Farbmodus (auto/light/dark). Mitgliedswert (members.color_mode,
 // Spalte darf noch fehlen) schlägt das Cookie; Cookie wird bei Bedarf
@@ -76,7 +76,7 @@ $navGroup = match ($navScript) {
 };
 ?>
 <!DOCTYPE html>
-<html lang="<?php echo e($headerMember ? (profileSettingsGet((int)$headerMember['id'])['language'] ?? 'de') : 'de'); ?>" class="<?php echo e(themeClass()); ?>" data-color-mode="light" data-color-mode-pref="<?php echo e($colorModePref); ?>">
+<html lang="<?php echo e(currentLang()); ?>" class="<?php echo e(themeClass()); ?>" data-color-mode="light" data-color-mode-pref="<?php echo e($colorModePref); ?>">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -118,22 +118,22 @@ if ($headerMember !== null) {
   <?php if ($isChristmas): ?><div class="xmas-garland" aria-hidden="true"><?php for ($xmasBulb = 0; $xmasBulb < 36; $xmasBulb++): ?><i style="left:<?php echo round($xmasBulb * 2.78, 2); ?>%"></i><?php endfor; ?></div><?php endif; ?>
   <div class="container header-inner">
     <a class="logo" href="<?php echo e($logoHref); ?>" aria-label="<?php echo e($logoLabel); ?>" title="<?php echo e($logoLabel); ?>"><span class="logo-mark">&lt;/&gt;<?php if ($isChristmas): ?><span class="xmas-santa-hat" aria-hidden="true"></span><?php endif; ?></span> rusher<span>2510</span><span class="logo-dot">_</span><?php if ($isChristmas): ?> <span class="xmas-merry-small">Merry Christmas</span><?php endif; ?></a>
-    <button class="menu-toggle" id="menuToggle" aria-label="Menü öffnen" aria-expanded="false" aria-controls="mobileMenu">☰</button>
+    <button class="menu-toggle" id="menuToggle" aria-label="<?php echo e(t('nav.open_menu')); ?>" aria-expanded="false" aria-controls="mobileMenu">☰</button>
     <?php
     // v7.9: Navigation aus dem Menü-Manager (admin/menue-manager.php).
     $menuGrouped = menuVisibleGrouped($headerLoggedIn, $headerIsPanelAdmin);
     $menuTop = $menuGrouped['top'] ?? [];
     $menuTopBefore = array_values(array_filter($menuTop, static fn(array $i): bool => (string) $i['item_key'] === 'start'));
     $menuTopAfter = array_values(array_filter($menuTop, static fn(array $i): bool => (string) $i['item_key'] !== 'start'));
-    $menuDropdowns = ['inhalte' => 'Inhalte', 'community' => 'Community', 'mein-bereich' => 'Mein Bereich', 'konto' => 'Konto'];
+    $menuDropdowns = ['inhalte' => t('nav.content'), 'community' => t('nav.community'), 'mein-bereich' => t('nav.my_area'), 'konto' => t('nav.account')];
     $menuItemHtml = static function (array $item) use ($navScript, $headerMember): string {
-        $label = (string) $item['label'];
+        $label = i18nMenuLabel($item);
         if ((string) $item['item_key'] === 'logout' && $headerMember !== null) {
             $label .= ' (' . (string) $headerMember['username'] . ')';
         }
         if (((string) $item['item_key'] === 'chat' || (string) $item['url'] === 'chat.php') && $headerMember !== null) {
             $unread = unreadMessageCount((int) $headerMember['id']);
-            if ($unread > 0) { $label .= ' (' . $unread . ' neu)'; }
+            if ($unread > 0) { $label .= ' (' . $unread . ' ' . t('nav.new') . ')'; }
         }
         if ((string) $item['item_key'] === 'suche') { $label = '⌕ ' . $label; }
         $activeCls = $navScript === basename(strtok((string) $item['url'], '?#')) ? ' class="active"' : '';
@@ -141,7 +141,7 @@ if ($headerMember !== null) {
         return '<a href="' . e((string) $item['url']) . '"' . $activeCls . $target . '>' . e($label) . '</a>';
     };
     ?>
-    <nav class="main-nav" id="mainNav" aria-label="Hauptmenü">
+    <nav class="main-nav" id="mainNav" aria-label="<?php echo e(t('nav.main_menu')); ?>">
       <ul class="main-nav-list">
         <?php foreach ($menuTopBefore as $item): ?>
         <li class="nav-item<?php echo $navGroup === 'home' ? ' active' : ''; ?>"><?php echo $menuItemHtml($item); ?></li>
@@ -176,32 +176,33 @@ if ($headerMember !== null) {
       <button type="submit" class="color-mode-toggle" id="colorModeToggle" data-color-mode-pref="<?php echo e($colorModePref); ?>" aria-label="Farbmodus: <?php echo e(colorModeLabel($colorModePref)); ?>. Klicken zum Wechseln" title="Farbmodus: <?php echo e(colorModeLabel($colorModePref)); ?> (klicken zum Wechseln)"><span id="colorModeIcon" aria-hidden="true"><?php echo e(colorModeIcon($colorModePref)); ?></span></button>
     </form>
     <?php if ($headerLoggedIn): ?>
-    <?php $headerUnread = unreadNotificationCount((int) $headerMember['id']); $headerNotes = getNotifications((int) $headerMember['id'], 5); ?>
+    <?php $headerUnread = unreadNotificationGroupCount((int) $headerMember['id']); $headerNotes = getGroupedNotifications((int) $headerMember['id'], 5); ?>
     <div class="notif-bell-wrap">
-      <button class="notif-bell" id="notifBell" type="button" aria-label="Benachrichtigungen" aria-expanded="false" aria-controls="notifDropdown" title="Benachrichtigungen">🔔<?php if ($headerUnread > 0): ?><span class="notif-count" id="notifCount"><?php echo $headerUnread; ?></span><?php endif; ?></button>
+      <button class="notif-bell" id="notifBell" type="button" aria-label="<?php echo e(t('notif.title')); ?>" aria-expanded="false" aria-controls="notifDropdown" title="<?php echo e(t('notif.title')); ?>">🔔<?php if ($headerUnread > 0): ?><span class="notif-count" id="notifCount"><?php echo $headerUnread; ?></span><?php endif; ?></button>
       <div class="notif-dropdown" id="notifDropdown" hidden>
-        <div class="notif-dropdown-head"><strong>Benachrichtigungen</strong> <a href="notifications.php">Alle ansehen →</a></div>
+        <div class="notif-dropdown-head"><strong><?php echo e(t('notif.title')); ?></strong> <a href="notifications.php"><?php echo e(t('notif.view_all')); ?></a></div>
         <?php if ($headerNotes === []): ?>
-          <p class="muted small notif-empty">Keine Benachrichtigungen.</p>
+          <p class="muted small notif-empty"><?php echo e(t('notif.none')); ?></p>
         <?php else: ?>
           <ul class="notif-list">
             <?php foreach ($headerNotes as $n): ?>
-            <li class="<?php echo (int) $n['is_read'] === 0 ? 'notif-unread' : ''; ?>"><a href="<?php echo e((string) $n['link']); ?>"><?php echo e((string) $n['message']); ?></a><br><span class="muted small"><?php echo e(formatDate((string) $n['created_at'])); ?></span></li>
+            <li class="<?php echo (int) $n['is_read'] === 0 ? 'notif-unread' : ''; ?>"><a href="<?php echo e((string) $n['link']); ?>"><?php echo e((string) ($n['summary'] ?? $n['message'])); ?><?php if ((int) ($n['count'] ?? 1) > 1): ?> <span class="notif-group-count"><?php echo (int) $n['count']; ?>×</span><?php endif; ?></a><br><span class="muted small"><?php echo e(formatDate((string) $n['created_at'])); ?></span></li>
             <?php endforeach; ?>
           </ul>
         <?php endif; ?>
         <form method="post" action="notifications.php" class="notif-mark-all">
           <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
           <input type="hidden" name="action" value="alle_gelesen">
-          <button class="btn btn-small btn-ghost" type="submit">Alle als gelesen markieren</button>
+          <button class="btn btn-small btn-ghost" type="submit"><?php echo e(t('notif.mark_all_read')); ?></button>
         </form>
       </div>
     </div>
     <?php endif; ?>
-    <span class="status-pill">● ONLINE</span>
+    <?php echo i18nSwitcherHtml(); ?>
+    <span class="status-pill">● <?php echo e(t('nav.online')); ?></span>
   </div>
 
-</header><?php if (!empty($_SESSION['demo_member'])): ?><div style="background:#7c3aed;color:#fff;text-align:center;padding:8px">👀 Demo-Mitglied — eingeschränkter Testmodus</div><?php endif; ?>
+</header><?php if (!empty($_SESSION['demo_member'])): ?><div style="background:#7c3aed;color:#fff;text-align:center;padding:8px"><?php echo e(t('demo.member_banner')); ?></div><?php endif; ?>
 <?php
 // v7.9: Mobiles Menü neu — statt langer Liste ein kompaktes Overlay
 // mit Suche, Schnellzugriffen und Icon-Kacheln in Gruppen (kein
@@ -213,7 +214,7 @@ if ($headerMember !== null) {
 // position:fixed, das Overlay waere nur headerhoch und der Rest
 // laege transparent ueber der Seite (live gemeldeter Fehler).
 $mobileShortcuts = [
-    ['index.php', 'Start', '🏠'],
+    ['index.php', t('nav.home'), '🏠'],
     ['store.php', 'Store', '🛍️'],
 ];
 if ($headerLoggedIn) {
@@ -222,26 +223,26 @@ if ($headerLoggedIn) {
         ['forum.php', 'Forum', '💬'],
         ['chat.php', 'Chat', '💬'],
         ['store.php', 'Store', '🛍️'],
-        ['mein-profil.php', 'Profil', '👤'],
+        ['mein-profil.php', t('menu.profil'), '👤'],
     ];
 } else {
     $mobileShortcuts[] = ['streams.php', 'Streams', '🎥'];
     $mobileShortcuts[] = ['events.php', 'Events', '📅'];
-    $mobileShortcuts[] = ['login.php', 'Login', '🔑'];
+    $mobileShortcuts[] = ['login.php', t('common.login'), '🔑'];
 }
 // Gruppen aus dem Menü-Manager (gleiche Quelle wie Desktop/Footer).
 $mobileGroups = [];
-foreach (['inhalte' => 'Inhalte', 'community' => 'Community', 'mein-bereich' => 'Mein Bereich', 'konto' => 'Konto'] as $groupKey => $groupLabel) {
+foreach (['inhalte' => t('nav.content'), 'community' => t('nav.community'), 'mein-bereich' => t('nav.my_area'), 'konto' => t('nav.account')] as $groupKey => $groupLabel) {
     if (!empty($menuGrouped[$groupKey])) {
         $mobileGroups[$groupLabel] = array_map(
-            static fn(array $i): array => [(string) $i['url'], (string) $i['label'] . ((string) $i['item_key'] === 'logout' && $headerMember !== null ? ' (' . (string) $headerMember['username'] . ')' : ''), (string) ($i['icon'] !== '' ? $i['icon'] : '•')],
+            static fn(array $i): array => [(string) $i['url'], i18nMenuLabel($i) . ((string) $i['item_key'] === 'logout' && $headerMember !== null ? ' (' . (string) $headerMember['username'] . ')' : ''), (string) ($i['icon'] !== '' ? $i['icon'] : '•')],
             $menuGrouped[$groupKey]
         );
     }
 }
 $mobileAdminItems = array_values(array_filter($menuGrouped['top'] ?? [], static fn(array $i): bool => (string) $i['visibility'] === 'admin'));
 if ($mobileAdminItems !== []) {
-    $mobileGroups['Admin'] = array_map(static fn(array $i): array => [(string) $i['url'], (string) $i['label'], (string) ($i['icon'] !== '' ? $i['icon'] : '⚙️')], $mobileAdminItems);
+    $mobileGroups['Admin'] = array_map(static fn(array $i): array => [(string) $i['url'], i18nMenuLabel($i), (string) ($i['icon'] !== '' ? $i['icon'] : '⚙️')], $mobileAdminItems);
 }
 // Schnellzugriffe nur zeigen, wenn der Punkt im Menü aktiv + sichtbar ist.
 $mobileVisibleUrls = [];
@@ -250,17 +251,21 @@ foreach ($menuGrouped as $groupItems) {
 }
 $mobileShortcuts = array_values(array_filter($mobileShortcuts, static fn(array $sc): bool => isset($mobileVisibleUrls[$sc[0]])));
 $mobileUnreadMsg = $headerLoggedIn ? unreadMessageCount((int) $headerMember['id']) : 0;
-$mobileUnreadNotes = $headerLoggedIn ? unreadNotificationCount((int) $headerMember['id']) : 0;
+$mobileUnreadNotes = $headerLoggedIn ? unreadNotificationGroupCount((int) $headerMember['id']) : 0;
 ?>
-<div class="mobile-menu" id="mobileMenu" hidden role="dialog" aria-modal="true" aria-label="Menü">
+<div class="mobile-menu" id="mobileMenu" hidden role="dialog" aria-modal="true" aria-label="<?php echo e(t('nav.menu')); ?>">
   <div class="mobile-menu-head">
-    <span class="mobile-menu-title">Menü</span>
-    <button type="button" class="mobile-menu-close" id="mobileMenuClose" aria-label="Menü schließen">✕</button>
+    <span class="mobile-menu-title"><?php echo e(t('nav.menu')); ?></span>
+    <button type="button" class="mobile-menu-close" id="mobileMenuClose" aria-label="<?php echo e(t('nav.close_menu')); ?>">✕</button>
   </div>
+  <form class="mobile-menu-search" action="suche.php" method="get" role="search">
+    <input type="search" name="q" placeholder="<?php echo e(t('search.placeholder')); ?>" aria-label="<?php echo e(t('search.title')); ?>" autocomplete="off">
+    <button class="btn btn-small" type="submit"><?php echo e(t('search.button')); ?></button>
+  </form>
   <div class="mobile-menu-search">
-    <input type="search" id="mobileMenuSearch" placeholder="Menü durchsuchen …" aria-label="Menü durchsuchen" autocomplete="off">
+    <input type="search" id="mobileMenuSearch" placeholder="<?php echo e(t('nav.search_menu')); ?>" aria-label="<?php echo e(t('nav.search_menu')); ?>" autocomplete="off">
   </div>
-  <nav class="mobile-menu-body" aria-label="Mobiles Menü">
+  <nav class="mobile-menu-body" aria-label="<?php echo e(t('nav.mobile_menu')); ?>">
     <div class="mobile-shortcuts" data-menu-section>
       <?php foreach ($mobileShortcuts as [$href, $label, $icon]): ?>
       <a class="mobile-tile mobile-tile-shortcut<?php echo $navScript === basename($href) ? ' active' : ''; ?>" href="<?php echo e($href); ?>" data-menu-label="<?php echo e(mb_strtolower($label)); ?>">
@@ -287,7 +292,7 @@ $mobileUnreadNotes = $headerLoggedIn ? unreadNotificationCount((int) $headerMemb
       </div>
     </section>
     <?php endforeach; ?>
-    <p class="mobile-menu-empty" id="mobileMenuEmpty" hidden>Kein Menüpunkt gefunden.</p>
+    <p class="mobile-menu-empty" id="mobileMenuEmpty" hidden><?php echo e(t('nav.no_menu_item')); ?></p>
   </nav>
 </div>
 <?php echo announcementBannerHtml(activeAnnouncement($headerLoggedIn)); ?>

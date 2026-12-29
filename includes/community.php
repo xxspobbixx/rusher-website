@@ -509,6 +509,12 @@ function deleteWallPostCompletely(int $postId): void
     } catch (Throwable $ex) {
     }
     $pdo->prepare('DELETE FROM {wall_reposts} WHERE post_id = :id')->execute([':id' => $postId]);
+    // v10.3.0: Wall-Umfrage zum Beitrag mitlöschen.
+    try {
+        $pdo->prepare('DELETE FROM {wall_poll_votes} WHERE poll_id IN (SELECT id FROM {wall_polls} WHERE post_id = :id)')->execute([':id' => $postId]);
+        $pdo->prepare('DELETE FROM {wall_poll_options} WHERE poll_id IN (SELECT id FROM {wall_polls} WHERE post_id = :id)')->execute([':id' => $postId]);
+        $pdo->prepare('DELETE FROM {wall_polls} WHERE post_id = :id')->execute([':id' => $postId]);
+    } catch (Throwable $ex) {}
     $pdo->prepare('DELETE FROM {wall_posts} WHERE id = :id')->execute([':id' => $postId]);
 }
 

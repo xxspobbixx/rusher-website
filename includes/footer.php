@@ -30,14 +30,14 @@ foreach ($footerMenu as $footerGroupItems) {
 // nur Mitglieder]. Fehlt ein Punkt im Manager, greift der Fallback —
 // Mitglieder-Punkte bleiben für Gäste trotzdem versteckt.
 $footerColumns = [
-    'Community' => [
+    t('nav.community') => [
         ['wall', 'Wall', 'wall.php', true],
         ['forum', 'Forum', 'forum.php', true],
         ['chat', 'Chat', 'chat.php', true],
         ['events', 'Events', 'events.php', false],
         ['store', 'Store', 'store.php', false],
     ],
-    'Entdecken' => [
+    t('footer.discover') => [
         ['artikel', 'Artikel', 'artikel.php', false],
         ['news', 'News', 'news.php', false],
         ['streams', 'Streams', 'streams.php', false],
@@ -47,11 +47,11 @@ $footerColumns = [
     ],
 ];
 $footerLegal = [
-    ['Impressum', 'impressum.php'],
-    ['Datenschutz', 'datenschutz.php'],
-    ['Kontakt', 'kontakt.php'],
-    ['Regeln', 'regeln.php'],
-    ['Einspruch gegen Sperre', 'einspruch.php'],
+    [t('footer.imprint'), 'impressum.php'],
+    [t('footer.privacy'), 'datenschutz.php'],
+    [t('footer.contact'), 'kontakt.php'],
+    [t('footer.rules'), 'regeln.php'],
+    [t('footer.appeal'), 'einspruch.php'],
 ];
 // Socials einmalig (Duplikat-URLs zusammenführen, leere auslassen).
 $footerSocials = [];
@@ -85,7 +85,7 @@ $footerVersion = setting('site_version', defined('SITE_VERSION') ? SITE_VERSION 
       <p class="muted">Gaming · Coding · Streaming<br>BUILD · PLAY · REPEAT</p>
       <?php if (activeThemeSlug() === 'weihnachten'): ?>
       <p class="xmas-footer-greeting">Merry Christmas</p>
-      <p class="muted small">🎄 Frohe Weihnachten von Rusher2510 🎁</p>
+      <p class="muted small"><?php echo e(t('footer.merry')); ?></p>
       <p class="xmas-footer-ornaments" aria-hidden="true">🔴 🟡 🟢 🔴 🟡 🟢</p>
       <?php endif; ?>
       <?php if ($footerSocials !== []): ?>
@@ -95,7 +95,7 @@ $footerVersion = setting('site_version', defined('SITE_VERSION') ? SITE_VERSION 
         <?php endforeach; ?>
       </nav>
       <?php endif; ?>
-      <p class="muted small">🟢 <?php echo $footerOnline; ?> Mitglieder online</p>
+      <p class="muted small">🟢 <?php echo $footerOnline; ?> <?php echo e(t('footer.members_online')); ?></p>
     </div>
     <div class="footer-groups">
       <?php foreach ($footerColumns as $footerColTitle => $footerColItems): ?>
@@ -117,7 +117,7 @@ $footerVersion = setting('site_version', defined('SITE_VERSION') ? SITE_VERSION 
               if ($footerKnown) { continue; }
           }
           $footerHref = $footerItem !== null ? (string) $footerItem['url'] : $footerUrl;
-          $footerText = $footerItem !== null ? (string) $footerItem['label'] : $footerLabel;
+          $footerText = $footerItem !== null ? i18nMenuLabel($footerItem) : (isset(i18nDict()['menu.' . $footerKey]) ? t('menu.' . $footerKey) : $footerLabel);
           $footerNewTab = $footerItem !== null && !empty($footerItem['new_tab']);
           ?>
           <a href="<?php echo e($footerHref); ?>"<?php echo $footerNewTab ? ' target="_blank" rel="noopener"' : ''; ?>><?php echo e($footerText); ?></a>
@@ -126,7 +126,7 @@ $footerVersion = setting('site_version', defined('SITE_VERSION') ? SITE_VERSION 
       </div>
       <?php endforeach; ?>
       <div class="footer-group">
-        <h3>Rechtliches</h3>
+        <h3><?php echo e(t('footer.legal')); ?></h3>
         <nav class="footer-nav">
           <?php foreach ($footerLegal as [$footerLegalLabel, $footerLegalUrl]): ?>
           <a href="<?php echo e($footerLegalUrl); ?>"><?php echo e($footerLegalLabel); ?></a>
@@ -137,10 +137,11 @@ $footerVersion = setting('site_version', defined('SITE_VERSION') ? SITE_VERSION 
   </div>
   <div class="container footer-bottom">
     <span>© <?php echo date('Y'); ?> rusher2510<?php echo $footerVersion !== '' ? ' · v' . e($footerVersion) : ''; ?></span>
+    <?php echo i18nSwitcherHtml(); ?>
     <nav class="footer-bottom-nav">
       <?php if (!$footerLoggedIn): ?>
-      <a href="login.php">Login</a>
-      <a href="registrieren.php">Registrieren</a>
+      <a href="login.php"><?php echo e(t('common.login')); ?></a>
+      <a href="registrieren.php"><?php echo e(t('common.register')); ?></a>
       <?php endif; ?>
       <?php if ($footerIsPanelAdmin): ?><a href="admin/">Admin</a><?php endif; ?>
     </nav>

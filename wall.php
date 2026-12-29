@@ -8,6 +8,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/community.php';
 require_once __DIR__ . '/includes/gamification.php'; // v7.0
 require_once __DIR__ . '/includes/clips.php'; // v8.3.0: Clips + Video-Stories
+require_once __DIR__ . '/includes/wall_polls.php'; // v10.3.0: Wall-Umfragen
 requireMemberLogin('Bitte einloggen, um die Wall zu sehen.');
 $me = currentMember();
 if ($me === null) {
@@ -105,8 +106,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // v6.3: optionales Video (nur Embed-Link, kein Upload).
         $videoUrl = trim((string) ($_POST['video_url'] ?? ''));
         $publishRaw=trim((string)($_POST['publish_at']??''));$publishAt=null;$publishTs=$publishRaw!==''?strtotime($publishRaw):false;if($publishRaw!==''&&$publishTs!==false&&$publishTs>time()+60)$publishAt=date('Y-m-d H:i:s',$publishTs);
+        $pollInput = wallPollValidateInput($_POST, $publishAt); // v10.3.0
         // v6.3: Berechtigung — Gruppe muss wall_post dürfen.
-        if (!memberCan($me, 'wall_post')) {
+        if (empty($pollInput['ok'])) {
+            $error = (string) ($pollInput['error'] ?? t('poll.error_options'));
+        } elseif (!memberCan($me, 'wall_post')) {
             $error = memberCanError($me, 'wall_post');
         } elseif (!memberCan($me, 'wall_video') && $videoUrl !== '') {
             $error = memberCanError($me, 'wall_video');
@@ -115,7 +119,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (ipBanCheck('posten', (int) $me['id'])) {
             // v6.3: IP-Sperre — kein Posten von dieser IP.
             $error = 'Diese IP-Adresse ist gesperrt.';
-        } elseif ($content === '' && $imageUrl === '' && $videoUrl === '' && empty($_FILES['wall_image']['name'] ?? '')) {
+        } elseif ($content === '' && $imageUrl === '' && $videoUrl === '' && empty($_FILES['wall_image']['name'] ?? '') && !empty($pollInput['none'])) {
             $error = 'Bitte einen Text eingeben (oder ein Bild/Video).';
         } elseif ($publishRaw!==''&&$publishAt===null) { $error='Geplante Zeit muss in der Zukunft liegen.'; } elseif (mb_strlen($content) > 500) {
             $error = 'Der Beitrag darf höchstens 500 Zeichen lang sein.';
@@ -176,6 +180,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // liefert lastInsertId() 0 bzw. eine fremde ID (ref_key 'wall-0'
                 // hat alle weiteren Wall-Awards per Dedup blockiert).
                 $newPostId = (int) $pdo->lastInsertId(); recordMentionReviews($content,$me,'wall',$newPostId);
+                if (empty($pollInput['none'])) wallPollCreate($newPostId, $pollInput); // v10.3.0
                 // v7.0: Tagesaufgabe „Wall-Beitrag" + Entwurf löschen + Badges.
                 if(!$publishAt)v70MarkQuestDone((int) $me['id'], 'wall');
                 try { $pdo->prepare('DELETE FROM {wall_drafts} WHERE member_id = :m')->execute([':m' => (int) $me['id']]); } catch (Throwable $ex) {}
@@ -357,6 +362,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id=(int)($_POST['id']??0);
         if($action==='geplant_loeschen'){$pdo->prepare("DELETE FROM {wall_posts} WHERE id=:id AND member_id=:m AND status='scheduled'")->execute([':id'=>$id,':m'=>(int)$me['id']]);$msg='Geplanter Beitrag gelöscht.';}
         else{$pdo->prepare("UPDATE {wall_posts} SET status='visible',created_at=NOW(),publish_at=NULL WHERE id=:id AND member_id=:m AND status='scheduled'")->execute([':id'=>$id,':m'=>(int)$me['id']]);if(function_exists('v70Award'))v70Award((int)$me['id'],'wall',5,'wall-'.$id);elseif(function_exists('awardPoints'))awardPoints((int)$me['id'],'wall',5,'wall-'.$id);$msg='Beitrag jetzt veröffentlicht.';}
+    } elseif ($action === 'poll_abstimmen') { // v10.3.0
+        $res = wallPollVote($me, (int) ($_POST['id'] ?? 0), (array) ($_POST['poll_choice'] ?? []));
+        if ($res['ok']) { $msg = $res['msg']; } else { $error = $res['error']; }
+    } elseif ($action === 'poll_beenden') { // v10.3.0
+        $res = wallPollEnd($me, (int) ($_POST['id'] ?? 0));
+        if ($res['ok']) { $msg = $res['msg']; } else { $error = $res['error']; }
     } elseif ($action === 'loeschen') {
         $id = (int) ($_POST['id'] ?? 0);
         $stmt = $pdo->prepare('SELECT * FROM {wall_posts} WHERE id = :id LIMIT 1');
@@ -519,6 +530,7 @@ $renderWallPost = static function (array $p) use ($me, $base, $singleId, $wallAv
                 <?php if (!empty($p['clip_id'])): $clipCard = clipsForWallPost((int) $p['clip_id'],(int)$me['id']); if ($clipCard !== null) { echo clipsWallCardHtml($clipCard); } endif; ?>
                 <?php // v7.3: Plugin Link-Vorschau — Vorschaukarte für den ersten externen Link. ?>
                 <?php if (function_exists('linkPreviewHtml')): echo linkPreviewHtml((string) $p['content']); endif; ?>
+                <?php echo wallPollHtml($p, $me); // v10.3.0 ?>
               <?php endif; ?>
               <div class="wall-actions">
                 <?php if (empty($p['repost_of'])): ?>
@@ -638,7 +650,7 @@ include __DIR__ . '/includes/header.php';
     <div class="wall-stories" aria-label="Stories">
       <div class="wall-story wall-story-mine">
         <button class="wall-story-add" type="button" id="storyAddToggle" aria-expanded="false" aria-controls="storyForm" title="Eigene Story posten">+</button>
-        <span class="wall-story-name">Deine Story</span>
+        <span class="wall-story-name"><?php echo e(t('wall.your_story')); ?></span>
       </div>
       <?php foreach ($storyGroups as $group): $firstStory = $group['stories'][0]; $hasVideo = false; foreach ($group['stories'] as $gs) { if ($gs['media_type'] === 'video') { $hasVideo = true; break; } } ?>
         <button class="wall-story" type="button" data-story-group="<?php echo (int) $group['member_id']; ?>" title="Story von <?php echo e($group['display_name']); ?> ansehen">
@@ -736,9 +748,9 @@ include __DIR__ . '/includes/header.php';
 
     <header class="wall-header">
       <h1 class="wall-title">Community <span class="wall-title-gradient">Wall</span></h1>
-      <p class="wall-subtitle">Teile Neuigkeiten, Bilder und Videos mit der Community.</p>
+      <p class="wall-subtitle"><?php echo e(t('wall.subtitle')); ?></p>
       <p class="wall-header-links muted small">
-        Willkommen zurück, <?php echo e($me['display_name']); ?>! · Nur für Mitglieder ·
+        <?php echo e(t('common.welcome_back', ['name' => (string) $me['display_name']])); ?> · <?php echo e(t('common.members_only')); ?> ·
         <?php if ($showSaved): ?><a href="wall.php">Alle Beiträge</a><?php else: ?><a href="wall.php?gemerkt=1">🔖 Gemerkte Beiträge</a><?php endif; ?>
         · <a class="wall-quests-chip" href="quests.php">🎯 Tägliche Quests &amp; Rangliste</a> · <a class="wall-quests-chip" href="clips.php">🎬 Clips-Feed</a>
       </p>
@@ -805,12 +817,41 @@ include __DIR__ . '/includes/header.php';
           <label class="wall-field">Bild-URL (optional, statt Upload)
             <input type="url" name="image_url" placeholder="https://…/bild.jpg">
           </label>
+          <details class="wall-poll-create">
+            <summary><?php echo e(t('poll.create')); ?></summary>
+            <label class="wall-field"><?php echo e(t('poll.question')); ?>
+              <input type="text" name="poll_question" maxlength="255" placeholder="<?php echo e(t('poll.question_placeholder')); ?>">
+            </label>
+            <?php for ($pollOpt = 1; $pollOpt <= 6; $pollOpt++): ?>
+            <label class="wall-field"><?php echo e(t('poll.option', ['n' => $pollOpt])); ?>
+              <input type="text" name="poll_options[]" maxlength="80">
+            </label>
+            <?php endfor; ?>
+            <p class="muted small"><?php echo e(t('poll.options_hint')); ?></p>
+            <label class="wall-field"><?php echo e(t('poll.duration')); ?>
+              <select name="poll_duration">
+                <option value="1h"><?php echo e(t('poll.duration_1h')); ?></option>
+                <option value="1d" selected><?php echo e(t('poll.duration_1d')); ?></option>
+                <option value="3d"><?php echo e(t('poll.duration_3d')); ?></option>
+                <option value="7d"><?php echo e(t('poll.duration_7d')); ?></option>
+                <option value="never"><?php echo e(t('poll.duration_never')); ?></option>
+              </select>
+            </label>
+            <label class="wall-field"><?php echo e(t('poll.show_results')); ?>
+              <select name="poll_show_results">
+                <option value="always" selected><?php echo e(t('poll.results_always')); ?></option>
+                <option value="after_vote"><?php echo e(t('poll.results_after_vote')); ?></option>
+                <option value="after_end"><?php echo e(t('poll.results_after_end')); ?></option>
+              </select>
+            </label>
+            <label class="check"><input type="checkbox" name="poll_multiple" value="1"> <?php echo e(t('poll.allow_multiple')); ?></label>
+          </details>
           <div class="wall-composer-foot">
-            <label class="wall-field">Zielgruppe<select name="audience"><?php $defAud=profileSettingsGet((int)$me['id'])['wall_default_audience'];foreach(['members'=>'Mitglieder','friends'=>'Nur Freunde','only_me'=>'Nur ich'] as $ak=>$al):?><option value="<?=$ak?>" <?=$defAud===$ak?'selected':''?>><?=$al?></option><?php endforeach;?></select></label><label class="wall-field">Später veröffentlichen (optional)<input type="datetime-local" name="publish_at"></label>
+            <label class="wall-field"><?php echo e(t('wall.audience')); ?><select name="audience"><?php $defAud=profileSettingsGet((int)$me['id'])['wall_default_audience'];foreach(['members'=>t('wall.audience_members'),'friends'=>t('wall.audience_friends'),'only_me'=>t('wall.audience_only_me')] as $ak=>$al):?><option value="<?=$ak?>" <?=$defAud===$ak?'selected':''?>><?=e($al)?></option><?php endforeach;?></select></label><label class="wall-field">Später veröffentlichen (optional)<input type="datetime-local" name="publish_at"></label>
             <label class="check"><input type="checkbox" name="anonym" value="1"> Anonym posten <span class="muted small">(Autor nur für Admins/Mods sichtbar)</span></label>
             <span class="wall-composer-actions">
               <button class="wall-btn-ghost" type="submit" onclick="this.form.querySelector('input[name=action]').value='entwurf';">Entwurf</button>
-              <button class="wall-btn-post" type="submit">Posten</button>
+              <button class="wall-btn-post" type="submit"><?php echo e(t('wall.post')); ?></button>
             </span>
           </div>
           <?php if (trim((string) ($draft['content'] ?? '')) !== ''): ?><p class="muted small">Entwurf vom letzten Besuch geladen.</p><?php endif; ?>
