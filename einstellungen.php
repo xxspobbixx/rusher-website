@@ -39,7 +39,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
      $vis=(string)($vals['privacy_profile']??'members');$legacy=$vis==='friends'?'friends':($vis==='only_me'?'private':'members');
      $pdo->prepare('UPDATE {members} SET profile_visibility=:v,is_public=:p,invisible_mode=:i WHERE id=:id')->execute([':v'=>$legacy,':p'=>$legacy==='private'?0:1,':i'=>($vals['privacy_online']??'')==='only_me'?1:0,':id'=>(int)$member['id']]);
    }
-   if($action==='darstellung'&&isset($_POST['language'])){i18nSetCookie(i18nNormalize((string)$_POST['language']));}
+   if($action==='darstellung'&&isset($_POST['language'])){i18nRemember(i18nNormalize((string)$_POST['language']));}
    if($action==='darstellung'&&isset($_POST['color_mode'])){try{$pdo->prepare('UPDATE {members} SET color_mode=:c WHERE id=:id')->execute([':c'=>in_array($_POST['color_mode'],['auto','light','dark'],true)?$_POST['color_mode']:'auto',':id'=>(int)$member['id']]);setColorModeCookie((string)$_POST['color_mode']);}catch(Throwable $e){}}
    $msg='Einstellungen gespeichert.';
   } elseif($action==='sections'){

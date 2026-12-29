@@ -74,6 +74,7 @@ $navGroup = match ($navScript) {
     'passwort-vergessen.php', 'passwort-zuruecksetzen.php', 'email-bestaetigen.php', 'notifications.php' => 'account',
     default => '',
 };
+i18nStartBuffer();
 ?>
 <!DOCTYPE html>
 <html lang="<?php echo e(currentLang()); ?>" class="<?php echo e(themeClass()); ?>" data-color-mode="light" data-color-mode-pref="<?php echo e($colorModePref); ?>">
@@ -117,7 +118,7 @@ if ($headerMember !== null) {
 <header class="site-header">
   <?php if ($isChristmas): ?><div class="xmas-garland" aria-hidden="true"><?php for ($xmasBulb = 0; $xmasBulb < 36; $xmasBulb++): ?><i style="left:<?php echo round($xmasBulb * 2.78, 2); ?>%"></i><?php endfor; ?></div><?php endif; ?>
   <div class="container header-inner">
-    <a class="logo" href="<?php echo e($logoHref); ?>" aria-label="<?php echo e($logoLabel); ?>" title="<?php echo e($logoLabel); ?>"><span class="logo-mark">&lt;/&gt;<?php if ($isChristmas): ?><span class="xmas-santa-hat" aria-hidden="true"></span><?php endif; ?></span> rusher<span>2510</span><span class="logo-dot">_</span><?php if ($isChristmas): ?> <span class="xmas-merry-small">Merry Christmas</span><?php endif; ?></a>
+    <a class="logo" href="<?php echo e($logoHref); ?>" aria-label="<?php echo e($logoLabel); ?>" title="<?php echo e($logoLabel); ?>"><span class="logo-mark">&lt;/&gt;<?php if ($isChristmas): ?><span class="xmas-santa-hat" aria-hidden="true"></span><?php endif; ?></span> <span class="logo-name">rusher<span>2510</span><span class="logo-dot">_</span></span><?php if ($isChristmas): ?> <span class="xmas-merry-small">Merry Christmas</span><?php endif; ?></a>
     <button class="menu-toggle" id="menuToggle" aria-label="<?php echo e(t('nav.open_menu')); ?>" aria-expanded="false" aria-controls="mobileMenu">☰</button>
     <?php
     // v7.9: Navigation aus dem Menü-Manager (admin/menue-manager.php).
@@ -255,7 +256,7 @@ $mobileUnreadNotes = $headerLoggedIn ? unreadNotificationGroupCount((int) $heade
 ?>
 <div class="mobile-menu" id="mobileMenu" hidden role="dialog" aria-modal="true" aria-label="<?php echo e(t('nav.menu')); ?>">
   <div class="mobile-menu-head">
-    <span class="mobile-menu-title"><?php echo e(t('nav.menu')); ?></span>
+    <span class="mobile-menu-title"><?php echo e(t('nav.menu')); ?></span><?php echo i18nSwitcherHtml(); ?>
     <button type="button" class="mobile-menu-close" id="mobileMenuClose" aria-label="<?php echo e(t('nav.close_menu')); ?>">✕</button>
   </div>
   <form class="mobile-menu-search" action="suche.php" method="get" role="search">

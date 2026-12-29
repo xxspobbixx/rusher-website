@@ -15,20 +15,20 @@ function i18nCookieName(): string { return 'r2510_lang'; }
 /** Aktuelle UI-Sprache: Mitglied-Einstellung > Gast-Cookie > Deutsch. */
 function currentLang(): string
 {
-    // Kein Static-Cache: Sprachwechsel in den Einstellungen wirkt sofort.
-    $lang = 'de';
+    // v10.3.1: Expliziter Umschalter (Session/Cookie) gewinnt immer.
+    // Vorher konnte die gespeicherte Mitglied-Sprache (Standard de)
+    // einen EN-Klick sofort wieder ueberschreiben.
+    if (!empty($_SESSION['r2510_lang'])) return i18nNormalize((string)$_SESSION['r2510_lang']);
+    if (!empty($_COOKIE[i18nCookieName()])) return i18nNormalize((string)$_COOKIE[i18nCookieName()]);
     try {
         $member = function_exists('currentMember') ? currentMember() : null;
         if ($member !== null && function_exists('profileSettingsGet')) {
-            $lang = i18nNormalize((string) (profileSettingsGet((int) $member['id'])['language'] ?? 'de'));
-            return $lang;
+            return i18nNormalize((string) (profileSettingsGet((int) $member['id'])['language'] ?? 'de'));
         }
     } catch (Throwable $ex) {}
-    if (!empty($_COOKIE[i18nCookieName()])) {
-        $lang = i18nNormalize((string) $_COOKIE[i18nCookieName()]);
-    }
-    return $lang;
+    return 'de';
 }
+function i18nRemember(string $lang): void { $lang=i18nNormalize($lang); if(session_status()===PHP_SESSION_ACTIVE)$_SESSION['r2510_lang']=$lang; i18nSetCookie($lang); }
 
 function i18nSetCookie(string $lang): void
 {
@@ -308,6 +308,62 @@ function i18nGroupLabel(string $groupKey, string $fallback): string
     if (isset($map[$groupKey])) return t($map[$groupKey]);
     return $fallback;
 }
+
+
+/** v10.3.1: Statische UI-Phrasen der Kernseiten (Homepage/Login/Wall/
+ * Einstellungen/Forum/Shop/Gruppen/Mitglieder/Footer). Inhalte bleiben. */
+function i18nPhrases(): array { static $m=null; if($m!==null)return $m; $m=[
+'Über die Community'=>'About the community','Was gibt’s Neues?'=>"What's new?",'Was gibt\'s Neues?'=>"What's new?",
+'Die Wall ist nur für Mitglieder'=>'The wall is for members only','Diskussionen nur für Mitglieder'=>'Discussions for members only',
+'Hilfe & Support, Gaming, Coding und Community-Themen — bewusst hinter dem Login.'=>'Help & support, gaming, coding and community topics — intentionally behind login.',
+'Namen sehen nur Mitglieder —'=>'Names are visible to members only —','Noch keine Beiträge auf der Wall —'=>'No wall posts yet —','schreib den ersten!'=>'write the first one!',
+'Noch keine Forum-Themen —'=>'No forum topics yet —','starte das erste!'=>'start the first one!','Zum Forum ↗'=>'Go to forum ↗','Zur Wall ↗'=>'Go to wall ↗',
+'Community in Zahlen'=>'Community in numbers','Beiträge heute'=>'Posts today','Mitglieder'=>'Members','Spieler online'=>'Players online','Jetzt online'=>'Online now',
+'Neueste Artikel'=>'Latest articles','Alle Artikel'=>'All articles','Noch keine Artikel vorhanden.'=>'No articles yet.','Artikel & Blog'=>'Articles & blog','Lesen ↗'=>'Read ↗',
+'Meine Projekte'=>'My projects','Alle Projekte'=>'All projects','Noch keine Projekte eingetragen.'=>'No projects yet.','Projekte & Code'=>'Projects & code',
+'Punkte-Shop & Badges'=>'Points shop & badges','Sammeln, freischalten, zeigen'=>'Collect, unlock, show off','Zum Shop ↗'=>'Go to shop ↗','Alle Badges ansehen ↗'=>'View all badges ↗',
+'Top-Punkte'=>'Top points','Diese Woche wurden noch keine Punkte vergeben.'=>'No points awarded this week yet.','Quests & Rangliste →'=>'Quests & leaderboard →',
+'Neueste Mitglieder'=>'Newest members','Alle Mitglieder'=>'All members','dabei seit'=>'member since','Mitglied werden'=>'Become a member','Einloggen'=>'Log in','einloggen'=>'log in',
+'Unser Discord für Gaming, Coding und Community — komm dazu und sag Hallo!'=>'Our Discord for gaming, coding and community — join us and say hello!','Discord beitreten ↗'=>'Join Discord ↗',
+'Partner werden?'=>'Become a partner?','Community, Server oder Projekt? Stell dich hier vor und werde Teil des Netzwerks.'=>'Community, server or project? Introduce yourself and become part of the network.',
+'Jetzt bewerben'=>'Apply now','Unsere Partner'=>'Our partners','Alle Partner ↗'=>'All partners ↗','Alle Events ↗'=>'All events ↗','Countdown läuft …'=>'Countdown running …',
+'Noch … bis zum Event.'=>'… until the event.','Adresse kopieren'=>'Copy address','Der Server ist gerade nicht erreichbar — versuch es später noch einmal.'=>'The server is currently unreachable — please try again later.',
+'Von der Community-Wall'=>'From the community wall','Forum-Highlights'=>'Forum highlights','News entdecken ↗'=>'Discover news ↗','Streams auch auf Kick'=>'Streams also on Kick',
+'Zum Kanal ↗'=>'Go to channel ↗','Kanal ansehen ↗'=>'Watch channel ↗','Clip ansehen ↗'=>'Watch clip ↗','ist gerade live — jetzt zuschauen ↗'=>'is live now — watch now ↗',
+'Frohe Weihnachten von Rusher2510'=>'Merry Christmas from Rusher2510','Programmieren'=>'Coding','Live & Community'=>'Live & community','Antworten'=>'Replies','Punkte'=>'Points','erledigt'=>'done',
+'Nichts Neues seit deinem letzten Login — du bist auf dem Laufenden!'=>'Nothing new since your last login — you are up to date!','neue Einträge seit deinem letzten Login.'=>'new entries since your last login.',
+'Benutzername oder Passwort falsch.'=>'Username or password incorrect.','Melde dich mit deinem Mitglieder-Konto an.'=>'Sign in with your member account.','Benutzername'=>'Username','Passwort vergessen?'=>'Forgot password?','Noch kein Konto?'=>'No account yet?',
+'Registrieren'=>'Register','Passwort'=>'Password','E-Mail'=>'Email','Aktuelles Passwort'=>'Current password','Neues Passwort'=>'New password','Wiederholen'=>'Repeat','Bestätigung'=>'Confirmation',
+'Teile Neuigkeiten, Bilder und Videos mit der Community.'=>'Share news, pictures and videos with the community.','Deine Story'=>'Your story','Was gibt es Neues?'=>"What's new?",
+'Beitrag posten'=>'Post','Posten'=>'Post','Kommentieren'=>'Comment','Kommentare'=>'Comments','Gefällt mir'=>'Like','Teilen'=>'Share','Melden'=>'Report','Löschen'=>'Delete','Bearbeiten'=>'Edit','Speichern'=>'Save','Abbrechen'=>'Cancel','Zurück'=>'Back','Weiter'=>'Next','Suchen'=>'Search','Suche'=>'Search',
+'Einstellungen'=>'Settings','Profil'=>'Profile','Privatsphäre'=>'Privacy','Benachrichtigungen'=>'Notifications','Sicherheit'=>'Security','Darstellung'=>'Appearance','Medien'=>'Media','Beiträge & Gruppen'=>'Posts & groups','Daten & Konto'=>'Data & account',
+'Profil speichern'=>'Save profile','Privatsphäre speichern'=>'Save privacy','Benachrichtigungen speichern'=>'Save notifications','Darstellung speichern'=>'Save appearance','Medien speichern'=>'Save media','Bereiche speichern'=>'Save sections','Standards speichern'=>'Save defaults',
+'Anzeige-Name'=>'Display name','Ort'=>'Location','Geburtstag'=>'Birthday','Geschlecht (optional)'=>'Gender (optional)','Pronomen (optional)'=>'Pronouns (optional)','Interessen'=>'Interests','Plattformen'=>'Platforms','Lieblingsspiel'=>'Favourite game','Verbundene Konten / Links'=>'Connected accounts / links',
+'Avatar, Banner/Cover und Profil-Design bearbeiten'=>'Edit avatar, banner/cover and profile design','Profil ansehen'=>'View profile','Benutzername & Profil-URL'=>'Username & profile URL','Neuer Benutzername'=>'New username','Benutzername ändern'=>'Change username','Änderung alle 30 Tage.'=>'Can be changed every 30 days.',
+'Profil-Bereiche'=>'Profile sections','Reihenfolge mit Zahlen, Sichtbarkeit per Häkchen. Hervorgehobene IDs kommagetrennt.'=>'Order with numbers, visibility via checkboxes. Featured IDs comma-separated.',
+'Hervorgehobene Freunde (IDs)'=>'Featured friends (IDs)','Hervorgehobene Gruppen (IDs)'=>'Featured groups (IDs)','Hervorgehobene Fotos (IDs)'=>'Featured photos (IDs)',
+'Blockiert & stummgeschaltet'=>'Blocked & muted','Niemand blockiert oder stummgeschaltet.'=>'Nobody blocked or muted.','Entblocken'=>'Unblock','Stumm aufheben'=>'Unmute','Markierungen zur Prüfung'=>'Tags to review','Keine offenen Markierungen.'=>'No open tags.','Ablehnen'=>'Decline','Anzeigen'=>'Show',
+'E-Mail ändern'=>'Change email','Passwort ändern'=>'Change password','Sitzungen & Geräte'=>'Sessions & devices','Abmelden'=>'Log out','Login-Verlauf'=>'Login history','Kein Verlauf verfügbar.'=>'No history available.','Aktuell:'=>'Current:','2FA verwalten'=>'Manage 2FA',
+'Farbmodus'=>'Colour mode','Automatisch'=>'Automatic','Hell'=>'Light','Dunkel'=>'Dark','Schriftgröße'=>'Font size','Klein'=>'Small','Normal'=>'Normal','Groß'=>'Large','Sehr groß'=>'Extra large','Zeitzone'=>'Time zone','Datumsformat'=>'Date format','Zeitformat'=>'Time format','24 Stunden'=>'24 hours','12 Stunden'=>'12 hours',
+'Medienqualität'=>'Media quality','Niedrig'=>'Low','Mittel'=>'Medium','Hoch'=>'High','Standard-Zielgruppe Wall'=>'Default wall audience','Standard-Zielgruppe Gruppenbeiträge'=>'Default group post audience','Eingeloggte Mitglieder'=>'Logged-in members','Nur Freunde'=>'Friends only','Nur ich'=>'Only me',
+'Meine Daten als JSON exportieren'=>'Export my data as JSON','Konto deaktivieren'=>'Deactivate account','Profil wird versteckt und Login gesperrt, bis ein Admin es reaktiviert.'=>'Profile is hidden and login locked until an admin reactivates it.','Konto löschen / anonymisieren'=>'Delete / anonymise account','Konto endgültig anonymisieren'=>'Permanently anonymise account',
+'Forum'=>'Forum','Gruppen'=>'Groups','Freunde'=>'Friends','Chat'=>'Chat','Clips'=>'Clips','Punkte-Shop'=>'Points shop','Glücksrad'=>'Wheel of fortune','Inventar'=>'Inventory','Badges'=>'Badges','Lesezeichen'=>'Bookmarks','Mein Profil'=>'My profile','Profil bearbeiten'=>'Edit profile','Was ist neu'=>"What's new",
+'Impressum'=>'Imprint','Datenschutz'=>'Privacy','Kontakt'=>'Contact','Regeln'=>'Rules','Einspruch gegen Sperre'=>'Appeal a ban','Entdecken'=>'Discover','Rechtliches'=>'Legal','Mitglieder online'=>'members online',
+'Menü öffnen'=>'Open menu','Menü schließen'=>'Close menu','Hauptmenü'=>'Main menu','Mobiles Menü'=>'Mobile menu','Menü durchsuchen …'=>'Search menu …','Kein Menüpunkt gefunden.'=>'No menu item found.','Schnellzugriff'=>'Quick access',
+'Farbmodus: Automatisch. Klicken zum Wechseln'=>'Colour mode: Automatic. Click to change','Farbmodus: Hell. Klicken zum Wechseln'=>'Colour mode: Light. Click to change','Farbmodus: Dunkel. Klicken zum Wechseln'=>'Colour mode: Dark. Click to change',
+'Chats'=>'Chats','Chat-Seite'=>'Chat page','Online'=>'Online','Neuer Chat'=>'New chat','Räume & private Chats — synchron zur Chat-Seite'=>'Rooms & private chats — synced with the chat page','Räume'=>'Rooms','Neu'=>'New','Chats, Mitglieder, Texte suchen …'=>'Search chats, members, messages …','Texte'=>'Messages','Chats werden geladen …'=>'Loading chats …','Erwähnungen'=>'Mentions','Chat-Leiste schließen'=>'Close chat bar','Chat-Seite öffnen (synchron mit dieser Leiste)'=>'Open chat page (synced with this bar)',
+'Jetzt Mitglied werden.'=>'Become a member now.','Mitglieder, Wall, Squads, Forum, Events und mehr.'=>'Members, wall, groups, forum, events and more.','Melde dich bei der rusher2510-Community an: Wall, Forum, Gruppen, Chat und Events warten auf dich.'=>'Sign in to the rusher2510 community: wall, forum, groups, chat and events are waiting for you.','Glückwunsch — du hast Level'=>'Congratulations — you reached level','erreicht!'=>'!',
+]; uksort($m,fn($a,$b)=>mb_strlen($b)<=>mb_strlen($a)); return $m; }
+function i18nTranslateHtml(string $html): string {
+ if(currentLang()!=='en')return $html;
+ $parts=preg_split('/(<[^>]+>)/',$html,-1,PREG_SPLIT_DELIM_CAPTURE); if($parts===false)return $html; $skip=false;
+ foreach($parts as $i=>$part){ if($part==='' )continue;
+  if($part[0]==='<'){ if(preg_match('/^<\s*(script|style|textarea)\b/i',$part))$skip=true; if(preg_match('/^<\s*\/(script|style|textarea)\s*>/i',$part))$skip=false;
+   $parts[$i]=preg_replace_callback('/\b(title|placeholder|aria-label|value|content)="([^"]*)"/',fn($x)=>$x[1].'="'.strtr($x[2],i18nPhrases()).'"',$part); continue; }
+  if(!$skip)$parts[$i]=strtr($part,i18nPhrases()); }
+ return implode('',$parts);
+}
+function i18nStartBuffer(): void { if(currentLang()==='en' && !isset($GLOBALS['i18nBuffer'])){$GLOBALS['i18nBuffer']=true; ob_start('i18nTranslateHtml');} }
 
 /** Sprach-Umschalter (DE | EN) als kleine Links, Rücksprung auf diese Seite. */
 function i18nSwitcherHtml(): string

@@ -564,3 +564,18 @@ html[data-color-mode="dark"] .prt-partner {
 .wall-poll-create summary{cursor:pointer;font-weight:700}
 .notif-group-count{display:inline-block;padding:0 7px;border-radius:999px;background:#7C3AED;color:#fff;font-size:12px;font-weight:700;vertical-align:middle}
 @media (max-width:640px){.wall-poll-option{flex-wrap:wrap}.wall-poll-bar{flex-basis:100%;order:3}.lang-switch a{padding:2px 5px}}
+
+/* v10.3.1 mobiler Header: Logo bleibt lesbar, Aktionen kompakt. */
+@media (max-width:720px){
+ .header-inner{flex-wrap:nowrap!important;gap:6px;min-height:60px}
+ .logo{order:1;flex:1 1 auto;min-width:0;display:inline-flex;align-items:center;gap:6px;font-size:1.08rem!important;overflow:hidden}
+ .logo-mark{flex:0 0 32px;width:32px;height:32px}
+ .logo-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .xmas-merry-small,.status-pill,.header-inner>.lang-switch{display:none!important}
+ .color-mode-form{order:2;margin-left:0}
+ .color-mode-toggle,.notif-bell{width:40px!important;height:40px!important;flex:0 0 40px}
+ .notif-bell-wrap{order:3;margin-left:0}
+ .menu-toggle{order:4;width:44px!important;height:44px!important;flex:0 0 44px}
+ .mobile-menu-head .lang-switch{margin-left:auto}
+}
+@media (max-width:380px){.logo{font-size:1rem!important}.logo-mark{flex-basis:30px;width:30px;height:30px}.color-mode-toggle,.notif-bell{width:38px!important;height:38px!important;flex-basis:38px}.menu-toggle{width:42px!important;height:42px!important;flex-basis:42px}}

@@ -6,7 +6,7 @@ require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/i18n.php';
 
 $lang = i18nNormalize((string) ($_GET['lang'] ?? $_POST['lang'] ?? 'de'));
-i18nSetCookie($lang);
+i18nRemember($lang);
 $member = currentMember();
 if ($member !== null && function_exists('profileSettingsSave')) {
     try { profileSettingsSave((int) $member['id'], ['language' => $lang]); } catch (Throwable $ex) {}
