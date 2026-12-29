@@ -45,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             auditLog('forum_kategorie_angelegt', 'Forum-Kategorie „' . $name . '" angelegt.');
         }
     } elseif ($action === 'forum_theme') {
-        $theme=(string)($_POST['forum_theme']??'modern-glass'); if(!isset(forumThemes()[$theme]))$theme='modern-glass';
+        $theme=(string)($_POST['forum_theme']??'auto'); if(!isset(forumThemes()[$theme]))$theme='auto';
         setSetting('forum_theme',$theme); $msg='Forum-Theme gespeichert: '.forumThemes()[$theme][0]; auditLog('forum_theme',$msg);
     } elseif ($action === 'loeschen') {
         $id = (int) ($_POST['id'] ?? 0);
@@ -209,13 +209,13 @@ $rows = $pdo->query('SELECT c.*, (SELECT COUNT(*) FROM {forum_topics} t WHERE t.
 <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
 <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
 
-<div class="card"><h2>🎨 Forum-Theme</h2><p class="muted">Nur fürs Forum (Start, Kategorie, Thema, Editor), unabhängig vom Site-Theme und Farbmodus. Standard: Modern Glass.</p>
+<div class="card"><h2>🎨 Forum-Theme</h2><p class="muted">An Haupt-Theme angepasst: Farben, Schrift und Header bleiben von der Seite, Forum bekommt nur dezente Akzente. <strong>Automatisch</strong> folgt dem aktiven Site-Theme (aktuell: <?php echo e(activeThemeSlug()); ?> → <?php echo e(forumThemes()[forumThemeCurrent()][0]); ?>).</p>
 <form method="post" action="forum.php"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="forum_theme">
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">
-<?php foreach(forumThemes() as $slug=>$ft): ?><label style="border:2px solid <?php echo forumThemeCurrent()===$slug?'#7c3aed':'#ddd'; ?>;border-radius:16px;padding:12px;cursor:pointer;background:<?php echo e($ft[3]); ?>;color:<?php echo e($ft[5]); ?>">
-<input type="radio" name="forum_theme" value="<?php echo e($slug); ?>"<?php echo forumThemeCurrent()===$slug?' checked':''; ?>> <strong><?php echo e($ft[0]); ?></strong><br><small><?php echo e($ft[1]); ?></small>
+<?php foreach(forumThemeGroups() as $group=>$groupLabel): ?><h3><?php echo e($groupLabel); ?></h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px">
+<?php foreach(forumThemes() as $slug=>$ft): if(($ft[6]??'')!==$group)continue; ?><label style="border:2px solid <?php echo forumThemeSetting()===$slug?'var(--accent,#7c3aed)':'#ddd'; ?>;border-radius:16px;padding:12px;cursor:pointer;background:<?php echo e($ft[3]); ?>;color:<?php echo e($ft[5]); ?>">
+<input type="radio" name="forum_theme" value="<?php echo e($slug); ?>"<?php echo forumThemeSetting()===$slug?' checked':''; ?>> <strong><?php echo e($ft[0]); ?></strong><br><small><?php echo e($ft[1]); ?></small>
 <span style="display:block;margin-top:10px;background:<?php echo e($ft[2]); ?>;border:1px solid <?php echo e($ft[4]); ?>;border-radius:10px;padding:10px"><b style="color:<?php echo e($ft[4]); ?>">💬 Thema</b><br><small>Beitrag · Antworten</small></span></label><?php endforeach; ?>
-</div><p><button class="btn" type="submit">Forum-Theme speichern</button> <a class="btn btn-ghost" href="../forum.php" target="_blank" rel="noopener">Forum ansehen ↗</a></p></form></div>
+</div><?php endforeach; ?><p><button class="btn" type="submit">Forum-Theme speichern</button> <a class="btn btn-ghost" href="../forum.php" target="_blank" rel="noopener">Forum ansehen ↗</a></p></form></div>
 <div class="card">
 <h2><?php echo $edit !== null ? 'Kategorie bearbeiten' : 'Neue Kategorie'; ?></h2>
 <form method="post" action="forum.php">

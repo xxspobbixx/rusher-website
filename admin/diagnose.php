@@ -1229,11 +1229,19 @@ $addCheck('v10.3.1','site_version 10.3.1 oder neuer',version_compare(setting('si
 
 $ft1032=(string)@file_get_contents(__DIR__.'/../includes/forum_theme.php');$ftCss1032=(string)@file_get_contents(__DIR__.'/../assets/css/forum-themes.css');$ftAdmin1032=(string)@file_get_contents(__DIR__.'/../admin/forum.php');
 $addCheck('v10.3.2','6 Forum-Themes vorhanden',substr_count($ft1032,"=>['")>=6&&str_contains($ft1032,'discord-dark')&&str_contains($ft1032,'minimal-clean'),'Themes fehlen');
-$addCheck('v10.3.2','Forum-Theme Standard Modern Glass',str_contains($ft1032,"setting('forum_theme','modern-glass')"),'Standard fehlt');
+$addCheck('v10.3.2','Forum-Theme Standard Modern Glass',str_contains($ft1032,"setting('forum_theme','auto')"),'Standard fehlt');
 $addCheck('v10.3.2','Admin Theme-Picker mit Vorschau',str_contains($ftAdmin1032,'Forum-Theme')&&str_contains($ftAdmin1032,'forum_theme'),'Picker fehlt');
 $addCheck('v10.3.2','Forum CSS alle Themes + mobil',str_contains($ftCss1032,'forum-theme-gaming-neon')&&str_contains($ftCss1032,'@media(max-width:720px)'),'CSS fehlt');
 $addCheck('v10.3.2','Forum-Seiten Theme-Klasse',str_contains((string)@file_get_contents(__DIR__.'/../forum.php'),'forumThemeBodyClass')&&str_contains((string)@file_get_contents(__DIR__.'/../forum-thema.php'),'forumThemeCss'),'Seiten fehlen');
 $addCheck('v10.3.2','site_version 10.3.2 oder neuer',version_compare(setting('site_version','0'),'10.3.2','>='),'aktuell: '.setting('site_version','(leer)'));
+
+$ft1033=(string)@file_get_contents(__DIR__.'/../includes/forum_theme.php');$ftCss1033=(string)@file_get_contents(__DIR__.'/../assets/css/forum-themes.css');$ftAdmin1033=(string)@file_get_contents(__DIR__.'/../admin/forum.php');$mig1033=(string)@file_get_contents(__DIR__.'/../migrate-v10.3.2-to-v10.3.3.sql');
+$addCheck('v10.3.3','Forum Auto folgt Haupt-Theme',str_contains($ft1033,'function forumThemeSiteMap')&&str_contains($ft1033,'activeThemeSlug')&&str_contains($ft1033,"'auto'"),'Auto fehlt');
+$addCheck('v10.3.3','8 Site-Forum-Themes',substr_count($ft1033,"'site-")>=16&&str_contains($ft1033,'site-weihnachten')&&str_contains($ft1033,'site-streamer-nature'),'Site-Themes fehlen');
+$addCheck('v10.3.3','Klassiker abgestimmt Site-Variablen',str_contains($ftCss1033,'color-mix')&&str_contains($ftCss1033,'var(--card')&&str_contains($ftCss1033,'font-family:inherit'),'CSS nicht abgestimmt');
+$addCheck('v10.3.3','Admin Picker gruppiert Vorschau',str_contains($ftAdmin1033,'forumThemeGroups')&&str_contains($ftAdmin1033,'Automatisch')&&str_contains($ftAdmin1033,'forumThemeSetting'),'Picker fehlt');
+$addCheck('v10.3.3','Migration Auto + Version zuletzt',str_contains($mig1033,"'forum_theme','auto'")&&str_contains($mig1033,"'site_version','10.3.3'"),'Migration fehlt');
+$addCheck('v10.3.3','site_version 10.3.3 oder neuer',version_compare(setting('site_version','0'),'10.3.3','>='),'aktuell: '.setting('site_version','(leer)'));
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);

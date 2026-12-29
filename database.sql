@@ -4169,6 +4169,10 @@ INSERT INTO settings (`key`,`value`) VALUES ('site_version','10.3.0') ON DUPLICA
 INSERT INTO changelog (title,`text`,version,`public`,created_at) SELECT 'v10.3.1 — Übersetzung repariert, mobiler Header','DE/EN-Umschalter wirkt jetzt zuverlässig und bleibt gespeichert, Kernseiten werden auf Englisch übersetzt. Mobiler Header: Logo nicht mehr gequetscht, Sprache im mobilen Menü.','10.3.1',1,NOW() FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version='10.3.1');
 INSERT INTO settings (`key`,`value`) VALUES ('site_version','10.3.1') ON DUPLICATE KEY UPDATE `value`='10.3.1';
 -- rusher-website v10.3.1 -> v10.3.2 Forum-Themes
-INSERT INTO settings (`key`,`value`) VALUES ('forum_theme','modern-glass') ON DUPLICATE KEY UPDATE `value`=`value`;
+INSERT INTO settings (`key`,`value`) VALUES ('forum_theme','auto') ON DUPLICATE KEY UPDATE `value`=`value`;
 INSERT INTO changelog (title,`text`,version,`public`,created_at) SELECT 'v10.3.2 — Forum-Themes','Sechs Forum-Themes im Admin wählbar: Discord Dark, Facebook Light, Reddit Cards, Modern Glass, Gaming Neon, Minimal Clean.','10.3.2',1,NOW() FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version='10.3.2');
-INSERT INTO settings (`key`,`value`) VALUES ('site_version','10.3.2') ON DUPLICATE KEY UPDATE `value`='10.3.2';
+INSERT INTO settings (`key`,`value`) VALUES ('site_version','10.3.3') ON DUPLICATE KEY UPDATE `value`='10.3.3';
+-- rusher-website v10.3.2 -> v10.3.3 Forum-Themes ans Haupt-Theme angepasst
+INSERT INTO settings (`key`,`value`) VALUES ('forum_theme','auto') ON DUPLICATE KEY UPDATE `value`=IF(`value`='modern-glass','auto',`value`);
+INSERT INTO changelog (title,`text`,version,`public`,created_at) SELECT 'v10.3.3 — Forum-Themes ans Haupt-Theme angepasst','Forum-Themes erweitert: Automatisch folgt dem Haupt-Theme, dazu Primetime, Weihnachten, Neon Arcade, Pixel Quest, Community Hub, Creator Blog, Cyberpunk Overdrive und Streamer Nature. Klassiker dezenter und mit Site-Farben/Schrift abgestimmt.','10.3.3',1,NOW() FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version='10.3.3');
+INSERT INTO settings (`key`,`value`) VALUES ('site_version','10.3.3') ON DUPLICATE KEY UPDATE `value`='10.3.3';
