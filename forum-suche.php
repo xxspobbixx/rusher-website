@@ -5,9 +5,10 @@
 // nach außen dringen).
 declare(strict_types=1);
 require_once __DIR__ . '/includes/forum.php';
+require_once __DIR__ . '/includes/forum_theme.php'; $bodyClass=forumThemeBodyClass();
 requireMemberLogin('Bitte einloggen, um das Forum zu durchsuchen.');
 $me = currentMember();
-$pageCss = ['assets/css/forum.css'];
+$pageCss = forumThemeCss();
 $pageTitle = 'Forum durchsuchen';
 $active = 'forum';
 $q = is_string($_GET['q'] ?? '') ? trim((string) ($_GET['q'] ?? '')) : '';

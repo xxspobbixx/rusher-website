@@ -5,8 +5,9 @@
 // brauchen einen Login. Die Wall bleibt daneben wie sie ist.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/forum.php';
+require_once __DIR__ . '/includes/forum_theme.php'; $bodyClass=forumThemeBodyClass();
 $me = currentMember();
-$pageCss = ['assets/css/forum.css'];
+$pageCss = forumThemeCss();
 $pageTitle = 'Forum';
 $active = 'forum';
 $categories = getForumCategories($me);

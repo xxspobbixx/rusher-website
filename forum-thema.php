@@ -5,6 +5,7 @@
 // Thema meldet sich beim Autor (Benachrichtigung forum_reply).
 declare(strict_types=1);
 require_once __DIR__ . '/includes/forum.php';
+require_once __DIR__ . '/includes/forum_theme.php'; $bodyClass=forumThemeBodyClass();
 require_once __DIR__ . '/includes/apk.php'; // v7.3: apkFormatSize() für Anhänge
 require_once __DIR__ . '/includes/gamification.php'; // v7.0: Voting/Beste Antwort/Abos
 $me = currentMember();
@@ -56,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['ajax'] ?? '') === 'entwurf'
 $isClosed = (string) $topic['status'] === 'closed';
 $isAuthor = $me !== null && (int) $topic['member_id'] === (int) $me['id'];
 $readOnly = forumTopicReadOnly($topic, $isMod);
-$pageCss = ['assets/css/forum.css'];
+$pageCss = forumThemeCss();
 $pageTitle = (string) $topic['title'] . ' · Forum';
 $active = 'forum';
 $msg = '';
@@ -255,7 +256,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 auditLog('forum_thema_bearbeitet', 'Forum-Thema #' . $topicId . ' Titel/Tags bearbeitet.');
                 $msg = 'Titel und Tags gespeichert.';
                 $topic = getForumTopic($topicId) ?? $topic;
-                $pageCss = ['assets/css/forum.css'];
+                $pageCss = forumThemeCss();
 $pageTitle = (string) $topic['title'] . ' · Forum';
             }
         }

@@ -5,6 +5,7 @@
 // Mitglieder mit forum_post (Flood-Schutz 1/10 s, Link-Sicherheit).
 declare(strict_types=1);
 require_once __DIR__ . '/includes/forum.php';
+require_once __DIR__ . '/includes/forum_theme.php'; $bodyClass=forumThemeBodyClass();
 require_once __DIR__ . '/includes/gamification.php'; // v7.4.1: v70CheckBadges() nach neuem Thema (header.php lädt Gamification erst nach dem POST-Handling)
 $me = currentMember();
 $catId = (int) ($_GET['id'] ?? 0);
@@ -28,7 +29,7 @@ if (!forumCanReadCategory($me, $category)) {
     include __DIR__ . '/includes/footer.php';
     exit;
 }
-$pageCss = ['assets/css/forum.css'];
+$pageCss = forumThemeCss();
 $pageTitle = (string) $category['name'] . ' · Forum';
 $active = 'forum';
 $msg = '';

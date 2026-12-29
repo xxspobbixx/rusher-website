@@ -1,0 +1,20 @@
+
+/* v10.3.2 Forum-Themes (eigenständig, Site-Theme bleibt) */
+body.forum-page{--ft-card:var(--card,#fff);--ft-bg:transparent;--ft-accent:#7c3aed;--ft-text:var(--text,#0f172a);--ft-muted:var(--muted,#64748b);--ft-line:var(--line,#e2e8f0);--ft-radius:18px}
+body.forum-page .section{background:var(--ft-bg)}
+body.forum-page .card,body.forum-page .forum-cat-card,body.forum-page .forum-topic-row,body.forum-page .forum-post,body.forum-page .form-block{background:var(--ft-card);color:var(--ft-text);border-color:var(--ft-line);border-radius:var(--ft-radius)}
+body.forum-page .muted,body.forum-page .forum-topic-meta,body.forum-page .forum-cat-meta{color:var(--ft-muted)}
+body.forum-page a{color:var(--ft-accent)} body.forum-page .btn{background:var(--ft-accent);border-color:var(--ft-accent);color:#fff}
+body.forum-page .btn-ghost{background:transparent;color:var(--ft-accent)}
+body.forum-page input,body.forum-page textarea,body.forum-page select{background:var(--ft-card);color:var(--ft-text);border-color:var(--ft-line);border-radius:calc(var(--ft-radius) - 6px)}
+body.forum-theme-discord-dark{--ft-card:#313338;--ft-bg:#1e1f22;--ft-accent:#5865f2;--ft-text:#f2f3f5;--ft-muted:#b5bac1;--ft-line:#1e1f22;--ft-radius:8px}
+body.forum-theme-facebook-light{--ft-card:#fff;--ft-bg:#f0f2f5;--ft-accent:#1877f2;--ft-text:#050505;--ft-muted:#65676b;--ft-line:#dddfe2;--ft-radius:12px}
+body.forum-theme-reddit-cards{--ft-card:#fff;--ft-bg:#dae0e6;--ft-accent:#ff4500;--ft-text:#1a1a1b;--ft-muted:#7c7c7c;--ft-line:#ccc;--ft-radius:6px}
+body.forum-theme-reddit-cards .forum-topic-row{border-left:4px solid #ff4500}
+body.forum-theme-modern-glass{--ft-card:rgba(255,255,255,.78);--ft-bg:linear-gradient(135deg,#eef2ff,#fdf4ff);--ft-accent:#7c3aed;--ft-text:#0f172a;--ft-muted:#64748b;--ft-line:rgba(124,58,237,.25);--ft-radius:22px}
+body.forum-theme-modern-glass .card{backdrop-filter:blur(14px);box-shadow:0 18px 45px rgba(79,70,229,.16)}
+body.forum-theme-gaming-neon{--ft-card:#070816;--ft-bg:#02020a;--ft-accent:#00f5ff;--ft-text:#f8fafc;--ft-muted:#a5b4fc;--ft-line:#00f5ff66;--ft-radius:14px}
+body.forum-theme-gaming-neon .card{box-shadow:0 0 18px rgba(0,245,255,.25),inset 0 0 18px rgba(255,0,255,.08)}
+body.forum-theme-minimal-clean{--ft-card:#fff;--ft-bg:#fafafa;--ft-accent:#111827;--ft-text:#111827;--ft-muted:#6b7280;--ft-line:#e5e7eb;--ft-radius:4px}
+body.forum-theme-minimal-clean .card{box-shadow:none}
+@media(max-width:720px){body.forum-page .forum-cat-card,body.forum-page .forum-topic-row{padding:14px}body.forum-page .form-block{padding:14px}}
