@@ -335,7 +335,6 @@ if (!function_exists('seoSitemapUrls')) {
             'quiz.php' => $today,
             'events.php' => $today,
             'faq.php' => $today,
-            'suche.php' => $today,
             'newsletter.php' => $today,
             'regeln.php' => $today,
             // v7.4.2: neue öffentliche Seiten (Kontakt + Einspruch).

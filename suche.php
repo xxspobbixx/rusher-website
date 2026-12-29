@@ -14,6 +14,19 @@ $q = mb_substr(trim((string) ($_GET['q'] ?? '')), 0, 80);
 $type = (string) ($_GET['typ'] ?? '');
 if (!in_array($type, globalSearchTypes(), true)) $type = '';
 $viewer = currentMember();
+// v10.3.4: Globale Suche nur für eingeloggte Mitglieder.
+if ($viewer === null) {
+    if ((string) ($_GET['ajax'] ?? '') === '1') {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        header('X-Content-Type-Options: nosniff');
+        echo json_encode(['results' => [], 'error' => 'login_required'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    $next = 'suche.php' . ($q !== '' ? '?q=' . urlencode($q) : '');
+    header('Location: login.php?next=' . urlencode($next));
+    exit;
+}
 
 // Autocomplete (JSON): Top-Treffer aller Bereiche, gleiche Privacy.
 if ((string) ($_GET['ajax'] ?? '') === '1') {

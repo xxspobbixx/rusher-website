@@ -78,7 +78,7 @@ function menuDefaultItems(): array
         ['wettbewerbe', 'Wettbewerbe', 'wettbewerbe.php', '🏆', 'community', 'members'],
         ['neu', 'Neuigkeiten', 'neu.php', '📰', 'community', 'members'],
         ['ueber-mich', 'Über mich', 'ueber-mich.php', '👋', 'top', 'all'],
-        ['suche', 'Suche', 'suche.php', '⌕', 'top', 'all'],
+        ['suche', 'Suche', 'suche.php', '⌕', 'top', 'members'],
         ['mein-profil', 'Mein Profil', 'mein-profil.php', '👤', 'mein-bereich', 'members'],
         ['notifications', 'Benachrichtigungen', 'notifications.php', '🔔', 'mein-bereich', 'members'],
         ['neuigkeiten-konto', 'Was ist neu', 'neuigkeiten.php', '🆕', 'mein-bereich', 'members'],

@@ -259,10 +259,12 @@ $mobileUnreadNotes = $headerLoggedIn ? unreadNotificationGroupCount((int) $heade
     <span class="mobile-menu-title"><?php echo e(t('nav.menu')); ?></span><?php echo i18nSwitcherHtml(); ?>
     <button type="button" class="mobile-menu-close" id="mobileMenuClose" aria-label="<?php echo e(t('nav.close_menu')); ?>">✕</button>
   </div>
+  <?php if ($headerLoggedIn): // v10.3.4: Globale Suche nur für Mitglieder. ?>
   <form class="mobile-menu-search" action="suche.php" method="get" role="search">
     <input type="search" name="q" placeholder="<?php echo e(t('search.placeholder')); ?>" aria-label="<?php echo e(t('search.title')); ?>" autocomplete="off">
     <button class="btn btn-small" type="submit"><?php echo e(t('search.button')); ?></button>
   </form>
+  <?php endif; ?>
   <div class="mobile-menu-search">
     <input type="search" id="mobileMenuSearch" placeholder="<?php echo e(t('nav.search_menu')); ?>" aria-label="<?php echo e(t('nav.search_menu')); ?>" autocomplete="off">
   </div>
