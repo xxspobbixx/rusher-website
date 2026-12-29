@@ -22,8 +22,6 @@
       mobileMenu.hidden = false;
       requestAnimationFrame(function () { mobileMenu.classList.add('open'); });
       document.body.classList.add('mobile-menu-open');
-      var search = document.getElementById('mobileMenuSearch');
-      if (search) { search.value = ''; filterMobileMenu(''); }
     } else {
       mobileMenu.classList.remove('open');
       mobileMenu.hidden = true;
@@ -31,32 +29,12 @@
     }
     if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
-  function filterMobileMenu(query) {
-    if (!mobileMenu) return;
-    var q = (query || '').trim().toLowerCase();
-    var anyVisible = false;
-    mobileMenu.querySelectorAll('[data-menu-section]').forEach(function (section) {
-      var sectionVisible = false;
-      section.querySelectorAll('.mobile-tile').forEach(function (tile) {
-        var label = tile.getAttribute('data-menu-label') || '';
-        var show = q === '' || label.indexOf(q) !== -1;
-        tile.style.display = show ? '' : 'none';
-        if (show) { sectionVisible = true; anyVisible = true; }
-      });
-      section.style.display = sectionVisible ? '' : 'none';
-      if (q !== '' && sectionVisible) section.classList.remove('closed');
-    });
-    var empty = document.getElementById('mobileMenuEmpty');
-    if (empty) empty.hidden = anyVisible;
-  }
   if (toggle && mobileMenu) {
     toggle.addEventListener('click', function () {
       setMobileMenu(mobileMenu.hidden);
     });
     var closeBtn = document.getElementById('mobileMenuClose');
     if (closeBtn) closeBtn.addEventListener('click', function () { setMobileMenu(false); });
-    var searchInput = document.getElementById('mobileMenuSearch');
-    if (searchInput) searchInput.addEventListener('input', function () { filterMobileMenu(searchInput.value); });
     mobileMenu.querySelectorAll('.mobile-menu-group-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var group = btn.closest('.mobile-menu-group');

@@ -259,15 +259,12 @@ $mobileUnreadNotes = $headerLoggedIn ? unreadNotificationGroupCount((int) $heade
     <span class="mobile-menu-title"><?php echo e(t('nav.menu')); ?></span><?php echo i18nSwitcherHtml(); ?>
     <button type="button" class="mobile-menu-close" id="mobileMenuClose" aria-label="<?php echo e(t('nav.close_menu')); ?>">✕</button>
   </div>
-  <?php if ($headerLoggedIn): // v10.3.4: Globale Suche nur für Mitglieder. ?>
+  <?php if ($headerLoggedIn): // v10.3.5: Ein kompaktes Suchfeld, nur Mitglieder. ?>
   <form class="mobile-menu-search" action="suche.php" method="get" role="search">
     <input type="search" name="q" placeholder="<?php echo e(t('search.placeholder')); ?>" aria-label="<?php echo e(t('search.title')); ?>" autocomplete="off">
-    <button class="btn btn-small" type="submit"><?php echo e(t('search.button')); ?></button>
+    <button class="mobile-menu-search-btn" type="submit" aria-label="<?php echo e(t('search.button')); ?>" title="<?php echo e(t('search.button')); ?>">⌕</button>
   </form>
   <?php endif; ?>
-  <div class="mobile-menu-search">
-    <input type="search" id="mobileMenuSearch" placeholder="<?php echo e(t('nav.search_menu')); ?>" aria-label="<?php echo e(t('nav.search_menu')); ?>" autocomplete="off">
-  </div>
   <nav class="mobile-menu-body" aria-label="<?php echo e(t('nav.mobile_menu')); ?>">
     <div class="mobile-shortcuts" data-menu-section>
       <?php foreach ($mobileShortcuts as [$href, $label, $icon]): ?>
@@ -295,7 +292,6 @@ $mobileUnreadNotes = $headerLoggedIn ? unreadNotificationGroupCount((int) $heade
       </div>
     </section>
     <?php endforeach; ?>
-    <p class="mobile-menu-empty" id="mobileMenuEmpty" hidden><?php echo e(t('nav.no_menu_item')); ?></p>
   </nav>
 </div>
 <?php echo announcementBannerHtml(activeAnnouncement($headerLoggedIn)); ?>

@@ -953,11 +953,9 @@ input[type="file"]::file-selector-button, input[type="file"]::-webkit-file-uploa
     width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line);
     background: var(--card); color: var(--text); font-size: 1.1rem; cursor: pointer;
   }
-  .mobile-menu-search { padding: 4px 16px 12px; position: sticky; top: 66px; background: var(--bg, #f4f6fb); z-index: 2; }
-  .mobile-menu-search input {
-    width: 100%; padding: 12px 14px; border-radius: 12px; font-size: 1rem;
-    border: 1px solid var(--line); background: var(--card); color: var(--text);
-  }
+  .mobile-menu-search { display:flex; gap:8px; align-items:center; padding: 4px 16px 12px; position: sticky; top: 66px; background: var(--bg, #f4f6fb); z-index: 2; }
+  .mobile-menu-search input { flex:1 1 auto; min-width:0; width:auto; padding: 12px 14px; border-radius: 12px; font-size: 1rem; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  .mobile-menu-search-btn { flex:0 0 48px; width:48px; height:48px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-size:1.35rem; line-height:1; cursor:pointer; }
   .mobile-menu-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 28px; -webkit-overflow-scrolling: touch; }
   .mobile-shortcuts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 18px; }
   .mobile-tile-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
