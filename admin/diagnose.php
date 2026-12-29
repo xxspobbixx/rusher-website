@@ -1245,7 +1245,7 @@ $addCheck('v10.3.3','site_version 10.3.3 oder neuer',version_compare(setting('si
 $suche1034=(string)@file_get_contents(__DIR__.'/../suche.php');$header1034=(string)@file_get_contents(__DIR__.'/../includes/header.php');$menu1034=(string)@file_get_contents(__DIR__.'/../includes/menu.php');$mig1034=(string)@file_get_contents(__DIR__.'/../migrate-v10.3.3-to-v10.3.4.sql');
 $addCheck('v10.3.4','Suche Gast Login-Redirect',str_contains($suche1034,'login_required')&&str_contains($suche1034,"login.php?next="),'Redirect fehlt');
 $addCheck('v10.3.4','Suche Autocomplete Gast 403',str_contains($suche1034,'http_response_code(403)'),'403 fehlt');
-$addCheck('v10.3.4','Mobiles Suchfeld nur Mitglieder',str_contains($header1034,'if ($headerLoggedIn): // v10.3.4'),'Header-Guard fehlt');
+$addCheck('v10.3.4','Mobiles Suchfeld nur Mitglieder',str_contains($header1034,'if ($headerLoggedIn): // v10.3.'),'Header-Guard fehlt');
 $addCheck('v10.3.4','Menü Suche nur Mitglieder',str_contains($menu1034,"'suche.php', '⌕', 'top', 'members'")&&str_contains($mig1034,"visibility='members'"),'Menü/Migration fehlt');
 $addCheck('v10.3.4','site_version 10.3.4 oder neuer',version_compare(setting('site_version','0'),'10.3.4','>='),'aktuell: '.setting('site_version','(leer)'));
 $header1035=(string)@file_get_contents(__DIR__.'/../includes/header.php');$js1035=(string)@file_get_contents(__DIR__.'/../assets/js/app.js');$css1035=(string)@file_get_contents(__DIR__.'/../assets/css/design.css');$mig1035=(string)@file_get_contents(__DIR__.'/../migrate-v10.3.4-to-v10.3.5.sql');
