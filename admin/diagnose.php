@@ -17,7 +17,7 @@ require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
 
-/** Alle Tabellen, die v10.3.6 erwartet (171). */
+/** Alle Tabellen, die v10.3.7 erwartet (171). */
 function diagnoseExpectedTables(): array
 {
     return ['admin_audit_log', 'advent_opens', 'announcements', 'apk_downloads', 'apk_versions', 'apks', 'articles', 'badges', 'ban_appeals', 'banned_ips', 'blocks', 'changelog', 'chat_bot_log', 'chat_bridge_log', 'chat_bridge_mappings', 'chat_bridge_queue', 'chat_bridge_state', 'chat_messages', 'chat_prefs', 'chat_reactions', 'chat_reads', 'chat_reports', 'chat_room_members', 'chat_rooms', 'chat_sanctions', 'chat_typing', 'clip_comment_likes', 'clip_comments', 'clip_likes', 'clip_saves', 'clip_views', 'clips', 'competition_entries', 'competitions', 'contact_messages', 'content_revisions', 'daily_answers', 'daily_questions', 'email_blocklist', 'email_blocks_log', 'email_confirmations', 'error_log', 'event_registrations', 'events', 'faq', 'feedback_likes', 'feedback_posts', 'flood_log', 'forum_attachments', 'forum_bookmarks', 'forum_categories', 'forum_category_permissions', 'forum_drafts', 'forum_mention_log', 'forum_poll_votes', 'forum_post_history', 'forum_post_reactions', 'forum_post_votes', 'forum_posts', 'forum_prefixes', 'forum_subscriptions', 'forum_topic_polls', 'forum_topic_reads', 'forum_topics', 'forum_warnings', 'friends', 'gallery_album_likes', 'gallery_albums', 'gallery_comment_likes', 'gallery_comments', 'gallery_photo_likes', 'gallery_photos', 'game_scores', 'giveaway_entries', 'group_permissions', 'guestbook', 'integrations', 'ip_ban_hits', 'ip_guard_cache', 'ip_guard_log', 'lfg_posts', 'link_blocks', 'link_domains', 'links', 'login_attempts', 'login_history', 'member_badges', 'member_daily_quests', 'member_email_2fa_codes', 'member_favorites', 'member_follows', 'member_groups', 'member_inventory', 'member_link_trust', 'member_notify_prefs', 'member_username_history', 'member_tag_reviews', 'member_mutes', 'member_profile_details', 'member_settings', 'member_pets', 'member_profile_extras', 'member_quiz_questions', 'member_quizzes', 'members', 'menu_items', 'news_posts', 'newsletter_subscribers', 'notifications', 'partner_applications', 'partners', 'password_resets', 'permission_meta', 'pets', 'points_log', 'poll_votes', 'polls', 'profile_questions', 'profile_visitors', 'projects', 'quiz_questions', 'reports', 'rss_feeds', 'settings', 'shop_daily_claims', 'shop_items', 'shop_wishlist', 'squad_invites', 'squad_join_requests', 'squad_members', 'squad_memberships', 'squad_poll_votes', 'squad_post_comments', 'squad_post_reactions', 'squad_posts', 'squad_search', 'squads', 'store_downloads_log', 'store_files', 'store_follows', 'store_items', 'store_reviews', 'store_screenshots', 'store_sync_excluded', 'stories', 'story_reactions', 'story_views', 'support_tickets', 'ticket_replies', 'user_sessions', 'users', 'visitor_stats', 'wall_comment_likes', 'wall_comments', 'wall_drafts', 'wall_likes', 'wall_posts', 'wall_reactions', 'wall_reposts', 'wall_saved', 'wall_stories', 'wheel_spins', 'shop_vouchers', 'shop_voucher_redemptions', 'shop_offers', 'wheel_prize_pool', 'wheel_prize_history', 'wall_polls', 'wall_poll_options', 'wall_poll_votes','i18n_translations'];
@@ -1269,6 +1269,19 @@ $addCheck('v10.3.6','Sprachwahl bleibt (Session/Cookie/Mitglied)',str_contains($
 $addCheck('v10.3.6','Cache-Bust beim Umschalten',str_contains((string)@file_get_contents(__DIR__.'/../sprache.php'),'no-store'),'Cache-Bust fehlt');
 $addCheck('v10.3.6','site_version 10.3.6 oder neuer',version_compare(setting('site_version','0'),'10.3.6','>='),'aktuell: '.setting('site_version','(leer)'));
 
+// v10.3.7 Punkte-Shop-Wunschliste.
+$wish1037=(string)@file_get_contents(__DIR__.'/../wunschliste.php');$shop1037=(string)@file_get_contents(__DIR__.'/../includes/shop.php');$profil1037=(string)@file_get_contents(__DIR__.'/../profil.php');$settings1037=(string)@file_get_contents(__DIR__.'/../includes/profile_settings.php');$ein1037=(string)@file_get_contents(__DIR__.'/../einstellungen.php');$mig1037=(string)@file_get_contents(__DIR__.'/../migrate-v10.3.6-to-v10.3.7.sql');
+$addCheck('v10.3.7','Wunschliste Spalten Priorität/Sortierung/Erfüllt',$colExists('shop_wishlist','priority')&&$colExists('shop_wishlist','sort_order')&&$colExists('shop_wishlist','fulfilled_at')&&$colExists('shop_wishlist','fulfilled_by'),'Migration v10.3.7 fehlt');
+$addCheck('v10.3.7','Wunschlisten-Helfer',str_contains($shop1037,'function shopWishlistItems')&&str_contains($shop1037,'function shopWishlistSetPriority')&&str_contains($shop1037,'function shopWishlistMove')&&str_contains($shop1037,'function shopWishlistGift'),'includes/shop.php veraltet');
+$addCheck('v10.3.7','Eigene Wunschlisten-Seite mit Sortierung/Leerzustand',str_contains($wish1037,'shopWishlistItems')&&str_contains($wish1037,'Noch keine Wünsche')&&str_contains($wish1037,'price_asc')&&str_contains($wish1037,'offene Wünsche'),'wunschliste.php fehlt');
+$addCheck('v10.3.7','Wunschliste im Profil',str_contains($profil1037,"in_array('wishlist'")&&str_contains($profil1037,'shopWishlistCardHtml'),'profil.php veraltet');
+$addCheck('v10.3.7','Privatsphäre privacy_wishlist',str_contains($settings1037,"'privacy_wishlist'=>'members'")&&str_contains($ein1037,'privacy_wishlist')&&str_contains($wish1037,'privacy_wishlist'),'Privatsphäre fehlt');
+$addCheck('v10.3.7','Wunsch schenken + erfüllt markieren',str_contains($shop1037,'shopWishlistMarkFulfilled($ownerId')&&str_contains($wish1037,'Wunsch schenken')===false&&str_contains($shop1037,'Wunsch schenken'),'Geschenk-Logik fehlt');
+$addCheck('v10.3.7','Shop/Inventar/Profil eine Liste',str_contains((string)@file_get_contents(__DIR__.'/../shop.php'),'shopWishlistItems((int) $me')&&str_contains((string)@file_get_contents(__DIR__.'/../inventar.php'),'shopWishlistItems($myId'),'Listen nicht vereinheitlicht');
+$addCheck('v10.3.7','Menüpunkt Wunschliste nur Mitglieder',str_contains($mig1037,"'wunschliste','Wunschliste','wunschliste.php'")&&str_contains($mig1037,"'members'"),'Menü-Migration fehlt');
+$addCheck('v10.3.7','Migration idempotent, Version zuletzt',str_contains($mig1037,'ADD COLUMN IF NOT EXISTS priority')&&str_ends_with(trim($mig1037),"'10.3.7';"),'Migration fehlerhaft');
+$addCheck('v10.3.7','site_version 10.3.7 oder neuer',version_compare(setting('site_version','0'),'10.3.7','>='),'aktuell: '.setting('site_version','(leer)'));
+
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);
 $failed = $total - $passed;
@@ -1276,6 +1289,7 @@ $groups = [];
 foreach ($checks as $c) {
     $groups[$c['group']][] = $c;
 }
+
 
 $siteVersion = setting('site_version', SITE_VERSION);
 try {

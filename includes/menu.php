@@ -74,6 +74,7 @@ function menuDefaultItems(): array
         ['games', 'Mini-Spiele', 'games.php', '🎮', 'community', 'members'],
         ['badges', 'Badges', 'badges.php', '🏅', 'community', 'members'],
         ['inventar', 'Inventar', 'inventar.php', '🎒', 'community', 'members'],
+        ['wunschliste', 'Wunschliste', 'wunschliste.php', '❤️', 'community', 'members'],
         ['umfragen', 'Umfragen', 'umfragen.php', '📊', 'community', 'members'],
         ['wettbewerbe', 'Wettbewerbe', 'wettbewerbe.php', '🏆', 'community', 'members'],
         ['neu', 'Neuigkeiten', 'neu.php', '📰', 'community', 'members'],

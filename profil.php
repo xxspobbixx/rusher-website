@@ -11,7 +11,8 @@ require_once __DIR__ . '/includes/link_security.php';
 require_once __DIR__ . '/includes/gamification.php'; // v7.0: Shop-Style, Haustier, Streak, Badges
 require_once __DIR__ . '/includes/community.php';
 require_once __DIR__ . '/includes/profile_v8.php'; // v8.0: Discord-Style-Profil
-$pageCss = ['assets/css/profile.css', 'assets/css/badges.css', 'assets/css/profile-shop.css']; // v8.7.0
+require_once __DIR__ . '/includes/shop.php'; // v10.3.7 Wunschliste
+$pageCss = ['assets/css/profile.css', 'assets/css/badges.css', 'assets/css/profile-shop.css', 'assets/css/wishlist.css']; // v8.7.0/v10.3.7
 $username = trim((string) ($_GET['user'] ?? ''));
 $viewer = currentMember();
 // Gäste: immer Login-Hinweis — keine Unterscheidung existiert / existiert nicht.
@@ -340,6 +341,17 @@ include __DIR__ . '/includes/header.php';
           $friendsList = $stmt->fetchAll();
       } catch (Throwable $ex) { $friendsList = []; }
     ?>
+    <?php if ($viewer !== null && in_array('wishlist',$sections101,true) && privacyAllows($viewer,$member,'privacy_wishlist')): $wishProfile=shopWishlistItems((int)$member['id']); ?>
+      <div class="card details-card">
+        <h2>❤️ Wunschliste (<?php echo count($wishProfile); ?>)</h2>
+        <?php if ($wishProfile === []): ?>
+          <p class="muted"><?php echo $isOwner ? 'Noch keine Wünsche — tippe im Punkte-Shop bei einem Item auf das Herz.' : 'Aktuell keine offenen Wünsche.'; ?></p>
+        <?php else: ?>
+          <div class="wishlist-grid wishlist-profile-grid"><?php foreach (array_slice($wishProfile,0,6) as $wit) shopWishlistCardHtml($wit,['owner'=>$isOwner,'form_action'=>'wunschliste.php','viewer_points'=>(int)($viewer['points']??0),'target_username'=>(string)$member['username']]); ?></div>
+        <?php endif; ?>
+        <p><a class="btn btn-small" href="wunschliste.php<?php echo $isOwner?'':'?user='.e(urlencode((string)$member['username'])); ?>"><?php echo $isOwner?'Meine Wunschliste verwalten':'Alle Wünsche ansehen'; ?> →</a></p>
+      </div>
+    <?php endif; ?>
     <?php if ($viewer !== null && in_array('friends',$sections101,true)&&privacyAllows($viewer,$member,'privacy_friends') && $friendsList !== []): ?>
       <h2>Freunde</h2>
       <p class="profile-friend-list"><?php foreach ($friendsList as $fr): ?><a class="btn btn-small btn-ghost" href="profil.php?user=<?php echo urlencode((string) $fr['username']); ?>"><?php echo e($fr['display_name']); ?></a><?php endforeach; ?></p>

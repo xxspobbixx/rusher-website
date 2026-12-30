@@ -3,6 +3,7 @@ declare(strict_types=1);
 // v10.3.6 Zusatz-Wörterbücher. EN site-weit, FR/ES/NL/PL/TR Kern-UI.
 function i18nExtraPhrases(string $lang): array {
  if($lang==='en')return [
+"Meine Wunschliste"=>"My wishlist","Wunschliste von"=>"Wishlist of","Wunschliste"=>"Wishlist","offene Wünsche"=>"open wishes","Punkte gesamt"=>"points in total","Dein Guthaben:"=>"Your balance:","Noch keine Wünsche"=>"No wishes yet","Wunsch schenken"=>"Gift this wish","Top-Wunsch"=>"Top wish","Irgendwann"=>"Someday","Priorität"=>"Priority","Zuletzt hinzugefügt"=>"Recently added","Älteste zuerst"=>"Oldest first","Preis aufsteigend"=>"Price ascending","Preis absteigend"=>"Price descending","Erfüllte Wünsche"=>"Fulfilled wishes","Alle Wünsche ansehen"=>"View all wishes","Meine Wunschliste verwalten"=>"Manage my wishlist","Wunschliste öffnen"=>"Open wishlist","Wer sieht meine Punkte-Shop-Wunschliste?"=>"Who can see my points shop wishlist?","Nach oben"=>"Move up","Nach unten"=>"Move down","Aus Liste entfernen"=>"Remove from list","Dir fehlen"=>"You need","Diese Wunschliste ist für dich nicht sichtbar."=>"This wishlist is not visible to you.","Aktuell keine offenen Wünsche."=>"No open wishes right now.",
 "\" abgemeldet."=>"\" .",
 "\" abgemeldet. Ein Mitglied von der Warteliste ist nachgerückt."=>"\" . A member from the waitlist has moved up.",
 "\" wurde zurückgezogen."=>"\" has been withdrawn.",

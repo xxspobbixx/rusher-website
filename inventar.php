@@ -16,7 +16,7 @@ if ($me === null) {
 $myId = (int) $me['id'];
 $pageTitle = 'Inventar';
 $active = 'members';
-$pageCss = ['assets/css/badges.css', 'assets/css/profile-shop.css'];
+$pageCss = ['assets/css/badges.css', 'assets/css/profile-shop.css', 'assets/css/wishlist.css'];
 $bodyClass = 'inventar-page';
 $msg = '';
 $error = '';
@@ -24,7 +24,10 @@ v70CheckBadges($myId);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $action = (string) ($_POST['action'] ?? '');
-    if ($action === 'wunschliste') {
+    if ($action === 'remove') { $res=shopWishlistToggle($myId,(int)($_POST['item_id']??0)); if($res['ok']){$msg=(string)$res['msg'];}else{$error=(string)$res['error'];} }
+    elseif ($action === 'priority') { $res=shopWishlistSetPriority($myId,(int)($_POST['item_id']??0),(int)($_POST['priority']??2)); if($res['ok']){$msg=(string)$res['msg'];}else{$error=(string)$res['error'];} }
+    elseif ($action === 'move') { $res=shopWishlistMove($myId,(int)($_POST['item_id']??0),(string)($_POST['direction']??'down')); if($res['ok']){$msg=(string)$res['msg'];}else{$error=(string)$res['error'];} }
+    elseif ($action === 'wunschliste') {
         $res = shopWishlistToggle($myId, (int) ($_POST['item_id'] ?? 0));
         if ($res['ok']) { $msg = (string) $res['msg']; } else { $error = (string) $res['error']; }
     } elseif ($action === 'toggle') {
@@ -106,8 +109,7 @@ uksort($invGroups, static function (string $a, string $b) use ($groupOrder): int
     $ia = array_search($a, $groupOrder, true); $ib = array_search($b, $groupOrder, true);
     return [($ia === false ? 99 : $ia), $a] <=> [($ib === false ? 99 : $ib), $b];
 });
-$wishlistIdsInv = shopWishlistIds($myId);
-$wishlistItemsInv = array_values(array_filter(shopItemsWithCounts(), static fn(array $it): bool => isset($wishlistIdsInv[(int) $it['id']])));
+$wishlistItemsInv = shopWishlistItems($myId,'priority',true);
 include __DIR__ . '/includes/header.php';
 ?>
 <section class="section">
@@ -165,20 +167,10 @@ include __DIR__ . '/includes/header.php';
     </form>
     <?php endif; ?>
 
-    <?php if ($wishlistItemsInv !== []): ?>
-    <h2 style="margin-top:34px">❤️ Meine Wunschliste (<?php echo count($wishlistItemsInv); ?>)</h2>
-    <ul>
-      <?php foreach ($wishlistItemsInv as $wit): ?><li><strong><?php echo e((string) $wit['name']); ?></strong> <span class="muted small">🪙 <?php echo number_format((int) $wit['price'], 0, ',', '.'); ?> Punkte<?php if (shopItemExpired($wit)): ?> · abgelaufen<?php endif; ?></span>
-        <form method="post" action="inventar.php" class="inline-form">
-          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
-          <input type="hidden" name="action" value="wunschliste">
-          <input type="hidden" name="item_id" value="<?php echo (int) $wit['id']; ?>">
-          <button class="btn btn-small btn-ghost" type="submit">Entfernen</button>
-        </form></li><?php endforeach; ?>
-    </ul>
-    <p><a href="shop.php">Zum Punkte-Shop →</a></p>
-    <?php endif; ?>
-
+    <h2 style="margin-top:34px">❤️ Meine Wunschliste (<?php echo count(array_filter($wishlistItemsInv,fn($i)=>empty($i['fulfilled_at']))); ?>)</h2>
+    <?php if ($wishlistItemsInv === []): ?><div class="wishlist-empty"><div class="big">🤍</div><p class="muted">Noch keine Wünsche — im Punkte-Shop auf das Herz tippen.</p></div>
+    <?php else: ?><div class="wishlist-grid"><?php foreach ($wishlistItemsInv as $wit) shopWishlistCardHtml($wit,['owner'=>true]); ?></div><?php endif; ?>
+    <p><a href="wunschliste.php">Wunschliste verwalten →</a> · <a href="shop.php">Zum Punkte-Shop →</a></p>
     <?php if ($gifts !== []): ?>
     <h2 style="margin-top:34px">🎁 Erhaltene Geschenke (<?php echo count($gifts); ?>)</h2>
     <ul>

@@ -6,14 +6,14 @@ function profileSettingsDefaults(): array {
     return [
         'privacy_profile'=>'members','privacy_fields'=>'members','privacy_friends'=>'friends',
         'privacy_posts'=>'members','privacy_photos'=>'members','privacy_groups'=>'members',
-        'privacy_activity'=>'friends','privacy_online'=>'members','privacy_search'=>'members',
+        'privacy_activity'=>'friends','privacy_online'=>'members','privacy_search'=>'members','privacy_wishlist'=>'members',
         'who_message'=>'members','who_friend'=>'members','who_comment'=>'members',
         'tag_review'=>1,'mention_review'=>0,'allow_tags'=>'friends','allow_mentions'=>'members',
         'language'=>'de','timezone'=>'Europe/Berlin','date_format'=>'d.m.Y','time_format'=>'H:i',
         'font_size'=>'normal','reduce_motion'=>0,'high_contrast'=>0,'underline_links'=>0,
         'autoplay_videos'=>0,'autoplay_clips'=>0,'media_quality'=>'auto','data_saver'=>0,
         'wall_default_audience'=>'members','group_default_audience'=>'members',
-        'profile_sections'=>'about,featured,friends,groups,badges,photos,activity',
+        'profile_sections'=>'about,featured,wishlist,friends,groups,badges,photos,activity',
         'hidden_sections'=>'','featured_friends'=>'','featured_groups'=>'','featured_photos'=>'',
         'show_badges'=>1,'show_level'=>1,'show_join_date'=>1,'show_last_seen'=>1,
     ];
@@ -43,7 +43,7 @@ function profileSettingsSave(int $memberId,array $values): array {
         $cur[$k]=$v;
     }
     // Privacy floor: member content never public for guests on this site.
-    foreach(['privacy_profile','privacy_fields','privacy_friends','privacy_posts','privacy_photos','privacy_groups','privacy_activity','privacy_online','privacy_search','wall_default_audience'] as $k){ if($cur[$k]==='public')$cur[$k]='members'; }
+    foreach(['privacy_profile','privacy_fields','privacy_friends','privacy_posts','privacy_photos','privacy_groups','privacy_activity','privacy_online','privacy_search','privacy_wishlist','wall_default_audience'] as $k){ if($cur[$k]==='public')$cur[$k]='members'; }
     $pdo=getPDO();$pdo->prepare('INSERT INTO {member_settings}(member_id,settings_json) VALUES(:m,:j) ON DUPLICATE KEY UPDATE settings_json=VALUES(settings_json)')->execute([':m'=>$memberId,':j'=>json_encode($cur,JSON_UNESCAPED_UNICODE)]);
     $GLOBALS['profileSettingsCache'][$memberId]=$cur;
     return $cur;
@@ -92,7 +92,7 @@ function mentionAllowed(array $actor,array $target): bool {return interactionAll
 function onlineVisibleTo(?array $viewer,array $target): bool {return privacyAllows($viewer,$target,'privacy_online')&&empty($target['invisible_mode']);}
 function searchVisibleTo(?array $viewer,array $target): bool {return $viewer!==null&&((int)$viewer['id']===(int)$target['id']||privacyAllows($viewer,$target,'privacy_search'));}
 function profileSections(array $settings): array {
-    $all=['about','featured','friends','groups','badges','photos','activity'];
+    $all=['about','featured','wishlist','friends','groups','badges','photos','activity'];
     $order=array_values(array_filter(array_map('trim',explode(',',(string)$settings['profile_sections'])),fn($x)=>in_array($x,$all,true)));
     foreach($all as $x)if(!in_array($x,$order,true))$order[]=$x;
     $hidden=array_filter(array_map('trim',explode(',',(string)$settings['hidden_sections'])));

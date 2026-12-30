@@ -19,7 +19,7 @@ if ($me === null) {
 }
 $pageTitle = 'Punkte-Shop';
 $active = 'members';
-$pageCss = ['assets/css/shop.css', 'assets/css/profile-shop.css'];
+$pageCss = ['assets/css/shop.css', 'assets/css/profile-shop.css', 'assets/css/wishlist.css'];
 $bodyClass = 'shop-page';
 $msg = '';
 $error = '';
@@ -123,7 +123,7 @@ foreach ($inventory as $inv) {
     $owned[(int) $inv['shop_item_id']] = (int) $inv['is_active'];
 }
 $wishlist = shopWishlistIds((int) $me['id']);
-$wishlistItems = array_values(array_filter($shopItemsAll, static fn(array $it): bool => isset($wishlist[(int) $it['id']])));
+$wishlistItems = shopWishlistItems((int) $me['id']);
 $points = (int) ($me['points'] ?? 0);
 $progress = levelProgress($points);
 $level = (int) $progress['level'];
@@ -447,16 +447,12 @@ include __DIR__ . '/includes/header.php';
             </div>
           </div>
         </div>
-        <?php if ($wishlistItems !== []): ?>
         <div class="card shop-side-card">
           <h3>❤️ Deine Wunschliste (<?php echo count($wishlistItems); ?>)</h3>
-          <ul class="shop-earn">
-            <?php foreach ($wishlistItems as $wit): ?>
-            <li><?php echo e((string) $wit['name']); ?> — 🪙 <?php echo number_format((int) $wit['price'], 0, ',', '.'); ?><?php if (shopItemExpired($wit)): ?> <span class="shop-expired">abgelaufen</span><?php endif; ?></li>
-            <?php endforeach; ?>
-          </ul>
+          <?php if ($wishlistItems === []): ?><p class="muted small">Noch leer — tippe bei einem Item auf 🤍, dann erscheint es hier und in deinem Profil.</p>
+          <?php else: ?><ul class="shop-earn"><?php foreach (array_slice($wishlistItems,0,6) as $wit): ?><li><?php echo e(shopWishlistPriorities()[(int)($wit['wish_priority']??2)]); ?> <?php echo e((string) $wit['name']); ?> — 🪙 <?php echo number_format((int) $wit['wish_price'], 0, ',', '.'); ?><?php if (shopItemExpired($wit)): ?> <span class="shop-expired">abgelaufen</span><?php endif; ?></li><?php endforeach; ?></ul><?php endif; ?>
+          <p><a class="btn btn-small" href="wunschliste.php">Wunschliste öffnen →</a></p>
         </div>
-        <?php endif; ?>
         <div class="card shop-side-card shop-daily">
           <h3>🎁 Tägliches Gratis-Item</h3>
           <p class="shop-daily-reward"><?php echo e((string) $daily['icon']); ?> <strong><?php echo e((string) $daily['label']); ?></strong></p>
