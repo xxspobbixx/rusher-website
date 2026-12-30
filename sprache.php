@@ -16,5 +16,5 @@ $back = (string) ($_GET['back'] ?? $_POST['back'] ?? 'index.php');
 if (!preg_match('~^[a-z0-9\-]+\.php(\?[a-zA-Z0-9\-_=&%+./]*)?(#[a-zA-Z0-9\-_]+)?$~', $back)) {
     $back = $member !== null ? 'wall.php' : 'index.php';
 }
-header('Location: ' . $back);
+$sep=str_contains($back,'?')?'&':'?'; $back.=$sep.'lang='.$lang; header('Cache-Control: no-store, private'); header('Location: ' . $back);
 exit;

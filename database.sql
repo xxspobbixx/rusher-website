@@ -4184,3 +4184,11 @@ INSERT INTO settings (`key`,`value`) VALUES ('site_version','10.3.4') ON DUPLICA
 -- rusher-website v10.3.4 -> v10.3.5 Mobiles Menü: ein Suchfeld
 INSERT INTO changelog (title,`text`,version,`public`,created_at) SELECT 'v10.3.5 — Ein Suchfeld im mobilen Menü','Das mobile Menü hat jetzt nur noch ein kompaktes Suchfeld mit Icon-Button in einer Zeile (nur für Mitglieder). Das zweite Feld „Menü durchsuchen“ wurde entfernt, die Menü-Kacheln bleiben unverändert.','10.3.5',1,NOW() FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version='10.3.5');
 INSERT INTO settings (`key`,`value`) VALUES ('site_version','10.3.5') ON DUPLICATE KEY UPDATE `value`='10.3.5';
+
+-- rusher-website v10.3.5 -> v10.3.6 Übersetzung site-weit + Sprachen-Admin
+CREATE TABLE IF NOT EXISTS i18n_translations (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, lang VARCHAR(10) NOT NULL, source_text TEXT NOT NULL, source_hash CHAR(64) NOT NULL, translation TEXT NOT NULL, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, UNIQUE KEY uq_i18n_lang_source (lang,source_hash), INDEX idx_i18n_lang (lang)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO settings (`key`,`value`) VALUES ('i18n_enabled','1') ON DUPLICATE KEY UPDATE `value`=`value`;
+INSERT INTO settings (`key`,`value`) VALUES ('i18n_default','de') ON DUPLICATE KEY UPDATE `value`=`value`;
+INSERT INTO settings (`key`,`value`) VALUES ('i18n_languages','') ON DUPLICATE KEY UPDATE `value`=`value`;
+INSERT INTO changelog (title,`text`,version,`public`,created_at) SELECT 'v10.3.6 — Übersetzung funktioniert site-weit','Englisch übersetzt jetzt die komplette Oberfläche, dynamische Texte inklusive. Admin → Sprachen: Mehrsprachigkeit an/aus, Standardsprache, Sprachen mit Flagge, Wörterbuch-Editor, JSON-Import/Export, Kernsprachen FR/ES/NL/PL/TR.','10.3.6',1,NOW() FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM changelog WHERE version='10.3.6');
+INSERT INTO settings (`key`,`value`) VALUES ('site_version','10.3.6') ON DUPLICATE KEY UPDATE `value`='10.3.6';

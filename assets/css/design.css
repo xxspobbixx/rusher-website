@@ -580,3 +580,5 @@ html[data-color-mode="dark"] .prt-partner {
 }
 @media (max-width:380px){.logo{font-size:1rem!important}.logo-mark{flex-basis:30px;width:30px;height:30px}.color-mode-toggle,.notif-bell{width:38px!important;height:38px!important;flex-basis:38px}.menu-toggle{width:42px!important;height:42px!important;flex-basis:42px}}
 .mobile-menu-search{display:flex;gap:8px;align-items:center}.mobile-menu-search input{flex:1 1 auto;min-width:0}.mobile-menu-search-btn{flex:0 0 48px;width:48px;height:var(--ds-control-h);border:0;border-radius:var(--ds-radius-sm);background:var(--accent);color:#fff;font-size:1.35rem;cursor:pointer}
+
+.lang-switch select{max-width:92px;padding:4px 6px;border-radius:999px;font-size:12px;font-weight:700}

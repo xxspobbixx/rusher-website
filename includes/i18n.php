@@ -8,41 +8,50 @@ declare(strict_types=1);
 // Menü-Labels (Menü-Manager) und Inhalte (Beiträge, Artikel) bleiben
 // unverändert — nur die UI wird übersetzt.
 
-function i18nLanguages(): array { return ['de' => 'Deutsch', 'en' => 'English']; }
-function i18nNormalize(?string $lang): string { return in_array($lang, ['de', 'en'], true) ? $lang : 'de'; }
+function i18nBuiltinLanguages(): array { return [
+ 'de'=>['code'=>'de','name'=>'Deutsch','flag'=>'🇩🇪','active'=>1,'builtin'=>1],
+ 'en'=>['code'=>'en','name'=>'English','flag'=>'🇬🇧','active'=>1,'builtin'=>1],
+ 'fr'=>['code'=>'fr','name'=>'Français','flag'=>'🇫🇷','active'=>1,'builtin'=>1],
+ 'es'=>['code'=>'es','name'=>'Español','flag'=>'🇪🇸','active'=>1,'builtin'=>1],
+ 'nl'=>['code'=>'nl','name'=>'Nederlands','flag'=>'🇳🇱','active'=>1,'builtin'=>1],
+ 'pl'=>['code'=>'pl','name'=>'Polski','flag'=>'🇵🇱','active'=>1,'builtin'=>1],
+ 'tr'=>['code'=>'tr','name'=>'Türkçe','flag'=>'🇹🇷','active'=>1,'builtin'=>1],
+];}
+function i18nNormalize(?string $lang): string { $lang=strtolower(trim((string)$lang)); return preg_match('/^[a-z]{2}(-[a-z]{2})?$/',$lang)?$lang:'de'; }
 function i18nCookieName(): string { return 'r2510_lang'; }
+function i18nSetting(string $key,string $default=''): string { try{return function_exists('setting')?setting($key,$default):$default;}catch(Throwable $e){return $default;} }
+function i18nEnabled(): bool { return i18nSetting('i18n_enabled','1')==='1'; }
+function i18nAllLanguages(): array {
+ $langs=i18nBuiltinLanguages(); $raw=i18nSetting('i18n_languages','');
+ if($raw!==''){ $data=json_decode($raw,true); if(is_array($data)){ foreach($data as $row){ if(!is_array($row))continue; $code=i18nNormalize((string)($row['code']??'')); if($code==='de'&&empty($row['code']))continue;
+   $langs[$code]=['code'=>$code,'name'=>trim((string)($row['name']??strtoupper($code)))?:strtoupper($code),'flag'=>trim((string)($row['flag']??'🌐'))?:'🌐','active'=>!empty($row['active'])?1:0,'builtin'=>isset($langs[$code])?1:0]; } } }
+ return $langs;
+}
+function i18nLanguages(bool $all=false): array { $out=[]; foreach(i18nAllLanguages() as $code=>$row){ if($all||!empty($row['active']))$out[$code]=$row['name']; } return $out?:['de'=>'Deutsch']; }
+function i18nDefaultLang(): string { $d=i18nNormalize(i18nSetting('i18n_default','de')); $langs=i18nAllLanguages(); return !empty($langs[$d]['active'])?$d:'de'; }
+function i18nIsActive(string $lang): bool { $langs=i18nAllLanguages(); return !empty($langs[i18nNormalize($lang)]['active']); }
 
-/** Aktuelle UI-Sprache: Mitglied-Einstellung > Gast-Cookie > Deutsch. */
+/** Aktuelle UI-Sprache. Explizite Wahl gewinnt; deaktiviert = Standard. */
 function currentLang(): string
 {
-    // v10.3.1: Expliziter Umschalter (Session/Cookie) gewinnt immer.
-    // Vorher konnte die gespeicherte Mitglied-Sprache (Standard de)
-    // einen EN-Klick sofort wieder ueberschreiben.
-    if (!empty($_SESSION['r2510_lang'])) return i18nNormalize((string)$_SESSION['r2510_lang']);
-    if (!empty($_COOKIE[i18nCookieName()])) return i18nNormalize((string)$_COOKIE[i18nCookieName()]);
-    try {
-        $member = function_exists('currentMember') ? currentMember() : null;
-        if ($member !== null && function_exists('profileSettingsGet')) {
-            return i18nNormalize((string) (profileSettingsGet((int) $member['id'])['language'] ?? 'de'));
-        }
-    } catch (Throwable $ex) {}
-    return 'de';
+    if(!i18nEnabled()) return i18nDefaultLang();
+    $candidates=[];
+    if(!empty($_GET['lang']))$candidates[]=(string)$_GET['lang'];
+    if(!empty($_SESSION['r2510_lang']))$candidates[]=(string)$_SESSION['r2510_lang'];
+    if(!empty($_COOKIE[i18nCookieName()]))$candidates[]=(string)$_COOKIE[i18nCookieName()];
+    foreach($candidates as $c){$c=i18nNormalize($c); if(i18nIsActive($c))return $c;}
+    try { $member=function_exists('currentMember')?currentMember():null;
+      if($member!==null&&function_exists('profileSettingsGet')){$c=i18nNormalize((string)(profileSettingsGet((int)$member['id'])['language']??'')); if(i18nIsActive($c))return $c;}
+    } catch(Throwable $ex){}
+    return i18nDefaultLang();
 }
-function i18nRemember(string $lang): void { $lang=i18nNormalize($lang); if(session_status()===PHP_SESSION_ACTIVE)$_SESSION['r2510_lang']=$lang; i18nSetCookie($lang); }
+function i18nRemember(string $lang): void { $lang=i18nNormalize($lang); if(!i18nIsActive($lang))$lang=i18nDefaultLang(); if(session_status()===PHP_SESSION_ACTIVE)$_SESSION['r2510_lang']=$lang; i18nSetCookie($lang); }
 
 function i18nSetCookie(string $lang): void
 {
-    $lang = i18nNormalize($lang);
-    if (!headers_sent()) {
-        setcookie(i18nCookieName(), $lang, [
-            'expires' => time() + 365 * 86400,
-            'path' => '/',
-            'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
-            'httponly' => false,
-            'samesite' => 'Lax',
-        ]);
-    }
-    $_COOKIE[i18nCookieName()] = $lang;
+    $lang=i18nNormalize($lang);
+    if(!headers_sent()){ setcookie(i18nCookieName(),$lang,['expires'=>time()+365*86400,'path'=>'/','secure'=>!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off','httponly'=>false,'samesite'=>'Lax']); }
+    $_COOKIE[i18nCookieName()]=$lang;
 }
 
 /** Wörterbuch: Schlüssel => [de, en]. Platzhalter {name}. */
@@ -287,7 +296,7 @@ function t(string $key, array $params = []): string
 {
     $dict = i18nDict();
     if (!isset($dict[$key])) return $key;
-    $text = $dict[$key][currentLang() === 'en' ? 1 : 0];
+    $lang=currentLang(); $text=$lang==='de'?$dict[$key][0]:(i18nPhrases($lang)[$dict[$key][0]] ?? $dict[$key][1]);
     foreach ($params as $k => $v) {
         $text = str_replace('{' . $k . '}', (string) $v, $text);
     }
@@ -298,7 +307,7 @@ function t(string $key, array $params = []): string
 function i18nMenuLabel(array $item): string
 {
     $key = 'menu.' . (string) ($item['item_key'] ?? '');
-    if (currentLang() === 'en' && isset(i18nDict()[$key])) return t($key);
+    if (currentLang() !== 'de' && isset(i18nDict()[$key])) return t($key);
     return (string) ($item['label'] ?? '');
 }
 
@@ -312,7 +321,7 @@ function i18nGroupLabel(string $groupKey, string $fallback): string
 
 /** v10.3.1: Statische UI-Phrasen der Kernseiten (Homepage/Login/Wall/
  * Einstellungen/Forum/Shop/Gruppen/Mitglieder/Footer). Inhalte bleiben. */
-function i18nPhrases(): array { static $m=null; if($m!==null)return $m; $m=[
+function i18nPhrases(?string $lang=null): array { static $cache=[]; $lang=$lang===null?currentLang():i18nNormalize($lang); if(isset($cache[$lang]))return $cache[$lang]; if($lang==='de')return $cache[$lang]=[]; $m=[
 'Über die Community'=>'About the community','Was gibt’s Neues?'=>"What's new?",'Was gibt\'s Neues?'=>"What's new?",
 'Die Wall ist nur für Mitglieder'=>'The wall is for members only','Diskussionen nur für Mitglieder'=>'Discussions for members only',
 'Hilfe & Support, Gaming, Coding und Community-Themen — bewusst hinter dem Login.'=>'Help & support, gaming, coding and community topics — intentionally behind login.',
@@ -353,29 +362,72 @@ function i18nPhrases(): array { static $m=null; if($m!==null)return $m; $m=[
 'Farbmodus: Automatisch. Klicken zum Wechseln'=>'Colour mode: Automatic. Click to change','Farbmodus: Hell. Klicken zum Wechseln'=>'Colour mode: Light. Click to change','Farbmodus: Dunkel. Klicken zum Wechseln'=>'Colour mode: Dark. Click to change',
 'Chats'=>'Chats','Chat-Seite'=>'Chat page','Online'=>'Online','Neuer Chat'=>'New chat','Räume & private Chats — synchron zur Chat-Seite'=>'Rooms & private chats — synced with the chat page','Räume'=>'Rooms','Neu'=>'New','Chats, Mitglieder, Texte suchen …'=>'Search chats, members, messages …','Texte'=>'Messages','Chats werden geladen …'=>'Loading chats …','Erwähnungen'=>'Mentions','Chat-Leiste schließen'=>'Close chat bar','Chat-Seite öffnen (synchron mit dieser Leiste)'=>'Open chat page (synced with this bar)',
 'Jetzt Mitglied werden.'=>'Become a member now.','Mitglieder, Wall, Squads, Forum, Events und mehr.'=>'Members, wall, groups, forum, events and more.','Melde dich bei der rusher2510-Community an: Wall, Forum, Gruppen, Chat und Events warten auf dich.'=>'Sign in to the rusher2510 community: wall, forum, groups, chat and events are waiting for you.','Glückwunsch — du hast Level'=>'Congratulations — you reached level','erreicht!'=>'!',
-]; uksort($m,fn($a,$b)=>mb_strlen($b)<=>mb_strlen($a)); return $m; }
+];
+ // v10.3.6: grosses Zusatz-Woerterbuch + Kernsprachen + Admin-Overrides.
+ $extraFile=__DIR__.'/i18n_extra.php'; if(is_file($extraFile)){ require_once $extraFile; if(function_exists('i18nExtraPhrases')) $m=array_merge($m,i18nExtraPhrases($lang)); }
+ foreach(i18nOverrides($lang) as $src=>$dst){ if($dst!=='')$m[$src]=$dst; }
+ uksort($m,fn($a,$b)=>mb_strlen($b)<=>mb_strlen($a)); return $cache[$lang]=$m; }
+function i18nOverrides(string $lang): array { static $cache=[]; if(isset($cache[$lang]))return $cache[$lang]; $out=[];
+ try{ if(function_exists('getPDO')){ $st=getPDO()->prepare('SELECT source_text,translation FROM {i18n_translations} WHERE lang=:l'); $st->execute([':l'=>$lang]); foreach($st->fetchAll() as $r)$out[(string)$r['source_text']]=(string)$r['translation']; } }catch(Throwable $e){}
+ return $cache[$lang]=$out; }
+function i18nDynamicPatterns(string $lang): array { if($lang!=='en')return [];
+ return [
+  ['/(\d+) Mitglieder\b/','$1 members'],['/(\d+) Mitglied\b/','$1 member'],['/(\d+) Beiträge\b/','$1 posts'],['/(\d+) Beitrag\b/','$1 post'],
+  ['/(\d+) Kommentare\b/','$1 comments'],['/(\d+) Kommentar\b/','$1 comment'],['/(\d+) Antworten\b/','$1 replies'],['/(\d+) Antwort\b/','$1 reply'],
+  ['/(\d+) Themen\b/','$1 topics'],['/(\d+) Thema\b/','$1 topic'],['/(\d+) Gruppen\b/','$1 groups'],['/(\d+) Freunde\b/','$1 friends'],
+  ['/(\d+) Punkte\b/','$1 points'],['/(\d+) Stimmen\b/','$1 votes'],['/(\d+) Teilnehmer\b/','$1 participants'],['/(\d+) Treffer\b/','$1 results'],
+  ['/(\d+) Nachrichten\b/','$1 messages'],['/(\d+) Nachricht\b/','$1 message'],['/(\d+) Benachrichtigungen\b/','$1 notifications'],
+  ['/vor (\d+) Minuten\b/','$1 minutes ago'],['/vor (\d+) Minute\b/','$1 minute ago'],['/vor (\d+) Stunden\b/','$1 hours ago'],['/vor (\d+) Stunde\b/','$1 hour ago'],
+  ['/vor (\d+) Tagen\b/','$1 days ago'],['/vor (\d+) Tag\b/','$1 day ago'],['/vor (\d+) Wochen\b/','$1 weeks ago'],['/vor (\d+) Monaten\b/','$1 months ago'],['/vor (\d+) Jahren\b/','$1 years ago'],
+  ['/\bgerade eben\b/','just now'],['/\bHeute\b/','Today'],['/\bGestern\b/','Yesterday'],['/\bMorgen\b/','Tomorrow'],
+  ['/Seite (\d+) von (\d+)/','Page $1 of $2'],['/(\d+) Zeichen\b/','$1 characters'],['/Level (\d+) erreicht/','Level $1 reached'],
+ ]; }
+function i18nTranslateText(string $text,string $lang): string { static $regexCache=[]; static $cache=[]; $ck=$lang.'\0'.$text; if(isset($cache[$ck]))return $cache[$ck]; if(trim($text)===''||!preg_match('/[A-Za-zÄÖÜäöüß]/u',$text))return $cache[$ck]=$text;
+ $map=i18nPhrases($lang); foreach($map as $k=>$v){$ek=htmlspecialchars($k,ENT_QUOTES,'UTF-8'); if($ek!==$k&&!isset($map[$ek]))$map[$ek]=htmlspecialchars($v,ENT_QUOTES,'UTF-8');}
+ if(!isset($regexCache[$lang])){ $regexCache[$lang]=[];
+   foreach(array_chunk(array_keys($map),250) as $chunk){ $alts=array_map(fn($k)=>preg_quote($k,'/'),$chunk);
+     $regexCache[$lang][]='/(?<![\p{L}\p{N}_])(?:'.implode('|',$alts).')(?![\p{L}\p{N}_])/u'; } }
+ $out=$text; foreach($regexCache[$lang] as $re){ $out=preg_replace_callback($re,fn($m)=>$map[$m[0]]??$m[0],$out)??$out; }
+ foreach(i18nDynamicPatterns($lang) as [$re,$rep])$out=preg_replace($re,$rep,$out)??$out; return $cache[$ck]=$out; }
 function i18nTranslateHtml(string $html): string {
- if(currentLang()!=='en')return $html;
- $parts=preg_split('/(<[^>]+>)/',$html,-1,PREG_SPLIT_DELIM_CAPTURE); if($parts===false)return $html; $skip=false;
- foreach($parts as $i=>$part){ if($part==='' )continue;
-  if($part[0]==='<'){ if(preg_match('/^<\s*(script|style|textarea)\b/i',$part))$skip=true; if(preg_match('/^<\s*\/(script|style|textarea)\s*>/i',$part))$skip=false;
-   $parts[$i]=preg_replace_callback('/\b(title|placeholder|aria-label|value|content)="([^"]*)"/',fn($x)=>$x[1].'="'.strtr($x[2],i18nPhrases()).'"',$part); continue; }
-  if(!$skip)$parts[$i]=strtr($part,i18nPhrases()); }
- return implode('',$parts);
+ $lang=currentLang(); if($lang==='de')return $html;
+ foreach(headers_list() as $h){ if(stripos($h,'Content-Type:')===0 && stripos($h,'text/html')===false) return $html; }
+ $protected=[]; $html=preg_replace_callback('/<(script|style|textarea|code|pre)\b[^>]*>.*?<\/\1\s*>/is',function($m)use(&$protected){$protected[]=$m[0];return "\x00I18N".(count($protected)-1)."\x00";},$html)??$html;
+ $parts=preg_split('/(<[^>]+>)/',$html,-1,PREG_SPLIT_DELIM_CAPTURE); if($parts===false)return $html;
+ $skipStack=[]; $void=['br','hr','img','input','meta','link','source','wbr','col','area','base','embed','track','param'];
+ $skipClass='/(^|\s)(user-content|post-content|wall-post-text|comment-text|article-content|message-text|chat-message-text|forum-post-text|group-post-text|clip-caption|bio-text|profile-bio|i18n-skip)(\s|$)/';
+ foreach($parts as $i=>$part){ if($part==='')continue;
+  if($part[0]==='<'){
+   if(preg_match('/^<\s*\/\s*([a-z0-9]+)/i',$part,$mm)){ $tag=strtolower($mm[1]); for($j=count($skipStack)-1;$j>=0;$j--){ if($skipStack[$j]===$tag){array_splice($skipStack,$j);break;} } continue; }
+   if(preg_match('/^<\s*([a-z0-9]+)([^>]*)>/is',$part,$mm)){ $tag=strtolower($mm[1]); $attrs=$mm[2];
+     $isSkip=in_array($tag,['script','style','textarea','code','pre'],true)||preg_match('/data-i18n-skip/i',$attrs)||(preg_match('/class="([^"]*)"/i',$attrs,$cm)&&preg_match($skipClass,$cm[1]));
+     if($isSkip&&!in_array($tag,$void,true))$skipStack[]=$tag;
+     if(!$skipStack){ $parts[$i]=preg_replace_callback('/\b(title|placeholder|aria-label|alt)="([^"]*)"/',fn($x)=>$x[1].'="'.i18nTranslateText($x[2],$lang).'"',$part);
+       if($tag==='input'&&preg_match('/type="(submit|button)"/i',$attrs))$parts[$i]=preg_replace_callback('/\bvalue="([^"]*)"/',fn($x)=>'value="'.i18nTranslateText($x[1],$lang).'"',$parts[$i]); }
+   }
+   continue; }
+  if(!$skipStack)$parts[$i]=i18nTranslateText($part,$lang); }
+ $html=implode('',$parts); foreach($protected as $pi=>$pv)$html=str_replace("\x00I18N".$pi."\x00",$pv,$html);
+ // Dynamische JS-Texte (Chat/Wall) clientseitig nachuebersetzen.
+ if(str_contains($html,'</body>')&&!str_contains($html,'R2510_I18N')){
+  $json=json_encode(i18nPhrases($lang),JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+  $js='<script>window.R2510_I18N='.$json.';(function(){var M=window.R2510_I18N,K=Object.keys(M).sort(function(a,b){return b.length-a.length}),skip="script,style,textarea,code,pre,.user-content,.post-content,.wall-post-text,.comment-text,.article-content,.message-text,.chat-message-text,.forum-post-text,.group-post-text,.clip-caption,.bio-text,.profile-bio,.i18n-skip,[data-i18n-skip]";function esc(x){return x.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}var RE=[];for(var j=0;j<K.length;j+=250)RE.push(new RegExp("(?<![\\p{L}\\p{N}_])(?:"+K.slice(j,j+250).map(esc).join("|")+")(?![\\p{L}\\p{N}_])","gu"));function tr(s){RE.forEach(function(re){s=s.replace(re,function(m){return M[m]||m})});return s}function walk(n){if(n.nodeType===3){if(n.parentElement&&!n.parentElement.closest(skip)){var v=tr(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v}return}if(n.nodeType!==1||n.closest&&n.closest(skip))return;["title","placeholder","aria-label","alt"].forEach(function(a){if(n.hasAttribute&&n.hasAttribute(a))n.setAttribute(a,tr(n.getAttribute(a)))});n.childNodes.forEach(walk)}walk(document.body);new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(walk);if(m.type==="characterData")walk(m.target)})}).observe(document.body,{childList:true,subtree:true,characterData:true});})();</script>';
+  $html=str_replace('</body>',$js.'</body>',$html);
+ }
+ return $html;
 }
-function i18nStartBuffer(): void { if(currentLang()==='en' && !isset($GLOBALS['i18nBuffer'])){$GLOBALS['i18nBuffer']=true; ob_start('i18nTranslateHtml');} }
+function i18nStartBuffer(): void { $script=basename((string)($_SERVER['SCRIPT_NAME']??''));
+ if(currentLang()!=='de'&&!isset($GLOBALS['i18nBuffer'])&&!preg_match('/(api|cron|download|export)/i',$script)){$GLOBALS['i18nBuffer']=true; ob_start('i18nTranslateHtml',0);} }
 
 /** Sprach-Umschalter (DE | EN) als kleine Links, Rücksprung auf diese Seite. */
 function i18nSwitcherHtml(): string
 {
-    $current = currentLang();
-    $back = basename((string) ($_SERVER['SCRIPT_NAME'] ?? 'index.php'));
-    $qs = (string) ($_SERVER['QUERY_STRING'] ?? '');
-    if ($qs !== '') $back .= '?' . $qs;
-    $out = '<span class="lang-switch" role="group" aria-label="' . e(t('nav.switch_language')) . '">';
-    foreach (i18nLanguages() as $code => $label) {
-        $active = $code === $current ? ' class="active" aria-current="true"' : '';
-        $out .= '<a href="sprache.php?lang=' . $code . '&amp;back=' . urlencode($back) . '"' . $active . ' title="' . e($label) . '">' . strtoupper($code) . '</a>';
-    }
-    return $out . '</span>';
+    if(!i18nEnabled())return '';
+    $langs=i18nAllLanguages(); $active=array_filter($langs,fn($r)=>!empty($r['active'])); if(count($active)<2)return '';
+    $current=currentLang(); $back=basename((string)($_SERVER['SCRIPT_NAME']??'index.php')); $qs=(string)($_SERVER['QUERY_STRING']??'');
+    parse_str($qs,$q); unset($q['lang']); if($q)$back.='?'.http_build_query($q);
+    $out='<span class="lang-switch"><label class="sr-only">'.e(t('nav.switch_language')).'</label><select class="lang-switch-select" aria-label="'.e(t('nav.switch_language')).'" onchange="if(this.value)location.href=this.value">';
+    foreach($active as $code=>$row){ $sel=$code===$current?' selected':'';
+      $out.='<option value="sprache.php?lang='.e($code).'&amp;back='.urlencode($back).'"'.$sel.'>'.e($row['flag']).' '.strtoupper(e($code)).'</option>'; }
+    return $out.'</select></span>';
 }

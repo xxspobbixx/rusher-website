@@ -68,6 +68,7 @@ function adminNavGroups(): array
             'einstellungen' => ['einstellungen.php', 'Einstellungen', '⚙'],
             // v7.4: SEO-Einstellungen (Meta-Description, Titel-Suffix, robots.txt, Sitemap).
             'seo'            => ['seo.php', 'SEO', '⌕'],
+            'sprachen'       => ['sprachen.php', 'Sprachen', '🌐'], // v10.3.6
             // v6.6: Update-Manager (GitHub-Releases, Backup, Installation).
             'update'         => ['update.php', 'Update', '⇧'],
             // v6.7: Theme-Manager (nur ein Theme aktiv, Upload per ZIP).
@@ -146,10 +147,10 @@ function admin_page_start(string $title, string $active, array $opts = []): void
     $group = adminNavGroupOf($active);
     $adminUser = (string) ($_SESSION['admin_user'] ?? '');
     updateNoticeHandlePost();
-    if (function_exists('isDemoAdmin') && isDemoAdmin()) { ob_start('demoMaskHtml'); }
+    i18nStartBuffer(); if (function_exists('isDemoAdmin') && isDemoAdmin()) { ob_start('demoMaskHtml'); }
     ?>
 <!DOCTYPE html>
-<html lang="de">
+<html lang="<?php echo e(currentLang()); ?>">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
