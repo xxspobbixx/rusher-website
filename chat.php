@@ -10,12 +10,16 @@
 // das neue Format abgebildet.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
+require_once __DIR__ . '/includes/v11_chat.php'; // v11.0.0: Umfragen, Bookmarks, Threads, Planen, Erinnern, Sticker
 requireMemberLogin('Bitte einloggen, um den Chat zu sehen.');
 $me = currentMember();
 if ($me === null) {
     header('Location: login.php');
     exit;
 }
+// v11.0.0: Lazy-Tick ohne Cron — fällige geplante Nachrichten senden,
+// fällige Erinnerungen zustellen (Toast über data-reminders-due).
+$v11Tick = v11ChatLazyTick($me);
 $pageTitle = 'Chat';
 $pageDescription = 'Räume und private Chats mit Bildern, Sprachaufnahmen, Reaktionen und Lesebestätigung — nur für Mitglieder.';
 $active = 'community';
@@ -45,7 +49,9 @@ include __DIR__ . '/includes/header.php';
          data-csrf="<?php echo e(csrf_token()); ?>"
          data-me="<?php echo (int) $me['id']; ?>"
          data-me-name="<?php echo e((string) ($me['username'] ?? '')); ?>"
-         data-initial="<?php echo e($initialChat); ?>">
+         data-initial="<?php echo e($initialChat); ?>"
+         data-stickers="<?php echo e(json_encode(v11ChatStickerPacks(), JSON_UNESCAPED_UNICODE)); ?>"
+         data-reminders-due="<?php echo e(json_encode($v11Tick['reminders_due'], JSON_UNESCAPED_UNICODE)); ?>">
 
       <aside class="chat-list-pane" aria-label="Chat-Liste">
         <div class="chat-list-head">
@@ -59,10 +65,11 @@ include __DIR__ . '/includes/header.php';
             <input type="search" id="chatSearch" placeholder="Chats, Mitglieder, Texte suchen …" maxlength="80" autocomplete="off" aria-label="Suchen">
           </label>
         </div>
-        <div class="chat-search-tabs" id="chatSearchTabs" hidden>
+        <div class="chat-search-tabs" id="chatSearchTabs">
           <button type="button" data-search-tab="chats" class="active">Chats</button>
           <button type="button" data-search-tab="members">Mitglieder</button>
           <button type="button" data-search-tab="messages">Texte</button>
+          <button type="button" data-search-tab="saved" title="Gespeicherte Nachrichten">🔖</button>
         </div>
         <p class="chat-list-status" id="chatListStatus" role="status">Chats werden geladen …</p>
         <div class="chat-list-scroll" id="chatListScroll">
@@ -114,6 +121,7 @@ include __DIR__ . '/includes/header.php';
             <div class="chat-loading" id="chatLoading" hidden><span class="chat-spinner" aria-hidden="true"></span> Verlauf wird geladen …</div>
             <div id="chatMessageList"></div>
           </div>
+          <button type="button" class="chat-unread-jump" id="chatUnreadJump" hidden>↓ Neue Nachrichten</button>
           <p class="chat-typing" id="chatTyping" aria-live="polite"></p>
 
           <div class="chat-reply-bar" id="chatReplyBar" hidden>

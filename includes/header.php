@@ -40,6 +40,10 @@ if ($headerMember !== null && !in_array(basename((string) ($_SERVER['SCRIPT_NAME
     }
 }
 $headerLoggedIn = $headerMember !== null;
+// v11.0.0: Lazy-Checks ohne Cron (Stream-Erinnerungen, Geburtstag).
+if ($headerMember !== null && is_file(__DIR__ . '/v11.php')) {
+    try { require_once __DIR__ . '/v11.php'; v11LazyChecks((int) $headerMember['id']); } catch (Throwable $ex) {}
+}
 // v10.2.1: Logo-Klick — Mitglieder direkt zur Wall, Gäste zur Startseite.
 $logoHref = $headerLoggedIn ? 'wall.php' : 'index.php';
 $logoLabel = $headerLoggedIn ? t('nav.to_wall') : t('nav.to_home');

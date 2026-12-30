@@ -19,12 +19,21 @@
 // POST action=send (multipart: conv, body, reply_to, image, voice)
 // POST action=edit|delete|react|report (message_id, body/emoji/reason)
 // POST action=typing|read|join|leave|mute_pref|archive|hide (conv bzw. room)
+// v11.0.0 (includes/v11_chat.php):
+// GET  action=bookmarks|thread(message_id)|scheduled_list|reminders_list
+// POST action=poll_create(conv=room:ID,question,options|options_json,duration_hours)
+// POST action=poll_vote(poll_id,option_id)|bookmark_toggle(message_id)
+// POST action=schedule_create(conv,body,send_at_ts)|schedule_cancel(id)
+// POST action=reminder_create(message_id,remind_at_ts)|reminder_cancel(id)
+// Fällige geplante Nachrichten/Erinnerungen laufen lazy bei jedem
+// Aufruf (kein Cron); bootstrap/messages liefern reminders_due mit.
 // Räume erstellen können Mitglieder NICHT (nur Admin-Panel, v8.0.2-Regel):
 // action=create_room/create_group → 403.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/gamification.php'; // v8.7.0: Chat-Badges bei Aktionen
 require_once __DIR__ . '/includes/chat.php';
+require_once __DIR__ . '/includes/v11_chat.php'; // v11.0.0 Chat-Erweiterungen
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -85,6 +94,11 @@ try {
         }
     }
 
+    // v11.0.0: Lazy-Tick (geplante Nachrichten senden, Erinnerungen
+    // zustellen) — vor der Aktion, damit frisch gesendete geplante
+    // Nachrichten im selben Abruf schon sichtbar sind.
+    $v11Tick = v11ChatLazyTick($me);
+
     switch ($action) {
         case 'bootstrap': {
             if ($method !== 'GET') {
@@ -107,6 +121,8 @@ try {
                 'public_rooms' => array_values(chatPublicRooms($meId)),
                 'online' => array_values(chatOnlineMembers($meId, 30)),
                 'badges' => chatUnreadCounts($meId),
+                'stickers' => v11ChatStickerPacks(),
+                'reminders_due' => $v11Tick['reminders_due'],
                 'csrf_token' => csrf_token(),
             ]);
         }
@@ -126,6 +142,11 @@ try {
             if (!($result['ok'] ?? false)) {
                 chatApiError((string) ($result['error'] ?? 'Fehler.'), (int) ($result['code'] ?? 400));
             }
+            $result['messages'] = v11ChatEnrichMessages($result['messages'] ?? [], $meId);
+            if ($parsed['kind'] === 'room' && isset($result['conv_info']) && is_array($result['conv_info'])) {
+                $result['conv_info'] = array_merge($result['conv_info'], v11ChatSlowmodeInfo($me, $parsed['id']));
+            }
+            $result['reminders_due'] = $v11Tick['reminders_due'];
             $result['badges'] = chatUnreadCounts($meId);
             chatApiOut($result);
         }
@@ -159,7 +180,8 @@ try {
         }
 
         case 'search_messages': {
-            chatApiOut(['ok' => true, 'results' => chatSearchMessages($me, (string) ($_GET['q'] ?? ''), (int) ($_GET['limit'] ?? 50))]);
+            // v11.0.0: Suche auch in öffentlichen Räumen ohne Beitritt.
+            chatApiOut(['ok' => true, 'results' => v11ChatSearchMessages($me, (string) ($_GET['q'] ?? ''), (int) ($_GET['limit'] ?? 50))]);
         }
 
         case 'gifs': {
@@ -251,6 +273,9 @@ try {
                     @unlink(__DIR__ . '/' . $filePath);
                 }
                 chatApiError((string) ($result['error'] ?? 'Senden fehlgeschlagen.'), 422);
+            }
+            if (isset($result['message']) && is_array($result['message'])) {
+                $result['message'] = v11ChatEnrichMessages([$result['message']], $meId)[0];
             }
             $result['badges'] = chatUnreadCounts($meId);
             chatApiOut($result);
@@ -395,6 +420,147 @@ try {
             }
             $result['conversations'] = chatConversations($me);
             $result['badges'] = chatUnreadCounts($meId);
+            chatApiOut($result);
+        }
+
+        /* ===== v11.0.0: Umfragen, Bookmarks, Threads, Planen, Erinnern ===== */
+
+        case 'poll_create': {
+            if ($method !== 'POST') {
+                chatApiError('Nur POST erlaubt.', 405);
+            }
+            $parsed = chatApiConv();
+            if ($parsed['kind'] !== 'room') {
+                chatApiError('Umfragen gehen nur in Räumen.', 422);
+            }
+            $options = [];
+            if (isset($_POST['options']) && is_array($_POST['options'])) {
+                $options = $_POST['options'];
+            } elseif (trim((string) ($_POST['options_json'] ?? '')) !== '') {
+                $decoded = json_decode((string) $_POST['options_json'], true);
+                $options = is_array($decoded) ? $decoded : [];
+            } elseif (trim((string) ($_POST['options'] ?? '')) !== '') {
+                $options = preg_split('/\r\n|\r|\n/', (string) $_POST['options']) ?: [];
+            }
+            $result = v11ChatCreatePoll($me, $parsed['id'],
+                (string) ($_POST['question'] ?? ($_POST['frage'] ?? '')),
+                $options, (int) ($_POST['duration_hours'] ?? 0));
+            if (!($result['ok'] ?? false)) {
+                chatApiError((string) ($result['error'] ?? 'Umfrage konnte nicht erstellt werden.'), 422);
+            }
+            $result['badges'] = chatUnreadCounts($meId);
+            chatApiOut($result);
+        }
+
+        case 'poll_vote': {
+            if ($method !== 'POST') {
+                chatApiError('Nur POST erlaubt.', 405);
+            }
+            $result = v11ChatVotePoll($me, (int) ($_POST['poll_id'] ?? 0), (int) ($_POST['option_id'] ?? 0));
+            if (!($result['ok'] ?? false)) {
+                chatApiError((string) ($result['error'] ?? 'Abstimmen fehlgeschlagen.'), 422);
+            }
+            chatApiOut($result);
+        }
+
+        case 'bookmark_toggle': {
+            if ($method !== 'POST') {
+                chatApiError('Nur POST erlaubt.', 405);
+            }
+            $result = v11ChatBookmarkToggle($me, (int) ($_POST['message_id'] ?? ($_POST['id'] ?? 0)));
+            if (!($result['ok'] ?? false)) {
+                chatApiError((string) ($result['error'] ?? 'Speichern fehlgeschlagen.'), 422);
+            }
+            chatApiOut($result);
+        }
+
+        case 'bookmarks': {
+            if ($method !== 'GET') {
+                chatApiError('Nur GET erlaubt.', 405);
+            }
+            chatApiOut(['ok' => true, 'results' => v11ChatBookmarks($me, (int) ($_GET['limit'] ?? 100))]);
+        }
+
+        case 'thread': {
+            if ($method !== 'GET') {
+                chatApiError('Nur GET erlaubt.', 405);
+            }
+            $result = v11ChatThread($me, (int) ($_GET['message_id'] ?? ($_GET['id'] ?? 0)));
+            if (!($result['ok'] ?? false)) {
+                chatApiError((string) ($result['error'] ?? 'Thread nicht gefunden.'), (int) ($result['code'] ?? 404));
+            }
+            chatApiOut($result);
+        }
+
+        case 'schedule_create': {
+            if ($method !== 'POST') {
+                chatApiError('Nur POST erlaubt.', 405);
+            }
+            $parsed = chatApiConv();
+            $sendAtTs = (int) ($_POST['send_at_ts'] ?? 0);
+            if ($sendAtTs <= 0 && trim((string) ($_POST['send_at'] ?? '')) !== '') {
+                $sendAtTs = (int) strtotime((string) $_POST['send_at']);
+            }
+            $result = v11ChatScheduleCreate($me, $parsed['key'],
+                (string) ($_POST['body'] ?? ($_POST['text'] ?? '')), $sendAtTs);
+            if (!($result['ok'] ?? false)) {
+                chatApiError((string) ($result['error'] ?? 'Planen fehlgeschlagen.'), 422);
+            }
+            chatApiOut($result);
+        }
+
+        case 'scheduled_list': {
+            if ($method !== 'GET') {
+                chatApiError('Nur GET erlaubt.', 405);
+            }
+            chatApiOut(['ok' => true, 'results' => v11ChatScheduledList($me)]);
+        }
+
+        case 'schedule_cancel': {
+            if ($method !== 'POST') {
+                chatApiError('Nur POST erlaubt.', 405);
+            }
+            $result = v11ChatScheduleCancel($me, (int) ($_POST['id'] ?? 0));
+            if (!($result['ok'] ?? false)) {
+                chatApiError((string) ($result['error'] ?? 'Löschen fehlgeschlagen.'), 422);
+            }
+            chatApiOut($result);
+        }
+
+        case 'reminder_create': {
+            if ($method !== 'POST') {
+                chatApiError('Nur POST erlaubt.', 405);
+            }
+            $remindAtTs = (int) ($_POST['remind_at_ts'] ?? 0);
+            if ($remindAtTs <= 0 && (int) ($_POST['in_minutes'] ?? 0) > 0) {
+                $remindAtTs = time() + (int) $_POST['in_minutes'] * 60;
+            }
+            if ($remindAtTs <= 0 && trim((string) ($_POST['remind_at'] ?? '')) !== '') {
+                $remindAtTs = (int) strtotime((string) $_POST['remind_at']);
+            }
+            $result = v11ChatReminderCreate($me,
+                (int) ($_POST['message_id'] ?? ($_POST['id'] ?? 0)), $remindAtTs);
+            if (!($result['ok'] ?? false)) {
+                chatApiError((string) ($result['error'] ?? 'Erinnerung fehlgeschlagen.'), 422);
+            }
+            chatApiOut($result);
+        }
+
+        case 'reminders_list': {
+            if ($method !== 'GET') {
+                chatApiError('Nur GET erlaubt.', 405);
+            }
+            chatApiOut(['ok' => true, 'results' => v11ChatRemindersList($me)]);
+        }
+
+        case 'reminder_cancel': {
+            if ($method !== 'POST') {
+                chatApiError('Nur POST erlaubt.', 405);
+            }
+            $result = v11ChatReminderCancel($me, (int) ($_POST['id'] ?? 0));
+            if (!($result['ok'] ?? false)) {
+                chatApiError((string) ($result['error'] ?? 'Löschen fehlgeschlagen.'), 422);
+            }
             chatApiOut($result);
         }
 

@@ -8,10 +8,11 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
 require_once __DIR__ . '/includes/profile_settings.php';
 require_once __DIR__ . '/includes/link_security.php';
-require_once __DIR__ . '/includes/gamification.php'; // v7.0: Shop-Style, Haustier, Streak, Badges
+require_once __DIR__ . '/includes/pets.php'; // v10.3.9 Tamagotchi (inkl. Gamification) // v7.0: Shop-Style, Haustier, Streak, Badges
 require_once __DIR__ . '/includes/community.php';
 require_once __DIR__ . '/includes/profile_v8.php'; // v8.0: Discord-Style-Profil
 require_once __DIR__ . '/includes/shop.php'; // v10.3.7 Wunschliste
+require_once __DIR__ . '/includes/v11.php'; // v11.0.0 Profil-Gästebuch
 $pageCss = ['assets/css/profile.css', 'assets/css/badges.css', 'assets/css/profile-shop.css', 'assets/css/wishlist.css', 'assets/css/pets.css']; // v8.7.0/v10.3.7
 $username = trim((string) ($_GET['user'] ?? ''));
 $viewer = currentMember();
@@ -88,6 +89,13 @@ try {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $viewer !== null) {
     csrf_check();
     $amaAction = (string) ($_POST['ama_action'] ?? '');
+    if ($amaAction === 'gaestebuch' && v11Enabled('guestbook')) {
+        $gbRes = v11GuestbookAdd((int) $viewer['id'], (int) $member['id'], (string) ($_POST['gaestebuch_text'] ?? ''));
+        if ($gbRes['ok']) { $amaMsg = $gbRes['msg']; } else { $amaError = $gbRes['error']; }
+    } elseif ($amaAction === 'gaestebuch_loeschen' && v11Enabled('guestbook')) {
+        $gbRes = v11GuestbookDelete($viewer, (int) ($_POST['eintrag_id'] ?? 0));
+        if ($gbRes['ok']) { $amaMsg = $gbRes['msg']; } else { $amaError = $gbRes['error']; }
+    }
     if ($amaAction === 'fragen' && !$isOwner) {
         $q = trim((string) ($_POST['frage'] ?? ''));
         // v6.3: Berechtigung — Gruppe muss profile_questions_ask dürfen.
@@ -226,9 +234,9 @@ include __DIR__ . '/includes/header.php';
       </div>
       <div class="profile-hero-extra">
 
-        <?php $shopStyle = v70ShopDisplay((int) $member['id']); $activePet = v70ActivePet((int) $member['id']); ?>
+        <?php $shopStyle = v70ShopDisplay((int) $member['id']); $activePet = null; foreach (petCareMyPets((int) $member['id']) as $ap1039) { if ((int) $ap1039['is_active'] === 1) { $activePet = $ap1039; } } ?>
         <?php if ($shopStyle['title'] !== ''): ?><p class="muted">🏷️ Shop-Titel: <strong><?php echo e($shopStyle['title']); ?></strong></p><?php endif; ?>
-        <?php if ($activePet !== null): ?><p class="muted"><?php echo petAnimHtml((string) $activePet['emoji'], (string) ($activePet['slug'] ?? ''), 'md'); ?> <?php echo e((string) $activePet['name']); ?> Lv.<?php echo (int) $activePet['level']; ?> <span class="muted small">(+<?php echo (int) $activePet['bonus_percent']; ?>% Punkte-Bonus)</span></p><?php endif; ?>
+        <?php if ($activePet !== null): ?><p class="muted"><?php echo petCareAnimHtml($activePet, 'md'); ?> <?php echo e($activePet['display_name']); ?> Lv.<?php echo (int) $activePet['level']; ?> <span class="muted small">(+<?php echo (int) $activePet['bonus_percent']; ?>% Punkte-Bonus) · <?php echo e($activePet['mood'][2] . ' ' . $activePet['mood'][1]); ?></span> <a href="pets.php">Haustier pflegen →</a></p><?php endif; ?>
         <?php if ((int) ($member['login_streak'] ?? 0) > 0): ?><p class="muted">🔥 Login-Streak: <strong><?php echo (int) $member['login_streak']; ?> Tage</strong><?php echo (int) ($member['streak_freezer'] ?? 0) > 0 ? ' · ❄️ ' . (int) $member['streak_freezer'] . ' Streak-Freezer' : ''; ?></p><?php endif; ?>
         <?php if (!empty($member['profile_song'])): ?><p class="muted">🎵 Profil-Song: <a href="<?php echo e($member['profile_song']); ?>" target="_blank" rel="noopener">Anhören ↗</a> (kein Autoplay)</p><?php endif; ?>
         <?php if (!empty($member['signature'])): ?><p class="muted">✒️ Signatur: <em><?php echo e($member['signature']); ?></em></p><?php endif; ?>
@@ -470,6 +478,21 @@ include __DIR__ . '/includes/header.php';
         </ul>
         <p class="muted small">Nur du siehst diese Liste. Unsichtbare Mitglieder werden nicht erfasst.</p>
       <?php endif; ?>
+    <?php endif; ?>
+    <?php if ($viewer !== null && v11Enabled('guestbook')): $gbEntries = v11GuestbookEntries((int) $member['id']); ?>
+    <div class="profile-card">
+      <h2>📖 Profil-Gästebuch (<?php echo count($gbEntries); ?>)</h2>
+      <?php if ($gbEntries === []): ?><p class="muted">Noch keine Einträge — schreib den ersten Gruß!</p><?php endif; ?>
+      <ul class="news-list">
+      <?php foreach ($gbEntries as $gb): ?><li><a href="profil.php?user=<?php echo e(urlencode((string) $gb['username'])); ?>"><strong><?php echo e($gb['display_name'] !== '' ? $gb['display_name'] : $gb['username']); ?></strong></a> <span class="muted small"><?php echo e(date('d.m.Y H:i', strtotime((string) $gb['created_at']))); ?></span><br><?php echo e($gb['message']); ?>
+      <?php if ((int) $gb['author_id'] === (int) $viewer['id'] || $isOwner || isCommunityModerator()): ?><form method="post" class="inline-form"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="ama_action" value="gaestebuch_loeschen"><input type="hidden" name="eintrag_id" value="<?php echo (int) $gb['id']; ?>"><button class="btn btn-small btn-ghost" type="submit">Löschen</button></form><?php endif; ?></li><?php endforeach; ?>
+      </ul>
+      <?php if (!$isOwner): ?>
+      <form method="post"><input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="ama_action" value="gaestebuch">
+      <p><textarea name="gaestebuch_text" rows="3" maxlength="500" placeholder="Netten Gruß ins Gästebuch schreiben …" required></textarea></p>
+      <button class="btn btn-small" type="submit">📖 Eintragen</button></form>
+      <?php endif; ?>
+    </div>
     <?php endif; ?>
     <?php require_once __DIR__ . '/includes/v90.php'; $v90acts = ($viewer !== null&&in_array('activity',$sections101,true)&&privacyAllows($viewer,$member,'privacy_activity')) ? v90ProfileActivity((int) $member['id']) : []; ?>
     <div class="profile-card">

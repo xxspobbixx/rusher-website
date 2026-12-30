@@ -457,19 +457,22 @@ function v70ActivePet(int $memberId): ?array
 }
 
 /** v10.3.8: Animiertes Haustier (Idle je Tierart, Hover/Tap-Reaktion). */
-function petAnimHtml(string $emoji, string $slug = '', string $size = 'md'): string
+function petAnimHtml(string $emoji, string $slug = '', string $size = 'md', string $mood = '', string $accessory = ''): string
 {
     $known = ['hund','katze','hase','fuchs','eule','panda','einhorn','drache'];
     $slug = in_array($slug, $known, true) ? $slug : '';
     $size = in_array($size, ['sm','md','lg'], true) ? $size : 'md';
-    return '<span class="pet-anim pet-anim-' . $size . ($slug !== '' ? ' pet-' . $slug : '') . '" data-pet-anim tabindex="0" role="img" aria-label="Haustier"><span class="pet-body">' . e($emoji) . '</span></span>';
+    $moods = ['happy','ok','sad','neglected','hungry','sleepy','sleeping','dirty','sick'];
+    $mood = in_array($mood, $moods, true) ? $mood : '';
+    $acc = $accessory !== '' ? '<span class="pet-accessory" aria-hidden="true">' . e($accessory) . '</span>' : '';
+    return '<span class="pet-anim pet-anim-' . $size . ($slug !== '' ? ' pet-' . $slug : '') . ($mood !== '' ? ' pet-mood-' . $mood : '') . '" data-pet-anim tabindex="0" role="img" aria-label="Haustier"><span class="pet-body">' . e($emoji) . '</span>' . $acc . '</span>';
 }
 /** Tierart aus einem Emoji erkennen (Shop-Icons). */
 function petSlugForEmoji(string $emoji): string
 {
     return ['🐶'=>'hund','🐕'=>'hund','🐱'=>'katze','🐈'=>'katze','🐰'=>'hase','🐇'=>'hase','🦊'=>'fuchs','🦉'=>'eule','🐼'=>'panda','🦄'=>'einhorn','🐲'=>'drache','🐉'=>'drache'][$emoji] ?? '';
 }
-function v70AdoptPet(int $memberId, int $petId): array
+function v70AdoptPet(int $memberId, int $petId, string $customName = ''): array
 {
     if (!v70TableExists('pets') || !v70TableExists('member_pets')) {
         return ['ok' => false, 'error' => 'Haustiere sind noch nicht eingerichtet (Migration fehlt).'];
@@ -486,12 +489,23 @@ function v70AdoptPet(int $memberId, int $petId): array
     if ((int) $has->fetchColumn() > 0) {
         return ['ok' => false, 'error' => 'Dieses Haustier hast du schon.'];
     }
+    $customName = trim($customName);
+    if ($customName !== '' && function_exists('petValidateName')) {
+        [$valid, $customName, $nameError] = petValidateName($customName);
+        if (!$valid) {
+            return ['ok' => false, 'error' => $nameError];
+        }
+    }
     if ((int) $pet['price'] > 0 && !v70SpendPoints($memberId, (int) $pet['price'], 'haustier', 'pet-' . $petId . '-' . $memberId . '-' . time())) {
         return ['ok' => false, 'error' => 'Nicht genug Punkte für dieses Haustier.'];
     }
-    $pdo->prepare('INSERT INTO {member_pets} (member_id, pet_id) VALUES (:m, :p)')->execute([':m' => $memberId, ':p' => $petId]);
+    if ($customName !== '' && v70ColumnExists('member_pets', 'custom_name')) {
+        $pdo->prepare('INSERT INTO {member_pets} (member_id, pet_id, custom_name) VALUES (:m, :p, :n)')->execute([':m' => $memberId, ':p' => $petId, ':n' => $customName]);
+    } else {
+        $pdo->prepare('INSERT INTO {member_pets} (member_id, pet_id) VALUES (:m, :p)')->execute([':m' => $memberId, ':p' => $petId]);
+    }
     v70CheckBadges($memberId);
-    return ['ok' => true, 'msg' => 'Du hast „' . $pet['name'] . '“ adoptiert! Aktiviere es, damit es dich begleitet und dir +' . (int) $pet['bonus_percent'] . '% Punkte-Bonus gibt.'];
+    return ['ok' => true, 'msg' => 'Du hast „' . ($customName !== '' ? $customName : $pet['name']) . '“ adoptiert! Aktiviere es, damit es dich begleitet und dir +' . (int) $pet['bonus_percent'] . '% Punkte-Bonus gibt.'];
 }
 
 /** Füttern: 10 Punkte → +20 XP, Levelaufstieg je 100 XP. */
@@ -515,7 +529,7 @@ function v70FeedPet(int $memberId, int $memberPetId): array
         $level++;
         $leveled = true;
     }
-    $pdo->prepare('UPDATE {member_pets} SET xp = :xp, `level` = :lv, fed_at = NOW() WHERE id = :id')->execute([':xp' => $xp, ':lv' => $level, ':id' => $memberPetId]);
+    $pdo->prepare('UPDATE {member_pets} SET xp = :xp, `level` = :lv, fed_at = NOW()' . (v70ColumnExists('member_pets', 'hunger') ? ', hunger = LEAST(100, hunger + 30)' : '') . ' WHERE id = :id')->execute([':xp' => $xp, ':lv' => $level, ':id' => $memberPetId]);
     return ['ok' => true, 'msg' => '„' . $row['name'] . '“ wurde gefüttert (+20 XP).' . ($leveled ? ' Levelaufstieg — jetzt Level ' . $level . '!' : '')];
 }
 
@@ -704,7 +718,7 @@ function badgeRuleKeys(): array
         'friends' => 'Freunde', 'follows_given' => 'Gefolgt', 'followers' => 'Follower',
         'quests_done' => 'Quests abgeschlossen', 'shop' => 'Shop-Items', 'gifts_given' => 'Geschenke verschenkt',
         'daily_claims' => 'Tages-Gratis abgeholt', 'wheel' => 'Glücksrad-Drehs', 'wheel_jackpot' => 'Jackpot',
-        'events_joined' => 'Event-Anmeldungen', 'games' => 'Mini-Spiele', 'pets' => 'Haustiere',
+        'events_joined' => 'Event-Anmeldungen', 'games' => 'Mini-Spiele', 'pets' => 'Haustiere', 'pet_care' => 'Haustier-Pflege', 'pet_level' => 'Haustier-Level',
         'squad' => 'Team-Mitgliedschaft', 'squad_posts' => 'Gruppenbeiträge', 'lfg_posts' => 'LFG-Beiträge',
         'poll_votes' => 'Umfragen', 'competitions' => 'Wettbewerbe', 'advent_opens' => 'Advents-Türchen',
         'christmas_posts' => 'Dezember-Wall-Beiträge', 'december_logins' => 'Dezember-Login-Tage',
@@ -868,6 +882,8 @@ function v70BadgeMetrics(int $memberId): array
         'wheel' => $count('wheel_spins', 'member_id = :m', $m),
         'wheel_jackpot' => $count('wheel_spins', 'member_id = :m AND prize >= 250', $m),
         'pets' => $count('member_pets', 'member_id = :m', $m),
+        'pet_care' => $count('pet_care_log', 'member_id = :m', $m),
+        'pet_level' => $join('SELECT COALESCE(MAX(`level`),0) FROM {member_pets} WHERE member_id = :m', $m),
         'shop' => $count('member_inventory', 'member_id = :m', $m),
         'gifts_given' => $count('member_inventory', 'gifted_by = :m', $m),
         'daily_claims' => $count('shop_daily_claims', 'member_id = :m', $m),
@@ -975,6 +991,7 @@ function v70QuestDefinitions(): array
         'kommentar' => ['label' => 'Einen Kommentar schreiben', 'points' => 5],
         'reaktion' => ['label' => 'Auf einen Beitrag reagieren', 'points' => 5],
         'spiel' => ['label' => 'Ein Mini-Spiel spielen', 'points' => 10],
+        'haustier' => ['label' => 'Dein Haustier versorgen', 'points' => 10],
     ];
 }
 

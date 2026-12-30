@@ -8,7 +8,7 @@
 // Effekte/Bundles/Profil) funktionieren weiter. Nur für Mitglieder.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
-require_once __DIR__ . '/includes/gamification.php';
+require_once __DIR__ . '/includes/pets.php'; // v10.3.9 Tamagotchi (inkl. Gamification)
 require_once __DIR__ . '/includes/shop.php';
 require_once __DIR__ . '/includes/points.php';
 requireMemberLogin('Bitte einloggen, um den Punkte-Shop zu sehen.');
@@ -458,12 +458,12 @@ include __DIR__ . '/includes/header.php';
             </div>
           </div>
         </div>
-        <?php $shopPet = v70ActivePet((int) $me['id']); ?>
+        <?php $shopPet = null; foreach (petCareMyPets((int) $me['id']) as $sp1039) { if ((int) $sp1039['is_active'] === 1) { $shopPet = $sp1039; } } ?>
         <div class="card shop-side-card shop-pet-card">
           <h3>🐾 Dein Haustier</h3>
           <?php if ($shopPet !== null): ?>
-            <p><?php echo petAnimHtml((string) $shopPet['emoji'], (string) ($shopPet['slug'] ?? ''), 'lg'); ?> <strong><?php echo e((string) $shopPet['name']); ?></strong> Lv.<?php echo (int) $shopPet['level']; ?> <span class="muted small">(+<?php echo (int) $shopPet['bonus_percent']; ?>% Punkte-Bonus)</span></p>
-            <p class="muted small">Tippe es an — es reagiert auf dich.</p>
+            <p><?php echo petCareAnimHtml($shopPet, 'lg'); ?> <strong><?php echo e($shopPet['display_name']); ?></strong> Lv.<?php echo (int) $shopPet['level']; ?> <span class="muted small">(+<?php echo (int) $shopPet['bonus_percent']; ?>% Punkte-Bonus)</span></p>
+            <p class="muted small"><?php echo e($shopPet['mood'][2] . ' ' . $shopPet['mood'][1]); ?> · 🍗 <?php echo (int) $shopPet['hunger']; ?> · 😊 <?php echo (int) $shopPet['happiness']; ?> · ⚡ <?php echo (int) $shopPet['energy']; ?></p>
           <?php else: ?>
             <p><?php echo petAnimHtml('🐶', 'hund', 'lg'); ?> <?php echo petAnimHtml('🐱', 'katze', 'lg'); ?> <?php echo petAnimHtml('🐰', 'hase', 'lg'); ?></p>
             <p class="muted small">Noch kein Haustier — der Hund ist gratis.</p>

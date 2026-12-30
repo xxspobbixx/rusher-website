@@ -79,6 +79,9 @@ function adminNavGroups(): array
             'audit-log'      => ['audit-log.php', 'Audit-Log', '≣'],
             // v6.8: Diagnose, Feature-Schalter, Plugins, Bereinigung, Mod-Log.
             'diagnose'       => ['diagnose.php', 'Diagnose', '✓'],
+            'wochenbericht'  => ['wochenbericht.php', 'Wochenbericht', '📊'], // v11.0.0
+            'sicherheit-check' => ['sicherheit-check.php', 'Sicherheits-Check', '🛡️'], // v11.0.0
+            'v11'            => ['v11.php', 'v11-Funktionen', '✨'], // v11.0.0
             'features'       => ['features.php', 'Features', '▣'],
             // v7.3: Plugin Manager (ersetzt die alte Plugins-Seite).
             'plugins'        => ['plugins.php', 'Plugin Manager', '🧩'],

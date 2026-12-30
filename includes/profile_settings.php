@@ -106,7 +106,7 @@ function notifyTypes101(): array {return [
  'group_invite'=>'Gruppen-Einladungen','group_request'=>'Gruppen-Anfragen','group_post'=>'Gruppen-Beiträge','group_comment'=>'Gruppen-Kommentare','group_role'=>'Gruppen-Rollen',
  'gallery_like'=>'Galerie-Likes','gallery_comment'=>'Galerie-Kommentare','event_reminder'=>'Event-Erinnerungen','event_waitlist'=>'Event-Warteliste','giveaway_win'=>'Gewinnspiele','competition'=>'Wettbewerbe','poll'=>'Umfragen',
  'badge'=>'Badges','streak'=>'Login-Serie','wheel'=>'Glücksrad','shop_gift'=>'Shop-Geschenke','ticket_reply'=>'Ticket-Antworten','feedback_status'=>'Feedback-Status','profile_answer'=>'Profil-Antworten',
- 'apk_approved'=>'Store-Freigaben','quiz_approved'=>'Quiz-Freigaben','store_update'=>'Store-Updates','store_review'=>'Store-Bewertungen','moderation_warning'=>'Moderations-Hinweise','system'=>'System'];}
+ 'apk_approved'=>'Store-Freigaben','quiz_approved'=>'Quiz-Freigaben','store_update'=>'Store-Updates','store_review'=>'Store-Bewertungen','moderation_warning'=>'Moderations-Hinweise','pet_care'=>'Haustier-Pflege','system'=>'System'];}
 function notifyPrefGet(int $memberId,string $type): array {
     $out=['bell'=>1,'email'=>0,'push'=>1];
     try{$s=getPDO()->prepare('SELECT enabled,email_enabled,push_enabled FROM {member_notify_prefs} WHERE member_id=:m AND type=:t');$s->execute([':m'=>$memberId,':t'=>$type]);$r=$s->fetch();if($r)$out=['bell'=>(int)$r['enabled'],'email'=>(int)($r['email_enabled']??0),'push'=>(int)($r['push_enabled']??1)];}catch(Throwable $e){try{$s=getPDO()->prepare('SELECT enabled FROM {member_notify_prefs} WHERE member_id=:m AND type=:t');$s->execute([':m'=>$memberId,':t'=>$type]);$r=$s->fetch();if($r)$out['bell']=(int)$r['enabled'];}catch(Throwable $e2){}}

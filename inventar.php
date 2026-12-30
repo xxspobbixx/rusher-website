@@ -4,7 +4,7 @@
 // und Kaufverlauf. Nur eigenes Inventar, nur für Mitglieder.
 declare(strict_types=1);
 require_once __DIR__ . '/includes/member_auth.php';
-require_once __DIR__ . '/includes/gamification.php';
+require_once __DIR__ . '/includes/pets.php'; // v10.3.9 Tamagotchi (inkl. Gamification)
 require_once __DIR__ . '/includes/profile_v8.php';
 require_once __DIR__ . '/includes/shop.php'; // v8.8.0 Wunschliste
 requireMemberLogin('Bitte einloggen, um dein Inventar zu sehen.');
@@ -119,14 +119,14 @@ include __DIR__ . '/includes/header.php';
     <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
     <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
 
-    <?php $myPets1038 = v70MyPets($myId); if ($myPets1038 !== []): ?>
+    <?php $myPets1038 = petCareMyPets($myId); if ($myPets1038 !== []): ?>
     <h2>🐾 Meine Haustiere (<?php echo count($myPets1038); ?>)</h2>
     <div class="pet-strip">
       <?php foreach ($myPets1038 as $mp1038): ?>
-        <a class="pet-strip-item" href="pets.php"><?php echo petAnimHtml((string) $mp1038['emoji'], (string) ($mp1038['slug'] ?? ''), 'lg'); ?><span class="small"><?php echo e((string) $mp1038['name']); ?> Lv.<?php echo (int) $mp1038['level']; ?><?php echo (int) $mp1038['is_active'] === 1 ? ' · AKTIV' : ''; ?></span></a>
+        <a class="pet-strip-item" href="pets.php"><?php echo petCareAnimHtml($mp1038, 'lg'); ?><span class="small"><?php echo e($mp1038['display_name']); ?> Lv.<?php echo (int) $mp1038['level']; ?> · <?php echo e($mp1038['mood'][2]); ?><?php echo (int) $mp1038['is_active'] === 1 ? ' · AKTIV' : ''; ?></span></a>
       <?php endforeach; ?>
     </div>
-    <p class="muted small">Tippe ein Haustier an — es reagiert. Füttern und aktiv setzen geht auf der <a href="pets.php">Haustier-Seite</a>.</p>
+    <p class="muted small">Tippe ein Haustier an — es reagiert. Pflegen, füttern und aktiv setzen geht auf der <a href="pets.php">Haustier-Seite</a>.</p>
     <?php endif; ?>
     <h2>👤 Meine Items (<?php echo count($inventory); ?>)</h2>
     <?php if ($inventory === []): ?>

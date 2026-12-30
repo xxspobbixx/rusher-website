@@ -14,6 +14,27 @@
   var INITIAL = app.getAttribute('data-initial') || '';
   var EMOJIS = ['😀','😂','🤣','😊','😍','😎','🤔','😅','😴','🤯','🥳','😭','😡','👍','👎','👏','🙏','💪','🔥','❤️','💯','🎉','🎮','🏆','⚽','🍕','☕','🚀','⭐','💡','✅','❌','👀','🙌','🤝','💬','📸','🎵','🌙','☀️','🐱','🐶','🦊','🐼','🍀','💎','🛡️','⚔️','🎯','🧠','👑','💥','🌈','🍔','🍺','🎁','📌','🔔','⏰','📅','💻','📱','🎧','🕹️'];
   var REACTIONS = ['❤️','👍','😂','😮','😢','🔥','🎉'];
+  /* v11.0.0: Sticker-Pakete kommen aus includes/v11_chat.php (data-stickers),
+     gesendet wird der Textcode :code:. */
+  var STICKER_PACKS = {};
+  try { STICKER_PACKS = JSON.parse(app.getAttribute('data-stickers') || '{}') || {}; } catch (e) { STICKER_PACKS = {}; }
+  var STICKER_MAP = {};
+  Object.keys(STICKER_PACKS).forEach(function (pack) {
+    Object.keys(STICKER_PACKS[pack] || {}).forEach(function (code) {
+      var pair = STICKER_PACKS[pack][code];
+      STICKER_MAP[code] = Array.isArray(pair) ? pair[0] : pair;
+    });
+  });
+  function renderStickers(html, big) {
+    if (!Object.keys(STICKER_MAP).length || html.indexOf(':') === -1) return html;
+    return html.split(/(<[^>]+>)/g).map(function (part) {
+      if (part.charAt(0) === '<') return part;
+      return part.replace(/:([a-z0-9_]+):/g, function (whole, code) {
+        if (!STICKER_MAP[code]) return whole;
+        return '<span class="chat-sticker' + (big ? ' chat-sticker-big' : '') + '" title=":' + code + ':">' + STICKER_MAP[code] + '</span>';
+      });
+    }).join('');
+  }
 
   function $(id) { return document.getElementById(id); }
   /* v8.1.1: API-Listen robust normalisieren. Die Bootstrap-API liefert
@@ -88,11 +109,9 @@
     var inner = url ? '<img src="' + esc(url) + '" alt="">' : esc(icon || initials(name));
     return '<span class="chat-avatar">' + inner + (online ? '<span class="chat-online-dot"></span>' : '') + '</span>';
   }
-  function bodyHtml(text, serverHtml) {
-    if (serverHtml) return serverHtml;
-    var html = esc(text);
-    html = html.replace(/@([\p{L}\p{N}_.\-]{2,32})/gu, '<span class="chat-mention">@$1</span>');
-    return html;
+  function bodyHtml(text, serverHtml, stickerOnly) {
+    var html = serverHtml || esc(text).replace(/@([\p{L}\p{N}_.\-]{2,32})/gu, '<span class="chat-mention">@$1</span>');
+    return renderStickers(html, !!stickerOnly);
   }
 
   /* ---------- API ---------- */
@@ -211,7 +230,13 @@
       mentionsMe: !!(m.mentions_me || (ME_NAME && String(m.body || '').indexOf('@' + ME_NAME) !== -1)),
       canEdit: m.can_edit, canDelete: m.can_delete,
       reported: !!(m.reported || m.is_reported),
-      read: !!(m.read || m.seen || m.is_read)
+      read: !!(m.read || m.seen || m.is_read),
+      poll: m.poll || null,
+      bookmarked: !!m.bookmarked,
+      threadCount: parseInt(m.thread_count || 0, 10) || 0,
+      linkPreview: m.link_preview || null,
+      stickerOnly: !!m.sticker_only,
+      convName: m.conv_name || ''
     };
   }
   function normMember(m) {
@@ -231,7 +256,8 @@
     current: null, messages: [], readUpTo: 0, typing: [],
     token: 0, abort: null, membersToken: 0,
     replyTo: null, imageFile: null, searchTab: 'chats', searchQ: '',
-    members: [], highlightId: 0, hasMore: false, loadingOlder: false
+    members: [], highlightId: 0, hasMore: false, loadingOlder: false,
+    unreadNew: 0, seenReminders: {}
   };
   var els = {
     listStatus: $('chatListStatus'), roomList: $('chatRoomList'), privateList: $('chatPrivateList'),
@@ -252,8 +278,16 @@
     emojiPanel: $('chatEmojiPanel'), convMenu: $('chatConvMenu'),
     membersPane: $('chatMembersPane'), memberList: $('chatMemberList'),
     membersStatus: $('chatMembersStatus'), memberSearch: $('chatMemberSearch'),
-    membersTitle: $('chatMembersTitle')
+    membersTitle: $('chatMembersTitle'), unreadJump: $('chatUnreadJump')
   };
+  /* v11.0.0: fällige Erinnerungen als Toast (genau einmal je ID). */
+  function showRemindersDue(list) {
+    asList(list).forEach(function (r) {
+      if (!r || !r.id || state.seenReminders[r.id]) return;
+      state.seenReminders[r.id] = true;
+      toast(r.text || '⏰ Erinnerung an eine Nachricht.');
+    });
+  }
 
   /* ---------- Modal ---------- */
   function showModal(title, bodyHtml, actions) {
@@ -347,6 +381,7 @@
   }
   function applyBootstrap(data) {
     if (data.me) state.meInfo = data.me;
+    if (data.reminders_due) showRemindersDue(data.reminders_due);
     var convs = convList(data);
     var rooms = asList(data.rooms || data.my_rooms || (data.conversations && data.conversations.rooms));
     var pub = asList(data.public_rooms || data.publicRooms || data.discover);
@@ -407,7 +442,7 @@
       sub = state.typing.map(function (t) { return t.name; }).join(', ') + ' schreibt …';
     } else if (c.kind === 'room') {
       sub = (c.memberCount ? c.memberCount + ' Mitglieder' : 'Raum') +
-        (c.slowmode ? ' · Slowmode ' + c.slowmode + ' s' : '') +
+        (c.slowmode ? ' · 🐌 Slowmode ' + c.slowmode + ' s' + (c.slowWait ? ' (noch ' + c.slowWait + ' s warten)' : '') : '') +
         (c.locked ? ' · 🔒 gesperrt' : '') + (c.muted ? ' · 🔕 stumm' : '');
     } else {
       sub = c.online ? '🟢 Online' : (c.username ? '@' + c.username : 'Privater Chat');
@@ -436,6 +471,8 @@
     state.readUpTo = 0;
     state.typing = [];
     state.hasMore = false;
+    state.unreadNew = 0;
+    if (els.unreadJump) els.unreadJump.hidden = true;
     state.highlightId = opts.highlightId || 0;
     clearReply();
     clearImage();
@@ -474,6 +511,8 @@
         if (n[k] !== '' && n[k] !== 0 && n[k] !== false && n[k] !== null) state.current[k] = n[k];
       });
       if (info.joined !== undefined || info.is_member !== undefined) state.current.joined = n.joined;
+      if (info.slowmode_seconds !== undefined) state.current.slowmode = parseInt(info.slowmode_seconds, 10) || 0;
+      state.current.slowWait = parseInt(info.slowmode_wait || 0, 10) || 0;
       state.current.pinned = info.pinned || null; state.current.canModerate = !!info.can_moderate;
       renderConvHead();
     } else if (info.display_name || info.username) {
@@ -490,6 +529,10 @@
     var signal = state.abort ? state.abort.signal : undefined;
     return apiGet('messages', { conv: conv.conv }, signal).then(function (data) {
       if (token !== state.token || !state.current || state.current.conv !== conv.conv) return; // veraltet
+      if (data.reminders_due) showRemindersDue(data.reminders_due);
+      var prevMaxId = state.messages.length ? state.messages[state.messages.length - 1].id : 0;
+      var box = els.messagesBox;
+      var wasNearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
       applyConvInfo(data);
       var msgs = asList(data.messages || data.items).map(normMsg).filter(function (m) { return m.id; });
       // Ältere, bereits geladene Einträge behalten, Rest frisch mergen
@@ -504,6 +547,18 @@
       setTyping(data.typing || []);
       els.loading.hidden = true;
       renderMessages(initial);
+      /* v11.0.0: Ungelesen-Sprung — neue Nachrichten, während man oben liest. */
+      if (!initial && prevMaxId && !wasNearBottom) {
+        var fresh = state.messages.filter(function (m) { return m.id > prevMaxId && !m.mine; }).length;
+        if (fresh > 0) {
+          state.unreadNew += fresh;
+          els.unreadJump.textContent = '↓ ' + state.unreadNew + (state.unreadNew === 1 ? ' neue Nachricht' : ' neue Nachrichten');
+          els.unreadJump.hidden = false;
+        }
+      } else if (wasNearBottom || initial) {
+        state.unreadNew = 0;
+        els.unreadJump.hidden = true;
+      }
       markRead();
     }).catch(function (err) {
       if (token !== state.token || (err && err.name === 'AbortError')) return;
@@ -550,6 +605,34 @@
     return !!(state.meInfo.is_admin || state.meInfo.is_mod ||
       (state.current && (state.current.myRole === 'moderator' || state.current.myRole === 'owner')));
   }
+  /* v11.0.0: Umfrage-Karte (Abstimmen per Klick auf eine Option). */
+  function pollHtml(m) {
+    var poll = m.poll;
+    if (!poll) return '';
+    var html = '<div class="chat-poll" data-poll="' + poll.id + '">' +
+      '<p class="chat-poll-question">📊 ' + esc(poll.question) + '</p>';
+    (poll.options || []).forEach(function (o) {
+      html += '<button type="button" class="chat-poll-option' + (o.mine ? ' mine' : '') + '"' +
+        ' data-poll-vote="' + poll.id + '" data-option="' + o.id + '"' + (poll.ended ? ' disabled' : '') + '>' +
+        '<span class="chat-poll-bar" style="width:' + (parseInt(o.percent, 10) || 0) + '%"></span>' +
+        '<span class="chat-poll-label">' + (o.mine ? '✓ ' : '') + esc(o.label) + '</span>' +
+        '<span class="chat-poll-count">' + (parseInt(o.votes, 10) || 0) + ' · ' + (parseInt(o.percent, 10) || 0) + '%</span>' +
+        '</button>';
+    });
+    html += '<p class="chat-poll-meta">' + (parseInt(poll.total_votes, 10) || 0) + ' Stimmen' +
+      (poll.ended ? ' · beendet' : (poll.ends_at ? ' · endet ' + esc(fmtListTime(poll.ends_at)) + ' ' + esc(fmtTime(poll.ends_at)) + ' Uhr' : '')) +
+      (poll.my_vote && !poll.ended ? ' · Tippen ändert deine Stimme' : '') + '</p></div>';
+    return html;
+  }
+  /* v11.0.0: Sichere Link-Vorschau (Allowlist, Server ruft nichts ab). */
+  function linkPreviewHtml(m) {
+    var lp = m.linkPreview;
+    if (!lp || !lp.url) return '';
+    return '<a class="chat-link-preview" href="' + esc(lp.url) + '" target="_blank" rel="noopener noreferrer">' +
+      (lp.thumbnail ? '<img src="' + esc(lp.thumbnail) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') +
+      '<span class="chat-link-preview-main"><strong>' + esc(lp.icon || '🔗') + ' ' + esc(lp.title || lp.provider || 'Link') + '</strong>' +
+      '<small>' + esc(lp.subtitle || '') + '</small></span></a>';
+  }
   function msgHtml(m, grouped) {
     var isRoom = state.current && state.current.kind === 'room';
     var html = '<div class="chat-msg' + (m.mine ? ' mine' : '') + (grouped ? ' grouped' : '') +
@@ -575,8 +658,11 @@
       if (m.image) { var isGif = /\.gif(\?|$)/i.test(m.image); html += '<a class="chat-msg-media" href="' + esc(m.image) + '" target="_blank" rel="noopener"><img class="chat-msg-image' + (isGif ? ' is-gif' : '') + '" src="' + esc(m.image) + '" alt="' + (isGif ? 'GIF' : 'Bild') + '" loading="lazy">' + (isGif ? '<span class="chat-gif-badge">GIF</span>' : '') + '</a>'; }
       if (m.voice) html += '<span class="chat-voice"><span class="chat-voice-label">🎤 Sprachnachricht</span><audio controls preload="metadata" src="' + esc(m.voice) + '"></audio></span>';
       if (m.file) html += '<a class="chat-file-card" href="' + esc(m.file) + '" download="' + esc(m.fileName || 'Datei') + '"><span>📎</span><span><strong>' + esc(m.fileName || 'Datei') + '</strong><br><small>' + esc(fmtSize(m.fileSize)) + ' · Herunterladen</small></span></a>';
-      if (m.body) html += bodyHtml(m.body, m.bodyHtml);
-      html += '<div class="chat-meta"><span>' + esc(fmtTime(m.createdAt)) + '</span>' +
+      if (m.body) html += bodyHtml(m.body, m.bodyHtml, m.stickerOnly);
+      html += pollHtml(m);
+      html += linkPreviewHtml(m);
+      html += '<div class="chat-meta">' + (m.bookmarked ? '<span title="Gespeichert">🔖</span>' : '') +
+        '<span>' + esc(fmtTime(m.createdAt)) + '</span>' +
         (m.edited ? '<span>(bearbeitet)</span>' : '');
       if (m.mine && state.current && state.current.kind === 'user') {
         var seen = m.read || (state.readUpTo && m.id <= state.readUpTo);
@@ -585,6 +671,10 @@
       html += '</div>';
     }
     html += '</div>';
+    if (!m.deleted && m.threadCount > 0) {
+      html += '<button type="button" class="chat-thread-btn" data-act="thread" data-msg-id="' + m.id + '">🧵 ' +
+        m.threadCount + (m.threadCount === 1 ? ' Antwort' : ' Antworten') + ' · Thread ansehen</button>';
+    }
     if (!m.deleted && m.reactions.length) {
       html += '<div class="chat-reactions">' + m.reactions.map(function (r) {
         return '<button type="button" class="chat-reaction' + (r.mine ? ' mine' : '') +
@@ -670,6 +760,20 @@
       });
   });
 
+  /* v11.0.0: Ungelesen-Sprung-Button */
+  els.unreadJump.addEventListener('click', function () {
+    els.messagesBox.scrollTop = els.messagesBox.scrollHeight;
+    state.unreadNew = 0;
+    els.unreadJump.hidden = true;
+  });
+  els.messagesBox.addEventListener('scroll', function () {
+    var box = els.messagesBox;
+    if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) {
+      state.unreadNew = 0;
+      els.unreadJump.hidden = true;
+    }
+  });
+
   /* ---------- Aktionen an einer Nachricht ---------- */
   function findMsg(id) {
     return state.messages.filter(function (m) { return m.id === id; })[0] || null;
@@ -679,9 +783,191 @@
       .then(function () { loadMessages(state.token, false); })
       .catch(function (err) { toast(err.message); });
   }
+  /* ===== v11.0.0: Umfrage / Planen / Erinnern / Thread / Gespeichert ===== */
+  function localInputValue(d) {
+    function pad(n) { return String(n).padStart(2, '0'); }
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+      'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function pollCreateModal() {
+    var c = state.current;
+    if (!c || c.kind !== 'room') { toast('Umfragen gehen nur in Räumen.'); return; }
+    if (!c.joined) { toast('Tritt zuerst dem Raum bei.'); return; }
+    showModal('📊 Umfrage erstellen',
+      '<label>Frage<input type="text" id="chatPollQuestion" maxlength="200" placeholder="z. B. Wann spielen wir am Wochenende?"></label>' +
+      '<label>Antworten (eine pro Zeile, 2–8)<textarea id="chatPollOptions" rows="4" maxlength="700" placeholder="Samstag&#10;Sonntag"></textarea></label>' +
+      '<label>Laufzeit<select id="chatPollDuration">' +
+      '<option value="0">Offen (kein Ende)</option><option value="1">1 Stunde</option>' +
+      '<option value="6">6 Stunden</option><option value="24" selected>24 Stunden</option>' +
+      '<option value="72">3 Tage</option><option value="168">7 Tage</option></select></label>',
+      [{ label: 'Abbrechen' }, { label: 'Umfrage starten', primary: true, keepOpen: true, onClick: function () {
+        var question = (($('chatPollQuestion') || {}).value || '').trim();
+        var options = (($('chatPollOptions') || {}).value || '').split('\n')
+          .map(function (o) { return o.trim(); }).filter(Boolean);
+        if (question.length < 3) { toast('Bitte eine Frage eingeben (mind. 3 Zeichen).'); return; }
+        if (options.length < 2 || options.length > 8) { toast('Bitte 2 bis 8 Antworten eingeben (eine pro Zeile).'); return; }
+        apiPost('poll_create', { conv: c.conv, question: question,
+          options_json: JSON.stringify(options),
+          duration_hours: ($('chatPollDuration') || {}).value || '0' })
+          .then(function (data) {
+            closeModal();
+            toast(data.msg || 'Umfrage erstellt. 📊');
+            if (data.message) afterSend(data); else loadMessages(state.token, false);
+          })
+          .catch(function (err) { toast(err.message); });
+      } }]);
+  }
+  function scheduleModal() {
+    var c = state.current;
+    if (!c) { toast('Wähle zuerst einen Chat.'); return; }
+    if (!canWrite(c)) { toast('Hier kannst du gerade nicht schreiben.'); return; }
+    var when = new Date(Date.now() + 60 * 60 * 1000);
+    showModal('🕐 Nachricht planen',
+      '<p>Die Nachricht wird zum gewählten Zeitpunkt automatisch gesendet, sobald jemand den Chat öffnet (kein Cron nötig).</p>' +
+      '<label>Nachricht<textarea id="chatScheduleBody" rows="3" maxlength="2000">' + esc(els.input.value.trim()) + '</textarea></label>' +
+      '<label>Senden am<input type="datetime-local" id="chatScheduleAt" value="' + localInputValue(when) + '"></label>',
+      [{ label: 'Abbrechen' }, { label: 'Planen', primary: true, keepOpen: true, onClick: function () {
+        var body = (($('chatScheduleBody') || {}).value || '').trim();
+        var at = new Date((($('chatScheduleAt') || {}).value || ''));
+        if (!body) { toast('Bitte einen Text eingeben.'); return; }
+        if (isNaN(at.getTime()) || at.getTime() < Date.now() + 30000) { toast('Der Zeitpunkt muss in der Zukunft liegen.'); return; }
+        apiPost('schedule_create', { conv: c.conv, body: body, send_at_ts: Math.floor(at.getTime() / 1000) })
+          .then(function (data) {
+            closeModal();
+            if (els.input.value.trim() === body) { els.input.value = ''; autoGrow(); }
+            toast(data.msg || 'Nachricht geplant. 🕐');
+          })
+          .catch(function (err) { toast(err.message); });
+      } }]);
+  }
+  function reminderModal(m) {
+    function setReminder(ts) {
+      apiPost('reminder_create', { message_id: m.id, remind_at_ts: Math.floor(ts / 1000) })
+        .then(function (data) { toast(data.msg || 'Erinnerung gesetzt. ⏰'); })
+        .catch(function (err) { toast(err.message); });
+    }
+    var tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1); tomorrow.setHours(9, 0, 0, 0);
+    showModal('⏰ An diese Nachricht erinnern',
+      '<p>' + esc(String(m.body || 'Nachricht').slice(0, 160)) + '</p><p>Wann soll ich dich erinnern?</p>',
+      [{ label: 'In 1 Stunde', onClick: function () { setReminder(Date.now() + 3600000); } },
+       { label: 'In 3 Stunden', onClick: function () { setReminder(Date.now() + 3 * 3600000); } },
+       { label: 'Morgen 9 Uhr', primary: true, onClick: function () { setReminder(tomorrow.getTime()); } },
+       { label: 'Abbrechen' }]);
+  }
+  function threadModal(m) {
+    showModal('🧵 Thread', '<p class="chat-empty">Thread wird geladen …</p>',
+      [{ label: 'Schließen' },
+       { label: 'Im Thread antworten', primary: true, keepOpen: true, onClick: function () {
+         var input = $('chatThreadReply');
+         var text = input ? input.value.trim() : '';
+         if (!text || !state.current) { toast('Bitte eine Antwort eingeben.'); return; }
+         var rootId = parseInt(($('chatThreadRoot') || {}).value || m.id, 10);
+         apiPost('send', { conv: state.current.conv, body: text, reply_to: rootId })
+           .then(function () { toast('Antwort gesendet. 🧵'); loadMessages(state.token, false); threadModal(m); })
+           .catch(function (err) { toast(err.message); });
+       } }]);
+    apiGet('thread', { message_id: m.id }).then(function (data) {
+      var root = data.root ? normMsg(data.root) : m;
+      var replies = asList(data.replies).map(normMsg);
+      function line(x, isRoot) {
+        return '<div class="chat-thread-msg' + (isRoot ? ' root' : '') + '"><strong>' + esc(x.senderName) + '</strong> ' +
+          '<small>' + esc(fmtListTime(x.createdAt)) + ' ' + esc(fmtTime(x.createdAt)) + '</small>' +
+          '<div>' + (x.deleted ? '<em>Nachricht gelöscht</em>' : bodyHtml(x.body, x.bodyHtml, x.stickerOnly)) + '</div></div>';
+      }
+      $('chatModalBody').innerHTML =
+        '<input type="hidden" id="chatThreadRoot" value="' + root.id + '">' +
+        line(root, true) +
+        (replies.length ? replies.map(function (x) { return line(x, false); }).join('')
+          : '<p class="chat-empty">Noch keine Antworten — schreib die erste!</p>') +
+        '<textarea id="chatThreadReply" rows="2" maxlength="2000" placeholder="Im Thread antworten …"></textarea>';
+    }).catch(function (err) {
+      $('chatModalBody').innerHTML = '<p class="chat-empty">' + esc(err.message) + '</p>';
+    });
+  }
+  function messageResultHtml(raw) {
+    var m = normMsg(raw);
+    var conv = m.conv || raw.conv || '';
+    return '<button type="button" class="chat-result-item" data-result-conv="' + esc(conv) +
+      '" data-result-msg="' + m.id + '"><strong>' + esc(m.senderName) + '</strong>' +
+      (m.convName ? ' · ' + esc(m.convName) : '') + ' · ' +
+      esc(fmtListTime(m.createdAt)) + ' ' + esc(fmtTime(m.createdAt)) +
+      '<small>' + esc(String(m.body || (m.image ? '📷 Bild' : '🎙️ Sprachnachricht')).slice(0, 180)) + '</small></button>';
+  }
+  function savedModal() {
+    showModal('🔖 Gespeicherte Nachrichten', '<p class="chat-empty">Wird geladen …</p>', [{ label: 'Schließen' }]);
+    apiGet('bookmarks').then(function (data) {
+      var list = asList(data.results);
+      $('chatModalBody').innerHTML = list.length
+        ? list.map(messageResultHtml).join('')
+        : '<p class="chat-empty">Noch nichts gespeichert. Tippe bei einer Nachricht auf ⋯ und wähle „Merken“.</p>';
+      bindResultItems($('chatModalBody'));
+    }).catch(function (err) { $('chatModalBody').innerHTML = '<p class="chat-empty">' + esc(err.message) + '</p>'; });
+  }
+  function bindResultItems(box) {
+    if (!box) return;
+    box.querySelectorAll('[data-result-conv]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        closeModal();
+        openConv(btn.getAttribute('data-result-conv'), {
+          highlightId: parseInt(btn.getAttribute('data-result-msg'), 10) || 0
+        });
+      });
+    });
+  }
+  function scheduledModal() {
+    showModal('🕐 Geplante Nachrichten', '<p class="chat-empty">Wird geladen …</p>', [{ label: 'Schließen' }]);
+    apiGet('scheduled_list').then(function (data) {
+      var list = asList(data.results);
+      $('chatModalBody').innerHTML = list.length ? list.map(function (item) {
+        return '<div class="chat-plan-item"><div><strong>' + esc(item.conv_name || '') + '</strong> · ' +
+          esc(fmtListTime(item.send_at)) + ' ' + esc(fmtTime(item.send_at)) + ' Uhr<small>' +
+          esc(String(item.body || '').slice(0, 160)) + '</small></div>' +
+          '<button type="button" class="btn btn-small btn-ghost" data-schedule-cancel="' + item.id + '">Löschen</button></div>';
+      }).join('') : '<p class="chat-empty">Keine geplanten Nachrichten. Über ⋯ oben im Chat kannst du eine planen.</p>';
+      $('chatModalBody').querySelectorAll('[data-schedule-cancel]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          apiPost('schedule_cancel', { id: btn.getAttribute('data-schedule-cancel') })
+            .then(function (res) { toast(res.msg || 'Gelöscht.'); scheduledModal(); })
+            .catch(function (err) { toast(err.message); });
+        });
+      });
+    }).catch(function (err) { $('chatModalBody').innerHTML = '<p class="chat-empty">' + esc(err.message) + '</p>'; });
+  }
+  function remindersModal() {
+    showModal('⏰ Meine Erinnerungen', '<p class="chat-empty">Wird geladen …</p>', [{ label: 'Schließen' }]);
+    apiGet('reminders_list').then(function (data) {
+      var list = asList(data.results);
+      $('chatModalBody').innerHTML = list.length ? list.map(function (item) {
+        return '<div class="chat-plan-item"><button type="button" class="chat-result-item" data-result-conv="' +
+          esc(item.conv) + '" data-result-msg="' + item.message_id + '"><strong>' +
+          esc(fmtListTime(item.remind_at)) + ' ' + esc(fmtTime(item.remind_at)) + ' Uhr</strong> · ' +
+          esc(item.conv_name || '') + '<small>' + esc(String(item.body || '').slice(0, 160)) + '</small></button>' +
+          '<button type="button" class="btn btn-small btn-ghost" data-reminder-cancel="' + item.id + '">Löschen</button></div>';
+      }).join('') : '<p class="chat-empty">Keine offenen Erinnerungen. Tippe bei einer Nachricht auf ⋯ und wähle „Erinnern“.</p>';
+      bindResultItems($('chatModalBody'));
+      $('chatModalBody').querySelectorAll('[data-reminder-cancel]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          apiPost('reminder_cancel', { id: btn.getAttribute('data-reminder-cancel') })
+            .then(function (res) { toast(res.msg || 'Gelöscht.'); remindersModal(); })
+            .catch(function (err) { toast(err.message); });
+        });
+      });
+    }).catch(function (err) { $('chatModalBody').innerHTML = '<p class="chat-empty">' + esc(err.message) + '</p>'; });
+  }
   function msgMenu(m) {
     var actions = [];
     actions.push({ label: '↩️ Antworten', onClick: function () { startReply(m); } });
+    actions.push({ label: '🧵 Thread ansehen' + (m.threadCount ? ' (' + m.threadCount + ')' : ''), onClick: function () { threadModal(m); } });
+    actions.push({ label: m.bookmarked ? '🔖 Nicht mehr merken' : '🔖 Merken', onClick: function () {
+      apiPost('bookmark_toggle', { message_id: m.id })
+        .then(function (data) { m.bookmarked = !!data.bookmarked; toast(data.msg || 'Gespeichert.'); renderMessages(false); })
+        .catch(function (err) { toast(err.message); });
+    } });
+    actions.push({ label: '⏰ Erinnern …', onClick: function () { reminderModal(m); } });
+    if (state.current && state.current.kind === 'room' && state.current.joined) {
+      actions.push({ label: '📊 Umfrage erstellen', onClick: pollCreateModal });
+    }
+    actions.push({ label: '🕐 Nachricht planen', onClick: scheduleModal });
     if (canEdit(m)) actions.push({ label: '✏️ Bearbeiten', onClick: function () { editMsg(m); } });
     if (canDelete(m)) actions.push({ label: '🗑️ Löschen', onClick: function () { deleteMsg(m); } });
     else if (m.mine && state.current && state.current.kind === 'room') {
@@ -765,6 +1051,19 @@
   }
   $('chatReplyCancel').addEventListener('click', clearReply);
   els.messageList.addEventListener('click', function (ev) {
+    var vote = ev.target.closest('[data-poll-vote]');
+    if (vote && !vote.disabled) {
+      vote.disabled = true;
+      apiPost('poll_vote', { poll_id: vote.getAttribute('data-poll-vote'), option_id: vote.getAttribute('data-option') })
+        .then(function (data) {
+          var msgEl = vote.closest('[data-msg]');
+          var msg = msgEl ? findMsg(parseInt(msgEl.getAttribute('data-msg'), 10)) : null;
+          if (msg && data.poll) { msg.poll = data.poll; renderMessages(false); }
+          else loadMessages(state.token, false);
+        })
+        .catch(function (err) { vote.disabled = false; toast(err.message); });
+      return;
+    }
     var unpin = ev.target.closest('[data-unpin]');
     if (unpin) { apiPost('pin', { message_id: unpin.getAttribute('data-unpin'), pin: '0' }).then(function () { loadMessages(state.token, false); }).catch(function (err) { toast(err.message); }); return; }
     var reactBtn = ev.target.closest('[data-react]');
@@ -775,6 +1074,7 @@
     if (!m) return;
     var act = btn.getAttribute('data-act');
     if (act === 'reply') startReply(m);
+    else if (act === 'thread') threadModal(m);
     else if (act === 'menu') msgMenu(m);
     else if (act === 'react') {
       var bar = els.messageList.querySelector('[data-react-bar="' + m.id + '"]');
@@ -887,19 +1187,47 @@
       sendCurrent();
     }
   });
-  /* Emoji-Auswahl */
-  els.emojiPanel.innerHTML = EMOJIS.map(function (e) {
-    return '<button type="button" data-emoji="' + e + '" aria-label="Emoji ' + e + '">' + e + '</button>';
-  }).join('');
+  /* Emoji-Auswahl (v11.0.0: mit Sticker-Tab im selben Panel) */
+  els.emojiPanel.innerHTML =
+    '<div class="chat-emoji-tabs">' +
+    '<button type="button" data-emoji-tab="emoji" class="active">😊 Emoji</button>' +
+    '<button type="button" data-emoji-tab="sticker">🏆 Sticker</button></div>' +
+    '<div class="chat-emoji-grid" data-emoji-pane="emoji">' + EMOJIS.map(function (e) {
+      return '<button type="button" data-emoji="' + e + '" aria-label="Emoji ' + e + '">' + e + '</button>';
+    }).join('') + '</div>' +
+    '<div class="chat-sticker-pane" data-emoji-pane="sticker" hidden>' +
+    Object.keys(STICKER_PACKS).map(function (pack) {
+      return '<p class="chat-sticker-pack">' + esc(pack) + '</p><div class="chat-sticker-grid">' +
+        Object.keys(STICKER_PACKS[pack] || {}).map(function (code) {
+          var pair = STICKER_PACKS[pack][code];
+          var emoji = Array.isArray(pair) ? pair[0] : pair;
+          var label = Array.isArray(pair) ? (pair[1] || code) : code;
+          return '<button type="button" data-sticker="' + esc(code) + '" title="' + esc(label) + ' (:' + esc(code) + ':)" aria-label="Sticker ' + esc(label) + '">' +
+            '<span>' + emoji + '</span><small>' + esc(label) + '</small></button>';
+        }).join('') + '</div>';
+    }).join('') + '</div>';
   $('chatEmojiBtn').addEventListener('click', function () {
     els.emojiPanel.hidden = !els.emojiPanel.hidden;
     this.setAttribute('aria-expanded', els.emojiPanel.hidden ? 'false' : 'true');
   });
   els.emojiPanel.addEventListener('click', function (ev) {
+    var tab = ev.target.closest('[data-emoji-tab]');
+    if (tab) {
+      var which = tab.getAttribute('data-emoji-tab');
+      els.emojiPanel.querySelectorAll('[data-emoji-tab]').forEach(function (t) {
+        t.classList.toggle('active', t === tab);
+      });
+      els.emojiPanel.querySelectorAll('[data-emoji-pane]').forEach(function (pane) {
+        pane.hidden = pane.getAttribute('data-emoji-pane') !== which;
+      });
+      return;
+    }
+    var sticker = ev.target.closest('[data-sticker]');
     var b = ev.target.closest('[data-emoji]');
-    if (!b) return;
+    var insert = sticker ? ':' + sticker.getAttribute('data-sticker') + ': ' : (b ? b.getAttribute('data-emoji') : '');
+    if (!insert) return;
     var pos = els.input.selectionStart || els.input.value.length;
-    els.input.value = els.input.value.slice(0, pos) + b.getAttribute('data-emoji') + els.input.value.slice(pos);
+    els.input.value = els.input.value.slice(0, pos) + insert + els.input.value.slice(pos);
     els.input.focus();
     autoGrow();
   });
@@ -1075,6 +1403,11 @@
     var c = state.current;
     if (!c) return;
     var items = [];
+    if (c.kind === 'room' && c.joined) items.push(['📊 Umfrage erstellen', 'poll']);
+    if (canWrite(c)) items.push(['🕐 Nachricht planen', 'schedule']);
+    items.push(['🔖 Gespeicherte Nachrichten', 'saved']);
+    items.push(['🕐 Geplante Nachrichten', 'scheduled']);
+    items.push(['⏰ Meine Erinnerungen', 'reminders']);
     items.push(['🔕 ' + (c.muted ? 'Stummschaltung aufheben' : 'Stumm schalten'), 'mute']);
     items.push(['🗄️ ' + (c.archived ? 'Aus Archiv holen' : 'Archivieren'), 'archive']);
     if (c.kind === 'user') items.push(['🙈 Chat ausblenden', 'hide']);
@@ -1093,7 +1426,12 @@
     var c = state.current;
     var act = b.getAttribute('data-conv-act');
     els.convMenu.hidden = true;
-    if (act === 'mute') convAction('mute_pref', { conv: c.conv, muted: c.muted ? 0 : 1 }, c.muted ? 'Stummschaltung aufgehoben.' : 'Chat stumm geschaltet. 🔕');
+    if (act === 'poll') pollCreateModal();
+    else if (act === 'schedule') scheduleModal();
+    else if (act === 'saved') savedModal();
+    else if (act === 'scheduled') scheduledModal();
+    else if (act === 'reminders') remindersModal();
+    else if (act === 'mute') convAction('mute_pref', { conv: c.conv, muted: c.muted ? 0 : 1 }, c.muted ? 'Stummschaltung aufgehoben.' : 'Chat stumm geschaltet. 🔕');
     else if (act === 'archive') convAction('archive', { conv: c.conv, archived: c.archived ? 0 : 1 }, c.archived ? 'Aus dem Archiv geholt.' : 'Chat archiviert. 🗄️');
     else if (act === 'join') joinRoom(c);
     else if (act === 'hide') {
@@ -1200,7 +1538,7 @@
   });
   els.search.addEventListener('input', function () {
     state.searchQ = els.search.value.trim();
-    els.searchTabs.hidden = !(state.searchQ || state.searchTab !== 'chats');
+    els.searchTabs.hidden = false; // v11.0.0: Tabs (inkl. 🔖) immer sichtbar
     clearTimeout(searchTimer);
     searchTimer = setTimeout(runSearch, 350);
   });
@@ -1221,7 +1559,16 @@
     }
     els.convWrap.hidden = true;
     els.searchResults.hidden = false;
-    if (state.searchTab === 'members') {
+    if (state.searchTab === 'saved') {
+      els.searchResults.innerHTML = '<p class="chat-empty">Gespeicherte Nachrichten werden geladen …</p>';
+      apiGet('bookmarks').then(function (data) {
+        if (state.searchTab !== 'saved') return;
+        var list = asList(data.results);
+        els.searchResults.innerHTML = list.length
+          ? '<h2 class="chat-section-title">🔖 Gespeichert</h2>' + list.map(messageResultHtml).join('')
+          : '<p class="chat-empty">Noch nichts gespeichert. Tippe bei einer Nachricht auf ⋯ und wähle „Merken“.</p>';
+      }).catch(function (err) { els.searchResults.innerHTML = '<p class="chat-empty">' + esc(err.message) + '</p>'; });
+    } else if (state.searchTab === 'members') {
       if (!q) {
         els.searchResults.innerHTML = '<h2 class="chat-section-title">🟢 Gerade online</h2>' +
           (state.online.length ? state.online.map(memberResultHtml).join('') : '<p class="chat-empty">Gerade niemand online — tippe einen Namen ein.</p>');
@@ -1245,14 +1592,9 @@
       apiGet('search_messages', { q: q }).then(function (data) {
         if (state.searchTab !== 'messages' || state.searchQ !== q) return;
         var list = asList(data.messages || data.results || data.items);
-        els.searchResults.innerHTML = list.length ? list.map(function (raw) {
-          var m = normMsg(raw);
-          var conv = m.conv || raw.conv || '';
-          return '<button type="button" class="chat-result-item" data-result-conv="' + esc(conv) +
-            '" data-result-msg="' + m.id + '"><strong>' + esc(m.senderName) + '</strong> · ' +
-            esc(fmtListTime(m.createdAt)) + ' ' + esc(fmtTime(m.createdAt)) +
-            '<small>' + esc(String(m.body || (m.image ? '📷 Bild' : '🎙️ Sprachnachricht')).slice(0, 180)) + '</small></button>';
-        }).join('') : '<p class="chat-empty">Nichts gefunden.</p>';
+        els.searchResults.innerHTML = list.length
+          ? list.map(messageResultHtml).join('')
+          : '<p class="chat-empty">Nichts gefunden.</p>';
       }).catch(function (err) { els.searchResults.innerHTML = '<p class="chat-empty">' + esc(err.message) + '</p>'; });
     }
   }
@@ -1310,6 +1652,7 @@
     loadBootstrap();
     if (state.current) loadMessages(state.token, false);
   });
+  try { showRemindersDue(JSON.parse(app.getAttribute('data-reminders-due') || '[]')); } catch (e) { /* egal */ }
   loadBootstrap().then(function () {
     if (INITIAL) openConv(INITIAL);
     else if (window.innerWidth > 760 && state.convs.length) openConv(state.convs[0].conv);

@@ -36,3 +36,35 @@
 @media (prefers-reduced-motion: reduce){
   .pet-anim .pet-body,.pet-anim::before,.pet-anim::after{animation:none !important}
 }
+/* v10.3.9: Tamagotchi — Stimmungen, Zubehör, Pflege-Karten, Balken */
+.pet-accessory{position:absolute;top:-.55em;left:50%;transform:translateX(-50%) rotate(-8deg);font-size:.62em;pointer-events:none;z-index:2}
+.pet-mood-happy .pet-body{animation-duration:1.1s}
+.pet-mood-sad .pet-body,.pet-mood-neglected .pet-body{animation:pet-droop 3.2s ease-in-out infinite;filter:grayscale(.45)}
+.pet-mood-sick .pet-body{animation:pet-droop 3.8s ease-in-out infinite;filter:grayscale(.6)}
+.pet-mood-sleeping .pet-body,.pet-mood-sleepy .pet-body{animation:pet-sleepbreath 3.6s ease-in-out infinite}
+.pet-mood-sleeping::after{content:"💤";opacity:1;animation:pet-sparkle 2.4s ease-in-out infinite}
+.pet-mood-hungry::after{content:"🍽️";opacity:1;animation:pet-sparkle 1.8s ease-in-out infinite}
+.pet-mood-dirty .pet-body{filter:sepia(.5)}
+@keyframes pet-droop{0%,100%{transform:translateY(4%) rotate(-3deg) scale(1,.96)}50%{transform:translateY(7%) rotate(3deg) scale(1,.93)}}
+@keyframes pet-sleepbreath{0%,100%{transform:translateY(2%) scale(1,1)}50%{transform:translateY(2%) scale(1.05,.94)}}
+.pet-care-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;align-items:stretch}
+.pet-care-card{display:flex;flex-direction:column;gap:8px;height:100%}
+.pet-care-head{display:flex;gap:14px;align-items:center}
+.pet-care-head h3{margin:0}
+.pet-mood-label{font-weight:700;margin:2px 0 0}
+.pet-stat,.pet-xp{display:grid;grid-template-columns:118px 1fr 34px;align-items:center;gap:8px;font-size:.9rem}
+.pet-xp{grid-template-columns:118px 1fr}
+.pet-bar{height:12px;border-radius:999px;background:rgba(127,127,127,.25);overflow:hidden}
+.pet-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#7c3aed,#2563eb,#14b8a6);transition:width .4s ease}
+.pet-stat-low .pet-bar i{background:linear-gradient(90deg,#dc2626,#f59e0b)}
+.pet-stat-low strong{color:#dc2626}
+.pet-warn{margin:4px 0}
+.pet-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.pet-actions .btn{min-height:44px}
+.pet-use-form,.pet-rename-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+.pet-use-form select,.pet-rename-form input{min-height:44px;max-width:100%}
+.pet-shop-grid{align-items:stretch}
+.pet-shop-card{display:flex;flex-direction:column;height:100%}
+.pet-shop-card form{margin-top:auto}
+@media (max-width:640px){.pet-care-grid{grid-template-columns:1fr}.pet-stat,.pet-xp{grid-template-columns:104px 1fr 30px}}
+@media (prefers-reduced-motion: reduce){.pet-mood-sad .pet-body,.pet-mood-neglected .pet-body,.pet-mood-sick .pet-body,.pet-mood-sleeping .pet-body,.pet-mood-sleepy .pet-body{animation:none !important}}
