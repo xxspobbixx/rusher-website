@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             auditLog('email_log_geleert', 'Log der abgelehnten E-Mail-Versuche geleert.');
         }
     } catch (Throwable $ex) {
-        $err = 'Fehler: Die Tabellen fehlen vermutlich noch — bitte migrate-v6.2-to-v6.3.sql ausführen oder den Reparatur-Modus (install/?repair=1) laufen lassen.';
+        $err = 'Fehler: Die Tabellen fehlen vermutlich noch — bitte den Reparatur-Modus (install/?repair=1) laufen lassen.';
     }
 }
 
@@ -65,7 +65,7 @@ try {
     $entries = $pdo->query('SELECT * FROM {email_blocklist} ORDER BY type ASC, value ASC')->fetchAll();
 } catch (Throwable $ex) {
     $fromDb = false;
-    $err = 'Tabellen fehlen noch — bitte migrate-v6.2-to-v6.3.sql ausführen oder den Reparatur-Modus (install/?repair=1) laufen lassen. Angezeigt werden die Standardwerte.';
+    $err = 'Tabellen fehlen noch — bitte den Reparatur-Modus (install/?repair=1) laufen lassen. Angezeigt werden die Standardwerte.';
 }
 if (!$fromDb || $entries === []) {
     foreach (emailDefaultBlocklist() as $d) {

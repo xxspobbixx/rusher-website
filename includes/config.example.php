@@ -1,15 +1,15 @@
 <?php
-// rusher-website v11.0.0 — zentrale Konfiguration
+// rusher-website v11.0.1 — zentrale Konfiguration
 // VORLAGE für die manuelle Installation (ohne Installer):
 // 1. Diese Datei als includes/config.php kopieren.
 // 2. DB_HOST / DB_NAME / DB_USER / DB_PASS unten eintragen.
-// 3. INSTALLED auf true setzen, database.sql importieren, Admin anlegen
+// 3. INSTALLED auf true setzen, Installer ausführen (Schema ist eingebettet), Admin anlegen
 //    (siehe README, Abschnitt "Manuelle Installation").
 // 4. storage/installed.lock anlegen (leere Datei), install/ löschen.
 // VORLAGE für die manuelle Installation (ohne Installer):
 // 1. Diese Datei als includes/config.php kopieren.
 // 2. DB_HOST / DB_NAME / DB_USER / DB_PASS unten eintragen.
-// 3. INSTALLED auf true setzen, database.sql importieren, Admin anlegen
+// 3. INSTALLED auf true setzen, Installer ausführen (Schema ist eingebettet), Admin anlegen
 //    (siehe README, Abschnitt "Manuelle Installation").
 // 4. storage/installed.lock anlegen (leere Datei), install/ löschen.
 declare(strict_types=1);
@@ -51,8 +51,8 @@ if (!defined('ASSET_URL')) {
 }
 // Versionsnummer für Cache-Busting: style.css?v=6 usw. — Handy-Chrome
 // nimmt so keine alte, kaputte CSS aus dem Cache.
-define('ASSET_VERSION', '11.0.0');
-define('SITE_VERSION', '11.0.0');
+define('ASSET_VERSION', '11.0.1');
+define('SITE_VERSION', '11.0.1');
 
 // Fehleranzeige: im Produktivbetrieb auf 0 setzen (der Installer tut das).
 error_reporting(E_ALL);

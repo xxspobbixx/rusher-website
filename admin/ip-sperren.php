@@ -75,7 +75,7 @@ try {
     $stmt->execute($params);
     $ips = $stmt->fetchAll();
 } catch (Throwable $ex) {
-    $err = 'Tabelle `banned_ips` fehlt — bitte das Update ausführen (install/?repair=1 oder migrate-v6.2-to-v6.3.sql).';
+    $err = 'Tabelle `banned_ips` fehlt — bitte das Update ausführen (install/?repair=1).';
 }
 $hits = ipBanGetRecentHits(50);
 admin_page_start('IP-Sperren', 'ip-sperren', [

@@ -660,11 +660,11 @@ function captchaVerify(string $input): bool
 // ---------------------------------------------------------------------------
 // Dashboard-Warnungen (v6.4)
 // ---------------------------------------------------------------------------
-/** Hash der Demo-Mitglieder aus database.sql (Seed). Der Installer legt
+/** Hash der Demo-Mitglieder aus dem Installations-Schema (Seed). Der Installer legt
  *  NIEMALS einen Admin mit diesem Hash an — der Vergleich erkennt nur,
  *  falls jemand den Demo-Hash von Hand auf einen Admin kopiert hat.
  *  Es steht hier KEIN Klartext-Passwort (nur der bcrypt-Hash, der ohnehin
- *  im ausgelieferten database.sql steht). */
+ *  im ausgelieferten Schema steht). */
 define('R2510_DEMO_SEED_HASH', '$2y$10$dCIvA1tcMOmRsqe.7f2DPOJuLWNP8hGbnRvPlVv92hauOhFQlsAQ.');
 
 /** Sicherheits-Warnungen für das Admin-Dashboard. */

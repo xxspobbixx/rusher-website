@@ -111,8 +111,69 @@ function updateEffectiveInstalledVersion(): string
 }
 
 /**
- * Migrations-KETTE von $from nach $target aus den migrate-vA-to-vB.sql
- * im Paket bauen (v10.2.1-Fix: vorher wurde nur EINE Datei gesucht —
+ * v11.0.1: Veraltete .sql-Dateien im Hauptordner entfernen.
+ * Migrationen/Schema liegen eingebettet in includes/migrations_data.php;
+ * beim Update kopierte Dateien loeschen die alten database.sql /
+ * migrate-*.sql auf dem Server nicht von selbst. Nur diese beiden
+ * Muster im Wurzelordner, nichts anderes. Rueckgabe: Anzahl.
+ */
+function updateRemoveObsoleteSqlFiles(): int
+{
+    $removed = 0;
+    $root = updateRootDir();
+    $candidates = array_merge(
+        glob($root . '/migrate-*.sql') ?: [],
+        is_file($root . '/database.sql') ? [$root . '/database.sql'] : []
+    );
+    foreach ($candidates as $file) {
+        if (is_file($file) && @unlink($file)) {
+            $removed++;
+        }
+    }
+    return $removed;
+}
+
+/**
+ * v11.0.1: Eingebettete Migrationen aus einem Paket lesen.
+ * Die SQL-Texte liegen in includes/migrations_data.php (Map
+ * Dateiname => SQL), nicht mehr als .sql-Dateien im Hauptordner.
+ * Rueckgabe: Map Name => SQL (leer, wenn das Paket keine Registry
+ * hat — dann greift der alte Datei-Fallback fuer Alt-Pakete).
+ */
+function updateEmbeddedSqlMap(string $packageRoot): array
+{
+    static $cache = [];
+    $root = rtrim($packageRoot, '/');
+    if (isset($cache[$root])) {
+        return $cache[$root];
+    }
+    $map = [];
+    $file = $root . '/includes/migrations_data.php';
+    if (is_file($file)) {
+        $data = include $file;
+        if (is_array($data)) {
+            foreach ($data as $name => $sql) {
+                if (is_string($name) && is_string($sql) && $sql !== '') {
+                    $map[$name] = $sql;
+                }
+            }
+        }
+    }
+    $cache[$root] = $map;
+    return $map;
+}
+
+/** Einzelne eingebettete Migration aus einem Paket (oder null). */
+function updateEmbeddedMigrationSql(string $packageRoot, string $name): ?string
+{
+    $map = updateEmbeddedSqlMap($packageRoot);
+    return $map[$name] ?? null;
+}
+
+/**
+ * Migrations-KETTE von $from nach $target aus den eingebetteten
+ * Migrationen (includes/migrations_data.php, v11.0.1; Alt-Pakete:
+ * migrate-vA-to-vB.sql-Dateien) im Paket bauen (v10.2.1-Fix: vorher wurde nur EINE Datei gesucht —
  * migrate-v{from}-to-v{target}.sql bzw. irgendeine *-to-v{target} —,
  * beim Ueberspringen von Versionen fehlten dadurch alle Zwischen-
  * Migrationen). Gewaehlt wird je Schritt die Datei mit dem groessten
@@ -120,7 +181,8 @@ function updateEffectiveInstalledVersion(): string
  * 10.0.0 -> 10.2.1 die Kette 10.0.0->10.1.0, 10.1.0->10.2.0,
  * 10.2.0->10.2.1. Rueckgabe: Liste absoluter Pfade in Reihenfolge,
  * leer wenn keine Kette existiert (Aufrufer faellt dann auf die
- * kumulative Direkt-Datei *-to-v{target}.sql zurueck).
+ * kumulative Direkt-Migration *-to-v{target} zurueck).
+ * Rueckgabe-Eintraege: ['name'=>..., 'sql'=>?string, 'path'=>?string].
  */
 function updateMigrationChain(string $packageRoot, string $from, string $target): array
 {
@@ -130,11 +192,21 @@ function updateMigrationChain(string $packageRoot, string $from, string $target)
         return [];
     }
     $edges = [];
+    // v11.0.1: eingebettete Migrationen zuerst …
+    foreach (updateEmbeddedSqlMap($packageRoot) as $name => $sql) {
+        if (preg_match('/^migrate-v([0-9]+(?:\.[0-9]+)*)-to-v([0-9]+(?:\.[0-9]+)*)\.sql$/', $name, $m) === 1
+            && version_compare($m[2], $m[1], '>')
+            && version_compare($m[2], $target, '<=')) {
+            $edges[$m[1]][] = ['to' => $m[2], 'name' => $name, 'sql' => $sql, 'path' => null];
+        }
+    }
+    // … Alt-Pakete mit .sql-Dateien weiter unterstuetzen.
     foreach (glob(rtrim($packageRoot, '/') . '/migrate-v*-to-v*.sql') ?: [] as $file) {
         if (preg_match('/migrate-v([0-9]+(?:\.[0-9]+)*)-to-v([0-9]+(?:\.[0-9]+)*)\.sql$/', basename($file), $m) === 1
             && version_compare($m[2], $m[1], '>')
-            && version_compare($m[2], $target, '<=')) {
-            $edges[$m[1]][] = ['to' => $m[2], 'file' => $file];
+            && version_compare($m[2], $target, '<=')
+            && !isset($edges[$m[1]]) ) {
+            $edges[$m[1]][] = ['to' => $m[2], 'name' => basename($file), 'sql' => null, 'path' => $file];
         }
     }
     $chain = [];
@@ -147,7 +219,7 @@ function updateMigrationChain(string $packageRoot, string $from, string $target)
         }
         usort($options, static fn(array $a, array $b): int => version_compare($b['to'], $a['to']));
         $next = $options[0];
-        $chain[] = $next['file'];
+        $chain[] = ['name' => $next['name'], 'sql' => $next['sql'], 'path' => $next['path']];
         $current = $next['to'];
     }
     return $current === $target ? $chain : [];
@@ -851,17 +923,31 @@ function updateVerifyInstalledVersion(string $target): array
 }
 
 /**
- * SQL-Datei ausführen (Migration oder Backup-Wiederherstellung):
+ * SQL-Datei ausführen (Backup-Wiederherstellung; Migrationen
+ * laufen seit v11.0.1 eingebettet ueber updateRunSqlString):
  * gleiche Statement-Trennung wie der Installer (install/lib.php),
  * CREATE DATABASE / USE werden nie ausgeführt, Präfix wird angewendet.
  * Rückgabe: ['ok'=>bool, 'error'=>string, 'executed'=>int, 'failed'=>[...]]
  */
 function updateRunSqlFile(string $sqlPath, PDO $pdo): array
 {
-    require_once __DIR__ . '/../install/lib.php';
     $sql = @file_get_contents($sqlPath);
     if ($sql === false || trim($sql) === '') {
         return ['ok' => false, 'error' => 'Die SQL-Datei fehlt oder ist leer: ' . basename($sqlPath), 'executed' => 0, 'failed' => []];
+    }
+    return updateRunSqlString($sql, $pdo, basename($sqlPath));
+}
+
+/**
+ * Eingebettete Migration ausfuehren (v11.0.1: SQL-Text aus
+ * includes/migrations_data.php statt .sql-Datei). Gleiche
+ * Statement-Trennung/Praefix-Logik wie updateRunSqlFile().
+ */
+function updateRunSqlString(string $sql, PDO $pdo, string $label = 'Migration'): array
+{
+    require_once __DIR__ . '/../install/lib.php';
+    if (trim($sql) === '') {
+        return ['ok' => false, 'error' => 'Die Migration ist leer: ' . $label, 'executed' => 0, 'failed' => []];
     }
     $prefix = defined('DB_PREFIX') ? (string) DB_PREFIX : '';
     $executed = 0;
@@ -889,7 +975,8 @@ function updateRunSqlFile(string $sqlPath, PDO $pdo): array
             $clean = (string) preg_replace('/ADD\s+INDEX\s+IF\s+NOT\s+EXISTS/i', 'ADD INDEX', $clean, 1);
         }
         try {
-            $pdo->exec($clean);
+            // Drain: EXECUTE/SELECT in Migrationen darf kein Resultset offen lassen (2014).
+            install_exec_drain($pdo, $clean);
             $executed++;
         } catch (Throwable $ex) {
             $failed[] = ['statement' => mb_substr(trim((string) preg_replace('/\s+/', ' ', $clean)), 0, 120), 'error' => $ex->getMessage()];

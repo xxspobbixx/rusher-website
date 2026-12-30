@@ -102,7 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // v6.7: Kein GitHub-Token mehr — das Repo ist öffentlich, die
     // Update-Prüfung läuft immer ohne Token (siehe admin/update.php).
     // Ein alter Token wird beim Update auf v6.7 aus den Einstellungen
-    // gelöscht (migrate-v6.6-to-v6.7.sql).
+    // gelöscht (Migration v6.6-to-v6.7, eingebettet).
     // setting()-Cache verwerfen, damit Warnungen unten die neuen Werte sehen.
     unset($GLOBALS['__r2510_settings_cache']);
     $msg = 'Einstellungen gespeichert. Die Privatsphäre-Schalter greifen sofort.' . ($rulesVersion !== $oldRulesVersion ? ' Die Regeln-Version wurde geändert — Mitglieder müssen die neuen Regeln beim nächsten Login bestätigen.' : '');

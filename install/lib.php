@@ -28,7 +28,10 @@ if (!function_exists('mb_substr')) {
 define('INSTALL_ROOT', dirname(__DIR__));
 define('INSTALL_LOCK', INSTALL_ROOT . '/storage/installed.lock');
 define('INSTALL_CONFIG', INSTALL_ROOT . '/includes/config.php');
+// v11.0.1: Schema/Migrationen eingebettet in includes/migrations_data.php
+// (keine .sql-Dateien mehr im Paket). INSTALL_SQL nur noch Alt-Fallback.
 define('INSTALL_SQL', INSTALL_ROOT . '/database.sql');
+define('INSTALL_MIGRATIONS_DATA', INSTALL_ROOT . '/includes/migrations_data.php');
 
 /** Basis-URL der Seite (ohne /install), z. B. "" oder "/rusher-website". */
 function install_base_url(): string
@@ -289,7 +292,7 @@ function install_clean_statement(string $stmt): string
     return trim(install_strip_sql_comments($stmt));
 }
 
-/** database.sql einlesen und auf Vollständigkeit prüfen.
+/** Eingebettetes Installations-Schema einlesen und prüfen (v11.0.1).
  * v6.2: Das ist der eigentliche 0/32-Fix. In v6.1 gab es hier KEINE
  * Prüfung: Wenn database.sql auf dem Server fehlte, leer oder nicht
  * lesbar war (z. B. unvollständig hochgeladen), lieferte
@@ -307,14 +310,23 @@ function install_clean_statement(string $stmt): string
  * 'statements'=>int, 'creates'=>int, 'error'=>string] */
 function install_read_sql_file(): array
 {
-    if (!is_file(INSTALL_SQL)) {
-        return ['ok' => false, 'sql' => '', 'bytes' => 0, 'statements' => 0, 'creates' => 0,
-            'error' => 'Die Datei "database.sql" fehlt im Hauptordner der Seite (erwartet: ' . INSTALL_SQL . '). Bitte das v6.2-Paket VOLLSTÄNDIG hochladen — alle Dateien, inkl. database.sql im Hauptordner. Es muss nichts von Hand importiert werden: Sobald database.sql da ist, erledigt der Installer den Import selbst.'];
+    // v11.0.1: Installations-Schema eingebettet in
+    // includes/migrations_data.php (Schluessel 'database.sql' nur noch
+    // als Kennung). Alt-Pakete mit echter database.sql als Fallback.
+    $sql = null;
+    if (is_file(INSTALL_MIGRATIONS_DATA)) {
+        $map = include INSTALL_MIGRATIONS_DATA;
+        if (is_array($map) && isset($map['database.sql']) && is_string($map['database.sql'])) {
+            $sql = $map['database.sql'];
+        }
     }
-    $sql = @file_get_contents(INSTALL_SQL);
-    if ($sql === false) {
+    if ($sql === null && is_file(INSTALL_SQL)) {
+        $fromFile = @file_get_contents(INSTALL_SQL);
+        $sql = $fromFile === false ? null : $fromFile;
+    }
+    if ($sql === null) {
         return ['ok' => false, 'sql' => '', 'bytes' => 0, 'statements' => 0, 'creates' => 0,
-            'error' => 'Die Datei "database.sql" konnte nicht gelesen werden (Dateirechte prüfen). Bitte die Datei erneut hochladen — der Installer importiert sie dann selbst, ein manueller Import ist nicht nötig.'];
+            'error' => 'Das eingebettete Installations-Schema fehlt (includes/migrations_data.php). Bitte das Paket VOLLSTÄNDIG hochladen. Es muss nichts von Hand importiert werden: Der Installer erledigt den Import selbst.'];
     }
     $bytes = strlen($sql);
     $statements = install_split_sql($sql);
@@ -326,15 +338,15 @@ function install_read_sql_file(): array
     }
     if ($bytes === 0 || count($statements) === 0 || $creates === 0) {
         return ['ok' => false, 'sql' => '', 'bytes' => $bytes, 'statements' => count($statements), 'creates' => $creates,
-            'error' => 'Die Datei "database.sql" ist leer oder enthält keine Tabellen-Definitionen (gelesen: ' . $bytes . ' Bytes, ' . count($statements) . ' Anweisungen, ' . $creates . ' CREATE TABLE). Bitte das v6.2-Paket erneut VOLLSTÄNDIG hochladen, inkl. der intakten database.sql im Hauptordner — der Installer importiert sie dann selbst.'];
+            'error' => 'Das eingebettete Installations-Schema ist leer oder enthält keine Tabellen-Definitionen (gelesen: ' . $bytes . ' Bytes, ' . count($statements) . ' Anweisungen, ' . $creates . ' CREATE TABLE). Bitte das Paket erneut VOLLSTÄNDIG hochladen — der Installer importiert dann selbst, ein manueller Import ist nicht nötig.'];
     }
     return ['ok' => true, 'sql' => $sql, 'bytes' => $bytes, 'statements' => count($statements), 'creates' => $creates, 'error' => ''];
 }
 
 /** Alle Struktur-Anweisungen (CREATE TABLE / ALTER TABLE / UPDATE)
- * aus database.sql, bereinigt und mit Präfix — für den
+ * aus dem eingebetteten Schema, bereinigt und mit Präfix — für den
  * Sicherheitsnetz-Durchlauf nach dem Import (idempotent dank
- * IF NOT EXISTS). Die Definitionen kommen aus database.sql selbst,
+ * IF NOT EXISTS). Die Definitionen kommen aus dem Schema selbst,
  * es gibt keine zweite, abweichende Kopie in PHP. */
 function install_schema_statements(string $sql, string $prefix): array
 {
@@ -356,7 +368,7 @@ function install_schema_statements(string $sql, string $prefix): array
  * Vorher blieb nach dem Entfernen der --Kommentare ein führendes "\n"
  * stehen, sodass /^CREATE\s+DATABASE/" und "/^USE\s+/" nie griffen:
  * "CREATE DATABASE rusher_website" und "USE rusher_website" aus
- * database.sql wurden als schema ausgeführt statt ignoriert — der
+ * Schema-Statements wurden als schema ausgeführt statt ignoriert — der
  * Installer legte Tabellen in rusher_website statt in der gewählten
  * DB (z. B. muse) an, und der Admin-INSERT in muse.users schlug mit
  * SQLSTATE[42S02] fehl. */
@@ -410,11 +422,11 @@ function install_classify(string $stmt): string
     return 'schema';
 }
 
-// v8.1.0: alle 118 Tabellen der Neuinstallation (database.sql).
+// v8.1.0: alle 118 Tabellen der Neuinstallation (eingebettetes Schema).
 $INSTALL_TABLES = ['users', 'settings', 'projects', 'news_posts', 'rss_feeds', 'links', 'articles', 'quiz_questions', 'squad_members', 'guestbook', 'faq', 'events', 'giveaway_entries', 'stories', 'newsletter_subscribers', 'members', 'member_favorites', 'password_resets', 'friends', 'blocks', 'reports', 'points_log', 'squad_search', 'wall_posts', 'wall_likes', 'wall_reposts', 'feedback_posts', 'contact_messages', 'ban_appeals', 'feedback_likes', 'profile_questions', 'profile_visitors', 'clips', 'link_domains', 'link_blocks', 'email_blocklist', 'email_blocks_log', 'banned_ips', 'ip_ban_hits', 'wall_comments', 'wall_comment_likes', 'notifications', 'member_groups', 'group_permissions', 'login_attempts', 'login_history', 'user_sessions', 'admin_audit_log', 'flood_log', 'squads', 'squad_memberships', 'squad_posts', 'announcements', 'forum_categories', 'forum_topics', 'forum_posts', 'forum_topic_reads', 'event_registrations', 'visitor_stats', 'shop_items', 'member_inventory', 'pets', 'member_pets', 'wheel_spins', 'game_scores', 'badges', 'member_badges', 'member_daily_quests', 'wall_stories', 'wall_reactions', 'wall_drafts', 'wall_saved', 'forum_post_votes', 'forum_subscriptions', 'lfg_posts', 'clip_likes', 'clip_comments', 'polls', 'poll_votes', 'competitions', 'competition_entries', 'changelog', 'integrations', 'apks', 'apk_versions', 'apk_downloads', 'forum_attachments', 'permission_meta', 'advent_opens', 'daily_questions', 'daily_answers', 'support_tickets', 'ticket_replies', 'member_quizzes', 'member_quiz_questions', 'member_notify_prefs', 'content_revisions', 'error_log', 'email_confirmations', 'store_items', 'store_files', 'store_screenshots', 'store_sync_excluded', 'menu_items', 'member_profile_extras', 'store_reviews', 'store_follows', 'store_downloads_log', 'chat_rooms', 'chat_room_members', 'chat_messages', 'chat_bridge_mappings', 'chat_bridge_state', 'chat_bridge_queue', 'chat_bridge_log', 'chat_reactions', 'chat_reads', 'chat_typing', 'chat_sanctions', 'chat_reports', 'chat_bot_log', 'chat_prefs', 'member_follows', 'clip_saves', 'clip_views', 'clip_comment_likes', 'story_views', 'story_reactions', 'shop_daily_claims', 'shop_wishlist', 'gallery_albums', 'gallery_photos', 'gallery_photo_likes', 'gallery_album_likes', 'gallery_comments', 'ip_guard_cache', 'ip_guard_log', 'gallery_comment_likes', 'forum_bookmarks', 'forum_post_reactions', 'forum_prefixes', 'forum_topic_polls', 'forum_poll_votes', 'forum_post_history', 'forum_drafts', 'forum_warnings', 'forum_category_permissions', 'forum_mention_log', 'partners', 'partner_applications', 'member_link_trust', 'squad_join_requests', 'squad_invites', 'squad_post_comments', 'squad_post_reactions', 'squad_poll_votes', 'member_email_2fa_codes', 'member_settings','member_profile_details','member_mutes','member_tag_reviews','member_username_history','shop_vouchers','shop_voucher_redemptions','shop_offers','wheel_prize_pool','wheel_prize_history','wall_polls','wall_poll_options','wall_poll_votes','i18n_translations','pet_shop_items','member_pet_inventory','pet_care_log','stream_schedule','stream_reminders','weekly_polls','weekly_poll_options','weekly_poll_votes','daily_rewards','lfg_interests','profile_guestbook','clip_playlists','clip_playlist_items','chat_polls','chat_poll_options','chat_poll_votes','chat_message_bookmarks','chat_scheduled_messages','chat_reminders']; // v11.0.0: alle 190 Tabellen
 
 // v8.1.0: entfernte Alt-Tabellen — NICHT in der Neuinstallation,
-// aber die Migration (migrate-*-to-v8.1.0.sql) kopiert/droppt sie,
+// aber die Migration (eingebettet, migrate-*-to-v8.1.0) kopiert/droppt sie,
 // darum müssen sie beim Tabellen-Präfix mit umgeschrieben werden.
 $INSTALL_LEGACY_TABLES = ['shoutbox', 'private_messages', 'chat_groups', 'chat_group_members', 'chat_group_messages', 'chat_group_reads', 'chat_channel_reads', 'chat_hidden_conversations', 'message_reactions', 'chat_group_message_reactions', 'chat_mutes'];
 
@@ -493,17 +505,34 @@ function install_column_exists(PDO $pdo, string $dbName, string $table, string $
 {
     $stmt = $pdo->prepare('SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = :db AND TABLE_NAME = :t AND COLUMN_NAME = :c');
     $stmt->execute([':db' => $dbName, ':t' => $table, ':c' => $column]);
-    return (int) $stmt->fetchColumn() > 0;
+    $found = (int) $stmt->fetchColumn() > 0;
+    $stmt->closeCursor();
+    return $found;
 }
 
 function install_index_exists(PDO $pdo, string $dbName, string $table, string $index): bool
 {
     $stmt = $pdo->prepare('SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = :db AND TABLE_NAME = :t AND INDEX_NAME = :i');
     $stmt->execute([':db' => $dbName, ':t' => $table, ':i' => $index]);
-    return (int) $stmt->fetchColumn() > 0;
+    $found = (int) $stmt->fetchColumn() > 0;
+    $stmt->closeCursor();
+    return $found;
 }
 
-/** database.sql importieren — mit Präfix, Demo-Schalter und Fehler-
+/** Statement ausfuehren und ein moegliches Resultset schliessen.
+ * Noetig fuer EXECUTE/SELECT im Schema (z. B. PREPARE/EXECUTE
+ * import_stmt mit 'SELECT 1'): PDO::exec() laesst das Resultset
+ * offen, die naechste Query stirbt dann mit SQLSTATE 2014
+ * ("unbuffered queries are active") mitten im Import. */
+function install_exec_drain(PDO $pdo, string $sql): void
+{
+    $stmt = $pdo->query($sql);
+    if ($stmt instanceof PDOStatement) {
+        $stmt->closeCursor();
+    }
+}
+
+/** Eingebettetes Schema importieren — mit Präfix, Demo-Schalter und Fehler-
  * protokoll pro Statement. CREATE DATABASE / USE werden hier NIE
  * ausgeführt (install_classify() sortiert sie als 'ignore' aus, und
  * zusätzlich wird jedes solche Statement hier noch einmal übersprungen):
@@ -551,7 +580,7 @@ function install_import_sql(PDO $pdo, string $dbName, string $sql, string $prefi
             $prefixed = (string) preg_replace('/ADD\s+INDEX\s+IF\s+NOT\s+EXISTS/i', 'ADD INDEX', $prefixed, 1);
         }
         try {
-            $pdo->exec($prefixed);
+            install_exec_drain($pdo, $prefixed);
             $counts[$kind]++;
         } catch (Throwable $ex) {
             $short = trim((string) preg_replace('/\s+/', ' ', $prefixed));
@@ -562,7 +591,7 @@ function install_import_sql(PDO $pdo, string $dbName, string $sql, string $prefi
 }
 
 /** Sicherheitsnetz nach dem Import: Alle Struktur-Anweisungen aus
- * database.sql noch einmal ausführen (CREATE TABLE IF NOT EXISTS =
+ * Schema noch einmal ausführen (CREATE TABLE IF NOT EXISTS =
  * idempotent). Falls der Import eine Tabelle übersprungen hat, wird
  * sie hier angelegt — ohne dass der Nutzer etwas von Hand importieren
  * muss. Rückgabe: ['created'=>int, 'failed'=>[...]] */
@@ -571,6 +600,15 @@ function install_ensure_all_tables(PDO $pdo, string $sql, string $prefix): array
     $created = 0;
     $failed = [];
     foreach (install_schema_statements($sql, $prefix) as $stmt) {
+        // v11.0.1: Nur CREATE TABLE + ADD COLUMN/INDEX als Sicherheitsnetz.
+        // ALTER ... MODIFY (alte, engere ENUMs aus der Schema-Historie)
+        // und UPDATEs NICHT erneut fahren: Der Import hat sie schon in
+        // Reihenfolge ausgefuehrt; ein zweiter Lauf wuerde neuere
+        // ENUM-Werte truncaten (1265) bzw. Daten zuruecksetzen.
+        if (preg_match('/^CREATE\s+TABLE/i', $stmt) !== 1
+            && preg_match('/^ALTER\s+TABLE\s+`?[a-z0-9_]+`?\s+ADD\s+(COLUMN\s+|INDEX\s+)?(IF\s+NOT\s+EXISTS\s+)?`?[a-z0-9_]+`?/i', $stmt) !== 1) {
+            continue;
+        }
         // ALTER ... ADD COLUMN/INDEX IF NOT EXISTS auf MySQL 8: das
         // "IF NOT EXISTS" entfernen, sonst Syntaxfehler (die Tabelle
         // existiert hier schon, Spalte/Index ggf. auch — dann wirft
@@ -579,7 +617,7 @@ function install_ensure_all_tables(PDO $pdo, string $sql, string $prefix): array
         $run = (string) preg_replace('/ADD\s+(COLUMN\s+)?IF\s+NOT\s+EXISTS/i', 'ADD $1', $stmt, 1);
         $run = (string) preg_replace('/ADD\s+INDEX\s+IF\s+NOT\s+EXISTS/i', 'ADD INDEX', $run, 1);
         try {
-            $pdo->exec($run);
+            install_exec_drain($pdo, $run);
             $created++;
         } catch (Throwable $ex) {
             $msg = $ex->getMessage();
@@ -675,7 +713,7 @@ function install_test_db_access(string $host, string $user, string $pass, string
 
 /** Sicherheitsnetz vor dem Admin-INSERT: users-Tabelle anlegen, falls
  * der Import sie aus irgendeinem Grund übersprungen hat (gleiche
- * Definition wie in database.sql). */
+ * Definition wie im eingebetteten Schema). */
 function install_ensure_users_table(PDO $pdo, string $prefix): void
 {
     $pdo->exec('CREATE TABLE IF NOT EXISTS `' . $prefix . 'users` (

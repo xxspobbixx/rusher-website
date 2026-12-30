@@ -287,8 +287,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // bei Dateien v10.2.0 (halb aktualisiert). Die Kette
                 // faehrt alle Zwischenschritte in Reihenfolge; gibt es
                 // keine Kette, greift die kumulative Direkt-Datei
-                // migrate-*-to-v{target}.sql (v10.2.1 enthaelt v10.1 +
+                // migrate-*-to-v{target} (v10.2.1 enthaelt v10.1 +
                 // v10.2 + v10.2.1 in einer Datei, idempotent).
+                // v11.0.1: alte .sql-Dateien auf dem Server entfernen
+                // (Migrationen sind jetzt eingebettet).
+                if (function_exists('updateRemoveObsoleteSqlFiles')) {
+                    $removedSql = updateRemoveObsoleteSqlFiles();
+                    if ($removedSql > 0) {
+                        $run['log'][] = $removedSql . ' veraltete SQL-Datei(en) entfernt (Migrationen eingebettet)';
+                    }
+                }
                 $fromVersion = (string) ($run['from_version'] ?? SITE_VERSION);
                 $dbVersion = updateReleaseVersion((string) setting('site_version', ''));
                 if ($dbVersion !== '' && preg_match('/^[0-9]+(\.[0-9]+)*$/', $dbVersion) === 1
@@ -299,13 +307,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ? updateMigrationChain((string) $run['package_root'], $fromVersion, $target)
                     : [];
                 if ($migrations === []) {
-                    $direct = $run['package_root'] . '/migrate-v' . updateReleaseVersion($fromVersion) . '-to-v' . $target . '.sql';
-                    if (is_file($direct)) {
-                        $migrations = [$direct];
-                    } else {
-                        foreach (glob($run['package_root'] . '/migrate-*-to-v' . $target . '.sql') ?: [] as $cand) {
-                            $migrations = [$cand];
-                            break;
+                    // v11.0.1: kumulative Direkt-Migration eingebettet …
+                    $directName = 'migrate-v' . updateReleaseVersion($fromVersion) . '-to-v' . $target . '.sql';
+                    $directSql = function_exists('updateEmbeddedMigrationSql')
+                        ? updateEmbeddedMigrationSql((string) $run['package_root'], $directName) : null;
+                    if ($directSql !== null) {
+                        $migrations = [['name' => $directName, 'sql' => $directSql, 'path' => null]];
+                    } elseif (function_exists('updateEmbeddedSqlMap')) {
+                        foreach (updateEmbeddedSqlMap((string) $run['package_root']) as $candName => $candSql) {
+                            if (str_ends_with($candName, '-to-v' . $target . '.sql')) {
+                                $migrations = [['name' => $candName, 'sql' => $candSql, 'path' => null]];
+                                break;
+                            }
+                        }
+                    }
+                    // … Alt-Pakete mit .sql-Dateien als Fallback.
+                    if ($migrations === []) {
+                        $direct = $run['package_root'] . '/' . $directName;
+                        if (is_file($direct)) {
+                            $migrations = [$direct];
+                        } else {
+                            foreach (glob($run['package_root'] . '/migrate-*-to-v' . $target . '.sql') ?: [] as $cand) {
+                                $migrations = [$cand];
+                                break;
+                            }
                         }
                     }
                 }
@@ -313,25 +338,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     setSetting('site_version', $target);
                     $patch = updatePatchConfigVersion($target);
                     if (!$patch['ok']) {
-                        $fail('Keine Migrations-Datei, aber ' . $patch['error']);
+                        $fail('Keine Migration, aber ' . $patch['error']);
                     } else {
-                        $run['log'][] = 'Keine Migrations-Datei im Paket — site_version direkt auf v' . $target . ' gesetzt';
+                        $run['log'][] = 'Keine Migration im Paket — site_version direkt auf v' . $target . ' gesetzt';
                         $run['step'] = 6;
                         $_SESSION['update_run'] = $run;
-                        $msg = 'Schritt 5: Keine Migrations-Datei im Paket gefunden — site_version wurde direkt auf v' . $target . ' gesetzt.';
+                        $msg = 'Schritt 5: Keine Migration im Paket gefunden — site_version wurde direkt auf v' . $target . ' gesetzt.';
                         $msgKind = 'ok';
                     }
                 } else {
                     $executedTotal = 0;
                     $migError = '';
                     foreach ($migrations as $migration) {
-                        $mig = updateRunSqlFile($migration, $pdo);
+                        // v11.0.1: Eintrag ist eingebettete Migration
+                        // (Array) oder Alt-Paket-Datei (Pfad-String).
+                        if (is_array($migration)) {
+                            $migName = (string) ($migration['name'] ?? 'Migration');
+                            $mig = !empty($migration['sql'])
+                                ? updateRunSqlString((string) $migration['sql'], $pdo, $migName)
+                                : updateRunSqlFile((string) ($migration['path'] ?? ''), $pdo);
+                        } else {
+                            $migName = basename((string) $migration);
+                            $mig = updateRunSqlFile((string) $migration, $pdo);
+                        }
                         $executedTotal += (int) ($mig['executed'] ?? 0);
                         if (!$mig['ok']) {
-                            $migError = 'Migration ' . basename($migration) . ' fehlgeschlagen: ' . $mig['error'];
+                            $migError = 'Migration ' . $migName . ' fehlgeschlagen: ' . $mig['error'];
                             break;
                         }
-                        $run['log'][] = 'Migration ' . basename($migration) . ' ausgeführt (' . $mig['executed'] . ' Anweisungen)';
+                        $run['log'][] = 'Migration ' . $migName . ' ausgeführt (' . $mig['executed'] . ' Anweisungen)';
                     }
                     if ($migError !== '') {
                         $fail($migError);
@@ -344,7 +379,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         if (!$patch['ok']) {
                             $fail('Migration lief, aber ' . $patch['error']);
                         } else {
-                            $run['log'][] = 'Migrations-Kette ab v' . $fromVersion . ' fertig (' . count($migrations) . ' Datei(en), ' . $executedTotal . ' Anweisungen); Version auf v' . $target . ' gesetzt';
+                            $run['log'][] = 'Migrations-Kette ab v' . $fromVersion . ' fertig (' . count($migrations) . ' Migration(en), ' . $executedTotal . ' Anweisungen); Version auf v' . $target . ' gesetzt';
                             $run['step'] = 6;
                             $_SESSION['update_run'] = $run;
                             $msg = 'Schritt 5 fertig: ' . count($migrations) . ' Migration(en) ab v' . e($fromVersion) . ' ausgeführt (' . $executedTotal . ' Anweisungen).';
@@ -751,7 +786,7 @@ if (!$zipOk || !$curlOk) {
   <ul>
     <li><strong>Bleibt erhalten:</strong> <code>includes/config.php</code> (Zugangsdaten — nur die Versionsnummer wird angepasst, und erst nach erfolgreicher Datenbank-Migration in Schritt 5), <code>storage/installed.lock</code>, <code>storage/backups/</code>, <code>storage/updates/</code>, <code>uploads/</code> (Nutzer-Uploads).</li>
     <li><strong>Wird übernommen:</strong> alle anderen Dateien aus dem Release-ZIP, inkl. <code>.htaccess</code> aus dem Paket.</li>
-    <li><strong>Datenbank:</strong> Die Migrations-Datei aus dem Paket (<code>migrate-vA-to-vB.sql</code>) wird ausgeführt. Alle alten Daten bleiben erhalten.</li>
+    <li><strong>Datenbank:</strong> Die im PHP-Code eingebetteten Migrationen aus dem Paket werden ausgeführt (keine .sql-Dateien mehr im Paket). Alle alten Daten bleiben erhalten.</li>
     <li><strong>Ein Klick genügt (v6.9):</strong> „Update installieren (ein Klick)" lässt alle 6 Schritte automatisch nacheinander durchlaufen, mit Fortschrittsbalken. Ohne JavaScript oder bei einem abgebrochenen Schritt bleibt der manuelle „Weiter"-Button als Fallback.</li>
     <li><strong>Bei einem Fehler</strong> bricht das Update ab, der Wartungsmodus wird ausgeschaltet und das Backup vom Anfang des Updates kann hier wiederhergestellt werden.</li>
     <li><strong>Audit-Log:</strong> Prüfung, Backup, Update-Start/Erfolg/Fehler und Wiederherstellung stehen im <a href="audit-log.php">Audit-Log</a>.</li>

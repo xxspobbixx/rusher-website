@@ -17,7 +17,7 @@ require_once __DIR__ . '/../includes/admin_layout.php';
 requireLogin();
 $pdo = getPDO();
 
-/** Alle Tabellen, die v11.0.0 erwartet (190). */
+/** Alle Tabellen, die v11.0.1 erwartet (190). */
 function diagnoseExpectedTables(): array
 {
     return ['admin_audit_log', 'advent_opens', 'announcements', 'apk_downloads', 'apk_versions', 'apks', 'articles', 'badges', 'ban_appeals', 'banned_ips', 'blocks', 'changelog', 'chat_bot_log', 'chat_bridge_log', 'chat_bridge_mappings', 'chat_bridge_queue', 'chat_bridge_state', 'chat_messages', 'chat_prefs', 'chat_reactions', 'chat_reads', 'chat_reports', 'chat_room_members', 'chat_rooms', 'chat_sanctions', 'chat_typing', 'clip_comment_likes', 'clip_comments', 'clip_likes', 'clip_saves', 'clip_views', 'clips', 'competition_entries', 'competitions', 'contact_messages', 'content_revisions', 'daily_answers', 'daily_questions', 'email_blocklist', 'email_blocks_log', 'email_confirmations', 'error_log', 'event_registrations', 'events', 'faq', 'feedback_likes', 'feedback_posts', 'flood_log', 'forum_attachments', 'forum_bookmarks', 'forum_categories', 'forum_category_permissions', 'forum_drafts', 'forum_mention_log', 'forum_poll_votes', 'forum_post_history', 'forum_post_reactions', 'forum_post_votes', 'forum_posts', 'forum_prefixes', 'forum_subscriptions', 'forum_topic_polls', 'forum_topic_reads', 'forum_topics', 'forum_warnings', 'friends', 'gallery_album_likes', 'gallery_albums', 'gallery_comment_likes', 'gallery_comments', 'gallery_photo_likes', 'gallery_photos', 'game_scores', 'giveaway_entries', 'group_permissions', 'guestbook', 'integrations', 'ip_ban_hits', 'ip_guard_cache', 'ip_guard_log', 'lfg_posts', 'link_blocks', 'link_domains', 'links', 'login_attempts', 'login_history', 'member_badges', 'member_daily_quests', 'member_email_2fa_codes', 'member_favorites', 'member_follows', 'member_groups', 'member_inventory', 'member_link_trust', 'member_notify_prefs', 'member_username_history', 'member_tag_reviews', 'member_mutes', 'member_profile_details', 'member_settings', 'member_pets', 'member_profile_extras', 'member_quiz_questions', 'member_quizzes', 'members', 'menu_items', 'news_posts', 'newsletter_subscribers', 'notifications', 'partner_applications', 'partners', 'password_resets', 'permission_meta', 'pets', 'points_log', 'poll_votes', 'polls', 'profile_questions', 'profile_visitors', 'projects', 'quiz_questions', 'reports', 'rss_feeds', 'settings', 'shop_daily_claims', 'shop_items', 'shop_wishlist', 'squad_invites', 'squad_join_requests', 'squad_members', 'squad_memberships', 'squad_poll_votes', 'squad_post_comments', 'squad_post_reactions', 'squad_posts', 'squad_search', 'squads', 'store_downloads_log', 'store_files', 'store_follows', 'store_items', 'store_reviews', 'store_screenshots', 'store_sync_excluded', 'stories', 'story_reactions', 'story_views', 'support_tickets', 'ticket_replies', 'user_sessions', 'users', 'visitor_stats', 'wall_comment_likes', 'wall_comments', 'wall_drafts', 'wall_likes', 'wall_posts', 'wall_reactions', 'wall_reposts', 'wall_saved', 'wall_stories', 'wheel_spins', 'shop_vouchers', 'shop_voucher_redemptions', 'shop_offers', 'wheel_prize_pool', 'wheel_prize_history', 'wall_polls', 'wall_poll_options', 'wall_poll_votes','i18n_translations','pet_shop_items','member_pet_inventory','pet_care_log','stream_schedule','stream_reminders','weekly_polls','weekly_poll_options','weekly_poll_votes','daily_rewards','lfg_interests','profile_guestbook','clip_playlists','clip_playlist_items','chat_polls','chat_poll_options','chat_poll_votes','chat_message_bookmarks','chat_scheduled_messages','chat_reminders'];
@@ -27,6 +27,11 @@ $checks = []; // ['gruppe', 'label', ok(bool), 'detail']
 $addCheck = static function (string $group, string $label, bool $ok, string $detail = '') use (&$checks): void {
     $checks[] = ['group' => $group, 'label' => $label, 'ok' => $ok, 'detail' => $detail];
 };
+
+// v11.0.1: Migrationen/Schema eingebettet (keine .sql-Dateien mehr).
+$migData = is_file(__DIR__ . '/../includes/migrations_data.php')
+    ? include __DIR__ . '/../includes/migrations_data.php' : [];
+if (!is_array($migData)) { $migData = []; }
 
 // --- Tabellen (existieren?) ---
 $existingTables = [];
@@ -136,11 +141,11 @@ foreach ([
     ['themes/discord-night/style.css', 'themes/discord-night/style.css'],
     ['plugins/beispiel-plugin/plugin.php', 'plugins/beispiel-plugin/plugin.php'],
     ['plugins/beispiel-plugin/plugin.json (v7.3)', 'plugins/beispiel-plugin/plugin.json'],
-    ['database.sql', 'database.sql'],
+    ['Installations-Schema eingebettet (includes/migrations_data.php)', 'database.sql'],
     ['migrate-v7.2-to-v7.3.sql (v7.3, v7.3.1-Hotfix)', 'migrate-v7.2-to-v7.3.sql'],
     ['migrate-v7.3-to-v7.3.1.sql (v7.3.1)', 'migrate-v7.3-to-v7.3.1.sql'],
 ] as [$label, $rel]) {
-    $ok = is_file(__DIR__ . '/../' . $rel);
+    $ok = (isset($migData[$rel]) || is_file(__DIR__ . '/../' . $rel));
     $addCheck('Dateien', 'Datei „' . $label . '"', $ok, $ok ? '' : 'fehlt — Paket unvollständig hochgeladen?');
 }
 foreach (['setting', 'featureEnabled', 'wordfilterCheck', 'memberCan', 'auditLog', 'activeThemeSlug', 'installedPlugins', 'recordVisit', 'awardPoints', 'formatDateTime', 'integrationList', 'isIntegrationActive', 'getWhatsNew'] as $fn) {
@@ -292,7 +297,7 @@ foreach ([
     ['willkommen-ausblenden.php', 'willkommen-ausblenden.php'],
     ['migrate-v7.5-to-v7.6.sql', 'migrate-v7.5-to-v7.6.sql'],
 ] as [$label, $rel]) {
-    $ok = is_file(__DIR__ . '/../' . $rel);
+    $ok = (isset($migData[$rel]) || is_file(__DIR__ . '/../' . $rel));
     $addCheck('v7.6', 'Datei „' . $label . '"', $ok, $ok ? '' : 'fehlt — v7.6-Dateien vollständig hochladen');
 }
 foreach (['emailConfirmationEnabled', 'sendEmailConfirmationMail', 'confirmEmailByToken', 'welcomeCardHtml', 'welcomeSteps', 'totpQrHtml'] as $fn) {
@@ -321,7 +326,7 @@ try {
 
 // --- v7.7: Captcha-Anbieter bei der Registrierung -------------------
 $addCheck('v7.7', 'Datei „includes/captcha.php"', is_file(__DIR__ . '/../includes/captcha.php'), is_file(__DIR__ . '/../includes/captcha.php') ? '' : 'fehlt — v7.7-Dateien vollständig hochladen');
-$addCheck('v7.7', 'Datei „migrate-v7.6-to-v7.7.sql"', is_file(__DIR__ . '/../migrate-v7.6-to-v7.7.sql'), is_file(__DIR__ . '/../migrate-v7.6-to-v7.7.sql') ? '' : 'fehlt — v7.7-Dateien vollständig hochladen');
+$addCheck('v7.7', 'Datei „migrate-v7.6-to-v7.7.sql"', isset($migData['migrate-v7.6-to-v7.7.sql']), isset($migData['migrate-v7.6-to-v7.7.sql']) ? '' : 'fehlt — v7.7-Dateien vollständig hochladen');
 foreach (['captchaProviders', 'captchaEffectiveProvider', 'captchaWidgetHtml', 'captchaVerifyRegistration', 'captchaSiteverify'] as $fn) {
     $addCheck('v7.7', 'Funktion ' . $fn . '()', function_exists($fn), function_exists($fn) ? '' : 'fehlt — v7.7-Dateien vollständig hochladen');
 }
@@ -356,7 +361,7 @@ foreach ([
     ['migrate-v7.7-to-v7.8.sql', 'migrate-v7.7-to-v7.8.sql'],
     ['migrate-v7.6-to-v7.8.sql (Direkt-Update von v7.6)', 'migrate-v7.6-to-v7.8.sql'],
 ] as [$label, $rel]) {
-    $ok = is_file(__DIR__ . '/../' . $rel);
+    $ok = (isset($migData[$rel]) || is_file(__DIR__ . '/../' . $rel));
     $addCheck('v7.8', 'Datei „' . $label . '"', $ok, $ok ? '' : 'fehlt — v7.8-Dateien vollständig hochladen');
 }
 if (is_file(__DIR__ . '/../includes/community.php')) {
@@ -388,7 +393,7 @@ foreach ([
     ['migrate-v7.7-to-v7.9.sql (Direkt-Update von v7.7)', 'migrate-v7.7-to-v7.9.sql'],
     ['migrate-v7.6-to-v7.9.sql (Direkt-Update von v7.6)', 'migrate-v7.6-to-v7.9.sql'],
 ] as [$label, $rel]) {
-    $ok = is_file(__DIR__ . '/../' . $rel);
+    $ok = (isset($migData[$rel]) || is_file(__DIR__ . '/../' . $rel));
     $addCheck('v7.9', 'Datei „' . $label . '“', $ok, $ok ? '' : 'fehlt — v7.9-Dateien vollständig hochladen');
 }
 if (is_file(__DIR__ . '/../includes/store.php')) {
@@ -428,7 +433,7 @@ $headerClosePos = strpos($headerPhp, '</header>');
 $menuOutside = $menuPos !== false && $headerClosePos !== false && $headerClosePos < $menuPos;
 $addCheck('v7.9.1', 'Mobiles Menü ausserhalb von <header> (backdrop-filter-Fix)', $menuOutside, $menuOutside ? 'Overlay ist Vollbild statt nur headerhoch' : 'Menü liegt im Header — v7.9.1-Dateien vollständig hochladen');
 foreach (['migrate-v7.9-to-v7.9.1.sql', 'migrate-v7.8-to-v7.9.1.sql'] as $rel) {
-    $ok = is_file(__DIR__ . '/../' . $rel);
+    $ok = (isset($migData[$rel]) || is_file(__DIR__ . '/../' . $rel));
     $addCheck('v7.9.1', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v7.9.1-Dateien vollständig hochladen');
 }
 $themeCssOk = true;
@@ -440,7 +445,7 @@ $addCheck('v7.9.1', 'Menü-Overlay-CSS in allen Themes (100dvh, z-index 1000)', 
 
 // --- v7.9.2: Hotfix APK-/Store-Upload ---
 foreach (['migrate-v7.9.1-to-v7.9.2.sql', 'migrate-v7.9-to-v7.9.2.sql'] as $rel) {
-    $ok = is_file(__DIR__ . '/../' . $rel);
+    $ok = (isset($migData[$rel]) || is_file(__DIR__ . '/../' . $rel));
     $addCheck('v7.9.2', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v7.9.2-Dateien vollständig hochladen');
 }
 foreach (['store', 'apk'] as $sub) {
@@ -455,7 +460,7 @@ $addCheck('v7.9.2', 'Effektives Upload-Limit: ' . $effMbDiag . ' MB', true, 'upl
 
 // --- v7.9.3: Hotfix Store-Eintrag löschen ---
 foreach (['migrate-v7.9.2-to-v7.9.3.sql', 'migrate-v7.9.1-to-v7.9.3.sql'] as $rel) {
-    $ok = is_file(__DIR__ . '/../' . $rel);
+    $ok = (isset($migData[$rel]) || is_file(__DIR__ . '/../' . $rel));
     $addCheck('v7.9.3', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v7.9.3-Dateien vollständig hochladen');
 }
 $tombOk = in_array(R2510PDO::rewriteSql('{store_sync_excluded}'), $existingTables, true);
@@ -465,7 +470,7 @@ $addCheck('v7.9.3', 'Store-Sync respektiert Tombstones', str_contains($storePhp,
 
 // --- v7.9.4: Store-Redesign ---
 foreach (['assets/css/store.css', 'migrate-v7.9.3-to-v7.9.4.sql'] as $rel) {
-    $ok = is_file(__DIR__ . '/../' . $rel);
+    $ok = (isset($migData[$rel]) || is_file(__DIR__ . '/../' . $rel));
     $addCheck('v7.9.4', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v7.9.4-Dateien vollständig hochladen');
 }
 $storePage = (string) @file_get_contents(__DIR__ . '/../store.php');
@@ -475,7 +480,7 @@ $addCheck('v7.9.4', 'Store-Felder kompakt (feste Höhe, kein Riesen-Feld)', str_
 
 // --- v8.0: Design, Dark Mode, Profile, Chat-App, Store groß ---
 foreach (['assets/css/design.css','assets/css/profile.css','assets/css/chat.css','assets/js/chat.js','chat.php','farbe-modus.php','entwickler.php','meine-downloads.php','includes/profile_v8.php','migrate-v7.9.4-to-v8.0.sql'] as $rel) {
-    $ok = is_file(__DIR__ . '/../' . $rel);
+    $ok = (isset($migData[$rel]) || is_file(__DIR__ . '/../' . $rel));
     $addCheck('v8.0', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v8.0-Dateien vollständig hochladen');
 }
 foreach (['member_profile_extras','store_reviews','store_follows','store_downloads_log'] as $t) {
@@ -493,7 +498,7 @@ $addCheck('v8.0', 'Store-Karten: Download-Knopf bleibt in der Karte', str_contai
 
 // --- v8.0.1: Chat-Konsolidierung + Discord-Karte Dark Mode ---
 foreach (['migrate-v8.0-to-v8.0.1.sql','migrate-v7.9.4-to-v8.0.1.sql'] as $rel) {
-    $ok = is_file(__DIR__ . '/../' . $rel);
+    $ok = (isset($migData[$rel]) || is_file(__DIR__ . '/../' . $rel));
     $addCheck('v8.0.1', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v8.0.1-Dateien vollständig hochladen');
 }
 $reactionsOk = in_array(R2510PDO::rewriteSql('{chat_reactions}'), $existingTables, true);
@@ -510,7 +515,7 @@ $addCheck('v8.0.1', 'Discord-Karte Dark Mode (design.css .dw-widget)', str_conta
 
 // --- v8.0.2: Chat-Räume nur über das Admin-Panel ---
 foreach (['migrate-v8.0.1-to-v8.0.2.sql','migrate-v8.0-to-v8.0.2.sql','admin/chat-raeume.php'] as $rel) {
-    $ok = is_file(__DIR__ . '/../' . $rel);
+    $ok = (isset($migData[$rel]) || is_file(__DIR__ . '/../' . $rel));
     $addCheck('v8.0.2', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v8.0.2-Dateien vollständig hochladen');
 }
 foreach (['description','icon','is_public','created_by_admin'] as $col) {
@@ -527,7 +532,7 @@ $addCheck('v8.0.2', 'Raum-Funktionen im Kern (chatAdminCreateRoom/chatJoinPublic
 
 // --- v8.1.0: Neues Chat-System (Räume + privat, Shoutbox weg) ---
 foreach (['migrate-v8.0.2-to-v8.1.0.sql','migrate-v8.0.1-to-v8.1.0.sql','migrate-v8.0-to-v8.1.0.sql','migrate-v7.9.4-to-v8.1.0.sql'] as $rel) {
-    $ok = is_file(__DIR__ . '/../' . $rel);
+    $ok = (isset($migData[$rel]) || is_file(__DIR__ . '/../' . $rel));
     $addCheck('v8.1.0', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v8.1.0-Dateien vollständig hochladen');
 }
 foreach (['chat_rooms','chat_room_members','chat_messages','chat_reactions','chat_reads','chat_typing','chat_sanctions','chat_reports','chat_bot_log','chat_prefs'] as $t) {
@@ -561,7 +566,7 @@ $addCheck('v8.1.0', 'site_version steht auf 8.1.0 oder neuer (8.1.1)', version_c
 
 // --- v8.1.1: Hotfix Chat-Leiste + Raum-Duplikate ---
 foreach (['migrate-v8.1.0-to-v8.1.1.sql','migrate-v8.0.2-to-v8.1.1.sql'] as $rel) {
-    $ok = is_file(__DIR__ . '/../' . $rel);
+    $ok = (isset($migData[$rel]) || is_file(__DIR__ . '/../' . $rel));
     $addCheck('v8.1.1', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v8.1.1-Dateien vollständig hochladen');
 }
 $chatbarJs811 = (string) @file_get_contents(__DIR__ . '/../assets/js/chatbar.js');
@@ -579,7 +584,7 @@ $addCheck('v8.1.1', 'site_version steht auf 8.1.1 oder neuer (8.1.2)', version_c
 
 // --- v8.1.2: Diagnose-Fehlalarm behoben ---
 foreach (['migrate-v8.1.1-to-v8.1.2.sql','migrate-v8.1.0-to-v8.1.2.sql'] as $rel) {
-    $ok = is_file(__DIR__ . '/../' . $rel);
+    $ok = (isset($migData[$rel]) || is_file(__DIR__ . '/../' . $rel));
     $addCheck('v8.1.2', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v8.1.2-Dateien vollständig hochladen');
 }
 $chatbarJs812 = (string) @file_get_contents(__DIR__ . '/../assets/js/chatbar.js');
@@ -594,7 +599,7 @@ $addCheck('v8.1.2', 'site_version steht auf 8.1.2 oder neuer (8.1.3)', version_c
 
 // --- v8.1.3: Sprachnachrichten direkt aufnehmen ---
 foreach (['migrate-v8.1.2-to-v8.1.3.sql','migrate-v8.1.1-to-v8.1.3.sql'] as $rel) {
-    $ok = is_file(__DIR__ . '/../' . $rel);
+    $ok = (isset($migData[$rel]) || is_file(__DIR__ . '/../' . $rel));
     $addCheck('v8.1.3', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v8.1.3-Dateien vollständig hochladen');
 }
 $security813 = (string) @file_get_contents(__DIR__ . '/../includes/security.php');
@@ -614,7 +619,7 @@ $addCheck('v8.1.3', 'site_version steht auf 8.1.3 oder neuer (8.1.4)', version_c
 
 // --- v8.1.4: Chat-Mobil-Layout (Composer zweizeilig, Voice breit) ---
 foreach (['migrate-v8.1.3-to-v8.1.4.sql','migrate-v8.1.2-to-v8.1.4.sql'] as $rel) {
-    $ok = is_file(__DIR__ . '/../' . $rel);
+    $ok = (isset($migData[$rel]) || is_file(__DIR__ . '/../' . $rel));
     $addCheck('v8.1.4', 'Datei „' . $rel . '“', $ok, $ok ? '' : 'fehlt — v8.1.4-Dateien vollständig hochladen');
 }
 $chatbarCss814 = (string) @file_get_contents(__DIR__ . '/../assets/css/chatbar.css');
@@ -672,7 +677,7 @@ $addCheck('v8.2.1', 'Wall ohne Quests-/Top-/Trends-Sidebar', !str_contains($wall
 $addCheck('v8.2.1', 'Wall mit schmalem Quests-Link-Chip', str_contains($wallSrc821, 'wall-quests-chip') && str_contains($wallSrc821, 'quests.php'), 'wall.php veraltet');
 $addCheck('v8.2.1', 'quests.php nur für Mitglieder (Login-Weiterleitung)', str_contains($questsSrc821, 'requireMemberLogin') && str_contains($questsSrc821, 'v70TodaysQuests') && str_contains($questsSrc821, 'v70WeeklyTop(10)'), 'quests.php fehlt/veraltet');
 $addCheck('v8.2.1', 'Menüpunkt Quests (Community, Mitglieder)', str_contains($menuSrc821, "'quests', 'Quests', 'quests.php'"), 'includes/menu.php veraltet');
-$addCheck('v8.2.1', 'Migrationen v8.2.1 vorhanden', is_file(__DIR__ . '/../migrate-v8.2.0-to-v8.2.1.sql') && is_file(__DIR__ . '/../migrate-v8.1.7-to-v8.2.1.sql'), 'Migrations-Dateien fehlen');
+$addCheck('v8.2.1', 'Migrationen v8.2.1 vorhanden', isset($migData['migrate-v8.2.0-to-v8.2.1.sql']) && isset($migData['migrate-v8.1.7-to-v8.2.1.sql']), 'Migrations-Dateien fehlen');
 $addCheck('v8.2.1', 'site_version steht auf 8.2.1 oder neuer', version_compare(setting('site_version', '0'), '8.2.1', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
 // v8.2.2: Wall-Autoload statt Seiten-Navigation.
@@ -681,7 +686,7 @@ $addCheck('v8.2.2', 'Wall ohne Seiten-Navigation', !str_contains($wallSrc822, 'c
 $addCheck('v8.2.2', 'Wall-Autoload mit IntersectionObserver + Sentinel', str_contains($wallSrc822, 'IntersectionObserver') && str_contains($wallSrc822, 'wallAutoload') && str_contains($wallSrc822, 'wallSentinel'), 'wall.php veraltet');
 $addCheck('v8.2.2', 'Autoload-Endpunkt nur Mitglieder (JSON + has_more)', str_contains($wallSrc822, 'requireMemberLogin') && str_contains($wallSrc822, "'has_more'") && str_contains($wallSrc822, 'application/json'), 'wall.php veraltet');
 $addCheck('v8.2.2', 'Ende-Hinweis + Retry + Dedupe per data-post-id', str_contains($wallSrc822, 'Du bist am Ende') && str_contains($wallSrc822, 'wallRetry') && str_contains($wallSrc822, 'data-post-id'), 'wall.php veraltet');
-$addCheck('v8.2.2', 'Migrationen v8.2.2 vorhanden', is_file(__DIR__ . '/../migrate-v8.2.1-to-v8.2.2.sql') && is_file(__DIR__ . '/../migrate-v8.2.0-to-v8.2.2.sql'), 'Migrations-Dateien fehlen');
+$addCheck('v8.2.2', 'Migrationen v8.2.2 vorhanden', isset($migData['migrate-v8.2.1-to-v8.2.2.sql']) && isset($migData['migrate-v8.2.0-to-v8.2.2.sql']), 'Migrations-Dateien fehlen');
 $addCheck('v8.2.2', 'site_version steht auf 8.2.2 oder neuer', version_compare(setting('site_version', '0'), '8.2.2', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
 // v8.3.0: Clips TikTok-Style + Video-Stories + Wall-Verknüpfung.
@@ -695,7 +700,7 @@ $addCheck('v8.3.0', 'Clips-Spalten (caption/hashtags/cover/visibility/wall_post_
 $addCheck('v8.3.0', 'Wall-Verknüpfung (wall_posts.clip_id + Clip-Karte)', $colExists('wall_posts', 'clip_id') && str_contains($wallSrc830, 'clipsWallCardHtml'), 'Migration/Wall veraltet');
 $addCheck('v8.3.0', 'Video-Stories (media_path/media_type + Viewer)', $colExists('wall_stories', 'media_path') && $colExists('wall_stories', 'media_type') && str_contains($wallSrc830, 'storyViewer') && str_contains($wallSrc830, 'story_media'), 'Migration/Wall veraltet');
 $addCheck('v8.3.0', 'Clips/Stories-Assets vorhanden', is_file(__DIR__ . '/../assets/css/clips.css') && is_file(__DIR__ . '/../assets/js/clips.js') && is_file(__DIR__ . '/../assets/css/stories.css') && is_file(__DIR__ . '/../assets/js/stories.js'), 'Assets fehlen');
-$addCheck('v8.3.0', 'Migrationen v8.3.0 vorhanden', is_file(__DIR__ . '/../migrate-v8.2.2-to-v8.3.0.sql') && is_file(__DIR__ . '/../migrate-v8.2.1-to-v8.3.0.sql'), 'Migrations-Dateien fehlen');
+$addCheck('v8.3.0', 'Migrationen v8.3.0 vorhanden', isset($migData['migrate-v8.2.2-to-v8.3.0.sql']) && isset($migData['migrate-v8.2.1-to-v8.3.0.sql']), 'Migrations-Dateien fehlen');
 $addCheck('v8.3.0', 'site_version steht auf 8.3.0 oder neuer', version_compare(setting('site_version', '0'), '8.3.0', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
 // v8.3.1: Meldungen verbessert (Kategorien, Vorschau-Karten, Aktionen).
@@ -717,7 +722,7 @@ $addCheck('v8.3.1', 'Moderation + Meldungen als Karten mit Kategorie-Filter', st
 $clipsCss831 = (string) @file_get_contents(__DIR__ . '/../assets/css/clips.css');
 $addCheck('v8.3.1', 'Upload-Sheet mobil scrollbar + Vorschau max. 38dvh', str_contains($clipsCss831, '#clipUploadForm') && str_contains($clipsCss831, 'overflow-y: auto') && str_contains($clipsCss831, 'max-height: 38dvh') && str_contains($clipsCss831, 'position: sticky'), 'clips.css Mobile-Fix fehlt');
 $addCheck('v8.3.1', 'Clips-Top-Leiste mobil (Tabs nowrap, Suche Icon)', str_contains($clipsCss831, 'white-space: nowrap') && str_contains($clipsCss831, '.clips-topbar:focus-within .clips-tabs'), 'clips.css Top-Leiste veraltet');
-$addCheck('v8.3.1', 'Migrationen v8.3.1 vorhanden', is_file(__DIR__ . '/../migrate-v8.3.0-to-v8.3.1.sql') && is_file(__DIR__ . '/../migrate-v8.2.2-to-v8.3.1.sql'), 'Migrations-Dateien fehlen');
+$addCheck('v8.3.1', 'Migrationen v8.3.1 vorhanden', isset($migData['migrate-v8.3.0-to-v8.3.1.sql']) && isset($migData['migrate-v8.2.2-to-v8.3.1.sql']), 'Migrations-Dateien fehlen');
 $addCheck('v8.3.1', 'site_version steht auf 8.3.1 oder neuer', version_compare(setting('site_version', '0'), '8.3.1', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
 // v8.3.2: Stories mobil angepasst (Ring ohne graue Box, Viewer immersiv).
@@ -728,7 +733,7 @@ $addCheck('v8.3.2', 'Story-Ring ohne graue Box (Button-Reset + Verlauf)', str_co
 $addCheck('v8.3.2', 'Viewer immersiv über Chat-Leiste (z-index + story-open)', str_contains($storiesCss832, 'z-index: 1200') && str_contains($storiesCss832, 'body.story-open #chatbar') && str_contains($storiesJs832, "classList.add('story-open')"), 'Viewer nicht immersiv');
 $addCheck('v8.3.2', 'Viewer-Markup: Fuß unten, Reaktionen, Antwort, eigene Story', str_contains($wallSrc832, 'story-foot') && str_contains($wallSrc832, 'story-reaction') && str_contains($wallSrc832, 'story-reply-send') && str_contains($wallSrc832, 'story-delete-btn') && str_contains($wallSrc832, 'story-gradient'), 'wall.php Viewer-Markup veraltet');
 $addCheck('v8.3.2', 'Viewer mobil: Safe-Area, Caption über Fuß, kein iOS-Zoom', str_contains($storiesCss832, 'env(safe-area-inset-bottom') && str_contains($storiesCss832, 'bottom: calc(138px') && str_contains($storiesCss832, 'font-size: 16px'), 'stories.css Mobile-Fix fehlt');
-$addCheck('v8.3.2', 'Migrationen v8.3.2 vorhanden', is_file(__DIR__ . '/../migrate-v8.3.1-to-v8.3.2.sql') && is_file(__DIR__ . '/../migrate-v8.3.0-to-v8.3.2.sql'), 'Migrations-Dateien fehlen');
+$addCheck('v8.3.2', 'Migrationen v8.3.2 vorhanden', isset($migData['migrate-v8.3.1-to-v8.3.2.sql']) && isset($migData['migrate-v8.3.0-to-v8.3.2.sql']), 'Migrations-Dateien fehlen');
 $addCheck('v8.3.2', 'site_version steht auf 8.3.2 oder neuer', version_compare(setting('site_version', '0'), '8.3.2', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
 // v8.3.3: Clips-Player mobil kompakt + Ton-Fix.
@@ -739,7 +744,7 @@ $addCheck('v8.3.3', 'Kompakte Rail + Teilen-&-mehr-Sheet (Repost/Melden/Löschen
 $addCheck('v8.3.3', 'Ton: erster Tap entstummt ohne Pause, Einstellung gemerkt', str_contains($clipsJs833, 'rusher-clips-sound') && str_contains($clipsJs833, 'rusher-clips-volume') && str_contains($clipsJs833, 'setSound(true, card)') && str_contains($clipsSrc833, 'clip-sound-label'), 'Ton-Fix fehlt');
 $addCheck('v8.3.3', 'Caption ohne Überlappung (Aufrufe inline, Avatar mittig)', str_contains($clipsCss833, '.clip-views') && str_contains($clipsCss833, 'position: static') && str_contains($clipsSrc833, 'clip-avatar-initials'), 'Caption-Fix fehlt');
 $addCheck('v8.3.3', 'Pause-SVG + Suche als Glas-Kreis mit Icon', str_contains($clipsSrc833, 'clip-icon-pause') && str_contains($clipsSrc833, 'clips-search-icon') && str_contains($clipsCss833, '.clip-sound-btn.sound-on'), 'Player-Icons veraltet');
-$addCheck('v8.3.3', 'Migrationen v8.3.3 vorhanden', is_file(__DIR__ . '/../migrate-v8.3.2-to-v8.3.3.sql') && is_file(__DIR__ . '/../migrate-v8.3.1-to-v8.3.3.sql'), 'Migrations-Dateien fehlen');
+$addCheck('v8.3.3', 'Migrationen v8.3.3 vorhanden', isset($migData['migrate-v8.3.2-to-v8.3.3.sql']) && isset($migData['migrate-v8.3.1-to-v8.3.3.sql']), 'Migrations-Dateien fehlen');
 $addCheck('v8.3.3', 'site_version steht auf 8.3.3 oder neuer', version_compare(setting('site_version', '0'), '8.3.3', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
 // v8.4.0: Weihnachts-Theme modernisiert + aktiviert.
@@ -756,7 +761,7 @@ $addCheck('v8.4.0', 'Startseite: Merry-Christmas-Schriftzug + Gruß', str_contai
 $addCheck('v8.4.0', 'Footer: Gruß, Ornamente, Schneefall-Script mit Schalter', str_contains($footerSrc840, 'xmas-footer-greeting') && str_contains($footerSrc840, 'christmas_snow') && str_contains($footerSrc840, 'assets/js/christmas.js'), 'Footer-Weihnachten fehlt');
 $addCheck('v8.4.0', 'Schneefall: Deckel, Reduced-Motion, kein Clips-Feed', str_contains($xmasJs840, 'MAX_FLAKES = 70') && str_contains($xmasJs840, 'prefers-reduced-motion') && str_contains($xmasJs840, 'clips') && str_contains($xmasCss840, 'body.story-open #xmasSnow'), 'christmas.js veraltet');
 $addCheck('v8.4.0', 'Advent-Türchen 24 leuchtet golden', str_contains($adventSrc840, 'advent-door-24') && str_contains($xmasCss840, '.advent-door-24'), 'Türchen-24-Glow fehlt');
-$addCheck('v8.4.0', 'Theme-Metadaten v8.4 + Migrationen vorhanden', str_contains($themeJson840, '"version": "8.4"') && is_file(__DIR__ . '/../migrate-v8.3.3-to-v8.4.0.sql') && is_file(__DIR__ . '/../migrate-v8.3.2-to-v8.4.0.sql'), 'Theme/Migrationen fehlen');
+$addCheck('v8.4.0', 'Theme-Metadaten v8.4 + Migrationen vorhanden', str_contains($themeJson840, '"version": "8.4"') && isset($migData['migrate-v8.3.3-to-v8.4.0.sql']) && isset($migData['migrate-v8.3.2-to-v8.4.0.sql']), 'Theme/Migrationen fehlen');
 $addCheck('v8.4.0', 'site_version steht auf 8.4.0 oder neuer', version_compare(setting('site_version', '0'), '8.4.0', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
 // v8.6.0: Punkte-Shop-Redesign.
@@ -771,7 +776,7 @@ $addCheck('v8.6.0', 'Shop-Seite: Guthaben/Level/Filter/Karten/Sidebar', str_cont
 $addCheck('v8.6.0', 'Shop nur für Mitglieder', str_contains($shopSrc860, 'requireMemberLogin'), 'Login-Schutz fehlt');
 $addCheck('v8.6.0', 'Shop-CSS: Violett/Blau, Seltenheiten, mobil', str_contains($shopCss860, '#7C3AED') && str_contains($shopCss860, '.rarity-legendary') && str_contains($shopCss860, '@media (max-width: 640px)'), 'shop.css fehlt/veraltet');
 $addCheck('v8.6.0', 'Admin: Seltenheit/Kategorie/Bundle-Felder', str_contains($adminShop860, 'name="rarity"') && str_contains($adminShop860, 'name="bundle_items"'), 'Admin-Shop-Felder fehlen');
-$addCheck('v8.6.0', 'Migrationen v8.6.0 vorhanden', is_file(__DIR__ . '/../migrate-v8.5.0-to-v8.6.0.sql') && is_file(__DIR__ . '/../migrate-v8.4.0-to-v8.6.0.sql'), 'Migrations-Dateien fehlen');
+$addCheck('v8.6.0', 'Migrationen v8.6.0 vorhanden', isset($migData['migrate-v8.5.0-to-v8.6.0.sql']) && isset($migData['migrate-v8.4.0-to-v8.6.0.sql']), 'Migrations-Dateien fehlen');
 $addCheck('v8.6.0', 'site_version steht auf 8.6.0 oder neuer', version_compare(setting('site_version', '0'), '8.6.0', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
 // v8.5.0: Startseiten-Redesign (Status-Karten, Wall-Vorschau, Top 5).
@@ -787,14 +792,14 @@ $addCheck('v8.5.0', 'Twitch-Banner nur wenn live, Event-Countdown', str_contains
 $addCheck('v8.5.0', 'Community-Zahlen, Top 5, Level/XP/Quests', str_contains($indexSrc850, 'home-stats') && str_contains($indexSrc850, 'Top 5 der Woche') && str_contains($indexSrc850, 'homeGamificationSummary') && str_contains($indexSrc850, 'quests.php'), 'Community-Bereich fehlt');
 $addCheck('v8.5.0', 'Home-CSS: Violett/Blau, dunkel, mobil, keine Plugin-Duplikate', str_contains($homeCss850, '#7C3AED') && str_contains($homeCss850, 'body.home-page .ss-widget') && str_contains($homeCss850, 'body.home-page .dw-widget') && str_contains($homeCss850, '@media (max-width: 640px)'), 'home.css fehlt/veraltet');
 $addCheck('v8.5.0', 'Admin-Schalter für Startseiten-Bereiche', str_contains($einstSrc850, 'homeSectionKeys') && str_contains($homeLib850, "'home_show_wall'"), 'Admin-Schalter fehlen');
-$addCheck('v8.5.0', 'Migrationen v8.5.0 vorhanden', is_file(__DIR__ . '/../migrate-v8.4.0-to-v8.5.0.sql') && is_file(__DIR__ . '/../migrate-v8.3.3-to-v8.5.0.sql'), 'Migrations-Dateien fehlen');
+$addCheck('v8.5.0', 'Migrationen v8.5.0 vorhanden', isset($migData['migrate-v8.4.0-to-v8.5.0.sql']) && isset($migData['migrate-v8.3.3-to-v8.5.0.sql']), 'Migrations-Dateien fehlen');
 $addCheck('v8.5.0', 'site_version steht auf 8.5.0 oder neuer', version_compare(setting('site_version', '0'), '8.5.0', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
 // v8.6.1: Punkte-Shop Mobile-Overflow-Fix (nur CSS).
 $shopCss861 = is_file(__DIR__ . '/../assets/css/shop.css') ? (string) file_get_contents(__DIR__ . '/../assets/css/shop.css') : '';
 $addCheck('v8.6.1', 'Shop-CSS: Grid-Spalten minmax(0,1fr) + min-width:0', str_contains($shopCss861, '.shop-layout{grid-template-columns:minmax(0,1fr) minmax(0,300px)}') && str_contains($shopCss861, 'min-width:0;max-width:100%') && str_contains($shopCss861, 'body.shop-page{overflow-x:clip}'), 'shop.css Overflow-Fix fehlt');
 $addCheck('v8.6.1', 'Shop-CSS: Filter-Leiste scrollt, Grid einspaltig schmal', str_contains($shopCss861, '@media (max-width: 400px)') && str_contains($shopCss861, '.shop-grid{grid-template-columns:minmax(0,1fr)}') && str_contains($shopCss861, 'overflow-x:auto'), 'shop.css Mobil-Regeln fehlen');
-$addCheck('v8.6.1', 'Migration v8.6.1 vorhanden', is_file(__DIR__ . '/../migrate-v8.6.0-to-v8.6.1.sql'), 'Migrations-Datei fehlt');
+$addCheck('v8.6.1', 'Migration v8.6.1 vorhanden', isset($migData['migrate-v8.6.0-to-v8.6.1.sql']), 'Migrations-Datei fehlt');
 $wheelCss861 = is_file(__DIR__ . '/../assets/css/style.css') ? (string) file_get_contents(__DIR__ . '/../assets/css/style.css') : '';
 $radSrc861 = is_file(__DIR__ . '/../rad.php') ? (string) file_get_contents(__DIR__ . '/../rad.php') : '';
 $addCheck('v8.6.1', 'Glücksrad: 8 gleiche 45°-Segmente (conic-gradient)', (str_contains($wheelCss861, 'conic-gradient(from -22.5deg') || str_contains($radSrc861, 'wheel-svg')) && !str_contains($wheelCss861, 'skewY(-45deg)'), 'Rad-CSS veraltet');
@@ -809,7 +814,7 @@ $badgesPage870 = is_file(__DIR__ . '/../badges.php') ? (string) file_get_content
 $inv870 = is_file(__DIR__ . '/../inventar.php') ? (string) file_get_contents(__DIR__ . '/../inventar.php') : '';
 $profil870 = is_file(__DIR__ . '/../profil.php') ? (string) file_get_contents(__DIR__ . '/../profil.php') : '';
 $shopLib870 = is_file(__DIR__ . '/../includes/shop.php') ? (string) file_get_contents(__DIR__ . '/../includes/shop.php') : '';
-$mig870 = is_file(__DIR__ . '/../migrate-v8.6.1-to-v8.7.0.sql') ? (string) file_get_contents(__DIR__ . '/../migrate-v8.6.1-to-v8.7.0.sql') : '';
+$mig870 = isset($migData['migrate-v8.6.1-to-v8.7.0.sql']) ? (string) ($migData['migrate-v8.6.1-to-v8.7.0.sql'] ?? '') : '';
 $badgeCount870 = 0;
 try { $badgeCount870 = (int) $pdo->query('SELECT COUNT(*) FROM {badges}')->fetchColumn(); } catch (Throwable $ex) {}
 $addCheck('v8.7.0', 'Mind. 95 Badges in DB (98 Seeds)', $badgeCount870 >= 95, 'aktuell: ' . $badgeCount870);
@@ -830,7 +835,7 @@ $profileShopCss880 = (string) @file_get_contents(__DIR__ . '/../assets/css/profi
 $shopJs880 = (string) @file_get_contents(__DIR__ . '/../assets/js/shop.js');
 $gam880 = (string) @file_get_contents(__DIR__ . '/../includes/gamification.php');
 $adminShop880 = (string) @file_get_contents(__DIR__ . '/shop.php');
-$mig880 = (string) @file_get_contents(__DIR__ . '/../migrate-v8.7.0-to-v8.8.0.sql');
+$mig880 = (string) ($migData['migrate-v8.7.0-to-v8.8.0.sql'] ?? '');
 $decoCount880 = 0; $overlayCount880 = 0; $nameplateCount880 = 0; $bundleCount880 = 0;
 try {
     foreach ($pdo->query("SELECT `type`, COUNT(*) AS c FROM {shop_items} WHERE `type` IN ('avatar_decoration','profile_overlay','nameplate','bundle') GROUP BY `type`")->fetchAll() as $r880) {
@@ -856,7 +861,7 @@ $addCheck('v8.8.0', 'site_version steht auf 8.8.0 oder neuer', version_compare(s
 // v8.9.0: Punkte-Shop mobil kompakt (Karten nicht bildschirmhoch).
 $shopCss890 = (string) @file_get_contents(__DIR__ . '/../assets/css/shop.css');
 $shopSrc890 = (string) @file_get_contents(__DIR__ . '/../shop.php');
-$mig890 = (string) @file_get_contents(__DIR__ . '/../migrate-v8.8.0-to-v8.9.0.sql');
+$mig890 = (string) ($migData['migrate-v8.8.0-to-v8.9.0.sql'] ?? '');
 $addCheck('v8.9.0', 'Shop-Reihen strecken Karten nicht mehr (align-items:flex-start)', str_contains($shopCss890, '.shop-row{align-items:flex-start') && str_contains($shopCss890, 'align-self:flex-start;height:auto'), 'shop.css Reihen-Stretch aktiv');
 $addCheck('v8.9.0', 'Kein Leerraum vor Preis (margin-top statt auto, mobil)', str_contains($shopCss890, '.shop-price{margin-top:4px'), 'shop.css Preis-Abstand fehlt');
 $addCheck('v8.9.0', 'Kompakte Karten: Vorschau 72px, Titel/Beschreibung 2 Zeilen', str_contains($shopCss890, '.shop-card-preview{min-height:72px') && str_contains($shopCss890, '-webkit-line-clamp:2') && str_contains($shopSrc890, 'shop-desc'), 'shop.css/shop.php kompakt fehlt');
@@ -867,7 +872,7 @@ $addCheck('v8.9.0', 'site_version steht auf 8.9.0 oder neuer', version_compare(s
 // v8.9.1: Eigene Aktionen nur im eigenen Profil.
 $profilSrc891 = (string) @file_get_contents(__DIR__ . '/../profil.php');
 $meinProfil891 = (string) @file_get_contents(__DIR__ . '/../mein-profil.php');
-$mig891 = (string) @file_get_contents(__DIR__ . '/../migrate-v8.9.0-to-v8.9.1.sql');
+$mig891 = (string) ($migData['migrate-v8.9.0-to-v8.9.1.sql'] ?? '');
 $addCheck('v8.9.1', 'Profil: Bearbeiten/Einstellungen nur Inhaber', str_contains($profilSrc891, 'if ($isOwner):') && str_contains($profilSrc891, 'profil-bearbeiten.php'), 'isOwner-Guard fehlt');
 $addCheck('v8.9.1', 'Profil: Inventar/Showcase + naechste Badges nur Inhaber', str_contains($profilSrc891, 'Fortschritt nur für den Inhaber') && str_contains($profilSrc891, 'inventar.php'), 'Inventar-Guard fehlt');
 $addCheck('v8.9.1', 'Mein Profil nur eingeloggt (eigene Daten)', str_contains($meinProfil891, 'requireMemberLogin()') && str_contains($meinProfil891, '$member = currentMember()'), 'mein-profil Guard fehlt');
@@ -895,7 +900,7 @@ $adminMobileCss892 = (string) @file_get_contents(__DIR__ . '/../assets/css/admin
 $adminLayout892 = (string) @file_get_contents(__DIR__ . '/../includes/admin_layout.php');
 $adminJs892 = (string) @file_get_contents(__DIR__ . '/../assets/js/admin.js');
 $mitglieder892 = (string) @file_get_contents(__DIR__ . '/mitglieder.php');
-$mig892 = (string) @file_get_contents(__DIR__ . '/../migrate-v8.9.1-to-v8.9.2.sql');
+$mig892 = (string) ($migData['migrate-v8.9.1-to-v8.9.2.sql'] ?? '');
 $addCheck('v8.9.2', 'Admin-Mobile-CSS geladen (alle Themes)', str_contains($adminLayout892, 'assets/css/admin-mobile.css') && str_contains($adminMobileCss892, '@media (max-width:760px)'), 'admin-mobile.css fehlt');
 $addCheck('v8.9.2', 'Tabellen mobil als Karten mit data-label', str_contains($adminMobileCss892, '.admin-table tbody td::before') && str_contains($adminMobileCss892, 'attr(data-label)') && str_contains($adminJs892, "setAttribute('data-label'"), 'Karten-Tabellen fehlen');
 $addCheck('v8.9.2', 'Filter/Formulare gestapelt, 44px Touch-Ziele', str_contains($adminMobileCss892, 'form.filter-bar{display:grid') && str_contains($adminMobileCss892, 'min-height:44px') && str_contains($adminMobileCss892, 'font-size:16px'), 'Mobile Formulare fehlen');
@@ -911,7 +916,7 @@ $addCheck('v8.9.2', 'Plugin-Update-Hinweis + Header-Badge + wieder anzeigen', st
 
 // v9.0.0: SMTP, 2FA-Pflicht, Backups, Stream-Karte, Chat-Pin, Profil-Tabs.
 $v90 = (string) @file_get_contents(__DIR__ . '/../includes/v90.php');
-$mig90 = (string) @file_get_contents(__DIR__ . '/../migrate-v8.9.2-to-v9.0.0.sql');
+$mig90 = (string) ($migData['migrate-v8.9.2-to-v9.0.0.sql'] ?? '');
 $addCheck('v9.0.0', 'SMTP-Kern + Test-Mail + unbestätigte Konten', str_contains($v90, 'function v90SmtpSend') && str_contains($v90, 'function v90UnconfirmedMembers') && is_file(__DIR__ . '/mail.php'), 'Mail-Seite fehlt');
 $addCheck('v9.0.0', '2FA-Pflicht + Sicherheits-Status', str_contains((string) @file_get_contents(__DIR__ . '/../includes/auth.php'), 'admin_2fa_required') && str_contains($v90, 'function v90SecuritySummary'), '2FA-Pflicht fehlt');
 $addCheck('v9.0.0', 'Automatische Backups + Cron + Restore', str_contains($v90, 'function v90RunBackup') && str_contains($v90, 'function v90RestoreSqlBackup') && is_file(__DIR__ . '/backups.php') && is_file(__DIR__ . '/../backup-cron.php'), 'Backups fehlen');
@@ -927,7 +932,7 @@ foreach (['neon-arcade','pixel-quest','community-hub','creator-blog','cyberpunk-
 }
 $addCheck('v9.0.0', 'Flamboyante Themes mit reduced-motion', str_contains((string) @file_get_contents(__DIR__ . '/../themes/cyberpunk-overdrive/style.css'), 'prefers-reduced-motion') && str_contains((string) @file_get_contents(__DIR__ . '/../themes/pixel-quest/style.css'), 'box-shadow:5px 5px 0'), 'Theme-Akzente fehlen');
 
-$addCheck('v9.0.0', 'Länder-/VPN-Sperre Standard AUS + Fail-open', str_contains((string) @file_get_contents(__DIR__ . '/../includes/ip_guard.php'), 'fail-open') && str_contains((string) @file_get_contents(__DIR__ . '/../migrate-v8.9.2-to-v9.0.0.sql'), "'ip_guard_vpn_enabled','0'"), 'IP-Guard fehlt');
+$addCheck('v9.0.0', 'Länder-/VPN-Sperre Standard AUS + Fail-open', str_contains((string) @file_get_contents(__DIR__ . '/../includes/ip_guard.php'), 'fail-open') && str_contains((string) ($migData['migrate-v8.9.2-to-v9.0.0.sql'] ?? ''), "'ip_guard_vpn_enabled','0'"), 'IP-Guard fehlt');
 $addCheck('v9.0.0', 'Länder-Banner mit Land Name/Code + VPN-Banner', str_contains((string) @file_get_contents(__DIR__ . '/../includes/ip_guard.php'), 'Zugang aus deinem Land') && str_contains((string) @file_get_contents(__DIR__ . '/../includes/ip_guard.php'), 'Zugang über VPN/Proxy gesperrt'), 'Banner fehlt');
 
 $addCheck('v9.0.0', 'Wall-Like AJAX ohne Reload (Optimistic + Rollback)', str_contains((string) @file_get_contents(__DIR__ . '/../assets/js/wall-like.js'), 'wall-ajax-like') && str_contains((string) @file_get_contents(__DIR__ . '/../wall.php'), 'ajax_like'), 'Wall-Like-AJAX fehlt');
@@ -938,7 +943,7 @@ $gallerySrc901 = (string) @file_get_contents(__DIR__ . '/../galerie.php');
 $galleryJs901 = (string) @file_get_contents(__DIR__ . '/../assets/js/gallery.js');
 $galleryCss901 = (string) @file_get_contents(__DIR__ . '/../assets/css/gallery.css');
 $galleryLib901 = (string) @file_get_contents(__DIR__ . '/../includes/gallery.php');
-$mig901 = (string) @file_get_contents(__DIR__ . '/../migrate-v9.0.0-to-v9.1.0.sql');
+$mig901 = (string) ($migData['migrate-v9.0.0-to-v9.1.0.sql'] ?? '');
 $addCheck('v9.0.1', 'Viewer: Pfeile, Zähler, Thumbnail-Leiste', str_contains($gallerySrc901, 'data-lb-counter') && str_contains($gallerySrc901, 'data-lb-thumbs') && str_contains($galleryJs901, 'stripBtns') && str_contains($galleryCss901, '.gallery-lb-nav{position:absolute'), 'Viewer-Markup fehlt');
 $addCheck('v9.0.1', 'Viewer mobil über Header/Chat-Leiste, 48px Pfeile', str_contains($galleryCss901, 'z-index:1400') && str_contains($galleryCss901, 'body.gallery-lb-open') && str_contains($galleryCss901, 'width:48px;height:64px'), 'Viewer-CSS fehlt');
 $addCheck('v9.0.1', 'Swipe nur auf Bühne + Tastatur + Deep-Link', str_contains($galleryJs901, "stage.addEventListener('touchend'") && str_contains($galleryJs901, 'ArrowRight') && str_contains($galleryJs901, "searchParams.set('foto'"), 'Viewer-JS fehlt');
@@ -961,7 +966,7 @@ $addCheck('v9.1.0', 'Forum: Audit + Benachrichtigung + Archiv nur lesbar', str_c
 
 // v9.2.0: Forum-Anpinnen sichtbar (Checkbox, Themen-Seite, Kategorie).
 $forumCat911 = (string) @file_get_contents(__DIR__ . '/../forum-kategorie.php');
-$mig911 = (string) @file_get_contents(__DIR__ . '/../migrate-v9.1.0-to-v9.2.0.sql');
+$mig911 = (string) ($migData['migrate-v9.1.0-to-v9.2.0.sql'] ?? '');
 $addCheck('v9.2.0', 'Anpinnen: zentrale Funktion + Berechtigung + Audit + Benachrichtigung', str_contains($forumLib910, 'function forumSetTopicPinned') && str_contains($forumLib910, 'Anpinnen dürfen nur Moderatoren und Admins') && str_contains($forumLib910, "auditLog(\$pinned ? 'anpinnen' : 'anpinnen_entfernt'") && str_contains($forumLib910, '📌 Thema angepinnt'), 'Pin-Funktion fehlt');
 $addCheck('v9.2.0', 'Anpinnen: Checkbox beim Erstellen nur für Mod/Admin', str_contains($forumCat911, 'name="anpinnen" value="1"') && str_contains($forumCat911, '$pinTopic = $isMod') && str_contains($forumCat911, 'Thema oben anpinnen'), 'Checkbox fehlt');
 $addCheck('v9.2.0', 'Anpinnen: Knopf Themen-Seite + Thema verwalten', str_contains($forumTopic910, '📌 Anpinnen') && str_contains($forumTopic910, '📌 Pin lösen') && str_contains($forumTopic910, 'forumSetTopicPinned($me, $topicId'), 'Pin-Knopf fehlt');
@@ -997,7 +1002,7 @@ $addCheck('v9.2.0', 'Schema: 7 neue Tabellen + Spalten in Migration', str_contai
 $addCheck('v9.2.0', 'site_version steht auf 9.2.0 oder neuer', version_compare(setting('site_version', '0'), '9.2.0', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 
 // v9.2.1: Gruppen-Erwähnungen + Live-Test-Fixes.
-$mig921 = (string) @file_get_contents(__DIR__ . '/../migrate-v9.2.0-to-v9.2.1.sql');
+$mig921 = (string) ($migData['migrate-v9.2.0-to-v9.2.1.sql'] ?? '');
 $addCheck('v9.2.1', 'Gruppen-Erwähnung: Auflösung @Mitglied/@Team/@Alle + nur Admin/Mod', str_contains($forumLib910, 'function forumResolveGroupMention') && str_contains($forumLib910, "'mitglied' => ['member']") && str_contains($forumLib910, 'Gruppen-Erwähnungen — nur Admin/Moderator') && str_contains($forumLib910, 'if (!$isMod) return $result;'), 'Gruppen-Auflösung fehlt');
 $addCheck('v9.2.1', 'Gruppen-Erwähnung: Empfänger ohne Autor/Gesperrte, Archiv/Kategorie-Filter', str_contains($forumLib910, 'function forumGroupMentionRecipients') && str_contains($forumLib910, "status = 'active'") && str_contains($forumLib910, 'forumCanReadCategory($row, $category)'), 'Empfänger-Filter fehlt');
 $addCheck('v9.2.1', 'Gruppen-Erwähnung: Dedupe, Rate-Limit, Max, Audit, Log-Tabelle', str_contains($forumLib910, 'function forumMentionLogExists') && str_contains($forumLib910, 'rate_per_hour') && str_contains($forumLib910, 'max_recipients') && str_contains($forumLib910, "auditLog('forum_gruppen_erwaehnung'") && str_contains($mig921, 'CREATE TABLE IF NOT EXISTS forum_mention_log'), 'Dedupe/Rate/Audit fehlt');
@@ -1016,7 +1021,7 @@ $community922 = (string) @file_get_contents(__DIR__ . '/../includes/community.ph
 $security922 = (string) @file_get_contents(__DIR__ . '/../includes/security.php');
 $linkSec922 = (string) @file_get_contents(__DIR__ . '/../includes/link_security.php');
 $wall922 = (string) @file_get_contents(__DIR__ . '/../wall.php');
-$mig922 = (string) @file_get_contents(__DIR__ . '/../migrate-v9.2.1-to-v9.2.2.sql');
+$mig922 = (string) ($migData['migrate-v9.2.1-to-v9.2.2.sql'] ?? '');
 $kickLive922 = function_exists('wallVideoEmbed') ? wallVideoEmbed('https://kick.com/rusher2510') : null;
 $kickVideo922 = function_exists('wallVideoEmbed') ? wallVideoEmbed('https://kick.com/video/123e4567-e89b-12d3-a456-426614174000') : null;
 $kickClip922 = function_exists('wallVideoEmbed') ? wallVideoEmbed('https://kick.com/rusher2510/clips/clip_01ABC123') : null;
@@ -1038,7 +1043,7 @@ $partnerLib930 = (string) @file_get_contents(__DIR__ . '/../includes/partner.php
 $adminPartner930 = (string) @file_get_contents(__DIR__ . '/../admin/partner.php');
 $gruppen930 = (string) @file_get_contents(__DIR__ . '/../admin/gruppen.php');
 $perm930 = (string) @file_get_contents(__DIR__ . '/../includes/permissions.php');
-$mig930 = (string) @file_get_contents(__DIR__ . '/../migrate-v9.2.2-to-v9.3.0.sql');
+$mig930 = (string) ($migData['migrate-v9.2.2-to-v9.3.0.sql'] ?? '');
 $addCheck('v9.3.0', 'Startseite Glas-Hero + Orbs + Count-up + Reveal', str_contains($index930, 'home-hero-glass') && str_contains($homeCss930, 'backdrop-filter') && str_contains($index930, 'data-countup') && str_contains($homeCss930, 'prefers-reduced-motion'), 'Hero fehlt');
 $addCheck('v9.3.0', 'Startseite Forum-Highlights nur Mitglieder + Shop/Badges + Partner-Teaser', str_contains($home930, 'function homeForumHighlights') && str_contains($index930, '$indexLoggedIn && homeSectionEnabled(\'home_show_forum\')') && str_contains($home930, 'function homeShopBadges') && str_contains($index930, 'partnerCardHtml'), 'Home-Bereiche fehlen');
 $addCheck('v9.3.0', 'Kick-Karte nur mit gesetzter Kick-URL', str_contains($home930, 'function homeKickCard') && str_contains($index930, 'home-kick-banner'), 'Kick-Karte fehlt');
@@ -1057,7 +1062,7 @@ $forum931 = (string) @file_get_contents(__DIR__ . '/../includes/forum.php');
 $chat931 = (string) @file_get_contents(__DIR__ . '/../includes/chat.php');
 $partner931b = (string) @file_get_contents(__DIR__ . '/../partner.php');
 $adminLink931 = (string) @file_get_contents(__DIR__ . '/links-sicherheit.php');
-$mig931 = (string) @file_get_contents(__DIR__ . '/../migrate-v9.3.0-to-v9.3.1.sql');
+$mig931 = (string) ($migData['migrate-v9.3.0-to-v9.3.1.sql'] ?? '');
 $addCheck('v9.3.1', 'Linkify Wall/Forum/Chat mit Warnseiten-Href', str_contains($wall931, 'linkifyPlainText') && str_contains($forum931, 'linkifyHtmlText') && str_contains($chat931, 'body_html'), 'Linkify fehlt');
 $addCheck('v9.3.1', 'Warnseite Domain/URL/Weiter/Abbrechen/Merken', str_contains($linkPage931, 'Weiter zur externen Seite') && str_contains($linkPage931, 'Abbrechen / Zurück') && str_contains($linkPage931, 'remember_domain'), 'Warnseite unvollständig');
 $addCheck('v9.3.1', 'HMAC-Token mit Ablauf, kein offener Redirect', str_contains($linkSec931, 'hash_hmac') && str_contains($linkSec931, 'linkWarningVerifyToken') && str_contains($linkSec931, 'javascript|data'), 'Token-Schutz fehlt');
@@ -1069,7 +1074,7 @@ $addCheck('v9.3.1', 'site_version steht auf 9.3.1 oder neuer', version_compare(s
 
 
 // v9.3.2: GitHub-Benutzername xxspobbixx (nicht rusher2510).
-$mig932 = (string) @file_get_contents(__DIR__ . '/../migrate-v9.3.1-to-v9.3.2.sql');
+$mig932 = (string) ($migData['migrate-v9.3.1-to-v9.3.2.sql'] ?? '');
 $addCheck('v9.3.2', 'Migration korrigiert GitHub-Links in Settings/Links/Projekten/Profil', str_contains($mig932, 'github.com/xxspobbixx') && str_contains($mig932, 'UPDATE links') && str_contains($mig932, 'UPDATE projects') && str_contains($mig932, 'UPDATE members') && str_contains($mig932, "site_version', '9.3.2'"), 'Migration fehlt');
 try {
     $ghWrong932 = (int) $pdo->query("SELECT (SELECT COUNT(*) FROM settings WHERE `value` REGEXP '(?i)github\\\\.com/rusher2510(/|$|[?#])') + (SELECT COUNT(*) FROM links WHERE url REGEXP '(?i)github\\\\.com/rusher2510(/|$|[?#])') + (SELECT COUNT(*) FROM projects WHERE url REGEXP '(?i)github\\\\.com/rusher2510(/|$|[?#])') + (SELECT COUNT(*) FROM members WHERE LOWER(username)='rusher2510' AND github_url REGEXP '(?i)github\\\\.com/rusher2510(/|$|[?#])')")->fetchColumn();
@@ -1082,7 +1087,7 @@ $addCheck('v9.3.2', 'site_version steht auf 9.3.2 oder neuer', version_compare(s
 // v9.3.3: Admin-Login-URL nicht öffentlich zeigen.
 $login933 = (string) @file_get_contents(__DIR__ . '/../login.php');
 $wartung933 = (string) @file_get_contents(__DIR__ . '/../wartung.php');
-$mig933 = (string) @file_get_contents(__DIR__ . '/../migrate-v9.3.2-to-v9.3.3.sql');
+$mig933 = (string) ($migData['migrate-v9.3.2-to-v9.3.3.sql'] ?? '');
 $loginRender933 = substr($login933, (int) strpos($login933, "includes/header.php"));
 $wartungRender933 = substr($wartung933, (int) strpos($wartung933, 'http_response_code'));
 $addCheck('v9.3.3', 'Mitglieder-Login ohne Admin-Login-URL/Erklärung', !str_contains($loginRender933, 'admin/login') && !str_contains($loginRender933, 'Panel-Admin') && str_contains($loginRender933, 'Melde dich mit deinem Mitglieder-Konto an.'), 'Admin-Hinweis noch sichtbar');
@@ -1090,7 +1095,7 @@ $addCheck('v9.3.3', 'Wartungsseite ohne Admin-Login-Link', !str_contains($wartun
 $addCheck('v9.3.3', 'Migration v9.3.3 Version zuletzt', str_contains($mig933, "site_version', '9.3.3'"), 'Migration fehlt');
 $addCheck('v9.3.3', 'site_version steht auf 9.3.3 oder neuer', version_compare(setting('site_version', '0'), '9.3.3', '>='), 'aktuell: ' . setting('site_version', '(leer)'));
 // v10.0.0 Gruppen + Benutzer-Features.
-$mig1000=(string)@file_get_contents(__DIR__.'/../migrate-v9.3.3-to-v10.0.0.sql');
+$mig1000=(string)($migData['migrate-v9.3.3-to-v10.0.0.sql'] ?? '');
 $groupsCode=(string)@file_get_contents(__DIR__.'/../includes/groups.php');
 $gruppeCode=(string)@file_get_contents(__DIR__.'/../gruppe.php');
 $gruppenCode=(string)@file_get_contents(__DIR__.'/../gruppen.php');
@@ -1114,7 +1119,7 @@ $addCheck('v10.0.0','Migration v10.0.0 Version zuletzt',str_contains($mig1000,"s
 $addCheck('v10.0.0','site_version 10.0.0 oder neuer',version_compare(setting('site_version','0'),'10.0.0','>='),'aktuell: '.setting('site_version','(leer)'));
 
 // v10.1.0 Profil-Einstellungen.
-$mig101=(string)@file_get_contents(__DIR__.'/../migrate-v10.0.0-to-v10.1.0.sql');
+$mig101=(string)($migData['migrate-v10.0.0-to-v10.1.0.sql'] ?? '');
 $setCode=(string)@file_get_contents(__DIR__.'/../einstellungen.php');
 $helperCode=(string)@file_get_contents(__DIR__.'/../includes/profile_settings.php');
 $addCheck('v10.1.0','Einstellungszentrum Tabs',str_contains($setCode,'privatsphaere')&&str_contains($setCode,'benachrichtigungen')&&str_contains($setCode,'sicherheit')&&str_contains($setCode,'darstellung'),'Tabs fehlen');
@@ -1133,7 +1138,7 @@ $addCheck('v10.1.0','Privacy alte Oberflächen',str_contains($helperCode,'canVie
 $addCheck('v10.1.0','Online/Suche/Erwähnung Privacy',str_contains($helperCode,'onlineVisibleTo')&&str_contains($helperCode,'searchVisibleTo')&&str_contains($helperCode,'mentionAllowed'),'Helper fehlen');
 
 // v10.2.0 Shop/Gutscheine/Angebote/Glücksrad.
-$mig102=(string)@file_get_contents(__DIR__.'/../migrate-v10.1.0-to-v10.2.0.sql');
+$mig102=(string)($migData['migrate-v10.1.0-to-v10.2.0.sql'] ?? '');
 $shopCode102=(string)@file_get_contents(__DIR__.'/../includes/shop.php');
 $wheelCode102=(string)@file_get_contents(__DIR__.'/../includes/wheel.php');
 $radCode102=(string)@file_get_contents(__DIR__.'/../rad.php');
@@ -1153,7 +1158,7 @@ $addCheck('v10.2.0','Avatar-Initialen global zentriert',str_contains((string)@fi
 
 // v10.2.1 Logo-Klick.
 $headerCode1021=(string)@file_get_contents(__DIR__.'/../includes/header.php');
-$mig1021=(string)@file_get_contents(__DIR__.'/../migrate-v10.2.0-to-v10.2.1.sql');
+$mig1021=(string)($migData['migrate-v10.2.0-to-v10.2.1.sql'] ?? '');
 $addCheck('v10.2.1','Logo Mitglieder zur Wall / Gäste Startseite',str_contains($headerCode1021,"\$logoHref = \$headerLoggedIn ? 'wall.php' : 'index.php'")&&str_contains($headerCode1021,'class="logo" href="<?php echo e($logoHref); ?>"'),'Logo-Ziel fehlt');
 $addCheck('v10.2.1','Migration Version zuletzt',str_contains($mig1021,"'site_version','10.2.1'"),'Migration fehlt');
 $addCheck('v10.2.1','site_version 10.2.1 oder neuer',version_compare(setting('site_version','0'),'10.2.1','>='),'aktuell: '.setting('site_version','(leer)'));
@@ -1166,7 +1171,7 @@ $addCheck('v10.2.1','DB-Version nicht älter als Dateien',version_compare(settin
 $notice1022=(string)@file_get_contents(__DIR__.'/../includes/update_notice.php');
 $layout1022=(string)@file_get_contents(__DIR__.'/../includes/admin_layout.php');
 $login1022=(string)@file_get_contents(__DIR__.'/login.php').(string)@file_get_contents(__DIR__.'/login-2fa.php');
-$mig1022=(string)@file_get_contents(__DIR__.'/../migrate-v10.2.1-to-v10.2.2.sql');
+$mig1022=(string)($migData['migrate-v10.2.1-to-v10.2.2.sql'] ?? '');
 $addCheck('v10.2.2','Login setzt Force-Check (Passwort+2FA)',substr_count($login1022,"update_notice_force_check")>=2,'Login-Flag fehlt');
 $addCheck('v10.2.2','Dashboard prüft frisch Website+Plugins',str_contains($layout1022,"updateNoticeForceCheckAfterLogin")&&str_contains($notice1022,'updateCheckLatest(true)')&&str_contains($notice1022,'pluginUpdateCheck(true)'),'Force-Check fehlt');
 $addCheck('v10.2.2','Prominenter Hinweis Version/Notizen/Button',str_contains($notice1022,'update-notice-prominent')&&str_contains($notice1022,'Release-Notizen')&&str_contains($notice1022,'Jetzt updaten'),'Banner fehlt');
@@ -1177,7 +1182,7 @@ $addCheck('v10.2.2','site_version 10.2.2 oder neuer',version_compare(setting('si
 // v10.2.3 Demo-Konten.
 $demoCode=(string)@file_get_contents(__DIR__.'/../includes/demo.php');
 $demoAdminPage=(string)@file_get_contents(__DIR__.'/demo.php');
-$mig1023=(string)@file_get_contents(__DIR__.'/../migrate-v10.2.2-to-v10.2.3.sql');
+$mig1023=(string)($migData['migrate-v10.2.2-to-v10.2.3.sql'] ?? '');
 $addCheck('v10.2.3','Demo-Admin POST/Export serverseitig blockiert',str_contains($demoCode,'isDemoAdmin')&&str_contains($demoCode,'export.php')&&str_contains($demoCode,'demoBlock'),'Demo-Guard fehlt');
 $addCheck('v10.2.3','Demo-Mitglied eingeschränkt + Rate-Limit',str_contains($demoCode,'demo_post_times')&&str_contains($demoCode,'[Demo]'),'Demo-Member fehlt');
 $addCheck('v10.2.3','Sensible Daten maskiert + Banner',str_contains($demoCode,'demoMaskHtml')&&str_contains((string)@file_get_contents(__DIR__.'/../includes/admin_layout.php'),'Demo-Modus — nur ansehen'),'Maskierung fehlt');
@@ -1188,7 +1193,7 @@ $addCheck('v10.2.3','site_version 10.2.3 oder neuer',version_compare(setting('si
 // v10.2.4 Cloud-Backup.
 $cloudCode=(string)@file_get_contents(__DIR__.'/../includes/cloud_backup.php');
 $backupsPage=(string)@file_get_contents(__DIR__.'/backups.php');
-$mig1024=(string)@file_get_contents(__DIR__.'/../migrate-v10.2.3-to-v10.2.4.sql');
+$mig1024=(string)($migData['migrate-v10.2.3-to-v10.2.4.sql'] ?? '');
 $addCheck('v10.2.4','Cloud Anbieter Dropbox/Drive/WebDAV/SFTP',str_contains($cloudCode,'content.dropboxapi.com')&&str_contains($cloudCode,'googleapis.com/upload/drive')&&str_contains($cloudCode,'PROPFIND')&&str_contains($cloudCode,'sftp://'),'Anbieter fehlen');
 $addCheck('v10.2.4','Test/Upload/Retention/Download/Log',str_contains($cloudCode,'function cloudBackupTest')&&str_contains($cloudCode,'function cloudBackupUploadBase')&&str_contains($cloudCode,'function cloudBackupRetention')&&str_contains($cloudCode,'function cloudBackupDownload')&&str_contains($cloudCode,'cloud_backup_log'),'Cloud-Funktionen fehlen');
 $addCheck('v10.2.4','Auto-Upload nach Backup + Admin UI',str_contains((string)@file_get_contents(__DIR__.'/../includes/v90.php'),'cloudBackupUploadBase')&&str_contains($backupsPage,'cloud_test')&&str_contains($backupsPage,'Cloud-Backup'),'Hook/UI fehlt');
@@ -1196,7 +1201,7 @@ $addCheck('v10.2.4','Secrets maskiert (Passwortfelder)',str_contains($backupsPag
 $addCheck('v10.2.4','Migration Version zuletzt',str_contains($mig1024,"'site_version','10.2.4'"),'Migration fehlt');
 $addCheck('v10.2.4','site_version 10.2.4 oder neuer',version_compare(setting('site_version','0'),'10.2.4','>='),'aktuell: '.setting('site_version','(leer)'));
 // v10.2.5 SEO-Text Über die Community editierbar.
-$seoCode1025=(string)@file_get_contents(__DIR__.'/../includes/seo.php'); $index1025=(string)@file_get_contents(__DIR__.'/../index.php'); $adminSeo1025=(string)@file_get_contents(__DIR__.'/../admin/seo.php'); $mig1025=(string)@file_get_contents(__DIR__.'/../migrate-v10.2.4-to-v10.2.5.sql');
+$seoCode1025=(string)@file_get_contents(__DIR__.'/../includes/seo.php'); $index1025=(string)@file_get_contents(__DIR__.'/../index.php'); $adminSeo1025=(string)@file_get_contents(__DIR__.'/../admin/seo.php'); $mig1025=(string)($migData['migrate-v10.2.4-to-v10.2.5.sql'] ?? '');
 $addCheck('v10.2.5','Standardtext Chat/Wall statt Shoutbox',str_contains($seoCode1025,'der Chat ist der schnelle Kanal')&&!str_contains($seoCode1025,'Shoutbox ist'),'Standardtext veraltet');
 $addCheck('v10.2.5','Startseite rendert Setting-Text',str_contains($index1025,'seoHomeAboutHtml()')&&str_contains($seoCode1025,"setting('home_about_text'"),'index.php/Setting fehlt');
 $addCheck('v10.2.5','Admin SEO Textfeld',str_contains($adminSeo1025,'name="home_about_text"')&&str_contains($adminSeo1025,"setSetting('home_about_text'"),'Admin-Feld fehlt');
@@ -1208,7 +1213,7 @@ $addCheck('v10.2.5','site_version 10.2.5 oder neuer',version_compare(setting('si
 $searchCode1030=(string)@file_get_contents(__DIR__.'/../includes/global_search.php'); $suchePage1030=(string)@file_get_contents(__DIR__.'/../suche.php');
 $pollCode1030=(string)@file_get_contents(__DIR__.'/../includes/wall_polls.php'); $wallPage1030=(string)@file_get_contents(__DIR__.'/../wall.php');
 $notifCode1030=(string)@file_get_contents(__DIR__.'/../includes/notifications.php'); $header1030=(string)@file_get_contents(__DIR__.'/../includes/header.php');
-$i18nCode1030=(string)@file_get_contents(__DIR__.'/../includes/i18n.php'); $mig1030=(string)@file_get_contents(__DIR__.'/../migrate-v10.2.5-to-v10.3.0.sql');
+$i18nCode1030=(string)@file_get_contents(__DIR__.'/../includes/i18n.php'); $mig1030=(string)($migData['migrate-v10.2.5-to-v10.3.0.sql'] ?? '');
 $addCheck('v10.3.0','Globale Suche Wall/Forum/Gruppen/Clips/Mitglieder/Artikel',str_contains($searchCode1030,'function globalSearch')&&str_contains($searchCode1030,"'wall'")&&str_contains($searchCode1030,'searchForum')&&str_contains($searchCode1030,'squad_posts')&&str_contains($searchCode1030,'{clips}')&&str_contains($searchCode1030,'searchVisibleTo'),'Suche fehlt');
 $addCheck('v10.3.0','Suche Privacy: Gäste nur öffentlich, Zielgruppen/Block',str_contains($searchCode1030,'if ($viewer === null) return $out')&&str_contains($searchCode1030,'canViewWallPostRow')&&str_contains($searchCode1030,'groupCanSeeContent')&&str_contains($searchCode1030,'isBlockedBetween'),'Privacy fehlt');
 $addCheck('v10.3.0','Suche-Seite Tabs + Autocomplete + Highlight',str_contains($suchePage1030,'search-tabs')&&str_contains($suchePage1030,'globalSearchList')&&str_contains($suchePage1030,'globalSearchHighlight'),'Suche-UI fehlt');
@@ -1220,7 +1225,7 @@ $addCheck('v10.3.0','DE/EN i18n Umschalter + Cookie + Mitglied-Sprache',str_cont
 $addCheck('v10.3.0','Migration 3 Tabellen, Version zuletzt',str_contains($mig1030,'CREATE TABLE IF NOT EXISTS wall_polls')&&str_contains($mig1030,"'site_version','10.3.0'"),'Migration fehlt');
 $addCheck('v10.3.0','site_version 10.3.0 oder neuer',version_compare(setting('site_version','0'),'10.3.0','>='),'aktuell: '.setting('site_version','(leer)'));
 
-$i18n1031=(string)@file_get_contents(__DIR__.'/../includes/i18n.php');$header1031=(string)@file_get_contents(__DIR__.'/../includes/header.php');$design1031=(string)@file_get_contents(__DIR__.'/../assets/css/design.css');$mig1031=(string)@file_get_contents(__DIR__.'/../migrate-v10.3.0-to-v10.3.1.sql');
+$i18n1031=(string)@file_get_contents(__DIR__.'/../includes/i18n.php');$header1031=(string)@file_get_contents(__DIR__.'/../includes/header.php');$design1031=(string)@file_get_contents(__DIR__.'/../assets/css/design.css');$mig1031=(string)($migData['migrate-v10.3.0-to-v10.3.1.sql'] ?? '');
 $addCheck('v10.3.1','Sprach-Umschalter Session/Cookie gewinnt',str_contains($i18n1031,'function i18nRemember')&&str_contains($i18n1031,"SESSION['r2510_lang']"),'i18n Override fehlt');
 $addCheck('v10.3.1','Kernseiten Phrasen-Uebersetzung EN',str_contains($i18n1031,'function i18nTranslateHtml')&&str_contains($i18n1031,'About the community')&&str_contains($header1031,'i18nStartBuffer'),'Phrasen fehlen');
 $addCheck('v10.3.1','Mobiler Header Logo/Aktionen entzerrt',str_contains($design1031,'v10.3.1 mobiler Header')&&str_contains($design1031,'.header-inner>.lang-switch')&&str_contains($header1031,'logo-name'),'Header CSS fehlt');
@@ -1235,27 +1240,27 @@ $addCheck('v10.3.2','Forum CSS alle Themes + mobil',str_contains($ftCss1032,'for
 $addCheck('v10.3.2','Forum-Seiten Theme-Klasse',str_contains((string)@file_get_contents(__DIR__.'/../forum.php'),'forumThemeBodyClass')&&str_contains((string)@file_get_contents(__DIR__.'/../forum-thema.php'),'forumThemeCss'),'Seiten fehlen');
 $addCheck('v10.3.2','site_version 10.3.2 oder neuer',version_compare(setting('site_version','0'),'10.3.2','>='),'aktuell: '.setting('site_version','(leer)'));
 
-$ft1033=(string)@file_get_contents(__DIR__.'/../includes/forum_theme.php');$ftCss1033=(string)@file_get_contents(__DIR__.'/../assets/css/forum-themes.css');$ftAdmin1033=(string)@file_get_contents(__DIR__.'/../admin/forum.php');$mig1033=(string)@file_get_contents(__DIR__.'/../migrate-v10.3.2-to-v10.3.3.sql');
+$ft1033=(string)@file_get_contents(__DIR__.'/../includes/forum_theme.php');$ftCss1033=(string)@file_get_contents(__DIR__.'/../assets/css/forum-themes.css');$ftAdmin1033=(string)@file_get_contents(__DIR__.'/../admin/forum.php');$mig1033=(string)($migData['migrate-v10.3.2-to-v10.3.3.sql'] ?? '');
 $addCheck('v10.3.3','Forum Auto folgt Haupt-Theme',str_contains($ft1033,'function forumThemeSiteMap')&&str_contains($ft1033,'activeThemeSlug')&&str_contains($ft1033,"'auto'"),'Auto fehlt');
 $addCheck('v10.3.3','8 Site-Forum-Themes',substr_count($ft1033,"'site-")>=16&&str_contains($ft1033,'site-weihnachten')&&str_contains($ft1033,'site-streamer-nature'),'Site-Themes fehlen');
 $addCheck('v10.3.3','Klassiker abgestimmt Site-Variablen',str_contains($ftCss1033,'color-mix')&&str_contains($ftCss1033,'var(--card')&&str_contains($ftCss1033,'font-family:inherit'),'CSS nicht abgestimmt');
 $addCheck('v10.3.3','Admin Picker gruppiert Vorschau',str_contains($ftAdmin1033,'forumThemeGroups')&&str_contains($ftAdmin1033,'Automatisch')&&str_contains($ftAdmin1033,'forumThemeSetting'),'Picker fehlt');
 $addCheck('v10.3.3','Migration Auto + Version zuletzt',str_contains($mig1033,"'forum_theme','auto'")&&str_contains($mig1033,"'site_version','10.3.3'"),'Migration fehlt');
 $addCheck('v10.3.3','site_version 10.3.3 oder neuer',version_compare(setting('site_version','0'),'10.3.3','>='),'aktuell: '.setting('site_version','(leer)'));
-$suche1034=(string)@file_get_contents(__DIR__.'/../suche.php');$header1034=(string)@file_get_contents(__DIR__.'/../includes/header.php');$menu1034=(string)@file_get_contents(__DIR__.'/../includes/menu.php');$mig1034=(string)@file_get_contents(__DIR__.'/../migrate-v10.3.3-to-v10.3.4.sql');
+$suche1034=(string)@file_get_contents(__DIR__.'/../suche.php');$header1034=(string)@file_get_contents(__DIR__.'/../includes/header.php');$menu1034=(string)@file_get_contents(__DIR__.'/../includes/menu.php');$mig1034=(string)($migData['migrate-v10.3.3-to-v10.3.4.sql'] ?? '');
 $addCheck('v10.3.4','Suche Gast Login-Redirect',str_contains($suche1034,'login_required')&&str_contains($suche1034,"login.php?next="),'Redirect fehlt');
 $addCheck('v10.3.4','Suche Autocomplete Gast 403',str_contains($suche1034,'http_response_code(403)'),'403 fehlt');
 $addCheck('v10.3.4','Mobiles Suchfeld nur Mitglieder',str_contains($header1034,'if ($headerLoggedIn): // v10.3.'),'Header-Guard fehlt');
 $addCheck('v10.3.4','Menü Suche nur Mitglieder',str_contains($menu1034,"'suche.php', '⌕', 'top', 'members'")&&str_contains($mig1034,"visibility='members'"),'Menü/Migration fehlt');
 $addCheck('v10.3.4','site_version 10.3.4 oder neuer',version_compare(setting('site_version','0'),'10.3.4','>='),'aktuell: '.setting('site_version','(leer)'));
-$header1035=(string)@file_get_contents(__DIR__.'/../includes/header.php');$js1035=(string)@file_get_contents(__DIR__.'/../assets/js/app.js');$css1035=(string)@file_get_contents(__DIR__.'/../assets/css/design.css');$mig1035=(string)@file_get_contents(__DIR__.'/../migrate-v10.3.4-to-v10.3.5.sql');
+$header1035=(string)@file_get_contents(__DIR__.'/../includes/header.php');$js1035=(string)@file_get_contents(__DIR__.'/../assets/js/app.js');$css1035=(string)@file_get_contents(__DIR__.'/../assets/css/design.css');$mig1035=(string)($migData['migrate-v10.3.4-to-v10.3.5.sql'] ?? '');
 $addCheck('v10.3.5','Ein mobiles Suchfeld',substr_count($header1035,'class="mobile-menu-search"')===1&&!str_contains($header1035,'mobileMenuSearch'),'doppeltes Suchfeld');
 $addCheck('v10.3.5','Such-Icon inline',str_contains($header1035,'mobile-menu-search-btn')&&str_contains($css1035,'.mobile-menu-search{display:flex'),'Icon/CSS fehlt');
 $addCheck('v10.3.5','Menü-Filter entfernt',!str_contains($js1035,'filterMobileMenu'),'Filter-JS vorhanden');
 $addCheck('v10.3.5','site_version 10.3.5 oder neuer',version_compare(setting('site_version','0'),'10.3.5','>='),'aktuell: '.setting('site_version','(leer)'));
 
 // v10.3.6 Übersetzung site-weit + Sprachen-Admin.
-$i18n1036=(string)@file_get_contents(__DIR__.'/../includes/i18n.php');$extra1036=(string)@file_get_contents(__DIR__.'/../includes/i18n_extra.php');$admin1036=(string)@file_get_contents(__DIR__.'/sprachen.php');$mig1036=(string)@file_get_contents(__DIR__.'/../migrate-v10.3.5-to-v10.3.6.sql');
+$i18n1036=(string)@file_get_contents(__DIR__.'/../includes/i18n.php');$extra1036=(string)@file_get_contents(__DIR__.'/../includes/i18n_extra.php');$admin1036=(string)@file_get_contents(__DIR__.'/sprachen.php');$mig1036=(string)($migData['migrate-v10.3.5-to-v10.3.6.sql'] ?? '');
 $addCheck('v10.3.6','EN-Wörterbuch gross',count(i18nPhrases('en'))>1500,count(i18nPhrases('en')).' Einträge');
 $addCheck('v10.3.6','Kernsprachen FR/ES/NL/PL/TR',count(i18nPhrases('fr'))>100&&count(i18nPhrases('es'))>100&&count(i18nPhrases('nl'))>100&&count(i18nPhrases('pl'))>100&&count(i18nPhrases('tr'))>100,'Kern-Wörterbuch fehlt');
 $addCheck('v10.3.6','Sprachen-Admin vorhanden',str_contains($admin1036,'i18n_enabled')&&str_contains($admin1036,'language_save')&&str_contains($admin1036,'translation_save'),'Admin fehlt');
@@ -1270,7 +1275,7 @@ $addCheck('v10.3.6','Cache-Bust beim Umschalten',str_contains((string)@file_get_
 $addCheck('v10.3.6','site_version 10.3.6 oder neuer',version_compare(setting('site_version','0'),'10.3.6','>='),'aktuell: '.setting('site_version','(leer)'));
 
 // v10.3.7 Punkte-Shop-Wunschliste.
-$wish1037=(string)@file_get_contents(__DIR__.'/../wunschliste.php');$shop1037=(string)@file_get_contents(__DIR__.'/../includes/shop.php');$profil1037=(string)@file_get_contents(__DIR__.'/../profil.php');$settings1037=(string)@file_get_contents(__DIR__.'/../includes/profile_settings.php');$ein1037=(string)@file_get_contents(__DIR__.'/../einstellungen.php');$mig1037=(string)@file_get_contents(__DIR__.'/../migrate-v10.3.6-to-v10.3.7.sql');
+$wish1037=(string)@file_get_contents(__DIR__.'/../wunschliste.php');$shop1037=(string)@file_get_contents(__DIR__.'/../includes/shop.php');$profil1037=(string)@file_get_contents(__DIR__.'/../profil.php');$settings1037=(string)@file_get_contents(__DIR__.'/../includes/profile_settings.php');$ein1037=(string)@file_get_contents(__DIR__.'/../einstellungen.php');$mig1037=(string)($migData['migrate-v10.3.6-to-v10.3.7.sql'] ?? '');
 $addCheck('v10.3.7','Wunschliste Spalten Priorität/Sortierung/Erfüllt',$colExists('shop_wishlist','priority')&&$colExists('shop_wishlist','sort_order')&&$colExists('shop_wishlist','fulfilled_at')&&$colExists('shop_wishlist','fulfilled_by'),'Migration v10.3.7 fehlt');
 $addCheck('v10.3.7','Wunschlisten-Helfer',str_contains($shop1037,'function shopWishlistItems')&&str_contains($shop1037,'function shopWishlistSetPriority')&&str_contains($shop1037,'function shopWishlistMove')&&str_contains($shop1037,'function shopWishlistGift'),'includes/shop.php veraltet');
 $addCheck('v10.3.7','Eigene Wunschlisten-Seite mit Sortierung/Leerzustand',str_contains($wish1037,'shopWishlistItems')&&str_contains($wish1037,'Noch keine Wünsche')&&str_contains($wish1037,'price_asc')&&str_contains($wish1037,'offene Wünsche'),'wunschliste.php fehlt');
@@ -1283,7 +1288,7 @@ $addCheck('v10.3.7','Migration idempotent, Version zuletzt',str_contains($mig103
 $addCheck('v10.3.7','site_version 10.3.7 oder neuer',version_compare(setting('site_version','0'),'10.3.7','>='),'aktuell: '.setting('site_version','(leer)'));
 
 // v10.3.8 Wunschliste im Shop sichtbar (beschrifteter Button auf jeder Karte).
-$shopPage1038=(string)@file_get_contents(__DIR__.'/../shop.php');$shopJs1038=(string)@file_get_contents(__DIR__.'/../assets/js/shop.js');$shopCss1038=(string)@file_get_contents(__DIR__.'/../assets/css/shop.css');$mig1038=(string)@file_get_contents(__DIR__.'/../migrate-v10.3.7-to-v10.3.8.sql');
+$shopPage1038=(string)@file_get_contents(__DIR__.'/../shop.php');$shopJs1038=(string)@file_get_contents(__DIR__.'/../assets/js/shop.js');$shopCss1038=(string)@file_get_contents(__DIR__.'/../assets/css/shop.css');$mig1038=(string)($migData['migrate-v10.3.7-to-v10.3.8.sql'] ?? '');
 $addCheck('v10.3.8','Beschrifteter Wunschlisten-Button auf jeder Shop-Karte',str_contains($shopPage1038,'shop-wish-wide-btn')&&str_contains($shopPage1038,'data-wish-label')&&str_contains($shopPage1038,'Auf die Wunschliste')&&str_contains($shopPage1038,'Auf deiner Wunschliste'),'shop.php veraltet');
 $addCheck('v10.3.8','Wunschlisten-AJAX mit Toast ohne Neuladen',str_contains($shopJs1038,'showWishToast')&&str_contains($shopJs1038,'data-wish-heart')&&str_contains($shopPage1038,'data-wish-toast'),'shop.js veraltet');
 $addCheck('v10.3.8','Wunschlisten-Button mobil 44px Tippziel',str_contains($shopCss1038,'.shop-wish-wide-btn')&&str_contains($shopCss1038,'min-height:44px'),'shop.css veraltet');
@@ -1296,7 +1301,7 @@ $addCheck('v10.3.8','Migration idempotent, Version zuletzt',str_contains($mig103
 $addCheck('v10.3.8','site_version 10.3.8 oder neuer',version_compare(setting('site_version','0'),'10.3.8','>='),'aktuell: '.setting('site_version','(leer)'));
 
 // v11.0.0 Tamagotchi-Haustiere + Haustier-Shop.
-$petInc1039=(string)@file_get_contents(__DIR__.'/../includes/pets.php');$petsPage1039=(string)@file_get_contents(__DIR__.'/../pets.php');$mig1039=(string)@file_get_contents(__DIR__.'/../migrate-v10.3.8-to-v11.0.0.sql');$petCss1039=(string)@file_get_contents(__DIR__.'/../assets/css/pets.css');
+$petInc1039=(string)@file_get_contents(__DIR__.'/../includes/pets.php');$petsPage1039=(string)@file_get_contents(__DIR__.'/../pets.php');$mig1039=(string)($migData['migrate-v10.3.8-to-v11.0.0.sql'] ?? '');$petCss1039=(string)@file_get_contents(__DIR__.'/../assets/css/pets.css');
 $addCheck('v11.0.0','Pflegewerte-Spalten', $colExists('member_pets','hunger')&&$colExists('member_pets','happiness')&&$colExists('member_pets','energy')&&$colExists('member_pets','cleanliness')&&$colExists('member_pets','health')&&$colExists('member_pets','equipped_accessory')&&$colExists('member_pets','sleeping_until'),'Migration v11.0.0 fehlt');
 $addCheck('v11.0.0','Verfall + Stimmung + Warnung statt Tod',str_contains($petInc1039,'function petCareApplyDecay')&&str_contains($petInc1039,'function petMood')&&str_contains($petInc1039,'max(10,')&&str_contains($petInc1039,'neglect_notified_at'),'includes/pets.php veraltet');
 $addCheck('v11.0.0','Pflege-Aktionen mit Abklingzeit',str_contains($petInc1039,'function petCareDoAction')&&str_contains($petInc1039,'function petCareCooldownLeft')&&str_contains($petInc1039,"'gassi'")&&str_contains($petInc1039,"'schlafen'"),'Aktionen fehlen');
@@ -1321,6 +1326,19 @@ $addCheck('v11.0.0','Clip-Playlists',str_contains($v11Inc,'function v11PlaylistC
 $addCheck('v11.0.0','Admin Wochenbericht + Sicherheits-Check + Schalter',is_file(__DIR__.'/wochenbericht.php')&&is_file(__DIR__.'/sicherheit-check.php')&&is_file(__DIR__.'/v11.php'),'Admin-Seiten fehlen');
 $addCheck('v11.0.0','Lazy-Checks im Header (kein Cron)',str_contains((string)@file_get_contents(__DIR__.'/../includes/header.php'),'v11LazyChecks'),'Lazy-Hook fehlt');
 $addCheck('v11.0.0','Chat-Erweiterungen',is_file(__DIR__.'/../includes/v11_chat.php'),'v11_chat.php fehlt');
+
+
+// v11.0.1: Keine .sql-Dateien mehr — Migrationen/Schema eingebettet.
+$mig1101=(string)($migData['migrate-v11.0.0-to-v11.0.1.sql'] ?? '');
+$updCode1101=(string)@file_get_contents(__DIR__.'/../includes/update.php');
+$instCode1101=(string)@file_get_contents(__DIR__.'/../install/lib.php');
+$addCheck('v11.0.1','Migrationen + Schema eingebettet (Registry)',isset($migData['database.sql'])&&isset($migData['migrate-v10.3.8-to-v11.0.0.sql'])&&$mig1101!=='','includes/migrations_data.php fehlt/unvollständig');
+$addCheck('v11.0.1','Keine .sql-Dateien im Hauptordner',(glob(__DIR__.'/../*.sql') ?: [])===[],
+    'noch .sql-Dateien vorhanden: '.implode(', ',array_map('basename',glob(__DIR__.'/../*.sql') ?: [])));
+$addCheck('v11.0.1','Updater nutzt eingebettete Migrationen',str_contains($updCode1101,'function updateEmbeddedSqlMap')&&str_contains($updCode1101,'function updateRunSqlString'),'includes/update.php veraltet');
+$addCheck('v11.0.1','Installer nutzt eingebettetes Schema',str_contains($instCode1101,'INSTALL_MIGRATIONS_DATA'),'install/lib.php veraltet');
+$addCheck('v11.0.1','Migration v11.0.1 Version zuletzt',str_contains($mig1101,"version='11.0.1'")&&str_ends_with(trim($mig1101),"'11.0.1';"),'Migration fehlerhaft');
+$addCheck('v11.0.1','site_version 11.0.1 oder neuer',version_compare(setting('site_version','0'),'11.0.1','>='),'aktuell: '.setting('site_version','(leer)'));
 
 $passed = count(array_filter($checks, static fn(array $c): bool => $c['ok']));
 $total = count($checks);

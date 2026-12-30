@@ -205,9 +205,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step !== 0) {
                     throw new RuntimeException($sqlFile['error']);
                 }
                 $sql = $sqlFile['sql'];
-                $log[] = 'database.sql gelesen: ' . $sqlFile['bytes'] . ' Bytes, ' . $sqlFile['statements'] . ' Anweisungen, ' . $sqlFile['creates'] . ' CREATE TABLE.';
+                $log[] = 'Installations-Schema gelesen: ' . $sqlFile['bytes'] . ' Bytes, ' . $sqlFile['statements'] . ' Anweisungen, ' . $sqlFile['creates'] . ' CREATE TABLE.';
                 // v6.2: Import mit Fehlerprotokoll je Statement. CREATE
-                // DATABASE / USE aus database.sql werden nie ausgeführt.
+                // DATABASE / USE aus dem Schema werden nie ausgeführt.
                 $import = install_import_sql($pdo, (string) $db['name'], $sql, (string) $db['prefix'], !empty($site['demo']));
                 $counts = $import['counts'];
                 if ($import['failed'] !== []) {
@@ -219,7 +219,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step !== 0) {
                     // Fehler ist ein Import-Fehler, kein Rechte-Problem —
                     // das darf nicht stillschweigend in die
                     // Tabellen-Prüfung laufen (das war die 0/32-Meldung).
-                    throw new RuntimeException('Der Import hat keine einzige Tabellen-Anweisung ausgeführt (database.sql gelesen: ' . $sqlFile['bytes'] . ' Bytes, ' . $import['statements'] . ' Anweisungen, ' . $counts['skipped'] . ' übersprungen, 0 fehlgeschlagen). Bitte das v6.2-Paket erneut VOLLSTÄNDIG hochladen, inkl. der intakten database.sql im Hauptordner — der Installer importiert sie dann selbst, ein manueller Import ist nicht nötig.');
+                    throw new RuntimeException('Der Import hat keine einzige Tabellen-Anweisung ausgeführt (Schema gelesen: ' . $sqlFile['bytes'] . ' Bytes, ' . $import['statements'] . ' Anweisungen, ' . $counts['skipped'] . ' übersprungen, 0 fehlgeschlagen). Bitte das Paket erneut VOLLSTÄNDIG hochladen — der Installer importiert das eingebettete Schema dann selbst, ein manueller Import ist nicht nötig.');
                 }
                 $log[] = $counts['schema'] . ' Tabellen-/Struktur-Anweisungen ausgeführt.';
                 $log[] = $counts['core'] . ' Grundeinstellungen angelegt.';
@@ -228,7 +228,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step !== 0) {
                     : 'Demo-Inhalte übersprungen — nur leere Tabellen + Admin.';
 
                 // v6.2: Sicherheitsnetz — alle Struktur-Anweisungen aus
-                // database.sql noch einmal ausführen (CREATE TABLE IF
+                // Schema noch einmal ausführen (CREATE TABLE IF
                 // NOT EXISTS = idempotent). Falls der Import eine
                 // Tabelle übersprungen hat, wird sie hier angelegt.
                 $ensure = install_ensure_all_tables($pdo, $sql, (string) $db['prefix']);
@@ -513,7 +513,7 @@ $steps = [1 => 'Willkommen', 2 => 'System-Check', 3 => 'Datenbank', 4 => 'Seite 
             <li>Seitentitel: <strong><?php echo install_e((string) ($siteForm['title'] ?? '')); ?></strong></li>
             <li>Admin: <strong><?php echo install_e((string) ($adminForm['user'] ?? '')); ?></strong><?php echo !empty($siteForm['demo']) ? ' · mit Demo-Inhalten' : ' · ohne Demo-Inhalte'; ?></li>
           </ul>
-          <p class="muted small">Dabei werden die Datenbank (falls nötig) angelegt, alle Tabellen aus <code>database.sql</code> importiert, der Admin angelegt und <code>includes/config.php</code> geschrieben. Danach sperrt sich der Installer selbst.</p>
+          <p class="muted small">Dabei werden die Datenbank (falls nötig) angelegt, alle Tabellen aus dem eingebetteten Schema importiert, der Admin angelegt und <code>includes/config.php</code> geschrieben. Danach sperrt sich der Installer selbst.</p>
           <form method="post" action="<?php echo install_e(install_step_url(5)); ?>">
             <input type="hidden" name="csrf_token" value="<?php echo install_e(install_csrf_token()); ?>">
             <input type="hidden" name="step" value="5">

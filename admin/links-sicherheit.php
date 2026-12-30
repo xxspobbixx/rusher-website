@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             auditLog('link_log_geleert', 'Log der abgelehnten Links geleert.');
         }
     } catch (Throwable $ex) {
-        $err = 'Fehler: Die Tabellen fehlen vermutlich noch — bitte migrate-v6.2-to-v6.3.sql ausführen oder den Reparatur-Modus (install/?repair=1) laufen lassen.';
+        $err = 'Fehler: Die Tabellen fehlen vermutlich noch — bitte den Reparatur-Modus (install/?repair=1) laufen lassen.';
     }
 }
 
@@ -87,7 +87,7 @@ try {
         }
     }
 } catch (Throwable $ex) {
-    $err = 'Tabellen fehlen noch — bitte migrate-v6.2-to-v6.3.sql ausführen oder den Reparatur-Modus (install/?repair=1) laufen lassen. Angezeigt werden die Standardwerte.';
+    $err = 'Tabellen fehlen noch — bitte den Reparatur-Modus (install/?repair=1) laufen lassen. Angezeigt werden die Standardwerte.';
     foreach (linkDefaultDomains('allow') as $d) {
         $allowList[] = ['id' => 0, 'type' => 'allow', 'domain' => $d];
     }
