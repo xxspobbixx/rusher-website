@@ -85,21 +85,45 @@
   }
 
   // Wunschliste per AJAX (Fallback: normales Formular-Submit).
+  // v10.3.8: Herz-Button + beschrifteter Button bleiben synchron,
+  // dazu Toast-Rückmeldung ohne Neuladen.
+  var wishToast = document.querySelector('[data-wish-toast]');
+  var wishToastTimer = null;
+  function showWishToast(text, isError) {
+    if (!wishToast) return;
+    wishToast.textContent = text;
+    wishToast.classList.toggle('is-error', !!isError);
+    wishToast.removeAttribute('hidden');
+    if (wishToastTimer) clearTimeout(wishToastTimer);
+    wishToastTimer = setTimeout(function () { wishToast.setAttribute('hidden', ''); }, 3200);
+  }
   document.querySelectorAll('.shop-wish-form').forEach(function (form) {
     form.addEventListener('submit', function (ev) {
       if (!window.fetch || !window.FormData) return;
       ev.preventDefault();
       var data = new FormData(form);
       data.append('ajax', '1');
+      var itemId = data.get('item_id');
+      var btns = document.querySelectorAll('[data-wish-btn="' + itemId + '"]');
+      btns.forEach(function (b) { b.disabled = true; });
       fetch('shop.php', { method: 'POST', body: data, credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (res) {
-          if (!res || !res.ok) return;
-          var itemId = data.get('item_id');
-          document.querySelectorAll('[data-wish-btn="' + itemId + '"]').forEach(function (b) {
+          btns.forEach(function (b) { b.disabled = false; });
+          if (!res || !res.ok) {
+            showWishToast((res && res.error) || 'Wunschliste konnte nicht gespeichert werden.', true);
+            return;
+          }
+          btns.forEach(function (b) {
             b.setAttribute('aria-pressed', res.wished ? 'true' : 'false');
-            b.textContent = res.wished ? '❤️' : '🤍';
+            b.setAttribute('title', res.wished ? 'Von der Wunschliste entfernen' : 'Auf die Wunschliste');
+            var heart = b.querySelector('[data-wish-heart]');
+            var label = b.querySelector('[data-wish-label]');
+            if (heart) heart.textContent = res.wished ? '❤️' : '🤍';
+            if (label) label.textContent = res.wished ? 'Auf deiner Wunschliste' : 'Auf die Wunschliste';
+            if (!heart && !label) b.textContent = res.wished ? '❤️' : '🤍';
           });
+          showWishToast(res.msg || (res.wished ? 'Auf deine Wunschliste gesetzt ❤️' : 'Von der Wunschliste entfernt.'));
         })
         .catch(function () { form.submit(); });
     });

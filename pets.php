@@ -13,6 +13,7 @@ if ($me === null) {
 }
 $pageTitle = 'Haustiere';
 $active = 'members';
+$pageCss = ['assets/css/pets.css'];
 $msg = '';
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -60,7 +61,7 @@ include __DIR__ . '/includes/header.php';
       <?php foreach ($pets as $pet): ?>
         <?php $owned = in_array((int) $pet['id'], $ownedIds, true); ?>
         <article class="card">
-          <div class="card-icon" style="font-size:2rem"><?php echo e((string) $pet['emoji']); ?></div>
+          <div class="card-icon"><?php echo petAnimHtml((string) $pet['emoji'], (string) $pet['slug'], 'lg'); ?></div>
           <h3><?php echo e((string) $pet['name']); ?></h3>
           <p class="eyebrow"><?php echo e((string) $pet['rarity']); ?> · +<?php echo (int) $pet['bonus_percent']; ?>% Punkte-Bonus · <?php echo (int) $pet['price'] === 0 ? 'gratis' : (int) $pet['price'] . ' Punkte'; ?></p>
           <p class="muted small"><?php echo e((string) $pet['description']); ?></p>
@@ -83,7 +84,7 @@ include __DIR__ . '/includes/header.php';
       <ul class="news-list">
         <?php foreach ($mine as $mp): ?>
           <li>
-            <strong><?php echo e((string) $mp['emoji'] . ' ' . $mp['name']); ?></strong> · <?php echo e((string) $mp['rarity']); ?> · Level <?php echo (int) $mp['level']; ?> · <?php echo (int) $mp['xp']; ?>/100 XP · +<?php echo (int) $mp['bonus_percent']; ?>% Bonus
+            <?php echo petAnimHtml((string) $mp['emoji'], (string) ($mp['slug'] ?? ''), 'md'); ?> <strong><?php echo e((string) $mp['name']); ?></strong> · <?php echo e((string) $mp['rarity']); ?> · Level <?php echo (int) $mp['level']; ?> · <?php echo (int) $mp['xp']; ?>/100 XP · +<?php echo (int) $mp['bonus_percent']; ?>% Bonus
             <?php if ((int) $mp['is_active'] === 1): ?><span class="badge-repost">AKTIV</span><?php endif; ?>
             <form method="post" action="pets.php" class="inline-form">
               <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
@@ -106,4 +107,5 @@ include __DIR__ . '/includes/header.php';
     <p><a href="shop.php">Punkte-Shop →</a> · <a href="rad.php">Glücksrad →</a> · <a href="games.php">Mini-Spiele →</a></p>
   </div>
 </section>
+<script src="<?php echo e(asset('assets/js/pets.js')); ?>" defer></script>
 <?php include __DIR__ . '/includes/footer.php'; ?>

@@ -16,7 +16,7 @@ if ($me === null) {
 $myId = (int) $me['id'];
 $pageTitle = 'Inventar';
 $active = 'members';
-$pageCss = ['assets/css/badges.css', 'assets/css/profile-shop.css', 'assets/css/wishlist.css'];
+$pageCss = ['assets/css/badges.css', 'assets/css/profile-shop.css', 'assets/css/wishlist.css', 'assets/css/pets.css'];
 $bodyClass = 'inventar-page';
 $msg = '';
 $error = '';
@@ -119,6 +119,15 @@ include __DIR__ . '/includes/header.php';
     <?php if ($msg !== ''): ?><p class="alert"><?php echo e($msg); ?></p><?php endif; ?>
     <?php if ($error !== ''): ?><p class="alert alert-error"><?php echo e($error); ?></p><?php endif; ?>
 
+    <?php $myPets1038 = v70MyPets($myId); if ($myPets1038 !== []): ?>
+    <h2>🐾 Meine Haustiere (<?php echo count($myPets1038); ?>)</h2>
+    <div class="pet-strip">
+      <?php foreach ($myPets1038 as $mp1038): ?>
+        <a class="pet-strip-item" href="pets.php"><?php echo petAnimHtml((string) $mp1038['emoji'], (string) ($mp1038['slug'] ?? ''), 'lg'); ?><span class="small"><?php echo e((string) $mp1038['name']); ?> Lv.<?php echo (int) $mp1038['level']; ?><?php echo (int) $mp1038['is_active'] === 1 ? ' · AKTIV' : ''; ?></span></a>
+      <?php endforeach; ?>
+    </div>
+    <p class="muted small">Tippe ein Haustier an — es reagiert. Füttern und aktiv setzen geht auf der <a href="pets.php">Haustier-Seite</a>.</p>
+    <?php endif; ?>
     <h2>👤 Meine Items (<?php echo count($inventory); ?>)</h2>
     <?php if ($inventory === []): ?>
       <p class="muted">Noch keine Items — im <a href="shop.php">Punkte-Shop</a> gibt es Rahmen, Effekte, Themes und mehr.</p>
@@ -187,4 +196,5 @@ include __DIR__ . '/includes/header.php';
     <p><a href="badges.php">🏅 Alle Badges →</a> · <a href="shop.php">🛍️ Punkte-Shop →</a> · <a href="mein-profil.php">👤 Mein Profil →</a></p>
   </div>
 </section>
+<script src="<?php echo e(asset('assets/js/pets.js')); ?>" defer></script>
 <?php include __DIR__ . '/includes/footer.php'; ?>

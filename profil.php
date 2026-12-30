@@ -12,7 +12,7 @@ require_once __DIR__ . '/includes/gamification.php'; // v7.0: Shop-Style, Hausti
 require_once __DIR__ . '/includes/community.php';
 require_once __DIR__ . '/includes/profile_v8.php'; // v8.0: Discord-Style-Profil
 require_once __DIR__ . '/includes/shop.php'; // v10.3.7 Wunschliste
-$pageCss = ['assets/css/profile.css', 'assets/css/badges.css', 'assets/css/profile-shop.css', 'assets/css/wishlist.css']; // v8.7.0/v10.3.7
+$pageCss = ['assets/css/profile.css', 'assets/css/badges.css', 'assets/css/profile-shop.css', 'assets/css/wishlist.css', 'assets/css/pets.css']; // v8.7.0/v10.3.7
 $username = trim((string) ($_GET['user'] ?? ''));
 $viewer = currentMember();
 // Gäste: immer Login-Hinweis — keine Unterscheidung existiert / existiert nicht.
@@ -228,7 +228,7 @@ include __DIR__ . '/includes/header.php';
 
         <?php $shopStyle = v70ShopDisplay((int) $member['id']); $activePet = v70ActivePet((int) $member['id']); ?>
         <?php if ($shopStyle['title'] !== ''): ?><p class="muted">🏷️ Shop-Titel: <strong><?php echo e($shopStyle['title']); ?></strong></p><?php endif; ?>
-        <?php if ($activePet !== null): ?><p class="muted"><?php echo e((string) $activePet['emoji']); ?> <?php echo e((string) $activePet['name']); ?> Lv.<?php echo (int) $activePet['level']; ?> <span class="muted small">(+<?php echo (int) $activePet['bonus_percent']; ?>% Punkte-Bonus)</span></p><?php endif; ?>
+        <?php if ($activePet !== null): ?><p class="muted"><?php echo petAnimHtml((string) $activePet['emoji'], (string) ($activePet['slug'] ?? ''), 'md'); ?> <?php echo e((string) $activePet['name']); ?> Lv.<?php echo (int) $activePet['level']; ?> <span class="muted small">(+<?php echo (int) $activePet['bonus_percent']; ?>% Punkte-Bonus)</span></p><?php endif; ?>
         <?php if ((int) ($member['login_streak'] ?? 0) > 0): ?><p class="muted">🔥 Login-Streak: <strong><?php echo (int) $member['login_streak']; ?> Tage</strong><?php echo (int) ($member['streak_freezer'] ?? 0) > 0 ? ' · ❄️ ' . (int) $member['streak_freezer'] . ' Streak-Freezer' : ''; ?></p><?php endif; ?>
         <?php if (!empty($member['profile_song'])): ?><p class="muted">🎵 Profil-Song: <a href="<?php echo e($member['profile_song']); ?>" target="_blank" rel="noopener">Anhören ↗</a> (kein Autoplay)</p><?php endif; ?>
         <?php if (!empty($member['signature'])): ?><p class="muted">✒️ Signatur: <em><?php echo e($member['signature']); ?></em></p><?php endif; ?>
@@ -482,4 +482,5 @@ include __DIR__ . '/includes/header.php';
   </div>
 </section>
 <script src="<?php echo e(asset('assets/js/profile-tabs.js')); ?>"></script>
+<script src="<?php echo e(asset('assets/js/pets.js')); ?>" defer></script>
 <?php include __DIR__ . '/includes/footer.php'; ?>

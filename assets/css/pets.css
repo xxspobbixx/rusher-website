@@ -1,0 +1,38 @@
+/* v10.3.8: Animierte Haustiere — Idle-Bewegung je Tierart (Bounce,
+   Blinzel-Squash, Schwanz-Wackeln, Hüpfen, Schweben), Hover-/Tap-
+   Reaktion mit Herz, prefers-reduced-motion wird respektiert. */
+.pet-anim{position:relative;display:inline-flex;align-items:center;justify-content:center;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
+.pet-anim .pet-body{display:inline-block;transform-origin:50% 85%;animation:pet-bounce 2.2s ease-in-out infinite;will-change:transform}
+.pet-anim::after{content:"💖";position:absolute;top:-.45em;right:-.55em;font-size:.55em;opacity:0;pointer-events:none}
+.pet-anim:hover .pet-body,.pet-anim:focus-visible .pet-body{animation:pet-jump .55s ease-in-out}
+.pet-anim.pet-react .pet-body{animation:pet-jump .55s ease-in-out}
+.pet-anim.pet-react::after{animation:pet-heart .8s ease-out}
+.pet-anim-lg{font-size:2.6rem}.pet-anim-md{font-size:1.5rem}.pet-anim-sm{font-size:1.15rem}
+/* Tierarten */
+.pet-hund .pet-body{animation:pet-tailwag 1.1s ease-in-out infinite}
+.pet-katze .pet-body{animation:pet-blinksway 3.4s ease-in-out infinite}
+.pet-hase .pet-body{animation:pet-hop 1.5s ease-in-out infinite}
+.pet-fuchs .pet-body{animation:pet-wiggle 1.8s ease-in-out infinite}
+.pet-eule .pet-body{animation:pet-tilt 3.8s ease-in-out infinite}
+.pet-panda .pet-body{animation:pet-roll 2.8s ease-in-out infinite}
+.pet-einhorn .pet-body{animation:pet-float 2.6s ease-in-out infinite}
+.pet-einhorn::before{content:"✨";position:absolute;top:-.35em;left:-.5em;font-size:.5em;animation:pet-sparkle 1.6s ease-in-out infinite;pointer-events:none}
+.pet-drache .pet-body{animation:pet-flap 1.9s ease-in-out infinite}
+.pet-drache::before{content:"🔥";position:absolute;bottom:-.25em;right:-.6em;font-size:.45em;animation:pet-sparkle 1.3s ease-in-out infinite;pointer-events:none}
+@keyframes pet-bounce{0%,100%{transform:translateY(0) scale(1,1)}30%{transform:translateY(-7%) scale(.98,1.03)}55%{transform:translateY(0) scale(1.04,.94)}70%{transform:translateY(-3%) scale(1,1)}}
+@keyframes pet-tailwag{0%,100%{transform:rotate(-5deg) translateY(0)}50%{transform:rotate(5deg) translateY(-5%)}}
+@keyframes pet-blinksway{0%,88%,100%{transform:rotate(0) scale(1,1)}92%{transform:rotate(-2deg) scale(1.03,.82)}96%{transform:rotate(2deg) scale(1,1)}}
+@keyframes pet-hop{0%,100%{transform:translateY(0) scale(1.05,.92)}35%{transform:translateY(-22%) scale(.95,1.06)}60%{transform:translateY(0) scale(1.06,.9)}75%{transform:translateY(-8%) scale(1,1)}}
+@keyframes pet-wiggle{0%,100%{transform:rotate(-6deg)}25%{transform:rotate(6deg) translateY(-4%)}50%{transform:rotate(-4deg)}75%{transform:rotate(4deg) translateY(-4%)}}
+@keyframes pet-tilt{0%,100%{transform:rotate(0) scale(1,1)}25%{transform:rotate(-9deg)}55%{transform:rotate(9deg) scale(1.02,.9)}75%{transform:rotate(0) scale(1,1)}}
+@keyframes pet-roll{0%,100%{transform:rotate(-7deg) translateY(0)}50%{transform:rotate(7deg) translateY(-4%)}}
+@keyframes pet-float{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-11%) rotate(2deg)}}
+@keyframes pet-flap{0%,100%{transform:translateY(0) scaleX(1)}30%{transform:translateY(-9%) scaleX(1.07)}60%{transform:translateY(-2%) scaleX(.96)}}
+@keyframes pet-jump{0%{transform:translateY(0) scale(1,1)}35%{transform:translateY(-26%) rotate(-7deg) scale(.96,1.05)}65%{transform:translateY(0) rotate(5deg) scale(1.07,.9)}100%{transform:translateY(0) scale(1,1)}}
+@keyframes pet-heart{0%{opacity:0;transform:translateY(4px) scale(.6)}35%{opacity:1}100%{opacity:0;transform:translateY(-16px) scale(1.25)}}
+@keyframes pet-sparkle{0%,100%{opacity:.25;transform:scale(.8) rotate(0)}50%{opacity:1;transform:scale(1.2) rotate(20deg)}}
+.pet-strip{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.pet-strip-item{display:inline-flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;color:inherit}
+@media (prefers-reduced-motion: reduce){
+  .pet-anim .pet-body,.pet-anim::before,.pet-anim::after{animation:none !important}
+}

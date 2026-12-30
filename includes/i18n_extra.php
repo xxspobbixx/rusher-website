@@ -252,7 +252,7 @@ function i18nExtraPhrases(string $lang): array {
 "Auf Story antworten …"=>"Reply to story …",
 "Auf Warteliste setzen"=>"Join waitlist",
 "Auf die Wall reposten"=>"Repost to wall",
-"Auf die Wunschliste"=>"Add to wishlist",
+"Auf die Wunschliste"=>"Add to wishlist","Auf deiner Wunschliste"=>"On your wishlist",
 "Auf einen Beitrag reagieren"=>"React to a post",
 "Aufnahme läuft …"=>"Recording …",
 "Aufrufe"=>"Views",

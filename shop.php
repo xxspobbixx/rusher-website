@@ -19,7 +19,7 @@ if ($me === null) {
 }
 $pageTitle = 'Punkte-Shop';
 $active = 'members';
-$pageCss = ['assets/css/shop.css', 'assets/css/profile-shop.css', 'assets/css/wishlist.css'];
+$pageCss = ['assets/css/shop.css', 'assets/css/profile-shop.css', 'assets/css/wishlist.css', 'assets/css/pets.css'];
 $bodyClass = 'shop-page';
 $msg = '';
 $error = '';
@@ -193,9 +193,13 @@ function shopPreviewHtml(array $it, string $initial): string
         case 'badge_slot':
             return '<span class="shop-prev-icon">🏅+' . (int) $value . '</span>';
         case 'bundle':
+            $petSlug = petSlugForEmoji($icon);
+            if ($petSlug !== '') { return '<span class="shop-prev-icon">' . petAnimHtml($icon, $petSlug, 'lg') . '</span>'; }
             return '<span class="shop-prev-icon">' . e($icon !== '' ? $icon : '🎁') . '</span>';
         default:
             $fallback = ['booster' => '🚀', 'freezer' => '🧊', 'badge' => '🏅', 'emoji_pack' => '😀'][$type] ?? '✨';
+            $petSlug = petSlugForEmoji($icon);
+            if ($petSlug !== '') { return '<span class="shop-prev-icon">' . petAnimHtml($icon, $petSlug, 'lg') . '</span>'; }
             return '<span class="shop-prev-icon">' . e($icon !== '' ? $icon : $fallback) . '</span>';
     }
 }
@@ -253,6 +257,7 @@ function shopCardHtml(array $it, array $owned, int $points, string $initial, arr
     ?>
     <article class="shop-card rarity-<?php echo e($rarity); ?>">
       <div class="shop-card-preview"><?php echo shopPreviewHtml($it, $initial); ?>
+        <?php $cardPetSlug = petSlugForEmoji(trim((string) ($it['icon'] ?? ''))); if ($cardPetSlug !== ''): ?><span class="shop-card-pet"><?php echo petAnimHtml(trim((string) $it['icon']), $cardPetSlug, 'md'); ?></span><?php endif; ?>
         <?php if($sale['percent']>0):?><span class="shop-sale-badge">SALE -<?=$sale['percent']?>%</span><?php endif;?>
         <?php if(!empty($it['animated'])):?><span class="shop-animated-badge">✨ Animiert</span><?php endif;?>
         <span class="shop-rarity" style="--rarity:<?php echo e($rarityMeta['color']); ?>"><?php echo e($rarityMeta['label']); ?></span>
@@ -281,6 +286,12 @@ function shopCardHtml(array $it, array $owned, int $points, string $initial, arr
       </p>
       <div class="shop-card-actions">
         <button class="btn btn-small btn-ghost shop-try-btn" type="button" data-tryon <?php echo shopTryAttrs($it, $allItems); ?>>👀 Anprobieren</button>
+        <form method="post" action="shop.php" class="shop-wish-form shop-wish-form-wide">
+          <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+          <input type="hidden" name="action" value="wunschliste">
+          <input type="hidden" name="item_id" value="<?php echo (int) $it['id']; ?>">
+          <button class="btn btn-small btn-ghost shop-wish-wide-btn" type="submit" data-wish-btn="<?php echo (int) $it['id']; ?>" data-wish-wide="1" aria-pressed="<?php echo $wished ? 'true' : 'false'; ?>" title="<?php echo $wished ? 'Von der Wunschliste entfernen' : 'Auf die Wunschliste'; ?>"><span data-wish-heart><?php echo $wished ? '❤️' : '🤍'; ?></span> <span data-wish-label><?php echo $wished ? 'Auf deiner Wunschliste' : 'Auf die Wunschliste'; ?></span></button>
+        </form>
       </div>
       <?php if ((!$isOwned || $consumable) && !$expired): ?>
         <div class="shop-card-actions">
@@ -447,9 +458,21 @@ include __DIR__ . '/includes/header.php';
             </div>
           </div>
         </div>
+        <?php $shopPet = v70ActivePet((int) $me['id']); ?>
+        <div class="card shop-side-card shop-pet-card">
+          <h3>🐾 Dein Haustier</h3>
+          <?php if ($shopPet !== null): ?>
+            <p><?php echo petAnimHtml((string) $shopPet['emoji'], (string) ($shopPet['slug'] ?? ''), 'lg'); ?> <strong><?php echo e((string) $shopPet['name']); ?></strong> Lv.<?php echo (int) $shopPet['level']; ?> <span class="muted small">(+<?php echo (int) $shopPet['bonus_percent']; ?>% Punkte-Bonus)</span></p>
+            <p class="muted small">Tippe es an — es reagiert auf dich.</p>
+          <?php else: ?>
+            <p><?php echo petAnimHtml('🐶', 'hund', 'lg'); ?> <?php echo petAnimHtml('🐱', 'katze', 'lg'); ?> <?php echo petAnimHtml('🐰', 'hase', 'lg'); ?></p>
+            <p class="muted small">Noch kein Haustier — der Hund ist gratis.</p>
+          <?php endif; ?>
+          <p><a class="btn btn-small" href="pets.php">Haustiere ansehen →</a></p>
+        </div>
         <div class="card shop-side-card">
           <h3>❤️ Deine Wunschliste (<?php echo count($wishlistItems); ?>)</h3>
-          <?php if ($wishlistItems === []): ?><p class="muted small">Noch leer — tippe bei einem Item auf 🤍, dann erscheint es hier und in deinem Profil.</p>
+          <?php if ($wishlistItems === []): ?><p class="muted small">Noch leer — tippe bei einem Item auf „🤍 Auf die Wunschliste“, dann erscheint es hier und in deinem Profil.</p>
           <?php else: ?><ul class="shop-earn"><?php foreach (array_slice($wishlistItems,0,6) as $wit): ?><li><?php echo e(shopWishlistPriorities()[(int)($wit['wish_priority']??2)]); ?> <?php echo e((string) $wit['name']); ?> — 🪙 <?php echo number_format((int) $wit['wish_price'], 0, ',', '.'); ?><?php if (shopItemExpired($wit)): ?> <span class="shop-expired">abgelaufen</span><?php endif; ?></li><?php endforeach; ?></ul><?php endif; ?>
           <p><a class="btn btn-small" href="wunschliste.php">Wunschliste öffnen →</a></p>
         </div>
@@ -492,10 +515,12 @@ include __DIR__ . '/includes/header.php';
     </div>
   </div>
 </section>
+<div class="shop-wish-toast" data-wish-toast role="status" aria-live="polite" hidden></div>
 <datalist id="shop-gift-members">
   <?php foreach ($giftCandidates as $cand): ?>
     <option value="<?php echo e((string) $cand['username']); ?>" label="<?php echo e((string) $cand['display_name']); ?>"></option>
   <?php endforeach; ?>
 </datalist>
 <script src="<?php echo e(asset('assets/js/shop.js')); ?>" defer></script>
+<script src="<?php echo e(asset('assets/js/pets.js')); ?>" defer></script>
 <?php include __DIR__ . '/includes/footer.php'; ?>

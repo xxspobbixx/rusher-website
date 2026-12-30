@@ -456,6 +456,19 @@ function v70ActivePet(int $memberId): ?array
     return null;
 }
 
+/** v10.3.8: Animiertes Haustier (Idle je Tierart, Hover/Tap-Reaktion). */
+function petAnimHtml(string $emoji, string $slug = '', string $size = 'md'): string
+{
+    $known = ['hund','katze','hase','fuchs','eule','panda','einhorn','drache'];
+    $slug = in_array($slug, $known, true) ? $slug : '';
+    $size = in_array($size, ['sm','md','lg'], true) ? $size : 'md';
+    return '<span class="pet-anim pet-anim-' . $size . ($slug !== '' ? ' pet-' . $slug : '') . '" data-pet-anim tabindex="0" role="img" aria-label="Haustier"><span class="pet-body">' . e($emoji) . '</span></span>';
+}
+/** Tierart aus einem Emoji erkennen (Shop-Icons). */
+function petSlugForEmoji(string $emoji): string
+{
+    return ['🐶'=>'hund','🐕'=>'hund','🐱'=>'katze','🐈'=>'katze','🐰'=>'hase','🐇'=>'hase','🦊'=>'fuchs','🦉'=>'eule','🐼'=>'panda','🦄'=>'einhorn','🐲'=>'drache','🐉'=>'drache'][$emoji] ?? '';
+}
 function v70AdoptPet(int $memberId, int $petId): array
 {
     if (!v70TableExists('pets') || !v70TableExists('member_pets')) {
